@@ -2966,8 +2966,15 @@ def one_address(draft: dict, guide_text: str | None) -> dict:
 PRICE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(만|천)?\s*(?:(\d)\s*천)?\s*원")
 
 
+# 범위로 쓴 금액 ("2~3만원대", "1만~2만 원", "2에서 3만 원", "2, 3만 원", "2만원대"): 한쪽만 바꾸면 "2~30,000원대"로 깨져요 (2026-12-14 카티 결정)
+RANGE_BEFORE = re.compile(r"(?:[\d만천원]\s*(?:[~∼〜～\-–—]|에서|부터)|[\d만천]\s*[,·])\s*$")
+RANGE_AFTER = re.compile(r"대|\s*(?:[~∼〜～\-–—]|에서|부터)\s*\d")
+
+
 def price_value(m: re.Match) -> int | None:
-    """금액 표기를 원 단위 수로 ("2만 5천 원" → 25000). 못 읽으면 None."""
+    """금액 표기를 원 단위 수로 ("2만 5천 원" → 25000). 못 읽거나 범위로 쓴 금액이면 None (바꾸지도, 맞추는 기준으로 쓰지도 않아요)."""
+    if RANGE_BEFORE.search(m.string[:m.start()]) or RANGE_AFTER.match(m.string, m.end()):
+        return None
     number, unit, thousands = m.group(1), m.group(2), m.group(3)
     value = float(number.replace(",", "")) *{"만": 10000, "천": 1000, None: 1}[unit] + (int(thousands) * 1000 if thousands and unit == "만" else 0)
     return int(value) if value == int(value) else None

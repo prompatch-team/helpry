@@ -26,7 +26,7 @@ FE = ROOT / "apps/web-legacy"
 OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js",
         "store.js", "vault.js", "app.js", "selftest.js", "web.js", "web.css")      # 손으로 쓴 파일 (web.*: 2026-12-01 웹의 새 틀)
 ALL = OURS + ("analyze.js", "mock-data.js")
-NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
+NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
 OFFICIAL_LINKS = (
     "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
@@ -753,7 +753,7 @@ class PhotoCheck(unittest.TestCase):
         app, web = read("app.js"), read("web.js")
         self.assertIn("const ONBOARD_HIDDEN = true;", app)
         self.assertIn("if (ONBOARD_HIDDEN || S.onboarded) return null;", app)
-        self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기'", app)
+        self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 가이드'", app)
         self.assertIn("WEBUI && !ONBOARD_HIDDEN ? h('button', { type: 'button', class: 'top-btn', id: 'onboard-open', onclick: WEBUI.openGuide }, '사용 가이드') : null]));", app)      # 2026-12-07: 왼쪽 메뉴가 없어져 머리의 단추 자리로
         self.assertIn("function openGuide()", web)                                  # 코드는 그대로예요
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요.", app)    # 사진이 간다는 말은 확장의 동의 창에 남아요
@@ -1669,12 +1669,12 @@ class WebShell(unittest.TestCase):
         self.assertIn("return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',", app)
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
-        """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
+        """"AI로 확인하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
         2026-12-04 카티 결정: 점검하기를 누르면 먼저 묻는 칸으로 옮겼어요. 기본은 켬이고, 금지 경고와는 상관없어요. 예시 모드는 묻지 않아요.
         2026-12-05: "가이드 지켰는지 점검하기"를 고르면 뜨는 가운데 창이에요."""
         app, web = read("app.js"), read("web.js")
         box = app[app.index("async function askCheck()"):app.index("// 말투 카드 쌓기")]
-        self.assertIn("h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' })", box)
+        self.assertIn("h('strong', { text: 'AI로 확인하기' })", box)
         self.assertIn(": '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';", box)     # 웹: 사진을 말하지 않아요
         self.assertIn("const help = PHOTOS ? '켜면 내 글과 글 속 사진이", box)                                                  # 확장: 사진도 간다고 적어요
         self.assertIn("if (!Api.mock) {", box)
@@ -1685,15 +1685,13 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("p.useAi", web)
         # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
         self.assertIn("const tooOften = why => !!why && why.status === 429;", app)
-        self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }", app)
+        self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `AI로 확인하기를 껐어요. ${why.message}`; }", app)
         self.assertIn("{ status: res.status, key: data.key === true }", read("api.js"))
-        self.assertIn('"세부 항목까지 함께 점검하기"(크롬 확장에서는 "세기 어려운 항목도 AI로 확인하기")', read("privacy.html"))
+        self.assertIn('"AI로 확인하기"를 켜면', read("privacy.html"))
 
-    def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):
+    def test_photo_count_is_asked_once_on_the_result_screen(self):
         code = read("web.js")
-        field = code[code.index("function photoField("):code.index("  function work(")]
-        self.assertIn("S.extra.photo = Number.isFinite(n) && n >= 0 ? n : null;", field)      # 비우면 모르는 것 (0으로 보내지 않아요)
-        self.assertIn("input.disabled = counted;", field)                                    # 서식째 붙여 넣어 이미 셌으면 그 수를 보여 줘요
+        self.assertNotIn("post-photos", code)                                                # 입력 화면에는 사진 수 칸이 없어요 (2026-12-13 카티 결정)
         app = read("app.js")
         self.assertIn("extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }", app)   # 점검을 시작해도 적은 수를 남겨요
         self.assertIn("counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\\r\\n?/g, '\\n').length)", code)     # 글자 수는 점검할 때와 같게 세요
@@ -1752,7 +1750,7 @@ class TitleHabitCard(unittest.TestCase):
 
     def test_no_titles_means_no_habit(self):
         self.assertNotIn("title", self.got["none"])
-        self.assertIn("제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요", read("voice.js"))
+        self.assertIn("제목이 있는 글을 넣으면 찾아 드려요", read("voice.js"))
 
 
 class TagHabitCard(unittest.TestCase):
@@ -1769,7 +1767,7 @@ class TagHabitCard(unittest.TestCase):
         self.assertEqual(t["long"], 0.67)
         self.assertNotIn("솔빛", json.dumps(t, ensure_ascii=False))
         self.assertNotIn("tags", got["none"])
-        self.assertIn("'태그 습관을 찾지 못했어요'", read("voice.js"))
+        self.assertIn("'태그가 있는 글을 넣으면 찾아 드려요'", read("voice.js"))
         self.assertNotIn("초안 태그가 내 습관을 따라요", read("voice.js"))      # 초안 태그는 가이드 필수 태그만이에요 (2026-12-08)
 
 

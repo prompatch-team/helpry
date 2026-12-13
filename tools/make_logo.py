@@ -1,8 +1,8 @@
 """PromPatch 로고 만들기: Pretendard 글자를 윤곽선(path)으로 바꿔 SVG로 써요. 글꼴 없이도 똑같이 보여요.
 
 실행 (저장소 맨 위 폴더에서, 개발용 도구가 필요해요: pip install fonttools brotli):
-  python tools/make_logo.py            docs/brand/의 로고 SVG와 apps/web-legacy/favicon.svg를 만들고, 화면 머리(index·privacy·404)와 확장 패널 머리의 로고를 바꿔요
-  python tools/make_logo.py --png      위에 더해 크롬으로 PNG 파비콘(16·32px), 확장 아이콘(48·128px), 공유 미리보기(apps/web-legacy/og-image.png)도 만들어요 (pillow 필요)
+  python tools/make_logo.py            docs/brand/의 옛 로고(PromPatch) SVG를 만들어요
+  python tools/make_logo.py --png      위에 더해 크롬으로 PNG 파비콘(16·32px), 확장 아이콘(48·128px), 공유 미리보기(apps/web-legacy/og-image.png)를 Helpry 그림(favicon.svg)으로 만들어요 (pillow 필요)
 
 - 지금 로고(2026-12-02): 초록·주황 두 조각이 이어진 P (prompatch-p-*.svg). 색은 짙은 초록 #1F4D3A, 주황빨강 #FC624A, 흰색뿐이에요.
   16·32px(파비콘, 확장 작은 아이콘)은 가운데 이음새를 메운 단순형이에요. 아래는 옛 워드마크(prompatch-*.svg) 이야기예요. 지우지 않고 그대로 둬요.
@@ -224,44 +224,10 @@ def option_margin_symbol() -> str:
     return svg(64, 64, body, "시안 3 심볼")
 
 
-# ── 화면 머리: 세 화면과 확장 패널의 로고를 같은 가로형 로고로 (글자 없이 path만) ─────────
-
-START, END = "<!-- 로고: tools/make_logo.py가 넣어요 -->", "<!-- /로고 -->"
-PAGES = ("index.html", "privacy.html", "404.html")
-PANEL = ROOT / "apps/extension" / "panel.html"
-
-
-def header_logo() -> str:
-    text = re.sub(r"<title>.*?</title>", "", p_logo()).replace(' xmlns="http://www.w3.org/2000/svg"', "")   # HTML 안에서는 필요 없어요
-    text = re.sub(r' width="\d+" height="\d+" role="img" aria-label="PromPatch"',
-                  ' class="wordmark" aria-hidden="true" focusable="false"', text)
-    return f"{START}{text.strip()}{END}"
-
-
-def update_pages() -> None:
-    old = re.compile(r'<svg class="mark".*?</svg>\s*<span class="word">PromPatch</span>', re.S)
-    for name in PAGES:
-        path = ROOT / "apps/web-legacy" / name
-        page = path.read_text(encoding="utf-8")
-        if START in page:
-            page = re.sub(re.escape(START) + ".*?" + re.escape(END), lambda m: header_logo(), page, flags=re.S)
-        else:
-            page, n = old.subn(lambda m: header_logo(), page)
-            assert n == 1, name
-        path.write_text(page, encoding="utf-8", newline="\n")
-    panel = PANEL.read_text(encoding="utf-8")
-    logo = header_logo().replace('class="wordmark" aria-hidden="true"', 'class="panel-brand" role="img" aria-label="PromPatch"')
-    if START in panel:
-        panel = re.sub(re.escape(START) + ".*?" + re.escape(END), lambda m: logo, panel, flags=re.S)
-    else:
-        panel, n = re.subn(r'<span class="panel-brand">PromPatch</span>', lambda m: logo, panel)
-        assert n == 1, "panel.html"
-    PANEL.write_text(panel, encoding="utf-8", newline="\n")
-
-
 # ── PNG (크롬으로 그려요): 파비콘 16·32px, 공유 미리보기 1200×630 ──────────────
 
-OG_TEXT = "체험단 원고, 내기 전에 가이드와 맞춰 봐요"
+OG_TEXT = "체험단 글, 내기 전에 가이드와 맞춰 봐요"
+FAVICON = ROOT / "apps/web-legacy" / "favicon.svg"      # Helpry 그림. 아이콘과 공유 미리보기는 이 파일로 그려요 (2026-12-13)
 
 
 def shoot(html: str, out: Path, w: int, h: int, transparent: bool = False) -> None:
@@ -284,18 +250,19 @@ def shoot(html: str, out: Path, w: int, h: int, transparent: bool = False) -> No
 def pngs() -> None:
     from PIL import Image
     tmp = OUT / "_shot.png"
-    icons = {ROOT / "apps/web-legacy" / "favicon-16.png": p_app(False, 16), ROOT / "apps/web-legacy" / "favicon-32.png": p_app(False, 32),
-             ROOT / "apps/extension" / "icon-48.png": p_app(True, 48), ROOT / "apps/extension" / "icon-128.png": p_app(True, 128)}
-    for out, icon in icons.items():
-        size = int(re.search(r'width="(\d+)"', icon).group(1))
-        shoot(f'<!doctype html><body style="margin:0;background:transparent">{icon}</body>', tmp, size, size, transparent=True)
+    svg = FAVICON.read_text(encoding="utf-8").strip()
+    sized = lambda n: svg.replace('width="32" height="32"', f'width="{n}" height="{n}"')
+    web, ext = ROOT / "apps/web-legacy", ROOT / "apps/extension"
+    for out, size in ((web / "favicon-16.png", 16), (web / "favicon-32.png", 32), (ext / "icon-48.png", 48), (ext / "icon-128.png", 128)):
+        shoot(f'<!doctype html><body style="margin:0;background:transparent"><div style="line-height:0">{sized(size)}</div></body>', tmp, size, size, transparent=True)
         Image.open(tmp).crop((0, 0, size, size)).save(out)
     font_url = (ROOT / "apps/web-legacy" / "fonts" / "Pretendard-Bold.subset.woff2").as_uri()
-    logo = re.sub(r' width="\d+" height="\d+"', ' style="height:118px;width:auto;display:block"', p_logo(), count=1)
+    logo = f'<div class="logo">{sized(118)}<b>Helpry</b></div>'
     og = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>'
           f'@font-face {{ font-family: P; font-weight: 700; src: url("{font_url}"); }}'
-          f'body {{ margin: 0; width: 1200px; height: 630px; background: #F3F0E8; display: flex; align-items: center; }}'
-          f'.sheet {{ margin-left: 96px; }}'
+          f'body {{ margin: 0; width: 1200px; height: 630px; background: #F5F6F9; display: flex; align-items: center; }}'
+          f'.sheet {{ margin-left: 96px; }} .logo {{ display: flex; align-items: center; gap: 22px; }}'
+          f'b {{ font: 700 96px/1 P, sans-serif; color: {INK}; letter-spacing: -0.045em; }}'
           f'p {{ margin: 46px 0 0 6px; font: 700 50px/1.35 P, sans-serif; color: {INK}; letter-spacing: -0.02em; }}'
           f'</style></head><body><div class="sheet">{logo}<p>{OG_TEXT}</p></div></body></html>')
     shoot(og, tmp, 1200, 630)
@@ -316,7 +283,6 @@ def main() -> None:
         OUT / "prompatch-p-app-small.svg": p_app(False, 32),
         OUT / "prompatch-p-logo.svg": p_logo(),
         OUT / "prompatch-p-logo-dark.svg": p_logo(ink=PAPER, mark=PAPER),   # 짙은 바탕용: 초록 자리에 흰색
-        ROOT / "apps/web-legacy" / "favicon.svg": p_app(False, 32),
     }
     if "--options" in sys.argv:                                  # 고르지 않은 시안은 달라고 할 때만
         files.update({
@@ -330,7 +296,6 @@ def main() -> None:
     for path, text in files.items():
         path.write_text(text, encoding="utf-8", newline="\n")
         print(path.relative_to(ROOT), len(text))
-    update_pages()
     if "--png" in sys.argv:
         pngs()
 

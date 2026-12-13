@@ -21,7 +21,7 @@ EXAMPLES = (
     ("guide-04.md", "conditions.example-3.json"),
     ("guide-05.md", "conditions.example-4.json"),
 )
-UNKNOWN = "API 키 없이 도는 모드라서 저장된 예시 가이드(samples/의 지어낸 가이드 4개)만 읽을 수 있어요."
+UNKNOWN = "체험용 예시에서는 예시 가이드만 읽을 수 있어요."
 
 
 def active(ai_ready: bool) -> bool:

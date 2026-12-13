@@ -144,7 +144,7 @@ function onboard() {
     render();
   };
   return h('section', { class: 'onboard', id: 'onboard', 'aria-labelledby': 'onboard-title' },
-    h('h2', { id: 'onboard-title', text: '처음이라면 이렇게 써 보세요' }),
+    h('h2', { id: 'onboard-title', text: '사용 가이드' }),
     h('ol', { class: 'onboard-steps' },
       h('li', { text: `체험단 가이드를 붙여 넣고 "${WEBUI ? '보관함에 저장' : '보관함에 넣기'}"를 눌러요. 마감일과 주요 항목을 읽어 둬요.` }),
       h('li', { text: SOURCE ? '네이버 블로그 글쓰기 화면을 연 채로 "점검하기"를 눌러요.' : '블로그 글쓰기 화면에서 글을 모두 복사해 "내 글" 칸에 붙여 넣어요.' }),
@@ -280,7 +280,7 @@ if (topBand && typeof ResizeObserver === 'function') new ResizeObserver(topSize)
 function render() {
   const mode = $('mode');
   mode.hidden = !Api.mock;
-  mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
+  mode.textContent = '체험용 예시예요.';
   topButtons();
   const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];
   // 늦게 온 응답(열쇠 확인, 보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
@@ -489,7 +489,7 @@ function viewInput() {
     // 쌓인 말투 카드는 칸 아래에 둬요
     VOICE && VOICE.view(),
     // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
-    !ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
+    !ONBOARD_HIDDEN && S.onboarded && button('사용 가이드', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
   ];
   // 두 단추는 종이 밖, 화면 아래에 붙어 있어요 (2026-12-07)
@@ -544,7 +544,7 @@ async function start() {
   } catch (why) {
     return fail(`${why.message}`);
   }
-  if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요.');
+  if (!got) return fail('체험용 예시에서는 예시 가이드만 점검할 수 있어요.');
   if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped,
     scenario: got.scenario || S.scenario, extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
@@ -614,7 +614,7 @@ async function askCheck() {
       : '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';
     const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'choose-check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
-        h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
+        h('strong', { text: 'AI로 확인하기' }), h('br'), help)),
         // 글 설계는 위의 체크와 상관없이 자동으로 받아요. 무엇이 AI로 가는지 여기서 먼저 알려요 (2026-12-06 밤)
         Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,
         S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null],
@@ -749,8 +749,7 @@ function viewDraft() {
   const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
   // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 설계는 "글 설계"에 있어요
   const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-    box || !(WEBUI && WEBUI.draftCheckEmpty) ? Draft.checkView(tools, reader ? readerCard(reader) : null, readerToCheck(reader && reader.got()))
-      : [WEBUI.draftCheckEmpty(), reader ? readerCard(reader) : null]);      // 초안이 없으면 무엇이 생기는지 미리 보여 줘요 (리릭님 화면)
+    Draft.checkView(tools, reader ? readerCard(reader) : null, readerToCheck(reader && reader.got())));
   const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
   // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
   const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
@@ -898,7 +897,7 @@ async function runJudge() {
   } catch (why) {
     if (S.res !== mine) return;
     // 서버가 "너무 자주"라고 답하면 세부 항목 점검을 끄고 까닭을 한 줄 보여 줘요 (2026-12-04 카티 결정). 다시 켜는 것은 블로거가 해요
-    if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }
+    if (tooOften(why)) { S.ai = false; S.aiOff = `AI로 확인하기를 껐어요. ${why.message}`; }
     S.judgeMsg = tooOften(why) ? S.aiOff : why.message;      // 코드로 센 결과는 그대로 둬요
     keepLast(mine.result);
   } finally {
@@ -1026,7 +1025,7 @@ function feedback(kind, id, label, status) {
     try {
       const got = await Api.feedback({ kind, id, label, status });
       box.replaceChildren(h('p', { class: 'hint', 'data-sent': id,
-        text: got.saved ? '받았어요. 고마워요.' : '받았어요. 예시 모드라서 저장하지는 않아요.' }));
+        text: got.saved ? '받았어요. 고마워요.' : '체험용 예시라서 보내지 않았어요.' }));
     } catch (why) {
       box.append(h('p', { class: 'field-err', text: why.message }));
     }

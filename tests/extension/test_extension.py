@@ -34,7 +34,7 @@ from apps.extension import make
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "apps/extension"
-NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
+NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 BANNED = ("살펴봤어요", "분석 결과", "판정", "추출", "인용", "조건", "원문", "정적", "검토", "원고", "보류", "판단")   # docs/plain-words.md
 # 시험에서만 쓰는 공개 키예요 (비밀 값이 아니에요). manifest에 넣으면 확장 ID가 늘 같아서 시험 화면 주소를 알 수 있어요
 TEST_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3npnbL+Me/qRANPr0TSObJOqsckQUd4EKsUUJHKlnwyVEbsn3wCugKHnoPpnV7Ot8ZawNcs"
@@ -108,7 +108,7 @@ class Build(unittest.TestCase):
         for size, name in self.manifest["icons"].items():           # 아이콘 16·32·48·128 (새 로고, 2026-12-02)
             self.assertTrue((self.out / name).exists(), name)
         self.assertEqual(sorted(self.manifest["icons"], key=int), ["16", "32", "48", "128"])
-        self.assertIn('<svg viewBox=', page.split("<!-- 로고: tools/make_logo.py가 넣어요 -->", 1)[1][:20])   # 머리 로고는 그림
+        self.assertIn('<svg viewBox=', page.split("<!-- Helpry 로고 -->", 1)[1][:20])   # 머리 로고는 그림
 
     def test_zip_is_the_folder_and_chrome_can_load_it(self):
         with zipfile.ZipFile(self.zip) as z:
@@ -202,7 +202,7 @@ class Build(unittest.TestCase):
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
             re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", "".join((ROOT / "apps/web-legacy" / n).read_text(encoding="utf-8") for n in ("vault.js",)))))
         self.assertEqual([w for w in BANNED if w in shown], [])
-        self.assertIn("저장하지 않아요", shown)
+        self.assertIn("저장하지 않습니다", shown)
 
 
 def find_browser() -> str | None:

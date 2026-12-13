@@ -162,8 +162,8 @@
     Object.assign(S, { base: noTitle, draft: noTitle.draft_text, pasted: noTitle.draft_text });
     type($('post-title'), two.request.title);
     await openConsent();
-    ok('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', $('ask-ai').tagName === 'DIALOG' && $('ask-ai').open && $('use-ai').checked && !$('use-ai').disabled
-      && $('ask-ai').textContent.includes('세부 항목까지 함께 점검하기') && $('ask-ai').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요.')
+    ok('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "AI로 확인하기"가 기본으로 켜져 있음', $('ask-ai').tagName === 'DIALOG' && $('ask-ai').open && $('use-ai').checked && !$('use-ai').disabled
+      && $('ask-ai').textContent.includes('AI로 확인하기') && $('ask-ai').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요.')
       && !$('ask-ai').textContent.includes('사진') && S.view === 'input' && !$('choose') && document.activeElement === $('check-go'));
     $('check-cancel').click();
     await settle();
@@ -365,12 +365,12 @@
   const stray = () => /(^|[^가-힣\w])(false|null|undefined|NaN)([^가-힣\w]|$)/.test($('main').textContent);
 
   // ── 1. 처음 화면: 두 칸과 아래 막대의 두 단추 ──
-  // 2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 두 단추가 늘 있어요. 숫자 칸은 직접 적는 사진 수 하나예요
+  // 2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 두 단추가 늘 있어요. 숫자 칸은 없어요 (사진 수는 결과 화면에서 물어요. 2026-12-13)
   ok('처음 화면에는 가이드·원고 두 칸이 있고, 아래 막대에 "가이드 지켰는지 점검하기"와 "초안 만들기" 두 단추가 늘 있음',
     all('.pair textarea').length === 2 && all('#choose-bar button').map(b => b.id).join() === 'choose-check,choose-draft' && $('camp-head').contains($('clear-fields'))
     && $('choose-check').textContent === '가이드 지켰는지 점검하기' && $('choose-draft').textContent === '초안 만들기'
     && $('main').lastElementChild === $('choose-bar') && getComputedStyle($('choose-bar')).position === 'sticky' && !$('check')
-    && all('.work input[type="number"], .work select').map(i => i.id).join() === 'post-photos');
+    && all('.work input[type="number"], .work select').length === 0);
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
     all('.pair input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
@@ -430,11 +430,7 @@
       && !q('#vault-sort') && !!q('[data-campaign="cselftest1"] .shelf-more [data-drop]'));
     $('vault-find').value = '';
     $('vault-find').dispatchEvent(new Event('input'));
-    type($('post-photos'), '3');
-    const three = S.extra.photo === 3;
-    type($('post-photos'), '');
-    ok('사진 수는 직접 적는 칸이고, 비우면 모르는 것으로 둠 (0으로 보내지 않음)', three && S.extra.photo === null && !$('post-photos').disabled
-      && $('guide-count').textContent === '0 / 20,000' && $('draft-count').textContent === '0 / 60,000');
+    ok('글자 수 칸은 빈 칸에서 0으로 시작함', $('guide-count').textContent === '0 / 20,000' && $('draft-count').textContent === '0 / 60,000');
     // 2026-12-04 카티 결정: 데이터 탭은 가리고, 사진 설명·팁 설정을 없애서 설정 탭과 점검 설정 단추도 없어요
     ok('데이터 탭·설정 탭·점검 설정 단추가 없음 (사진 설명은 늘 세고 팁은 늘 보여요)', !q('[data-tab="data"]') && !q('[data-tab="settings"]')
       && !$('settings') && !$('opt-captions') && !$('opt-tips') && !$('samples'));
@@ -443,10 +439,10 @@
     ok('아래 막대의 "칸 비우기"를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
     type($('post-title'), '지어낸 제목');
     type($('draft'), '지어낸 내 글 한 줄');
-    type($('post-photos'), '5');
+    S.extra.photo = 5;
     $('clear-fields').click();
-    ok('"칸 비우기"를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
-      && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
+    ok('"칸 비우기"를 누르면 내 글 칸(제목·본문)과 알고 있던 사진 수도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
+      && S.extra.title === '' && S.extra.photo === null && !S.base);
     // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글, 그 아래 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요.
     // 경험 메모 칸은 입력 화면에 없어요 (2026-12-07 카티 결정: 초안 화면의 아래 막대에서만 받아요)
     ok('탭이 없고, 칸 아래에 말투 카드가 접혀 있음. 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
@@ -529,7 +525,7 @@
         && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
       $('ai-notice-ok').click();
       ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
-        await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
+        await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('체험용 예시') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
       {
         // 못 만들었을 때 (2026-12-06): "다시 만들기"를 누르면 이미 본 확인 창 없이 한 번 더 해요
         const realDraft = Api.draft;
@@ -1920,7 +1916,7 @@
   ok('원고를 내려받거나 통째로 복사하는 버튼이 배포 화면에 없음',
     !q('[download]:not([data-cal="ics"])') && !all('button, a').some(b => /내려받|다운로드|JSON/.test(b.textContent)));     // 마감일 일정(.ics)만 빼고
   ok('협찬 문구 예시: 가이드가 정한 문구가 있으면 그 문구, 없으면 고정 문구. 복사 버튼', $('disclosure-example').textContent === (S.res.result.disclosure_example || DISCLOSURE_EXAMPLE) && !!$('copy-disclosure'));
-  ok('하단 고지', q('.notice').textContent === '점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.');
+  ok('하단 고지', q('.notice').textContent === '점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다.');
   ok('아래 안내문은 두 줄 이내이고 자세한 것은 개인정보 안내로', all('.foot p').length <= 2 && !!q('.foot a[href="privacy.html"]'));
   const words = document.body.textContent.replace(q('.notice').textContent, '');
   ok('보장하는 말이 화면에 없음', !/상위\s?노출|노출 보장|준수 보장|보장해|보장돼/.test(words));
@@ -2110,7 +2106,7 @@
     const fromResult = await until(() => !!$('product-ask')) && S.view === 'result';
     await passAll();
     ok('결과 화면의 "이 가이드로 초안 만들기"는 확인 창을 하나씩 지난 뒤 초안 결과 화면을 보여 줌 (예시 모드는 만들 수 없다고 알려 줌)',
-      fromResult && await until(() => S.view === 'draft' && !!$('draft-fail')) && !!$('draft-box') && $('draft-fail').textContent.includes('예시 모드'));
+      fromResult && await until(() => S.view === 'draft' && !!$('draft-fail')) && !!$('draft-box') && $('draft-fail').textContent.includes('체험용 예시'));
     $('back-input').click();
     await settle();
     const keptFields = S.view === 'input' && $('guide').value === S.guide && S.guide.length > 0 && $('draft').value.length > 0;

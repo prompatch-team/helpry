@@ -125,13 +125,6 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .w-card .vault-save { margin-top: 4px; }
 .w-card .vault-save .title-input { flex: 1; min-width: 180px; }
 .w-card .vault-save .quiet { min-height: 42px; border-radius: 12px; border-color: #DCE1E7; font-size: 13px; }
-.photo-field { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; padding-top: 8px; border-top: 1px solid #F0F2F5; font-size: 13px; font-weight: 700; color: #333D4B; }
-.photo-field .num-input {
-  width: 66px; min-height: 38px; height: 38px; padding: 0 8px; text-align: center;
-  border: 1px solid #DCE1E7; border-radius: 12px; background: #FFFFFF; font-size: 14px;
-}
-.photo-field .num-input:focus { border-color: var(--c-promo); box-shadow: 0 0 0 3px rgba(3, 199, 90, .08); outline: none; }
-.photo-field .hint { flex: 1 1 10em; min-width: 0; font-weight: 400; color: #8B95A1; }
 
 /* 두 단추의 아래 막대는 style.css의 .bar예요 (2026-12-07. 확장 패널과 같이 써요) */
 .work > #draft-open { justify-self: start; }
@@ -165,7 +158,7 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .work .voice-more { margin-top: 12px; }
 .work .voice-more > summary { font-size: 13.5px; font-weight: 700; color: #333D4B; min-height: 36px; }
 
-/* ── 아래 막대의 두 단추 (app.js의 chooseBar): 리릭님 단추 모양을 입혀요. 빠른 초안의 "AI 초안 만들기"(.ws-draft-btn)도 같은 초록이에요 ── */
+/* ── 아래 막대의 두 단추 (app.js의 chooseBar): 리릭님 단추 모양을 입혀요. 빠른 초안의 "초안 만들기"(.ws-draft-btn)도 같은 초록이에요 ── */
 .choose-bar #choose-check {
   min-height: 46px; padding: 0 24px; border-radius: 12px; border: 1px solid var(--c-brand); background: var(--c-brand);
   color: #FFFFFF; font-size: 14.5px; font-weight: 700;
@@ -189,6 +182,7 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .draft-head h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 .draft-proof { grid-template-columns: minmax(0, 1.8fr) minmax(300px, .95fr); gap: 24px; margin-top: 0; }
 .draft-proof > .draft-main { min-width: 0; }
+.draft-proof > .draft-main:has(+ aside:empty) { grid-column: 1 / -1; }      /* 초안을 만들기 전: 결과 칸이 비어 있어서 가이드 칸을 넓게 (2026-12-13) */
 .draft-stack { display: grid; gap: 20px; }
 .draft-main .draft-box {
   display: grid; gap: 18px; padding: 28px; border: 1px solid #E5E8EB; border-radius: 18px; background: #FFF;
@@ -251,21 +245,7 @@ button.n.photo {
   background: #3E4847; color: #FFFFFF; font-size: 10.5px; font-weight: 700;
 }
 
-/* 우측 4개 필터 탭 & 상세 패널 */
 .draft-check { display: grid; gap: 14px; align-content: start; }
-.draft-result-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 2px; }
-.result-filter-tab {
-  min-height: 36px; padding: 7px 14px; border: 1px solid #E5E8EB; border-radius: 999px;
-  background: #FFF; color: #333D4B; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
-  transition: all 0.15s ease;
-}
-.result-filter-tab:hover { background: #F6F7F9; }
-.result-filter-tab.active { border-color: var(--c-promo); background: var(--c-promo); color: #FFF; }
-.draft-result-tabs .result-filter-tab { white-space: nowrap; }
-.draft-check .rtab-panel { display: grid; gap: 12px; margin: 2px 0 0; padding: 0; border: 0; background: transparent; }
-.draft-check .rtab-panel h2 { margin: 0; font-size: 15.5px; font-weight: 800; }
-.draft-check .rtab-panel h3 { margin: 8px 0 0; font-size: 14px; }
-.draft-check .rtab-panel > .hint { margin: 0; font-size: 13px; color: #5C6B68; }
 .draft-check > .hint { margin: 4px 0 0; font-size: 12px; color: #7A8885; }
 .draft-check .draft-left { padding: 0; list-style: none; font-size: 13px; display: grid; gap: 10px; }
 /* 초안 결과의 남은 일 칩(app.js·results.js의 묶음 칩): 리릭님 탭 모양을 입혀요. 고르면 초록이에요 */
@@ -408,12 +388,10 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
 .dashboard-search > span:first-child { font-size: 15px; }
 .dashboard-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 13px; }
 .dashboard-search input:focus { box-shadow: none; }
-.dashboard-tone, .dashboard-review { min-height: 38px; padding: 0 14px; border-radius: 12px; font-size: 13px; white-space: nowrap; }
+.dashboard-tone { min-height: 38px; padding: 0 14px; border-radius: 12px; font-size: 13px; white-space: nowrap; }
 .dashboard-tone { border: 1px solid #E5E8EB; background: #FFFFFF; color: #333D4B; }
 .dashboard-tone:hover { background: #F7F8FA; }
 .dashboard-tone strong { margin-left: 4px; color: var(--c-promo); }
-.dashboard-review { border-color: #E5E8EB; background: #FFFFFF; color: var(--c-text); box-shadow: 0 1px 2px rgba(0, 0, 0, .03); }
-.dashboard-review:hover { border-color: #D5DEE8; background: #F7F8FA; }
 .dashboard-quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .dashboard-quick-actions button { display: flex; min-height: 112px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 1px solid transparent; border-radius: 16px; background: #F6F7F9; color: #6B7280; font: inherit; transition: all 0.16s ease; }
 .dashboard-quick-actions button:hover { border-color: #D5DEE8; background: #EEF2F6; color: var(--c-text); transform: translateY(-1px); }
@@ -455,7 +433,7 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
   .dashboard-continue { grid-column: 1 / -1; width: 100%; }
   .dashboard-tools { width: 100%; }
   .dashboard-search { flex: 1 1 100%; }
-  .dashboard-tone, .dashboard-review { flex: 1; min-width: 0; padding-inline: 10px; font-size: 12px; }
+  .dashboard-tone { flex: 1; min-width: 0; padding-inline: 10px; font-size: 12px; }
   .dashboard-quick-actions { gap: 8px; }
   .dashboard-quick-actions button { min-height: 100px; padding: 10px; text-align: center; }
   .dashboard-quick-actions button > strong { font-size: 12px; }

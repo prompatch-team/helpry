@@ -131,7 +131,6 @@ LOCK_NOTES = {
     "cover": "가이드가 대표 사진을 정했어요. 가이드대로 써요",
     "order": "가이드가 글 차례를 정했어요. 가이드대로 써요",
 }
-BLANK_CHECK = "빈칸(○○)은 가서 확인하고 채워 주세요"
 # "가서 확인할 것"에서 가이드의 가게 정보에 이미 있는 것을 빼요 (2026-12-11 카티 결정: 영업시간·웨이팅이 가이드에 있는데 비워 둔 것으로 나왔어요).
 # 가게 정보 종류(packages/extractor/facts.py)마다 to_check 줄에서 알아보는 말이에요. 그 줄의 다른 낱말("주차 위치"의 주차)이 모두 그 종류의 가이드 줄에 있을 때만 빼요.
 # 값은 다른 낱말이 꼭 있어야 해요 ("가격"만으로는 어느 값인지 몰라요)
@@ -448,10 +447,6 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
 
     asked = [unseen(t, ctx) for t in data.get("to_check") or [] if isinstance(t, str)]      # 가이드의 가게 정보에 있는 것은 빼요 (2026-12-11)
     to_check = [ctx.blank(cut(t, 80)) for t in asked if t and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
-    result_text = json.dumps([readers, reasons, click["title"], click["cover_photo"], [x for x in click["first_lines"]["lines"] if x["from"] == "guess"], order],
-                             ensure_ascii=False)
-    if BLANK in result_text and BLANK_CHECK not in to_check:
-        to_check.append(BLANK_CHECK)
     # PromReader (2026-12-05): 인용은 가이드에 있는 것만 넘겨요. 없으면 글 꼴은 업종 참고값, 찾는 때는 기본값이에요
     quote = lambda k: cut(data.get(k), 300) if isinstance(data.get(k), str) and in_guide(data[k], ctx.guide) else None
     typed = typed_for(ctx, data.get("meet"), readers, reasons, click,

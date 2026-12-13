@@ -880,7 +880,7 @@ class ReaderSwitch(unittest.TestCase):
 
 
 class ReaderCardLines(unittest.TestCase):
-    """글 방향 추천 카드의 두 줄 (2026-12-10): 읽을 사람 한 줄과, 초안 결과 화면의 미리보기 첫 두 줄 (results.js)."""
+    """글 설계 카드의 줄: 읽을 사람 한 줄, 복사하는 미리보기, 직접 확인할 것 한 장 (results.js)."""
 
     def js(self, expr: str):
         got = run_js(("analyze.js", "results.js"), expr)
@@ -897,20 +897,13 @@ class ReaderCardLines(unittest.TestCase):
         self.assertEqual(self.js(f"{json.dumps(cases, ensure_ascii=False)}.map(readerWho)"),
                          ["점심시간이 짧은 근처 직장인", "주말에 산책할 동네 주민", "동네 주민 (주말마다 산책해요)", "근처 직장인", "반려견과 나들이하는 사람"])
 
-    def test_preview_follows_the_draft(self):
-        lines = [{"text": "지어낸 가게에서 제공받아 썼어요.", "from": "guide"}, {"text": "[예시] 옛 추천 문장이에요.", "from": "guess"}]
-        top = "지어낸 가게에서 제공받아 썼어요."
-        draft = {"blocks": [{"kind": "text", "text": top, "fixed": True, "parts": [{"text": top, "from": ["guide"], "example": False}]},
-                            {"kind": "text", "text": "안녕하세요 [예시] 첫 문장이에요. 둘째 문장이에요.",
-                             "parts": [{"text": "안녕하세요", "from": ["style"], "example": False},
-                                       {"text": "[예시] 첫 문장이에요.", "from": ["example"], "example": True},
-                                       {"text": "둘째 문장이에요.", "from": ["memo"], "example": False}]}]}
-        got = self.js(f"[previewLines({json.dumps(lines, ensure_ascii=False)}, {json.dumps(draft, ensure_ascii=False)}),"
-                      f" previewLines({json.dumps(lines, ensure_ascii=False)}, null), previewCopy([{{ text: '[예시] 가 [예시] 나' }}, {{ text: '다' }}])]")
-        # 협찬 줄은 추천 그대로, AI 줄 자리(한 줄)는 초안의 인사 다음 첫 문장. 초안이 없으면 추천 그대로. 복사에는 [예시]가 없어요
-        self.assertEqual(got[0], [lines[0], {"text": "[예시] 첫 문장이에요.", "from": "guess"}])
-        self.assertEqual(got[1], lines)
-        self.assertEqual(got[2], "가 나\n다")
+    def test_copied_preview_has_no_example_mark(self):
+        self.assertEqual(self.js("previewCopy([{ text: '[예시] 가 [예시] 나' }, { text: '다' }])"), "가 나\n다")
+
+    def test_things_to_check_read_as_one_sentence(self):
+        """가이드에 없어서 글 설계가 비워 둔 것 (2026-12-13): 이름만 이어 붙이고, 옛 추천의 빈칸 안내는 빼요. 없으면 카드도 없어요."""
+        got = self.js("[['주차', '영업시간'], ['주차'], ['빈칸(○○)은 가서 확인하고 채워 주세요'], []].map(x => (readerToCheck({ to_check: x }) || {}).note || null)")
+        self.assertEqual(got, ["주차, 영업시간은 저희가 확인할 수 없어요. 직접 확인해 주세요", "주차는 저희가 확인할 수 없어요. 직접 확인해 주세요", None, None])
 
 
 class GuideTextInTheRequest(unittest.TestCase):
@@ -1799,7 +1792,7 @@ class AdviceScreen(unittest.TestCase):
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
         self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("(r => r && readerCard(r))(aiReader()),", app)          # 글 방향 추천(PromReader)은 결과 칸 맨 위예요 (2026-12-05)
+        self.assertIn("groupPanel('result', 'rec', got && readerCard(got),", app)          # 글 설계는 그 묶음의 맨 위예요
         self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
         ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
         self.assertIn("Api.mock", ai)

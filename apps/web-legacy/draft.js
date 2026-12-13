@@ -162,7 +162,7 @@ const Draft = (() => {
     const d = made && made.draft, picks = (d && d.title_picks) || [];
     return picks.length && (d.title_mine || titleNow(d).text !== picks[0].text) ? titleNow(d) : null;
   }
-  // 글 방향 추천을 다시 봐서 추천 제목이 바뀌었을 때 (2026-12-12 카티 결정): 고르거나 고친 제목은 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
+  // 글 설계를 다시 봐서 추천 제목이 바뀌었을 때 (2026-12-12 카티 결정): 고르거나 고친 제목은 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
   function retitle(tools, pick) {
     const d = made && made.draft, kept = titleKept(), picks = d && d.title_picks ? pick(kept) : [];
     if (!picks.length) return;
@@ -191,7 +191,7 @@ const Draft = (() => {
     }));
   }
 
-  // 확인 창을 한 번에 하나씩 띄워요 (2026-12-05 카티 결정: 칸이 늘어나는 대신 가운데 뜨는 창으로). 초안·추천 제목·글 방향 추천이 같이 써요.
+  // 확인 창을 한 번에 하나씩 띄워요 (2026-12-05 카티 결정: 칸이 늘어나는 대신 가운데 뜨는 창으로). 초안·추천 제목·글 설계가 같이 써요.
   // 1) 제품·가게 이름: 가이드에서 찾은 이름을 채워 두고, 이 캠페인을 보는 동안 한 번만 물어요 (적어야 다음으로 가요)
   // 2) AI 금지 캠페인이면 금지로 본 가이드 문장과 경고("알겠습니다"), 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
   // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
@@ -232,13 +232,13 @@ const Draft = (() => {
   }
 
   // AI 말투 초안: AI를 한 번 불러요. 확인 창(confirm)을 다 지난 뒤에 app.js가 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
-  // tools: { draft(request) → 초안 결과, event(name), product(), reader() 받은 글 방향 추천, redraw(), keep(초안, 메모) 캠페인에 두기 }
+  // tools: { draft(request) → 초안 결과, event(name), product(), reader() 받은 글 설계, redraw(), keep(초안, 메모) 캠페인에 두기 }
   const DRAFT_BUSY = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
   const readerPart = tools => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
   async function make(card, tools) {
     error = '';
     said = null;
-    busy = tools.prepare ? '읽을 사람과 글 방향을 먼저 잡고 있어요.' : DRAFT_BUSY;
+    busy = tools.prepare ? '글 설계를 먼저 만들고 있어요.' : DRAFT_BUSY;
     tools.redraw();
     const mine = turn;
     try {
@@ -249,7 +249,7 @@ const Draft = (() => {
         busy = DRAFT_BUSY;
         tools.redraw();
       }
-      const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
+      const reader = readerPart(tools);                // 받은 글 설계를 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       // 추천 제목 셋도 보낼 때의 것을 초안에 둬요 (2026-12-11 감자님: 받는 동안이나 뒤에 카드를 다시 만들면 제목 칸과 번호표가 바뀌었어요)
       const picks = tools.titles ? tools.titles() : [];
       const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader, ...sizePart(tools.doc && tools.doc()) }));
@@ -441,9 +441,9 @@ const Draft = (() => {
   }
 
   // 초안 결과 화면의 오른쪽: 남은 일이 칩이에요 (0인 것은 빼요). 칩을 누르면 그 묶음만 보여요 (2026-12-07 카티 결정).
-  // 묶음 (2026-12-13 카티 결정): 본인 경험으로 적을 곳 / 사진 / 직접 확인할 것 / 조언 / 추천. 항목의 묶음은 서버가 준 값(left의 group)이에요.
-  // reader: 글 방향 추천 카드 (app.js가 만들어 넘겨요)
-  function checkView(tools, reader = null) {
+  // 묶음 (2026-12-13 카티 결정): 본인 경험으로 적을 곳 / 사진 / 직접 확인할 것 / 조언 / 글 설계. 항목의 묶음은 서버가 준 값(left의 group)이에요.
+  // reader: 글 설계 카드 (app.js가 만들어 넘겨요)
+  function checkView(tools, reader = null, asks = null) {
     if (!made) return [reader];
     const d = made.draft, redraw = tools.redraw;
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
@@ -452,7 +452,7 @@ const Draft = (() => {
       ? h('li', { 'data-status': same[0].r.status, 'data-rule': same[0].r.rule_id || null }, h('strong', { text: same[0].r.label }), h('br'), same[0].r.note)
       : h('li', { class: 'same-note', 'data-status': 'hold' }, same[0].r.note,
         h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null, text: e.r.label })))))));
-    const where = places(d), shots = photos(d).length, photo = of('photo'), look = of('look'), notes = of('advice');
+    const where = places(d), shots = photos(d).length, photo = of('photo'), look = [...of('look'), ...(asks ? [{ r: { status: 'hold', ...asks } }] : [])], notes = of('advice');      // asks: 글 설계가 비워 둔 것 (results.js의 readerToCheck)
     // 검색 조언 카드. "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요). 서버 카드는 그대로예요
     const cards = (d.advice || []).filter(a => a.group === 'search');
     const tips = cards.length ? h('ul', { class: 'tip-list', id: 'draft-advice' }, cards.map(a => h('li', { class: 'tip', 'data-advice': a.kind }, a.note,
@@ -466,7 +466,7 @@ const Draft = (() => {
       shots || photo.length ? part('photos', `사진 ${shots || photo.length}${shots ? '장' : '개'}`, photo.length ? rows(photo) : h('p', { class: 'line', text: '초안에 표시한 자리에 사진을 넣어 주세요.' })) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
       notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, notes.length ? rows(notes) : null, tips) : null,
-      reader ? ['rec', '추천', reader] : null].filter(Boolean);
+      reader ? ['rec', '글 설계', reader] : null].filter(Boolean);
     return [h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'offscreen', text: '초안을 점검한 결과' }),
       groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),
@@ -476,7 +476,7 @@ const Draft = (() => {
   return { EXAMPLE_MARK, AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
     banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, memo: () => memo, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null), titleKept, retitle,
-    titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 방향 추천의 미리보기 줄이 따라가요 (2026-12-10)
+    titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
     forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; grown = null; banOk = false; banAck = false; nameOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)

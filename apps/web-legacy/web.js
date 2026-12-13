@@ -275,7 +275,7 @@ const PromPatchWeb = (() => {
       ['examples', '바꿀 곳', '생성된 초안에서 내 경험으로 바꿔 쓸 [예시] 문단과 문장 수가 여기에 표시돼요.'],
       ['photos', '사진 자리', '가이드 조건과 본문 흐름에 맞춰 추천된 사진 삽입 위치가 순서대로 표시돼요.'],
       ['manual', '직접 확인할 것', '가이드 필수 조건 중 작성 후 눈으로 직접 확인해야 할 체크리스트가 표시돼요.'],
-      ['recommend', '추천', '이 글을 읽을 독자 유형(PromReader)과 추천 글 방향이 표시돼요.'],
+      ['recommend', '글 설계', '누가 읽을지, 왜 고를지, 어떤 차례로 쓸지 보여 줘요.'],
     ];
     const panel = h('div', { class: 'rtab-panel', id: 'draft-result-panel', role: 'tabpanel' });
     const tabBar = h('div', { class: 'draft-result-tabs', role: 'tablist', 'aria-label': '초안 확인 항목' });

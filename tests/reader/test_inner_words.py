@@ -66,7 +66,7 @@ class InnerWords(unittest.TestCase):
         for line in said:
             self.assertIsNone(reader.find_inner(line), line)
             self.assertTrue(reader.haeyo(line) and len(line) <= 60, line)
-        for line in [*reader.LOCK_NOTES.values(), *(t for _, t in reader.SAY), reader.BLANK_CHECK]:
+        for line in [*reader.LOCK_NOTES.values(), *(t for _, t in reader.SAY)]:
             self.assertIsNone(reader.find_inner(line), line)
 
     def test_ai_text_with_inner_words_is_asked_again_once(self):

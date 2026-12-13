@@ -64,7 +64,7 @@ const S = {
   // 시험 기간 이용 열쇠 (2026-12-05): role은 서버가 알려 준 열쇠 종류(admin·tester, 시험 기간이 아니면 null), locked면 열쇠 창이 떠요.
   // testerOk는 참가 열쇠의 단계별 확인 시험 동의(참·거짓, 아직이면 null). 열쇠와 동의는 이 기기 안에만 둬요
   role: null, locked: false, keyMsg: '', testerOk: null,
-  reader: null,                     // 글 방향 추천 (독자 엔진, #155): { guide, result }. 보관함 캠페인과 같이 이 기기 안에 둬요 (#162). 서버에는 두지 않아요
+  reader: null,                     // 글 설계 (독자 엔진, #155): { guide, result }. 보관함 캠페인과 같이 이 기기 안에 둬요 (#162). 서버에는 두지 않아요
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
@@ -94,7 +94,7 @@ function markChanged(skip = new Set()) {
 const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
 const GUIDE_MAX = 20000;                             // 점검 요청에 같이 보내는 가이드 글의 한도 (be/server.py의 MAX_GUIDE와 같아요)
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
-// 글 방향 추천(#162)은 지금 가이드의 것을 받았을 때만 같이 둬요. 없으면 칸을 넣지 않아서 스위치가 꺼져 있으면 저장이 지금과 같아요
+// 글 설계(#162)은 지금 가이드의 것을 받았을 때만 같이 둬요. 없으면 칸을 넣지 않아서 스위치가 꺼져 있으면 저장이 지금과 같아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), full: S.aiState === 'done',
   edits: clone(S.edits), last: S.last, product: productNow(),
   ...(S.reader && S.reader.guide === S.readGuide ? { reader: S.reader.result } : {}) });
@@ -245,7 +245,7 @@ function openSaved(c, toDraft) {
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '',
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false,
-    // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162). 지금 서버와 판이 다른 옛 추천은 버리고 다시 받아요 (2026-12-11)
+    // 받아 둔 글 설계는 AI를 다시 부르지 않고 그대로 보여 줘요 (#162). 지금 서버와 판이 다른 옛 추천은 버리고 다시 받아요 (2026-12-11)
     reader: c.reader && c.reader.version === READER_VERSION ? { guide: c.guide, result: c.reader } : null });
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
   // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
@@ -532,7 +532,7 @@ async function start() {
     S.request = base.request || base;
     await check();
     if (S.aiState === 'failed') readRest();           // 지난번에 나머지를 못 읽었으면 다시 읽어요
-    else if (S.aiState === 'done') autoReader();      // 글 방향 추천을 못 받아 둔 가이드면 다시 받아요 (받아 뒀으면 부르지 않아요)
+    else if (S.aiState === 'done') autoReader();      // 글 설계를 못 받아 둔 가이드면 다시 받아요 (받아 뒀으면 부르지 않아요)
     return;
   }
   S.busy = 'check';
@@ -604,7 +604,7 @@ const backButton = () => button('입력으로 돌아가기', 'link back-input', 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
 // 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
-const READER_SENDS = '글 방향 추천도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요.';
+const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요.';
 async function askCheck() {
   if (!Api.mock) {
     const useAi = h('input', { type: 'checkbox', id: 'use-ai' });
@@ -615,7 +615,7 @@ async function askCheck() {
     const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'choose-check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
         h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
-        // 글 방향 추천은 위의 체크와 상관없이 자동으로 받아요. 무엇이 AI로 가는지 여기서 먼저 알려요 (2026-12-06 밤)
+        // 글 설계는 위의 체크와 상관없이 자동으로 받아요. 무엇이 AI로 가는지 여기서 먼저 알려요 (2026-12-06 밤)
         Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,
         S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null],
       ok: { label: '점검 시작', id: 'check-go' } });
@@ -665,7 +665,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },
   ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
-// 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 방향 추천이 같이 써요
+// 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 설계가 같이 써요
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
@@ -684,7 +684,7 @@ async function makeDraft() {
   show('draft', 'draft-page-title');
   await Draft.make(VOICE && VOICE.get(), draftTools());
 }
-// 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 방향 추천과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
+// 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 설계과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
 // 좁은 화면에서는 남은 일 칩 → 초안 → 고른 묶음 차례예요 (2026-12-07 카티 결정, 안 2 그림. 전에는 맨 위에 "결과로 바로 가기"가 있었어요): 칩을 누르면 초안 아래의 그 묶음으로 가요.
 // 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
 // ── 초안 → 점검 (2026-12-11 카티 결정. 웹만) ─────────────────────────────────────────────
@@ -747,9 +747,9 @@ function viewDraft() {
   const tools = draftTools();
   const reader = aiReader(true);
   const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
-  // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 방향 추천과 검색 조언은 "추천"에 있어요
+  // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 설계는 "글 설계"에 있어요
   const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-    box || !(WEBUI && WEBUI.draftCheckEmpty) ? Draft.checkView(tools, reader ? readerCard(reader) : null)
+    box || !(WEBUI && WEBUI.draftCheckEmpty) ? Draft.checkView(tools, reader ? readerCard(reader) : null, readerToCheck(reader && reader.got()))
       : [WEBUI.draftCheckEmpty(), reader ? readerCard(reader) : null]);      // 초안이 없으면 무엇이 생기는지 미리 보여 줘요 (리릭님 화면)
   const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
   // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
@@ -806,7 +806,7 @@ async function readRest(clock = null) {
   S.aiState = 'done';
   if (!S.doc.conditions.length) S.aiMsg = '가이드에서 지킬 항목을 찾지 못했어요. 체험단 가이드가 맞는지 확인해 주세요.';
   await check({ quiet: true });
-  if (S.view === 'result' && S.readGuide === guide) autoReader();      // 가이드를 다 읽은 뒤에 글 방향 추천을 자동으로 받아요 (2026-12-06 밤)
+  if (S.view === 'result' && S.readGuide === guide) autoReader();      // 가이드를 다 읽은 뒤에 글 설계를 자동으로 받아요 (2026-12-06 밤)
   if (clock) Api.timing({ first_ms: clock.first, full_ms: Math.round(performance.now() - clock.t0), ai: 'done' });
 }
 
@@ -1095,16 +1095,16 @@ function aiTitle() {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}),
-      ...readerForTitle() });      // 받은 글 방향 추천도 같이 실어요 (#162)
+      ...readerForTitle() });      // 받은 글 설계도 같이 실어요 (#162)
   };
   // 누르면 초안과 같은 확인 창이 하나씩 떠요 (제품 이름 → 금지 경고 또는 가이드 확인). 이 캠페인에서 한 번 지났으면 다시 묻지 않아요
   return typeof Draft === 'object' ? Object.assign(ask, { confirm: () => confirmAi() }) : ask;
 }
-// 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
+// 글 설계 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
 // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정. 아래 autoReader). 금지 캠페인에서는 먼저 경고해요. 적은 키워드("키워드 보기")도 같이 보내요.
 // 받은 결과는 보관함 캠페인과 같이 이 기기 안에 둬요 (#162, 2026-12-04 카티 결정). 가이드가 같으면 다시 부르지 않고, 가이드가 바뀌면 새 캠페인이라 다시 받아요
 const readerGuide = () => S.readGuide || currentGuide();
-// 글 방향 추천에 보내는 키워드: "더 넣고 싶은 키워드"에 적은 것. 키워드 칸은 단추와 같이 없앴어요 (2026-12-06 밤).
+// 글 설계에 보내는 키워드: "더 넣고 싶은 키워드"에 적은 것. 키워드 칸은 단추와 같이 없앴어요 (2026-12-06 밤).
 // 가이드에 키워드 항목이 없고 적은 것도 없으면 제품 이름이 가요. 블로거가 확인 창에서 확인한 이름일 때만이에요 (AI가 키워드를 만들지 않아요.
 // 가이드에서 코드가 찾은 어림 이름은 키워드로 보내지 않아요. 점검에서는 확인 창이 없어서요)
 const guideHasWords = () => S.doc.conditions.some(c => ['title_keyword', 'keyword_count'].includes(c.type)
@@ -1114,15 +1114,15 @@ function readerWords() {
   return name ? { text: name, product: true } : { text: S.extra.mine || '', product: false };
 }
 const readerKeywords = () => readerWords().text.split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
-// 독자 엔진 자동 실행 (2026-12-06 밤 카티 결정. 전에는 "글 방향 추천 받기" 단추를 눌러야 받았어요):
+// 독자 엔진 자동 실행 (2026-12-06 밤 카티 결정. 전에는 "글 설계 받기" 단추를 눌러야 받았어요):
 // 점검하면 가이드를 다 읽은 뒤에, 초안은 만들기 바로 전에 한 번 불러요. 이 가이드의 추천을 받아 뒀으면(이 기기의 캠페인) 다시 부르지 않아요.
 // 받는 중에 또 부르면 같은 요청을 기다려요 (두 번 부르지 않아요). 못 받으면 null이고 까닭 한 줄만 남겨요 (S.readerRun). 점검과 초안은 그대로 이어 가요.
 // 못 받은 것은 두지 않아서, 다음에 점검하거나 초안을 만들 때 다시 불러요. 받는 동안 다른 가이드로 갔으면 그 결과는 버려요.
 // AI 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 경고 창 없이 받지 않고 결과 화면에 한 줄로 알려요 (서버가 금지로 새로 알려 줬을 때도).
 // 경고 창은 초안을 만들 때만 떠요 (making). 초안 확인 창에서 이미 알겠다고 했으면 그대로 받아요.
 // 예시 모드와 스위치가 꺼진 서버에서는 부르지 않아요
-const READER_SAY = { busy: '읽을 사람과 글 방향을 찾고 있어요.', failed: '글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.',
-  often: '요청이 많아서 글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.', declined: 'AI 사용을 막는 가이드라서 글 방향 추천은 받지 않았어요.' };
+const READER_SAY = { busy: '글 설계를 만들고 있어요.', failed: '글 설계를 받지 못했어요.',
+  often: '요청이 많아서 글 설계를 받지 못했어요.', declined: 'AI 사용을 막는 가이드라서 글 설계를 만들지 않았어요.' };
 function autoReader(making = false) {
   if (!S.doc || typeof Draft !== 'object' || !Api.readerOn()) return Promise.resolve(null);      // 예시 모드에서는 스위치 표시가 오지 않아요
   const guide = readerGuide();
@@ -1171,7 +1171,6 @@ function aiReader(held = false) {
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
     own: readerOwn(guide, base),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
-    draft: () => (held ? Draft.current() : null),          // 초안 결과 화면: 미리보기 첫 두 줄이 지금 초안을 따라가요 (2026-12-10)
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     checkTitle: title => draftTools().checkTitle(title) };
 }
@@ -1215,7 +1214,7 @@ function readerSteps(guide, base) {
     } };
 }
 // 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 거기서 나온 것만 읽을 사람과 고를 이유에 보태고, 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요.
-// 고를 이유가 가이드를 옮긴 말뿐이면(reasons_thin) 카드에 한 줄 적는 칸이 나와요. 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
+// 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
 // 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
 function readerOwn(guide, base) {
   const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
@@ -1235,9 +1234,9 @@ function readerOwn(guide, base) {
     next: () => !!(cur() || {}).ownNext,                  // 새 이유가 들어왔고 그 뒤로 초안을 다시 만들지 않았어요
     made: () => !!Draft.current(),
     ready: () => { const f = facts(); return !!cur() && Object.keys(f).length > 0 && sign(f) !== cur().ownUsed; },
-    run: async said => {
+    run: async () => {
       const c = cur(), part = facts();
-      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
+      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(c.card ? { card: c.card } : {}) } });
       if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
       const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
       // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)
@@ -1247,8 +1246,7 @@ function readerOwn(guide, base) {
       if (picked) TITLE_NOW.set(next.click, picked);
       S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part),
         ownNext: !!c.ownNext || JSON.stringify(got.reasons) !== JSON.stringify(c.result.reasons),
-        ownSaid: !found ? '새로 더할 것을 찾지 못해서 그대로 뒀어요.' : !titled ? '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.'
-          : `적은 말에서 나온 것을 더했어요. ${mine ? '고른 제목은 두고 나머지 제목만 바꿨어요.' : '추천 제목도 새로 받았어요.'}` };
+        ownSaid: found ? '글 설계에 반영했어요.' : '새로 더할 내용이 없어요.' };
       // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
       REDONE.set(next, titled && mine ? { ...c.result, click: { ...c.result.click, titles: [...c.result.click.titles, { text: mine.text, marks: [] }] } } : c.result);
       if (titled) Draft.retitle(draftTools(), kept => titlesOf(keepTitle(got, kept)));
@@ -1271,7 +1269,7 @@ document.addEventListener('change', e => {
   const box = e.target.id === 'draft-memo-text' ? $('reader-own-again') : null, reader = box && aiReader(true);
   if (reader) box.hidden = !reader.own.ready();
 });
-// 초안·추천 제목 요청에 싣는 글 방향 추천 (draft-request·title-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
+// 초안·추천 제목 요청에 싣는 글 설계 (draft-request·title-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
 function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
   const who = r && r.readers[0];
@@ -1502,7 +1500,8 @@ function viewResult() {
   // 낚시성 제목·썸네일은 판정하지 않고 항목 하나로만 알려요 (2026-12-02 밤)
   const bait = h('li', { class: 'note-card look hold', id: 'bait-line' }, h('div', { class: 'card-main' }, h('span', { class: 'card-text' },
     h('span', { class: 'label', text: '제목과 대표 사진' }), h('strong', { class: 'say', text: '글 내용과 맞는지 직접 확인해 주세요' }))));
-  const lookCount = look.length + 1;
+  const got = aiReader(), asks = readerToCheck(got && got.got());      // 글 설계가 비워 둔 것도 여기 한 장이에요 (2026-12-13)
+  const lookCount = look.length + 1 + (asks ? 1 : 0);
   // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
   const again = async () => {
     S.error = null;
@@ -1517,7 +1516,7 @@ function viewResult() {
   const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
     photoHolds.length ? { id: 'photo-check', label: `사진에서 확인할 것 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
     adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null,
-    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
+    { id: 'rec', label: '글 설계' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
   const tabs = groupChips('result', '결과 묶음', chips);
 
   return [
@@ -1550,7 +1549,7 @@ function viewResult() {
       proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
       // 오른쪽 칸 (2026-12-07 카티 결정): 칩 → 정확히 보려면 알려 주세요 → 고른 묶음 하나. PC에서는 긴 글을 내려도 따라와요(sticky).
       // 좁은 화면과 확장에서는 "알려 주세요"가 고른 묶음 아래예요: 칩 바로 밑에 고칠 것이 보이게요
-      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 조언(우리 숫자로 본 알림, 검색 조언, 팁) / 추천 / 잘 지킨 것 / 가이드(글 아래에 있던 것)
+      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 조언(우리 숫자로 본 알림, 검색 조언, 팁) / 글 설계 / 잘 지킨 것 / 가이드(글 아래에 있던 것)
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
         tabs,
         matchMedia(STACKED).matches ? null : needs(),
@@ -1563,12 +1562,13 @@ function viewResult() {
           h('ol', { class: 'notes', id: 'photo-check' }, grouped(photoHolds, 'look')))) : null,
         groupPanel('result', 'look', h('section', { class: 'side-group look-fold', id: 'look-fold', 'aria-labelledby': 'look-title' },
           h('h2', { id: 'look-title', text: `직접 확인할 것 ${lookCount}개` }),
-          h('ol', { class: 'notes', id: 'look' }, grouped(look, 'look'), bait))),
+          h('ol', { class: 'notes', id: 'look' }, grouped(look, 'look'), asks ? h('li', { class: 'note-card look hold', id: 'reader-check' }, h('div', { class: 'card-main' }, h('span', { class: 'card-text' },
+            h('span', { class: 'label', text: asks.label }), h('strong', { class: 'say', text: asks.note })))) : null, bait))),
         adviceCount ? groupPanel('result', 'advice', h('section', { class: 'side-group', id: 'advice-list', 'aria-labelledby': 'advice-list-title' },
           h('h2', { id: 'advice-list-title', text: `조언 ${adviceCount}개` }),
           advised.length ? h('ol', { class: 'notes', id: 'advice' }, grouped(advised, 'look')) : null,
           loose.length ? h('ul', { class: 'tip-list', id: 'tips' }, loose.map(([t, i]) => tipItem(t, i, openTip, applySuggest))) : null)) : null,
-        groupPanel('result', 'rec', (r => r && readerCard(r))(aiReader()),
+        groupPanel('result', 'rec', got && readerCard(got),
           titles.length ? h('section', { class: 'side-group recommend', id: 'recommend' }, titleAdvice(titles, openTip, applySuggest, aiTitle())) : null),
         groupPanel('result', 'kept', h('section', { class: 'side-group', id: 'kept-list', 'aria-labelledby': 'kept-title' },
           h('h2', { id: 'kept-title', text: `잘 지킨 것 ${kept.length}개` }),

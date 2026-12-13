@@ -128,7 +128,7 @@ class Engine(unittest.TestCase):
         self.assertNotIn("8,000", text)
         self.assertNotIn("성수동", text)
         self.assertTrue(text.startswith(reader.EXAMPLE))                             # 빈칸이 든 문장은 [예시]예요
-        self.assertIn(reader.BLANK_CHECK, out["to_check"])
+        self.assertFalse([t for t in out["to_check"] if reader.BLANK in t])
         self.assertIn("1,200", reader.Ctx(conds(), {"guide_text": GUIDE}).blank("1,200자"))   # 가이드에 있는 숫자는 그대로예요
 
     def test_things_to_check_get_the_same_word_checks(self):
@@ -279,7 +279,7 @@ class GuideFacts1211(unittest.TestCase):
                            to_check=["운영 시간", "주소 및 연락처", "금요일 대기 여부와 메뉴 구성", "꼬치 메뉴 가격", "콜키지 비용",
                                      "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"]))
         out = run(fake, guide=self.SKEWER, conditions=self.doc(), product_name="별무리양꼬치")
-        self.assertEqual([t for t in out["to_check"] if t != reader.BLANK_CHECK],
+        self.assertEqual(out["to_check"],
                          ["연락처", "메뉴 구성", "꼬치 메뉴 가격", "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"])
         sent = fake.calls[0]["messages"][0]["content"]
         self.assertIn("<guide_facts>", sent)

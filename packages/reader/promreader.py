@@ -86,7 +86,7 @@ SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            #
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
 MEAL = re.compile(r"점심|저녁|아침|브런치|맛집|밥|백반|국밥|식당|카페|커피|디저트|빵|술집|야식|혼밥")
-DEFAULT_CHARS, DEFAULT_PHOTOS, OVER = 600, 5, 50   # 가이드에 없을 때의 글자 수·사진 수, 가이드보다 조금 넘게 (우리 기준)
+DEFAULT_CHARS, DEFAULT_PHOTOS, OVER = 600, 5, 50   # 가이드에도 조건 목록에도 없을 때의 글자 수·사진 수, 가이드보다 조금 넘게 (우리 기준)
 SHARE = {"lead": 8, "middle": 12, "detail": 60, "cons": 8, "end": 12}   # 블록 묶음별 글자 비율 % (우리 기준)
 
 
@@ -208,7 +208,7 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     need = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
     # 초안의 사진 자리와 같은 함수예요. 가이드에 전체 장수가 없으면 대상 사진에 대표 사진 한 장을 더한 수보다는 많게 (대상 장수는 전체 장수가 아니에요)
     photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
-    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
+    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
     _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
     picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]

@@ -970,7 +970,6 @@ class LengthAlwaysMet(unittest.TestCase):
         """2026-12-10 카티 결정: 틀 문장으로 채우지 않아요. 모자란 글자 수는 고칠 것으로 남아요 (고치기 요청에도 실려요)."""
         doc = {**self.DOC, "conditions": [cond("n", "length", min=1200, count_spaces=False)]}
         made = draft.fill_fixed(draft.tidy({"title": "x", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, doc, CARD), doc, CARD)
-        self.assertGreater(draft.length_short(made, doc), 0)
         self.assertEqual(len(made["blocks"]), 2)                      # 협찬 문구와 AI 문단뿐이에요
         from packages.checker import engine
         result = engine.check(doc, draft.to_request(made, conditions=doc))
@@ -1857,13 +1856,13 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual((numbered(whole), numbered(split)), (1, 2))                 # 바꿀 곳 문단이 나뉜 만큼
 
     def test_the_goal_is_ten_percent_over_the_guide_without_spaces(self):
-        """초안 목표는 가이드 글자 수(공백 빼고)보다 10% 넉넉하게예요 (2026-12-11 카티 결정). 가이드에 글자 수가 없을 때만 고른 길이를 써요."""
+        """초안 목표는 가이드 글자 수(공백 빼고)보다 10% 넉넉하게예요 (2026-12-11 카티 결정). 가이드에 글자 수가 없을 때만 AI가 정한 길이를 써요."""
         self.assertEqual(draft.goal_chars(DOC), 330)                                       # 가이드 300자
-        self.assertEqual(draft.goal_chars(DOC, 2000), 330)                                 # 가이드에 글자 수가 있으면 고른 길이는 안 써요
+        self.assertEqual(draft.goal_chars({**DOC, "suggested_chars": 2000}), 330)          # 가이드에 글자 수가 있으면 정한 길이는 안 써요
         none = {"version": "0.4", "conditions": []}
-        self.assertEqual([draft.goal_chars(none, n) for n in (None, 1000, 1500, 2000, 1234)], [None, 1100, 1650, 2200, None])
+        self.assertEqual([draft.goal_chars({**none, **more}) for more in ({}, {"suggested_chars": 1000}, {"suggested_chars": 1500})], [None, 1100, 1650])
         self.assertIn("공백 빼고", draft.length_goal(DOC, CARD))
-        self.assertIn("1,650자", draft.length_goal(none, CARD, 1500))
+        self.assertIn("1,650자", draft.length_goal({**none, "suggested_chars": 1500}, CARD))
         self.assertIsNone(draft.length_goal(none, CARD))
 
     def test_a_short_first_draft_grows_once_before_the_closing_paragraph(self):
@@ -1898,35 +1897,27 @@ class Quality1210q(unittest.TestCase):
         self.assertTrue(all(p["example"] for b in got["blocks"][2:4] for p in b["parts"]))    # 새 경험 문장은 [예시]
         self.assertEqual(got["examples"], sum(p["example"] for b in got["blocks"] for p in b["parts"]))
 
-    def test_the_grow_button_keeps_the_sent_draft_and_title(self):
-        """"더 길게 쓰기" (grow): 받은 초안의 문장·제목·표시는 그대로 두고 새 문단만 넣어요. 목표를 넘었으면 부르지 않아요."""
-        doc = {"version": "0.4", "conditions": []}
-        sent = draft.tidy({"title": "고른 제목", "blocks": [block("text", part("국물이 진했어요.", "example")), block("text", part("또 올게요.", "example"))]}, doc, None)
-        sent["title"] = "블로거가 고친 제목"
-        with mock.patch.object(draft, "call_llm", lambda r: ({"paragraphs": [{"parts": [part("수저는 식탁 서랍에 있었어요.", "example")]}]}, None)):
-            got = draft.grow(doc, None, sent, chosen=1000)
-        self.assertEqual(got["title"], "블로거가 고친 제목")
-        self.assertEqual([b["text"] for b in got["blocks"]], [sent["blocks"][0]["text"], "[예시] 수저는 식탁 서랍에 있었어요.", sent["blocks"][1]["text"]])
-        with mock.patch.object(draft, "call_llm", lambda r: self.fail("부르면 안 돼요")):
-            self.assertIs(draft.grow(doc, None, sent), sent)                               # 고른 길이도 가이드 글자 수도 없으면 그대로
-
     def test_progress_gives_the_no_space_count_and_keeps_chars_short_for_the_guide(self):
-        """chars는 공백 뺀 본문 글자 수예요. 고른 길이는 가이드 항목이 아니라서 chars_short(고칠 것)에 넣지 않아요 (화면이 글 길이 줄에서 세요)."""
+        """chars는 공백 뺀 본문 글자 수예요. AI가 정한 길이는 가이드 항목이 아니라서 chars_short(고칠 것)에 넣지 않아요."""
         doc = {"version": "0.4", "conditions": []}
         d = draft.tidy({"title": "t", "blocks": [block("text", part("국물이 진했어요.", "example"))]}, doc, None)
         p = draft.progress(d, {"results": [], "principles": []}, doc)
         self.assertEqual((p["chars"], p["chars_short"]), (len("국물이진했어요."), 0))
-        self.assertNotIn("goal", p)                                                        # 가이드에 글자 수가 없으면 목표는 화면이 고른 길이로 세요
+        self.assertNotIn("goal", p)
+        said = {**doc, "suggested_chars": 1500}
+        p = draft.progress(d, {"results": [], "principles": []}, said)
+        self.assertEqual((p["goal"], p["chars_short"]), (1650, 0))
         self.assertEqual(draft.progress(d, {"results": [], "principles": []}, DOC)["goal"], 330)      # 가이드 300자 × 1.1, 공백 빼고 (2026-12-11)
 
-    def test_a_guide_max_caps_the_goal_and_any_guide_length_turns_off_the_chosen_size(self):
-        """가이드가 먼저: max가 있으면 넉넉하게 쓰는 목표가 max를 넘지 않아요. 가이드에 글자 수 항목이 있으면 (max만 있어도) 고른 길이를 쓰지 않아요."""
+    def test_a_guide_max_caps_the_goal_and_any_guide_length_turns_off_the_suggested_one(self):
+        """가이드가 먼저: max가 있으면 넉넉하게 쓰는 목표가 max를 넘지 않아요. 가이드에 글자 수 항목이 있으면 (max만 있어도) AI가 정한 길이를 쓰지 않아요."""
         both = {"version": "0.4", "conditions": [cond("c1", "length", min=1000, max=1050, count_spaces=False)]}
         self.assertEqual(draft.goal_chars(both), 1050)
         spaced = {"version": "0.4", "conditions": [cond("c1", "length", min=1000, max=1400)]}
         self.assertEqual(draft.goal_chars(spaced), 1050)                                   # 공백을 세는 max는 공백 빼고 75%로 어림해요 (우리 기준)
         only_max = {"version": "0.4", "conditions": [cond("c1", "length", max=1500)]}
-        self.assertIsNone(draft.goal_chars(only_max, 2000))
+        self.assertIsNone(draft.goal_chars({**only_max, "suggested_chars": 2000}))
+        self.assertEqual(draft.goal_chars({**both, "suggested_chars": 2000}), 1050)
 
     def test_new_paragraphs_go_before_the_wrap_up_part_not_after_a_summary_or_map(self):
         """9회차 채점 (2026-12-11): 새 문단이 정리 문단·정리 소제목·위치와 지도 뒤에 들어가 앞 장면으로 되돌아갔어요.

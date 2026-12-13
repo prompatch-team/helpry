@@ -589,27 +589,24 @@ def length_need(conditions: dict) -> tuple[int, bool] | None:
     return max(found) if found else None
 
 
-SIZE_CHOICES = (1000, 1500, 2000)       # 가이드에 글자 수가 없을 때 블로거가 고르는 길이 (2026-12-11 카티 결정. 공백 빼고)
-
-
 def length_items(conditions: dict) -> list[dict]:
     """가이드의 글자 수 항목 (셀 수 있고 min이나 max가 있는 것)."""
     return [c["params"] for c in conditions.get("conditions") or [] if c.get("type") == "length" and c.get("countable") is not False
             and any(isinstance((c.get("params") or {}).get(k), int) for k in ("min", "max"))]
 
 
-def want_chars(conditions: dict, size: int | None = None) -> int | None:
-    """맞출 글자 수: 가이드 글자 수(가장 큰 min). 가이드에 글자 수 항목이 아예 없을 때만 블로거가 고른 길이. 둘 다 없으면 None."""
+def want_chars(conditions: dict) -> int | None:
+    """맞출 글자 수: 가이드 글자 수(가장 큰 min). 가이드에 글자 수 항목이 아예 없을 때만 가이드를 읽으면서 AI가 정한 길이(suggested_chars, 2026-12-13). 둘 다 없으면 None."""
     need = length_need(conditions)
     if need:
         return need[0]
-    return size if size in SIZE_CHOICES and not length_items(conditions) else None
+    return conditions.get("suggested_chars") if not length_items(conditions) else None
 
 
-def goal_chars(conditions: dict, size: int | None = None) -> int | None:
+def goal_chars(conditions: dict) -> int | None:
     """초안이 넘길 글자 수 (공백 빼고): 맞출 글자 수보다 10% 넉넉하게 (2026-12-11 카티 결정: 블로거가 [예시]를 고치면 글이 줄어요).
     가이드에 max가 있으면 넘지 않아요 (가이드가 먼저)."""
-    want = want_chars(conditions, size)
+    want = want_chars(conditions)
     if not want:
         return None
     goal = want + (want * round(LENGTH_OVER * 100) + 99) // 100
@@ -624,10 +621,10 @@ def nospace_chars(draft: dict, conditions: dict) -> int:
     return rules.Draft(to_request(bare, conditions=conditions)).chars
 
 
-def shape_of(conditions: dict, card: dict | None, size: int | None = None) -> tuple[int, int, int] | None:
+def shape_of(conditions: dict, card: dict | None) -> tuple[int, int, int] | None:
     """넘겨 쓸 글자 수(공백 빼고), 글 문단 수, 한 문장 글자 수. [글자 수]와 [키워드 자리]가 같이 써요.
     문단 수는 #257처럼 글자 수 ÷ PARAGRAPH_CHARS예요 (2026-12-11 3회차: 카드로 구한 문단·문장 수 목표에서 AI가 일찍 멈춰 글자 수가 모자랐어요)."""
-    target = goal_chars(conditions, size)
+    target = goal_chars(conditions)
     if not target:
         return None
     size = ((card or {}).get("sentence_length") or {}).get("median")
@@ -635,14 +632,14 @@ def shape_of(conditions: dict, card: dict | None, size: int | None = None) -> tu
     return target, max(3, min(round(target / PARAGRAPH_CHARS), PARAGRAPHS_MAX)), size
 
 
-def length_goal(conditions: dict, card: dict | None = None, chosen: int | None = None) -> str | None:
+def length_goal(conditions: dict, card: dict | None = None) -> str | None:
     """[글자 수] 규칙: 넘겨 쓸 글자 수와 문단·문장 어림 (2026-12-10 카티 결정: 채움 문장을 없애고 AI가 가이드 글자 수만큼 써요).
-    글자 수는 공백 빼고 세요 (2026-12-11 카티 결정: 가이드 글자 수보다 10% 넉넉하게). chosen: 가이드에 글자 수가 없을 때 블로거가 고른 길이."""
-    shape = shape_of(conditions, card, chosen)
+    글자 수는 공백 빼고 세요 (2026-12-11 카티 결정: 가이드 글자 수보다 10% 넉넉하게)."""
+    shape = shape_of(conditions, card)
     if not shape:
         return None
     target, n, size = shape
-    spaces = "공백 빼고" + ("" if length_need(conditions) else ". 가이드에 글자 수가 없어서 블로거가 고른 길이야. 위의 600자쯤 대신 이 글자 수로 써")
+    spaces = "공백 빼고" + ("" if length_need(conditions) else ". 가이드에 글자 수가 없어서 알맞게 정한 길이야. 위의 600자쯤 대신 이 글자 수로 써")
     # 글자 수는 #257처럼 문단마다 글자 수로 채워요 (2026-12-11 3회차: "본문 전체 M문장" 목표에서 AI가 일찍 멈췄어요).
     # 문장은 카드 길이로 짧게 써요 (2026-12-10 2회차 #6: 문장이 카드보다 길어졌어요)
     return (f"[글자 수] 본문을 {target:,}자 넘게 써 ({spaces} 셈. 소제목, 사진 자리, 협찬 문구, 태그는 빼고 세). "
@@ -654,11 +651,11 @@ PLAN_MIN_MAX = 30       # 키워드 자리 계획에 넣는 가이드 횟수의 
 PLAN_TIMES_MAX = 20     # 한 키워드에 잡는 문단 수의 끝 (우리 기준)
 
 
-def keyword_plan(conditions: dict, card: dict | None = None, chosen: int | None = None) -> str | None:
+def keyword_plan(conditions: dict, card: dict | None = None) -> str | None:
     """[키워드 자리] 규칙: 본문 키워드마다 넣을 글 문단 차례 (2026-12-10 2회차 #1: 틀 문장을 없앤 뒤 횟수가 모자랐어요).
     가이드가 정한 횟수만 잡아요 (2026-12-11 카티 결정. 전에는 한 번 더 잡아서 8회차에 키워드가 몰렸어요). 문단 수는 [글자 수]와 같은 어림이에요.
     키워드가 여럿이면 키워드마다 시작 문단을 하나씩 밀어서 첫 문단에 몰리지 않게 해요 (8회차: 첫 두 문단에 키워드 넷)."""
-    shape = shape_of(conditions, card, chosen)
+    shape = shape_of(conditions, card)
     n = shape[1] if shape else 5
     lines = []
     for c in conditions.get("conditions") or []:
@@ -814,9 +811,9 @@ def keyword_counter(draft: dict, conditions: dict):
     return lambda w: len([s for s in rules.keyword_hits(d, d.text, w) if not rules.in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)])
 
 
-def draft_tokens(conditions: dict, chosen: int | None = None) -> int:
+def draft_tokens(conditions: dict) -> int:
     """max_tokens: 가이드 글자 수가 길면 넉넉하게 (한글 한 글자 ≈ 1토큰 + 문장마다 JSON 칸. 우리 어림)."""
-    goal = goal_chars(conditions, chosen)
+    goal = goal_chars(conditions)
     return max(TOKENS_MIN, min(TOKENS_MAX, goal * 3 + 2000)) if goal else TOKENS_MIN
 
 
@@ -910,8 +907,8 @@ def kept_shape(new: dict, previous: dict, cut_blocks: int = 0) -> bool:
 
 def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = None,
                   previous: dict | None = None, model: str | None = None, memo: str | None = None, product: str | None = None,
-                  reader: dict | None = None, guide_text: str | None = None, chosen: int | None = None) -> dict:
-    """Messages API에 보낼 값. chosen: 가이드에 글자 수가 없을 때 블로거가 고른 길이 (SIZE_CHOICES). fix와 previous가 있으면 "고치기"예요: 지난 초안에서 고칠 것만 고쳐 달라고 해요.
+                  reader: dict | None = None, guide_text: str | None = None) -> dict:
+    """Messages API에 보낼 값. fix와 previous가 있으면 "고치기"예요: 지난 초안에서 고칠 것만 고쳐 달라고 해요.
     fix 없이 previous와 memo가 있으면 "메모로 다듬기"예요 (2026-12-06): 지난 초안의 예시 문장을 메모의 경험으로 바꿔 달라고 해요.
     reader: 블로거가 받은 글 방향 추천에서 화면이 고른 것 (#155. 읽을 사람·고를 이유·글 차례). 없으면 지금과 같은 요청이에요.
     guide_text: 가이드 글. 가이드 글 전체는 AI로 보내지 않아요: 가이드가 제목을 정했는지 보고, 코드가 찾은 가게 정보 줄만 보내요 (2026-12-11)."""
@@ -942,10 +939,10 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
         parts.append(NO_CONS_RULE)
     elif asks_cons(conditions, guide_text or ""):
         parts.append(ASK_CONS_RULE)
-    goal = length_goal(conditions, card, chosen)
+    goal = length_goal(conditions, card)
     if goal:
         parts.append(goal)
-    plan = keyword_plan(conditions, card, chosen)
+    plan = keyword_plan(conditions, card)
     if plan:
         parts.append(plan)
     if memo and memo.strip():
@@ -959,7 +956,7 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     name = model_name(model)
     return {
         "model": name,
-        "max_tokens": draft_tokens(conditions, chosen),
+        "max_tokens": draft_tokens(conditions),
         "system": client.cached_system(SYSTEM_PROMPT),
         "messages": [{"role": "user", "content": "\n\n".join(parts)}],
         "thinking": thinking_off(name),
@@ -1745,15 +1742,6 @@ def length_shrank(new: dict, old: dict, conditions: dict, cut_chars: int = 0) ->
     return now < was * (1 - SHRINK_MAX)
 
 
-def length_short(draft: dict, conditions: dict) -> int:
-    """가이드 글자 수에 모자란 글자 수 (점검기로 세요. 점검기와 같은 기준이라서). 글자 수 항목이 없거나 넘으면 0."""
-    if not any(c.get("type") == "length" and c.get("countable") for c in conditions.get("conditions") or []):
-        return 0
-    result = rules.check(conditions, to_request(draft, conditions=conditions))
-    return max([r["expected"] - r["actual"] for r in result["results"] if r.get("unit") == "자" and r["status"] == "missing"
-                and isinstance(r.get("expected"), int) and isinstance(r.get("actual"), int)], default=0)
-
-
 # 부정적인 내용(단점·아쉬운 점)을 쓰지 말라는 가이드 말 (2026-12-10). "숨기지 말고·솔직하게"처럼 쓰라는 말은 빼요
 # ponytail: 낱말 무늬예요 (우리 기준). 돌려 말한 가이드("좋은 점 위주로")는 놓쳐요. 놓치는 것이 보이면 낱말을 늘려요
 NO_CONS = rules.phrases.NO_CONS          # 부정 금지 낱말 묶음은 점검기 한 곳 (2026-12-10 #255)
@@ -2001,10 +1989,10 @@ def progress(draft: dict, result: dict, conditions: dict | None = None) -> dict:
     out = {"items": len(judged), "kept": sum(1 for r in judged if r["status"] == "kept"), "examples": draft["examples"],
            "chars_short": max(short, default=0), "photos": sum(1 for b in draft["blocks"] if b["kind"] == "photo")}
     if conditions is not None:
-        out["chars"] = nospace_chars(draft, conditions)          # 공백 빼고 (2026-12-11). 고른 길이에 모자란 글자는 화면이 세요 (가이드 항목이 아니라서 chars_short·고칠 것에 넣지 않아요)
+        out["chars"] = nospace_chars(draft, conditions)          # 공백 빼고 (2026-12-11)
         goal = goal_chars(conditions)
         if goal:
-            out["goal"] = goal                                     # 공백 뺀 목표 (가이드 글자 수 × 1.1). "○자 모자라요"와 "더 길게 쓰기"는 이것과 chars로 정해요 (2026-12-11 카티 결정)
+            out["goal"] = goal                                     # 공백 뺀 목표 (가이드 글자 수 × 1.1). 가이드에 없으면 AI가 정한 길이 × 1.1
     return out
 
 
@@ -2375,7 +2363,7 @@ def advice(result: dict) -> list[dict]:
 
 def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, previous: dict | None = None,
          model: str | None = None, memo: str | None = None, product: str | None = None, reader: dict | None = None,
-         guide_text: str | None = None, chosen: int | None = None) -> dict:
+         guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
     global last_usage, last_model
@@ -2383,12 +2371,12 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     memo = without_denial(memo)
     name = model_name(model)
     try:
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text, chosen))
+        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
         if why.code != client.AI_REFUSAL or name == FALLBACK_MODEL:
             raise
         name = FALLBACK_MODEL                           # 거절하면 작은 모델로 한 번 더 (2026-11-29 카티 결정)
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text, chosen))
+        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (packages/extractor/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
     last_usage, last_model = usage, name
     # 블로거가 고른 추천 제목이 초안 제목이에요 (2026-12-06 밤 카티 결정. 고르지 않으면 화면이 첫째를 실어요). 처음 만들 때만이고,
@@ -2446,15 +2434,15 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         return draft
     # 처음 초안 (2026-12-11 카티 결정): 넘친 키워드(가이드 횟수 + 1 넘게)는 예시 문장을 빼서 줄이고,
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
-    # 글자 수는 그래도 모자라면 화면의 "더 길게 쓰기" 단추로 해요. 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
+    # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
     total = usage
     trim_keywords(draft, conditions, allow_short=True)
-    goal = goal_chars(conditions, chosen)
+    goal = goal_chars(conditions)
     for only_keywords in (False, True):
         if not ((goal and nospace_chars(draft, conditions) < goal and not only_keywords) or keyword_gaps(draft, conditions)):
             break
         try:
-            draft = grow(conditions, card, draft, memo, product, guide_text, chosen, reader, model=name, only_keywords=only_keywords)
+            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, only_keywords=only_keywords)
         except Exception:        # 이어 쓰기에서 무엇이 잘못돼도 처음 초안은 그대로 돌려줘요
             pass
         total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
@@ -2570,15 +2558,15 @@ def closing_at(blocks: list[dict]) -> int:
 
 
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,
-         chosen: int | None = None, reader: dict | None = None, model: str | None = None, only_keywords: bool = False) -> dict:
+         reader: dict | None = None, model: str | None = None, only_keywords: bool = False) -> dict:
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 가이드 횟수에 모자란 키워드도
     같이 채워요 (2026-12-11 카티 결정). 둘 다 모자라지 않으면 그대로예요. only_keywords면 키워드만 채워요 (글자 수는 키워드 하나에 GROW_KEYWORD_CHARS).
-    "더 길게 쓰기" 단추도 이 함수예요 (서버가 지난 초안을 받아서). 제목은 받은 그대로예요."""
+    제목은 받은 그대로예요."""
     global last_usage, last_model
     last_usage, last_model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     conditions = named(conditions, product)
     memo = without_denial(memo)
-    goal = goal_chars(conditions, chosen)
+    goal = goal_chars(conditions)
     need = keyword_gaps(draft, conditions)
     short = 0 if only_keywords or not goal else goal - nospace_chars(draft, conditions)
     short = max(short, GROW_KEYWORD_CHARS * sum(k for _, k in need))

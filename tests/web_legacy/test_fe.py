@@ -1430,8 +1430,9 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';", code)
         self.assertIn("said = { text: '메모를 반영했어요.' };", code)
-        self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader, ...sizePart(tools.doc && tools.doc()) })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요. 고른 길이는 가이드에 글자 수가 없을 때만 (2026-12-11)
-        self.assertIn("...sizePart(doc), grow: true,", code)                                              # "더 길게 쓰기"는 지금 초안과 grow를 보내요 (2026-12-11)
+        self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요
+        for gone in ("sizePart", "growMore", "자 모자라요", "더 길게 쓰기"):
+            self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13)
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
         self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
         self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
@@ -1450,7 +1451,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertIn("r.version !== READER_VERSION) return null;", read("results.js"))
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; grown = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
         voice = read("voice.js")

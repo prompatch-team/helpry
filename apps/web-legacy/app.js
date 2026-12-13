@@ -24,7 +24,6 @@ const TYPE = {
   banned_terms: '쓰면 안 되는 말', required_phrase: '꼭 넣을 문구', disclosure: '협찬 문구',
   outside_draft: '글 밖에서 확인', judgment: '직접 확인할 것',
 };
-const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
 // mineSet: "키워드 보기"의 다시 세기를 눌렀는지 (누르기 전에만 제품 이름을 채워 둬요)
 const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요

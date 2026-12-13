@@ -486,31 +486,13 @@ function stepConsent(steps, redraw, r) {
     }, { id: 'step-join' }),
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
-// 메모 반영해서 다시 보기 (2026-12-12 카티 결정. app.js의 readerOwn): 접힌 띠 밖, 카드 맨 위예요. 보여 줄 것이 없으면 칸이 없어요.
-// 첫 초안 뒤에 메모나 내 글이 들어오면 단추가 나와요
-function readerOwnBox(own, r) {
-  if (!own || r.version !== READER_VERSION) return null;
-  if (!own.made() && !own.said()) return null;
-  const say = h('p', { class: 'hint', id: 'reader-own-said', role: 'status', tabindex: '-1', text: own.said() });
-  const go = async e => {
-    const b = e.currentTarget;
-    b.disabled = true;
-    say.textContent = '다시 보고 있어요.';
-    try { await own.run(); } catch (err) { say.textContent = err.message; b.disabled = false; }
-  };
-  return h('div', { class: 'reader-own', id: 'reader-own' },
-    h('div', { id: 'reader-own-again', hidden: !own.ready() },
-      button('메모 반영해서 다시 보기', 'quiet', go, { id: 'reader-own-memo' }),
-      h('p', { class: 'hint', text: '가이드, 메모와 점검한 내 글이 AI로 가요.' })), say,
-    own.next() ? h('p', { class: 'hint', id: 'reader-own-next', text: '새 이유는 초안을 다시 만들 때 들어가요.' }) : null);      // 2026-12-13 카티 결정
-}
 // open: 초안 결과 화면이에요. 제목·미리보기·사진은 초안 안에 있어서 첫 화면과 찍을 사진을 빼요 (2026-12-13 카티 결정)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
-function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null, own = null) {
+function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그려요
     const card = el.closest('#reader-card');
-    card.replaceChildren(...tidy(readerResult(got, copy, steps, open, places, names, checkTitle, own)));
+    card.replaceChildren(...tidy(readerResult(got, copy, steps, open, places, names, checkTitle)));
   };
   const bar = stage => stepBar(steps, stage, r, redraw);
   // 단계 하나의 부분: 시험 중(단추가 있음)이면 네모 칸, 아니면 전과 같은 제목과 목록이에요
@@ -575,7 +557,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
   const slots = open ? [] : READER_SLOTS.map(slot).filter(Boolean), shots = open || !t ? [] : t.shots, order = orderLine(t, end);
   // 차례 (2026-12-13 카티 결정): 유형 → 읽을 사람 → 고를 이유 → 첫 화면 → 찍을 사진 → 글 차례. 접는 칸, 까닭, 검색어, 요약 문장은 없어요. 빈 칸은 그리지 않아요
   return [
-    stepConsent(steps, redraw, r), readerOwnBox(own, r),
+    stepConsent(steps, redraw, r),
     t ? part('type', null, readerType(t)) : null,
     part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' },
       r.readers.map((x, i) => h('li', {}, fresh(readerWho(x), before.who), h('strong', { text: i ? '함께 읽을 사람: ' : '가장 많이 읽을 사람: ' }), readerWho(x)))) : null),
@@ -591,7 +573,7 @@ function readerCard(onReader) {
   const done = onReader.got();
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
-  if (done) { box.append(...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle, onReader.own || null))); return box; }
+  if (done) { box.append(...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle))); return box; }
   // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
   const at = onReader.state ? onReader.state() : null;
   if (!at) return null;

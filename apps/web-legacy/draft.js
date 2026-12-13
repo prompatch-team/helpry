@@ -63,7 +63,7 @@ const Draft = (() => {
   const hasMemo = () => !!memo.trim();
   const memoPart = () => (hasMemo() ? { memo: Array.from(memo.trim()).slice(0, MEMO_MAX).join('') } : {});
   const MEMO_HELP = '좋았던 점, 아쉬운 점, 가게나 제품의 특징을 짧게 적어 주세요.';
-  const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';
+  const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';
   const MEMO_NONE = '남은 [예시] 문장이 없어요.';
   // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 메모에 있으면 메모 칸 아래에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
   // 무늬는 서버(packages/draft/draft.py의 DENIAL)와 글자 그대로 같아요 (시험이 대조해요)
@@ -205,7 +205,7 @@ const Draft = (() => {
       banOk = true;
     }
     if (notice && !notice.seen()) {
-      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.'],
+      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.'],
         opener, ok: { label: '알겠어요', id: 'ai-notice-ok' } })) return false;
       await notice.see();
     }
@@ -254,12 +254,12 @@ const Draft = (() => {
     memoNode = null;
     if (!made && !busy && !error) return null;
     const redraw = tools.redraw;
-    // "메모로 다듬기" (2026-12-06 카티 결정): 누를 때만 AI를 한 번 불러요. 지난 초안과 메모를 보내고, 메모와 맞는 예시 문장만 바뀐 초안을 받아요.
+    // "메모로 다듬기" (2026-12-06 카티 결정): 누를 때만 AI를 불러요. 메모로 글 설계를 먼저 다시 보고(tools.again. 2026-12-13 카티 결정),
+    // 새로 나온 고를 이유까지 실어 지난 초안과 메모를 보내요. 다시 보기가 실패해도 다듬기는 이어 가요.
     // 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (다시 연 캠페인의 금지 경고 등). 못 받으면 지난 초안을 그대로 보여 줘요.
     // 다듬는 동안에도 단추를 끄지 않아요 (초점을 잃지 않게 aria-disabled로만 알리고 누름은 무시해요)
     const refine = async () => {
-      const d0 = made.draft;
-      if (busy || !d0.examples) return;
+      if (busy || !made.draft.examples) return;
       if (!hasMemo()) {
         said = { text: '메모를 먼저 적어 주세요.', bad: true };
         redraw();
@@ -273,12 +273,15 @@ const Draft = (() => {
       redraw();
       const mine = turn;
       try {
-        const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
+        const sent = memoPart(), seen = tools.again ? await tools.again(sent.memo) : true;
+        if (mine !== turn) return;
+        const d0 = made.draft;                           // 다시 보기가 추천 제목을 바꿨을 수 있어요
+        const got = await tools.draft(requestOf(card, { ...sent, ...productPart(tools.product()), ...readerPart(tools), previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
         // 제목은 지난 초안 그대로라 고칠 자리와 제목을 다시 본 결과도 그대로예요
         made = { ...made, draft: { ...got, ...titlePart(d0) } };
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
-        said = { text: '메모를 반영했어요.' };
+        said = { text: seen ? '메모를 반영했어요.' : '메모를 반영했어요. 글 설계는 새로 받지 못했어요.' };
         tools.keep(made.draft, memo);
       } catch (why) {
         if (mine !== turn) return;

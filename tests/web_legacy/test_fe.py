@@ -1427,13 +1427,13 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (notice && !notice.seen()) {", code)
         self.assertIn("가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
         # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
-        self.assertIn("notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';", code)
-        self.assertIn("said = { text: '메모를 반영했어요.' };", code)
+        self.assertIn("notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
+        self.assertIn("const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';", code)
+        self.assertIn("said = { text: seen ? '메모를 반영했어요.' : '메모를 반영했어요. 글 설계는 새로 받지 못했어요.' };", code)
         self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요
         for gone in ("sizePart", "growMore", "자 모자라요", "더 길게 쓰기"):
             self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
+        self.assertIn("requestOf(card, { ...sent, ...productPart(tools.product()), ...readerPart(tools), previous: { title: d0.title, blocks: d0.blocks } })", code)
         self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
         self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
         for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):

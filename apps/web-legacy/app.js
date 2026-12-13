@@ -648,7 +648,7 @@ async function draftAndPrint(request) {
 // retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
 // doc: 초안 점검을 네 묶음으로 나눌 때 조건(사진 조건인지)을 찾아요 (2026-12-08)
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: productNow, doc: () => S.doc,
-  event: name => { if (name === 'draft_make' && S.reader) S.reader.ownNext = false; return Api.event(name); },      // 새 초안에는 새 이유가 실려 갔어요 (readerOwn의 next)
+  event: name => Api.event(name), again: reviewMemo,
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // titles: 받은 추천의 제목 셋 (2026-12-06 밤). 초안의 제목 칸에서 하나 골라요. 추천이 없거나 가이드가 제목을 정했으면 비어 있어요
   titles: () => titlesOf(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
@@ -1144,15 +1144,17 @@ function aiReader(held = false) {
   if (!S.doc || typeof Draft !== 'object') return null;
   const guide = readerGuide();
   if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
-  // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
-  const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
-  const base = () => { const w = sentWords() || readerKeywords(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
-  return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
+  return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, () => readerBase(guide)),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
-    own: readerOwn(guide, base),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     checkTitle: title => draftTools().checkTitle(title) };
+}
+// 다시 만들기와 다시 보기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
+function readerBase(guide) {
+  const sent = S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null;
+  const w = sent || readerKeywords();
+  return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -1193,48 +1195,28 @@ function readerSteps(guide, base) {
       return got;
     } };
 }
-// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 거기서 나온 것만 읽을 사람과 고를 이유에 보태고, 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요.
-// 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
-// 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
-function readerOwn(guide, base) {
-  const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
-  // 내 글은 점검 결과 화면에서만, 우리가 만든 초안에 없는 문장만 보내요 (AI가 쓴 문장이 블로거의 사실이 되지 않게)
-  const facts = () => {
-    const d = Draft.current();
-    if (!d) return {};
-    const lines = text => String(text || '').split(/\n+|(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
-    const ours = new Set(lines(Draft.textOf(d)).map(s => s.replace(/\s+/g, '')));
-    const memo = Draft.memo().trim();
-    const post = S.view === 'result' && S.res ? lines(S.res.request.draft_text).filter(s => !s.includes('[예시]') && !ours.has(s.replace(/\s+/g, ''))).join('\n').slice(0, 20000) : '';
-    return { ...(memo ? { memo } : {}), ...(post ? { post } : {}) };
-  };
-  const sign = f => JSON.stringify([f.memo || '', f.post || '']);
-  return {
-    said: () => (cur() || {}).ownSaid || '',
-    next: () => !!(cur() || {}).ownNext,                  // 새 이유가 들어왔고 그 뒤로 초안을 다시 만들지 않았어요
-    made: () => !!Draft.current(),
-    ready: () => { const f = facts(); return !!cur() && Object.keys(f).length > 0 && sign(f) !== cur().ownUsed; },
-    run: async () => {
-      const c = cur(), part = facts();
-      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(c.card ? { card: c.card } : {}) } });
-      if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
-      const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
-      // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)
-      const titled = found && JSON.stringify(titlesOf(got)) !== JSON.stringify(titlesOf(c.result));
-      const picked = TITLE_NOW.get(c.result.click), mine = picked && picked.text ? picked : Draft.titleKept();
-      const next = titled ? keepTitle(got, mine) : got;
-      if (picked) TITLE_NOW.set(next.click, picked);
-      S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part),
-        ownNext: !!c.ownNext || JSON.stringify(got.reasons) !== JSON.stringify(c.result.reasons),
-        ownSaid: found ? '글 설계에 반영했어요.' : '새로 더할 내용이 없어요.' };
-      // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
-      REDONE.set(next, titled && mine ? { ...c.result, click: { ...c.result.click, titles: [...c.result.click.titles, { text: mine.text, marks: [] }] } } : c.result);
-      if (titled) Draft.retitle(draftTools(), kept => titlesOf(keepTitle(got, kept)));
-      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
-      render();
-      const say = $('reader-own-said');
-      if (say) say.focus();
-    } };
+// "메모로 다듬기"의 앞 단계 (2026-12-13 카티 결정. 전에는 "메모 반영해서 다시 보기" 단추): 메모에서 나온 것만 읽을 사람과 고를 이유에 보태고,
+// 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요. 다듬기가 새 이유를 실어 가요 (readerForDraft).
+// 추천이 없거나 같은 메모를 이미 봤으면 부르지 않아요. 못 받으면 false이고 지난 추천 그대로예요 (다듬기는 이어 가요).
+// 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요
+async function reviewMemo(memo) {
+  const guide = readerGuide(), c = S.reader;
+  if (!c || c.guide !== guide || c.seenMemo === memo || c.result.version !== READER_VERSION || !Api.readerOn()) return true;
+  let got;
+  try { got = await askAi(Api.reader, { ...readerBase(guide), version: '0.4', again: { keep: c.result, memo, ...(c.card ? { card: c.card } : {}) } }); } catch { return false; }
+  if (S.reader !== c) return false;                     // 그 사이 다른 가이드로 갔거나 추천이 바뀌었어요
+  const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
+  // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)
+  const titled = found && JSON.stringify(titlesOf(got)) !== JSON.stringify(titlesOf(c.result));
+  const picked = TITLE_NOW.get(c.result.click), mine = picked && picked.text ? picked : Draft.titleKept();
+  const next = titled ? keepTitle(got, mine) : got;
+  if (picked) TITLE_NOW.set(next.click, picked);
+  S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, seenMemo: memo };
+  // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
+  REDONE.set(next, titled && mine ? { ...c.result, click: { ...c.result.click, titles: [...c.result.click.titles, { text: mine.text, marks: [] }] } } : c.result);
+  if (titled) Draft.retitle(draftTools(), kept => titlesOf(keepTitle(got, kept)));
+  if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+  return true;
 }
 // 다시 본 추천의 제목 셋: 블로거가 고르거나 고친 제목(kept)이 첫째이고 나머지 자리만 새 제목이에요. 질문형은 하나만 맨 뒤에 둬요. kept가 없으면 받은 그대로예요
 function keepTitle(r, kept) {
@@ -1244,11 +1226,6 @@ function keepTitle(r, kept) {
   const marks = kept.marks.map(p => [kept.text.indexOf(p), p.length]).filter(([at]) => at >= 0).map(([start, n]) => ({ start, end: start + n }));
   return { ...r, click: { ...r.click, title: { ...r.click.title, text: (marks.length ? '[예시] ' : '') + kept.text }, titles: [{ text: kept.text, marks }, ...more] } };
 }
-// 메모를 적으면 단추가 나와요 (화면을 다시 그리지 않고 보이기만 바꿔요)
-document.addEventListener('change', e => {
-  const box = e.target.id === 'draft-memo-text' ? $('reader-own-again') : null, reader = box && aiReader(true);
-  if (reader) box.hidden = !reader.own.ready();
-});
 // 초안 요청에 싣는 글 설계 (draft-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
 function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;

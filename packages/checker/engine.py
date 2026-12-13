@@ -163,6 +163,7 @@ class Draft:
         self.req = request
         # 태그 칸까지 세는 방식의 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
         self.exact_words: set[str] = set()
+        self.found: dict[tuple[str, str], list] = {}  # 키워드마다 찾은 자리 (keyword_spots). 조건 여럿이 같은 키워드를 물어도 한 번만 찾아요
         self.title_locked = False                    # 가이드가 제목을 정했는지 (check가 title_lock으로 채워요)
         # 자모가 나뉜 한글(NFD)은 합친 글자(NFC)로 바꿔 찾고 세요. 길이가 달라지니 원래 위치로 돌아갈 표를 둬요.
         self.title, self.title_map = nfc(request.get("title"))      # 제목 None = 모름
@@ -694,6 +695,14 @@ def body_front_note(d: Draft, spans: list[dict]) -> str:
 FREE_EMPTY = "자율 키워드를 적어 주시면 함께 셀게요"
 
 
+def keyword_spots(d: Draft, field: str, text: str, word: str) -> list[tuple[dict, bool]]:
+    """키워드를 찾은 자리와, 그 자리가 글 속 #태그 안인지."""
+    if (field, word) not in d.found:
+        tagged = "#" in text
+        d.found[field, word] = [(span(field, s, s + len(word)), tagged and in_hashtag(text, s)) for s in find_all(text, word)]
+    return d.found[field, word]
+
+
 def rule_keyword_count(c, p, d):
     need = number(p["min"])
     if p.get("free") is True and not p.get("keywords"):
@@ -705,7 +714,7 @@ def rule_keyword_count(c, p, d):
     texts, unknown = fields(d, p.get("scope", "body"))
     # 본문에 직접 쓴 #해시태그 안의 키워드도 본문 횟수에 세요 (2026-11-27 카티 결정). 맨 아래 태그 칸은 원고(draft_text)에
     # 없어서(서식) 또는 보기 화면 줄 빼기로(글자만) 세지 않아요. 결과에는 "본문 글 N번 + 해시태그 M번"으로 나눠 보여 줘요.
-    found = {k: [(span(f, s, s + len(k)), in_hashtag(t, s)) for f, t in texts for s in find_all(t, k)] for k in keywords}
+    found = {k: [x for f, t in texts for x in keyword_spots(d, f, t, k)] for k in keywords}
     per = {k: [s for s, _ in v] for k, v in found.items()}
     tags = {k: sum(tag for _, tag in v) for k, v in found.items()}
 

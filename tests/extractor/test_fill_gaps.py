@@ -318,7 +318,7 @@ class Fill(unittest.TestCase):
                 (c,) = doc["conditions"]
                 self.assertEqual((c["type"], c["label"], c["countable"], c["source"]), ("judgment", "글자 수 1,500자 이상 (권장)", False, "rule"))
                 self.assertEqual(c["params"], {"question": "권장 글자 수(1,500자 이상)를 채웠는가", "unverified": True})
-                self.assertFalse(ex._ai_judgment(c))
+                self.assertFalse(ex.ai_judgment(c))
                 request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "후기", "draft_text": "짧은 글이에요.",
                            "photo_count": 3, "video_count": 0, "has_map": None, "links": [], "hashtags": [], "media": []}
                 self.assertEqual(engine.check(doc, request)["results"][0]["status"], "hold")

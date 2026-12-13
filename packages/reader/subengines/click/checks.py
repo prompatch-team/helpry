@@ -54,9 +54,8 @@ def click_text(click: dict) -> str:
 
 
 # 미리보기에 고를 이유 (#180, 2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 가설이 고를 고를 이유의 낱말이 없으면 까닭을 붙여 한 번 다시 불러요.
-# 그래도 없으면 받은 줄을 그대로 쓰고 미리보기 칸 아래에 알려요 (못 넘은 기준으로 세지 않아요: common.build가 이 까닭은 빼요)
+# 그래도 없으면 받은 줄을 그대로 써요 (못 넘은 기준으로 세지 않아요: common.build가 이 까닭은 빼요)
 PREVIEW_REASON = "미리보기 고를 이유"
-PREVIEW_REASON_NOTE = "미리보기에 고를 이유가 안 보여요. 직접 봐 주세요"
 
 
 def missing_reason(data: dict, ctx: common.Ctx, reasons: list[dict]) -> str | None:
@@ -254,7 +253,7 @@ RECHECK_SAY = {
     "efficacy": ("제목의 효능을 단정하는 말", "missing", "제목에 효능을 단정하는 말이 있어요. 빼 주세요."),
     "disease": ("제목의 병이나 치료를 말하는 표현", "missing", "제목에 병이나 치료를 말하는 표현이 있어요. 빼 주세요."),
     "body": ("제목의 몸이 바뀐다는 말", "missing", "제목에 몸이 바뀐다는 말이나 약과 견주는 말이 있어요. 빼 주세요."),
-    "bait": ("제목의 과장해 보이는 말", "hold", "제목에 과장해 보일 수 있는 말이 있어요. 이 기준은 우리 기준이에요."),
+    "bait": ("제목의 과장해 보이는 말", "hold", "제목에 과장해 보일 수 있는 말이 있어요."),
     "benefit": ("제목의 가이드에 없는 혜택", "hold", "제목에 가이드에 없는 혜택 말이 있어요. 맞는지 봐 주세요."),
 }
 
@@ -269,7 +268,7 @@ def recheck(title: str, ctx: common.Ctx) -> list[dict]:
     for group in title_musts(ctx):
         if not any(common.squeeze(w) in flat for w in group):
             out.append({"code": "keyword", "label": "제목 키워드", "status": "missing" if by_guide else "hold",
-                        "note": f"제목에 '{group[0]}'{common.josa(group[0], '이가')} 없어요. 넣어 주세요." + ("" if by_guide else " 이 기준은 우리 기준이에요.")})
+                        "note": f"제목에 '{group[0]}'{common.josa(group[0], '이가')} 없어요. 넣어 주세요."})
     for code in (common.bad_words(title, ctx), "body" if BODY_CHANGE.search(ctx.without_names(title)) else None):
         if code in RECHECK_SAY:
             label, status, note = RECHECK_SAY[code]
@@ -288,8 +287,7 @@ def preview(data: dict, ctx: common.Ctx) -> dict:
         text = ctx.blank(common.cut(raw, 80))
         if text and common.haeyo(text) and not common.bad_words(text, ctx) and not common.who_guess(text, ctx):
             lines.append({"text": (common.EXAMPLE if common.is_example(ctx.without_names(text)) else "") + text, "from": "guess"})
-    note = SPONSOR_FULL if not ctx.free_lines else None if len(lines) == PREVIEW_LINES else "알맞은 둘째 줄을 만들지 못했어요. 직접 써 주세요"
-    return {"lines": lines, "locked": False, "note": note}
+    return {"lines": lines, "locked": False, "note": None if ctx.free_lines else SPONSOR_FULL}
 
 
 # 아래 check_* 는 common.problems가 정해진 차례로 불러요 (맨 앞 까닭이 화면 말이 돼서 차례가 곧 결과예요)
@@ -352,18 +350,14 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
     return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
 
 
-def build(data: dict, ctx: common.Ctx, reasons: list[dict] | None = None) -> dict:
-    """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요.
-    reasons(결과에 남는 것)를 주면 미리보기에 고를 이유가 없을 때 칸 아래에 알려요 (#180)."""
+def build(data: dict, ctx: common.Ctx) -> dict:
+    """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     titles = [] if ctx.locked["title"] else recommended(data, ctx)
     first = (first_of(titles) if titles
              else common.slot("", ctx, ctx.locked["title"], title=True))
-    lines = preview(data, ctx)
-    if lines["note"] is None and any(x["from"] == "guess" for x in lines["lines"]) and missing_reason(data, ctx, reasons or []):
-        lines["note"] = PREVIEW_REASON_NOTE
     click = {"title": first, "titles": titles,
-             "first_lines": lines,
+             "first_lines": preview(data, ctx),
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",
                                         ctx, ctx.locked["cover"], mark=False)}
     return click

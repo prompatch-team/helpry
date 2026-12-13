@@ -2,7 +2,7 @@
 //
 // 지키는 선 (extension/README.md):
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
-//   받은 글 방향 추천(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
+//   받은 글 설계(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
 //   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요),
 //   마지막으로 만든 초안 하나와 그 아래에 적은 경험 메모(2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워지고 내보내져요).
 // - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
@@ -95,9 +95,9 @@ const PromPatchVault = (() => {
     fileNote = '파일로 내보냈어요. 가이드와 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요.';
     render();
   }
-  // 글 방향 추천(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
+  // 글 설계(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
   // 옛 추천(0.1)도 받아요: PromReader 줄과 미리보기 첫 두 줄 없이 그려요 (2026-12-05). 지금 서버가 내는 0.3도 받아요 (2026-12-10)
-  const readerOk = r => !!r && ['0.1', '0.2', '0.5'].includes(r.version) && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
+  const readerOk = r => !!r && ['0.1', '0.2', '0.6'].includes(r.version) && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
     && !!r.click && !!r.read_to_end && Array.isArray(r.read_to_end.order) && Array.isArray(r.to_check) && !!r.hypothesis;
   // 가져온 캠페인은 아는 칸만 남겨요 (모양이 다르면 버려요)
   function fromFile(c) {

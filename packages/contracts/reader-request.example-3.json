@@ -6,7 +6,7 @@
     "said": "들기름에 무친 묵은지",
     "memo": "창가 자리가 조용했음\n주차는 불편",
     "keep": {
-      "version": "0.5",
+      "version": "0.6",
       "readers": [
         {
           "who": "근처 직장인",
@@ -69,8 +69,8 @@
           {
             "axis": "shape",
             "side": "story",
-            "title": "이 독자에게 맞는 글 꼴",
-            "label": "겪어 본 듯이",
+            "title": "글 구성",
+            "label": "경험 위주",
             "by": "ai",
             "say": "가이드와 업종을 보고 골랐어요",
             "quote": null

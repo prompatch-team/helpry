@@ -1,5 +1,5 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "stage": "find",
   "flagged": [
     1
@@ -11,7 +11,7 @@
       "tip_id": "photo-face",
       "kind": "photo_face",
       "label": "사진 속 얼굴",
-      "note": "AI 참고: 2번째 그림에 얼굴이 보여요. 올려도 되는지 확인해 주세요. 누구인지는 보지 않아요",
+      "note": "2번째 그림에 얼굴이 보여요. 올려도 되는지 확인해 주세요",
       "draft_spans": []
     }
   ]

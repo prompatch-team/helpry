@@ -91,10 +91,7 @@ SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            #
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
 MEAL = re.compile(r"점심|저녁|아침|브런치|맛집|밥|백반|국밥|식당|카페|커피|디저트|빵|술집|야식|혼밥")
-AURA = re.compile(r"분위기|감성|뷰|전망|야경|풍경|노을|숲|바다|정원|인테리어|특별|기념|야외|프라이빗|아늑|고즈넉|한적|조용|포토|테라스|루프탑|오션|향기|무드")
-DETAIL = re.compile(r"자세히|상세|꼼꼼")
-SKIM_BELOW, FULL_FROM = 600, 1500                  # 훑기·끝까지를 뒤집는 가이드 글자 수 (우리 기준)
-DEFAULT_CHARS, DEFAULT_PHOTOS, OVER = 600, 5, 50   # 가이드에 없을 때의 글자 수·사진 수, 가이드보다 조금 넘게 (우리 기준)
+DEFAULT_CHARS, DEFAULT_PHOTOS, OVER = 600, 5, 50   # 가이드에도 조건 목록에도 없을 때의 글자 수·사진 수, 가이드보다 조금 넘게 (우리 기준)
 SHARE = {"lead": 8, "middle": 12, "detail": 60, "cons": 8, "end": 12}   # 블록 묶음별 글자 비율 % (우리 기준)
 
 
@@ -174,55 +171,26 @@ def say(axis: str, side: str, by: str, text: str, quote: str | None = None) -> d
     return {"axis": axis, "side": side, "title": title, "label": names.AXES[axis][side][1], "by": by, "say": text, "quote": quote}
 
 
-def axes(ind: dict, conditions: dict, guide: str, words: list[str], reason: str, ai: dict) -> list[dict]:
-    """네 축을 정해진 차례로: 고르는 기준 → 찾는 때 → 읽는 법 → 글 꼴. 화면에 보일 까닭 한 줄을 같이 만들어요.
-    까닭은 블로거가 바로 알아듣는 말로만 써요 (2026-12-12, 테스터 의견: "쓰임 쪽", "끼니 말"을 못 알아들었어요. inner_words.py의 말은 쓰지 않아요).
-    우리가 어림한 것은 "~로 봤어요"로 말해요."""
-    if not reason:
-        value = say("value", "worth", "code", "고를 이유를 아직 못 찾아서 실속으로 뒀어요")
-    elif AURA.search(reason):
-        value = say("value", "aura", "code", "고를 이유가 분위기나 특별한 점이에요")
-    else:
-        value = say("value", "worth", "code", "고를 이유가 실제로 도움이 되는 점이에요")
+# 축마다 고를 수 있는 값과, AI 답을 못 썼을 때만 두는 값 (글 꼴은 업종에서 흔한 꼴)
+SIDES = {"read": ("skim", "full"), "time": ("now", "save"), "value": ("worth", "aura"), "shape": ("story", "criteria")}
+SPARE = {"read": "full", "time": "save", "value": "worth"}
 
-    joined = " ".join(words)
-    if ind["meet"] != "visit":
-        side, why = "save", "받아서 쓰는 거라 미리 찾아 저장해 둘 사람으로 봤어요"
-    elif ind["kind"] in SAVE_KINDS:
-        side, why = "save", "미리 알아보고 정하는 것이라 저장해 둘 사람으로 봤어요"
-    elif rules.REGION.search(joined) or MEAL.search(joined):
-        side, why = "now", "키워드를 보면 바로 갈 곳을 찾는 사람으로 봤어요"
-    else:
-        side, why = "save", "키워드에 동네나 식사 이야기가 없어서 미리 찾는 사람으로 봤어요"
-    if ai.get("time") in ("now", "save") and ai["time"] != side and ai.get("time_quote"):
-        time = say("time", ai["time"], "ai", "가이드 문장을 보고 정했어요", ai["time_quote"])
-    else:
-        time = say("time", side, "code", why)
 
-    chars = mins(conditions, "length")
-    if chars is None:
-        read = say("read", "skim", "code", "가이드에 글자 수가 없어서 빠르게 훑어볼 사람으로 봤어요")
-    elif chars < SKIM_BELOW:
-        read = say("read", "skim", "code", f"가이드가 {chars:,}자라 빠르게 훑어볼 글로 봤어요")
-    elif chars >= FULL_FROM:
-        read = say("read", "full", "code", f"가이드가 {chars:,}자 이상이라 천천히 읽을 글로 봤어요")
-    elif DETAIL.search(guide):
-        read = say("read", "full", "code", "가이드가 자세히 쓰라고 해서 천천히 읽을 글로 봤어요")
-    elif time["side"] == "now":
-        read = say("read", "skim", "code", "바로 정하려는 사람이라 빠르게 훑어볼 것으로 봤어요")
-    else:
-        read = say("read", "full", "code", "미리 알아보는 사람이라 천천히 읽을 것으로 봤어요")
-
-    ref = (INDUSTRY.get(ind["kind"]) or OTHER)[1]
-    if conditions.get("campaign_type") == "기자단":
-        shape = say("shape", "criteria", "rule", "기자단이라 다녀온 것처럼 쓰지 않고 항목을 나눠 소개해요")       # 체험한 것처럼 쓰면 안 돼서예요 (p6)
-    elif ai.get("shape") == ref:
-        shape = say("shape", ref, "ai", "가이드와 업종을 보고 골랐어요")
-    elif ai.get("shape") in ("story", "criteria") and ai.get("shape_quote"):
-        shape = say("shape", ai["shape"], "ai", "가이드 문장을 보고 골랐어요", ai["shape_quote"])
-    else:
-        shape = say("shape", ref, "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요")
-    return [read, time, value, shape]
+def axes(ind: dict, conditions: dict, ai: dict) -> list[dict]:
+    """네 축을 모두 AI가 정해요 (2026-12-13 카티 결정. 전에는 셋을 코드가 낱말로 정했어요). ai는 {축: 값, 축_quote: 가이드 문장}이에요.
+    가이드에 없는 문장은 부르는 쪽이 이미 뺐고(인용만 버려요), AI가 고른 값은 그대로 써요. 기자단만 글 꼴이 정해져 있어요 (체험한 것처럼 쓰면 안 돼서예요, p6)."""
+    out = []
+    for axis, sides in SIDES.items():
+        if axis == "shape" and conditions.get("campaign_type") == "기자단":
+            out.append(say(axis, "criteria", "rule", "기자단이라 다녀온 것처럼 쓰지 않고 항목을 나눠 소개해요"))
+        elif ai.get(axis) in sides:
+            quote = ai.get(f"{axis}_quote") or None
+            out.append(say(axis, ai[axis], "ai", "가이드 문장을 보고 정했어요" if quote else "가이드와 읽을 사람을 보고 정했어요", quote))
+        elif axis == "shape":
+            out.append(say(axis, (INDUSTRY.get(ind["kind"]) or OTHER)[1], "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요"))
+        else:
+            out.append(say(axis, SPARE[axis], "code", "아직 정하지 못해서 흔한 쪽으로 뒀어요"))
+    return out
 
 
 def spread(total: int, n: int) -> list[int]:
@@ -241,11 +209,11 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정)."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
-    plain = [p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject")]
-    subject = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
-    guide_photos = max(plain) if plain else None          # 대상이 정해진 사진 장수는 전체 장수가 아니에요. 그 합보다는 많게 둬요
-    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
-    photos = max(guide_photos or DEFAULT_PHOTOS, subject, 1)
+    guide_photos = any(isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject") for p in counts)
+    need = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
+    # 초안의 사진 자리와 같은 함수예요. 가이드에 전체 장수가 없으면 대상 사진에 대표 사진 한 장을 더한 수보다는 많게 (대상 장수는 전체 장수가 아니에요)
+    photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
+    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
     _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
     picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]
@@ -319,8 +287,13 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         else:
             shots.append({"scene": said[:60], "part": "가이드 사진", "count": 1, "from": "guide", "cover": False})
     scenes = dict(picked)
-    shots += [{"scene": scenes[name], "part": name, "count": n, "from": "industry", "cover": False}
-              for (name, _, _), n in zip(blocks, pics) if n and name in scenes]
+    room = photos - sum(s["count"] for s in shots)        # 찍을 사진을 다 더하면 전체 장수예요 (2026-12-13. 전에는 대상 사진을 전체에 더 얹어 세서 초안의 자리보다 많았어요)
+    if room < 0 and len(shots) > 1 and not locked.get("cover"):
+        shots = [{**shots[1], "cover": True}, *shots[2:]]      # 대상 사진만으로 꽉 차면 그 첫 장이 대표 사진이에요
+    for (name, _, _), n in zip(blocks, pics):
+        if name in scenes and min(n, room) > 0:
+            shots.append({"scene": scenes[name], "part": name, "count": min(n, room), "from": "industry", "cover": False})
+            room -= min(n, room)
     notes = [f"가이드: {said}"[:80] for said in banned][:2] + ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
     if visit:
         notes.append("다른 손님 얼굴이 나오지 않게 찍어요")
@@ -393,9 +366,9 @@ def arrange(typed: dict, names: list[str]) -> dict:
 
 def decide(conditions: dict, guide: str, product: str, words: list[str], locked: dict, meet: str,
            reason: str, cover: str, ai: dict) -> dict:
-    """PromReader 결과 (reader-result의 promreader). ai: {shape, shape_quote, time, time_quote}. 인용은 가이드에 있는 것만 들어와요."""
+    """PromReader 결과 (reader-result의 promreader). ai: 네 축의 값과 인용 (axes). 인용은 가이드에 있는 것만 들어와요."""
     ind = industry(guide, product, words, meet)
-    picked = axes(ind, conditions, guide, words, reason, ai)
+    picked = axes(ind, conditions, ai)
     sides = {a["axis"]: a["side"] for a in picked}
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)

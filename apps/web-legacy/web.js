@@ -140,26 +140,6 @@ const PromPatchWeb = (() => {
   const head = (name, id, title, must) => h('div', { class: `w-head${must ? ' must' : ''}` }, h('span', { class: 'w-ico' }, icon(name)),
     h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }));
 
-  // 사진 수: 블로거가 직접 적는 칸
-  function photoField(draft) {
-    const input = h('input', { type: 'number', id: 'post-photos', class: 'num-input', min: '0', inputmode: 'numeric', 'aria-describedby': 'post-photos-help' });
-    const help = h('p', { class: 'hint', id: 'post-photos-help' });
-    const sync = () => {
-      const counted = !!S.base && S.draft === S.pasted && S.base.input_mode === 'html' && S.base.photo_count != null;
-      input.disabled = counted;
-      input.value = counted ? S.base.photo_count : (S.extra.photo ?? '');
-      help.textContent = counted ? '붙여 넣은 글에서 센 수예요.' : '비워 두면 결과 화면에서 물어봐요.';
-    };
-    input.addEventListener('input', () => {
-      const n = input.value === '' ? NaN : Math.floor(Number(input.value));
-      S.extra.photo = Number.isFinite(n) && n >= 0 ? n : null;
-    });
-    draft.addEventListener('paste', () => setTimeout(sync));
-    draft.addEventListener('input', sync);
-    sync();
-    return h('div', { class: 'photo-field' }, icon('image'), h('label', { for: 'post-photos', text: '사진 수' }), input, h('span', { text: '장' }), help);
-  }
-
   // 가이드 칸 (꼭 넣는 칸)
   const guideCard = p => h('section', { class: 'w-card', 'aria-labelledby': 'guide-label' },
     head('doc', 'guide', '캠페인 가이드', true),
@@ -181,8 +161,7 @@ const PromPatchWeb = (() => {
           h('div', { class: 'w-row' }, h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title),
           h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }),
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),
-          p.read, p.live, p.draftErr,
-          photoField(p.draft))),
+          p.read, p.live, p.draftErr)),
       p.shelf,                                       // 캠페인 보관함: 머리의 "보관함 N개"로 펴고 접어요 (app.js의 shelfBox)
       p.voice];
   }
@@ -207,51 +186,51 @@ const PromPatchWeb = (() => {
       h('section', { class: 'w-card' },
         menuOf(VAULT.files()),
         h('p', { class: 'hint', text: VAULT.keepNote() }),
-        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 우리 서버로 가지 않아요.' })));
+        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
   }
 
-  // 초안이 아직 없을 때 ("빠른 초안 작성" 진입 시): 가짜 초안 대신 실제 백엔드 생성으로 이어지는 빠른 가이드 입력 카드
+  // 초안이 아직 없을 때 (대시보드의 "초안 만들기"로 왔을 때): 가짜 초안 대신 실제 백엔드 생성으로 이어지는 빠른 가이드 입력 카드
+  const NO_DRAFT = '체험용 예시에서는 초안을 만들 수 없어요.';
   function draftEmpty() {
     const sample = typeof Api === 'object' && Api.scenarios ? Api.scenarios[0] : null;
     const err = h('p', { class: 'field-err', id: 'quick-draft-err', role: 'alert',
-      text: Api.mock ? '현재 예시 모드예요. 실제 AI 초안을 만들려면 백엔드 서버 주소로 사이트를 열어 주세요.' : '' });
+      text: Api.mock ? NO_DRAFT : '' });
     const area = h('textarea', {
       id: 'quick-draft-guide',
       class: 'paper-input quick-draft-textarea',
       rows: '8',
       maxlength: String(MAX_GUIDE),
       spellcheck: 'false',
-      placeholder: '체험단 캠페인 가이드를 붙여 넣으면 바로 AI 초안을 만들어요.',
+      placeholder: '캠페인 페이지의 가이드를 처음부터 끝까지 복사해서 붙여 넣으세요.',
     });
     area.value = S.guide || '';
     area.addEventListener('input', () => {      // 입력 칸(app.js의 viewInput)처럼: 골라 둔 캠페인의 가이드를 고치면 새 캠페인이에요. 만들 때 고친 가이드를 읽어 넣어요 (2026-12-09)
       S.guide = area.value;
-      S.formPick = null;
       S.campaign = null;
       err.textContent = '';
     });
 
-    const fillSample = sample ? button('샘플 가이드 채우기', 'quiet', () => {
+    const fillSample = sample ? button('예시 가이드 넣기', 'quiet', () => {
       resetComposer();
       S.view = 'draft';
       S.guide = sample.guide || '';
       area.value = S.guide;
-      err.textContent = Api.mock ? '예시 가이드를 채웠어요. 백엔드 서버 주소로 열면 실제 AI 초안을 만들어요.' : '';
+      err.textContent = Api.mock ? NO_DRAFT : '';
       area.focus();
     }, { id: 'quick-draft-sample' }) : null;
 
-    const createBtn = button('AI 초안 만들기', 'primary ws-draft-btn', () => {
+    const createBtn = button('초안 만들기', 'primary ws-draft-btn', () => {
       if (Api.mock) {
-        err.textContent = '예시 모드에서는 AI 초안을 만들 수 없어요. 백엔드 서버 주소로 열어 주세요.';
+        err.textContent = NO_DRAFT;
         return;
       }
       if (!area.value.trim()) {
-        err.textContent = '먼저 캠페인 가이드를 입력하거나 샘플 가이드를 채워 주세요.';
+        err.textContent = '가이드를 붙여 넣어 주세요.';
         area.focus();
         return;
       }
       if (area.value.replace(/\r\n?/g, '\n').length > MAX_GUIDE) {
-        err.textContent = `가이드는 ${MAX_GUIDE.toLocaleString()}자까지 입력할 수 있어요.`;
+        err.textContent = `가이드는 ${MAX_GUIDE.toLocaleString()}자까지 넣을 수 있어요.`;
         area.focus();
         return;
       }
@@ -262,43 +241,16 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'draft-stack' },
       h('section', { class: 'draft-box quick-draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title' },
         h('div', { class: 'draft-box-head' },
-          h('h2', { id: 'draft-box-title', text: '초안' }),
-          h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: 'AI 초안 준비' })),
-        h('p', { class: 'hint quick-draft-lead', text: '가이드를 입력하고 “AI 초안 만들기”를 누르면 말투 카드를 반영한 초안과 바꿀 곳·사진 자리가 여기에 생성돼요.' }),
+          h('h2', { id: 'draft-box-title', text: '초안' })),
+        h('p', { class: 'hint quick-draft-lead', text: '가이드를 넣고 초안을 만들어 보세요.' }),
         area,
         err,
         h('div', { class: 'quick-draft-actions' }, fillSample, createBtn)));
   }
 
-  function draftCheckEmpty() {
-    let cur = 'examples';
-    const tabsInfo = [
-      ['examples', '바꿀 곳', '생성된 초안에서 내 경험으로 바꿔 쓸 [예시] 문단과 문장 수가 여기에 표시돼요.'],
-      ['photos', '사진 자리', '가이드 조건과 본문 흐름에 맞춰 추천된 사진 삽입 위치가 순서대로 표시돼요.'],
-      ['manual', '직접 확인할 것', '가이드 필수 조건 중 작성 후 눈으로 직접 확인해야 할 체크리스트가 표시돼요.'],
-      ['recommend', '추천', '이 글을 읽을 독자 유형(PromReader)과 추천 글 방향이 표시돼요.'],
-    ];
-    const panel = h('div', { class: 'rtab-panel', id: 'draft-result-panel', role: 'tabpanel' });
-    const tabBar = h('div', { class: 'draft-result-tabs', role: 'tablist', 'aria-label': '초안 확인 항목' });
-    const paint = () => {
-      const hit = tabsInfo.find(x => x[0] === cur) || tabsInfo[0];
-      tabBar.replaceChildren(...tabsInfo.map(([key, label]) =>
-        button(label, `result-filter-tab${cur === key ? ' active' : ''}`, () => { cur = key; paint(); },
-          { role: 'tab', 'aria-selected': String(cur === key) })));
-      panel.replaceChildren(
-        h('h2', { id: 'draft-check-title', text: hit[1] }),
-        h('p', { class: 'hint', text: hit[2] }));
-    };
-    paint();
-    return h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-label': '초안 확인 결과 미리보기' },
-      tabBar,
-      panel,
-      h('p', { class: 'hint', text: '초안을 생성하면 실제 분석 결과로 바로 채워져요.' }));
-  }
-
   return {
     icon, openGuide,
-    draftEmpty, draftCheckEmpty,      // 초안이 아직 없을 때 초안 화면의 두 칸 (app.js의 viewDraft)
+    draftEmpty,                // 초안이 아직 없을 때의 가이드 칸 (app.js의 viewDraft)
     shelfView: shelf,          // 보관함 칸 (app.js의 shelfBox가 불러서 펴고 접어요)
     tab: () => tab,
     // 처음 화면 (app.js의 viewInput이 불러요)
@@ -410,8 +362,8 @@ function resetComposer() {
   Object.assign(S, {
     view: 'input', guide: '', draft: '', base: null, pasted: null, scenario: null,
     pasteInfo: null, info: null, doc: null, original: null, dropped: [], form: null,
-    picking: false, removed: [], request: null, readGuide: null, aiState: 'idle', aiMsg: '',
-    edits: {}, gone: new Set(), formPick: null, res: null, error: null, busy: '', aiOff: '',
+    request: null, readGuide: null, aiState: 'idle', aiMsg: '',
+    edits: {}, res: null, error: null, busy: '', aiOff: '',
     tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false },
     judging: false, judgeMsg: '', judged: null, last: null, changed: null, reader: null,
     draftStale: false, photo: { state: 'idle' }, photoDone: null, selected: null, campaign: null,

@@ -111,26 +111,6 @@ paths:
             application/json:
               schema: {$ref: "../../packages/contracts/draft-result.schema.json"}
         default: {$ref: "#/components/responses/Problem"}
-  /api/title:
-    post:
-      summary: 추천 제목 받기
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [conditions, request]
-              properties:
-                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
-                request: {$ref: "../../packages/contracts/title-request.schema.json"}
-      responses:
-        "200":
-          description: 제목 결과
-          content:
-            application/json:
-              schema: {$ref: "../../packages/contracts/title-result.schema.json"}
-        default: {$ref: "#/components/responses/Problem"}
   /api/title-check:
     post:
       summary: 고르거나 고친 제목만 코드로 다시 보기 (AI를 부르지 않아요)

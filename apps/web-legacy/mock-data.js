@@ -220,7 +220,7 @@ const MOCK = {
       {
        "id": "c2",
        "type": "disclosure",
-       "label": "협찬 표시 (글 맨 위)",
+       "label": "협찬 문구 (글 맨 위)",
        "countable": true,
        "params": {
         "phrase": null,
@@ -237,7 +237,7 @@ const MOCK = {
     },
     "dropped": [],
     "result": {
-     "version": "0.4",
+     "version": "0.5",
      "summary": {
       "kept": 1,
       "missing": 1,
@@ -251,92 +251,79 @@ const MOCK = {
        "expected": 450,
        "actual": 414,
        "unit": "자",
-       "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기는 빼고 셌어요. 띄어쓰기 포함 550자, 띄어쓰기 빼고 414자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요). 글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요",
-       "draft_spans": []
+       "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기를 뺀 글자 수예요",
+       "draft_spans": [],
+       "group": "fix"
       },
       {
        "condition_id": "c2",
-       "label": "협찬 표시 (글 맨 위)",
+       "label": "협찬 문구 (글 맨 위)",
        "status": "kept",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+       "note": "협찬 문구가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 24
         }
-       ]
+       ],
+       "group": "kept"
       }
      ],
      "principles": [
       {
        "rule_id": "p1",
-       "label": "협찬 표시가 제목이나 글 앞에 있음",
+       "label": "협찬 표시 위치",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-       "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+       "note": "협찬 표시가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 24
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "rule_id": "p2",
-       "label": "애매한 협찬 표현 없음",
+       "label": "협찬 표현",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-       "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-       "draft_spans": []
+       "note": "애매한 협찬 표현이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p4",
-       "label": "바깥 링크가 많지 않음",
+       "label": "바깥 링크",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-       "note": "바깥 링크가 0개예요. 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "바깥 링크가 0개예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p5",
-       "label": "사진에 비해 글이 충분함",
+       "label": "사진과 글의 양",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-       "note": "사진 1장당 글이 약 52자예요. 30자보다 적으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "사진 1장당 글이 약 52자예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p8",
-       "label": "가이드 문장을 그대로 옮긴 곳",
+       "label": "가이드와 같은 문장",
        "status": "kept",
-       "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-       "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "가이드와 똑같은 긴 문장이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       }
      ],
-     "tips": [
-      {
-       "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "grade": "C",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] ○○ ○○ 좋았던 후기"
-       }
-      }
-     ]
+     "tips": []
     }
    },
    "result": {
-    "version": "0.4",
+    "version": "0.5",
     "summary": {
      "kept": 1,
      "missing": 4,
@@ -350,7 +337,7 @@ const MOCK = {
       "expected": 5,
       "actual": 3,
       "unit": "회",
-      "note": "\"전포동 카페\"를 2번 더 넣어 주세요 (지금 3번 · 가이드 5번 이상). 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+      "note": "\"전포동 카페\"를 2번 더 넣어 주세요 (지금 3번 · 가이드 5번 이상)",
       "draft_spans": [
        {
         "start": 33,
@@ -364,7 +351,8 @@ const MOCK = {
         "start": 578,
         "end": 584
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c2",
@@ -373,8 +361,9 @@ const MOCK = {
       "expected": 450,
       "actual": 414,
       "unit": "자",
-      "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기는 빼고 셌어요. 띄어쓰기 포함 550자, 띄어쓰기 빼고 414자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요). 글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요",
-      "draft_spans": []
+      "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기를 뺀 글자 수예요",
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c3",
@@ -383,8 +372,9 @@ const MOCK = {
       "expected": 10,
       "actual": 8,
       "unit": "장",
-      "note": "사진을 2장 더 넣어 주세요 (지금 8장 · 가이드 10장 이상). 적어 주신 사진 수예요",
-      "draft_spans": []
+      "note": "사진을 2장 더 넣어 주세요 (지금 8장 · 가이드 10장 이상)",
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c4",
@@ -393,13 +383,14 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "본문 첫 문단에 있어요",
+      "note": "협찬 문구가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 23
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c5",
@@ -408,8 +399,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "지도를 넣어 주세요. 지도를 넣지 않았다고 알려 주셨어요",
-      "draft_spans": []
+      "note": "지도를 넣어 주세요",
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c6",
@@ -418,8 +410,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "자동으로 세기 어려워요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "이 항목은 저희가 확인할 수 없어요. 직접 확인해 주세요",
+      "draft_spans": [],
+      "group": "look"
      },
      {
       "condition_id": "c7",
@@ -428,8 +421,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "자동으로 세기 어려워요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "이 항목은 저희가 확인할 수 없어요. 직접 확인해 주세요",
+      "draft_spans": [],
+      "group": "look"
      },
      {
       "condition_id": "c8",
@@ -438,63 +432,64 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "사진에 찍혔는지 확인할 수 없어요. 크롬 확장 프로그램에서 확인해 주세요",
+      "draft_spans": [],
+      "group": "photo"
      }
     ],
     "principles": [
      {
       "rule_id": "p1",
-      "label": "협찬 표시가 제목이나 글 앞에 있음",
+      "label": "협찬 표시 위치",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-      "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+      "note": "협찬 표시가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 23
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "rule_id": "p2",
-      "label": "애매한 협찬 표현 없음",
+      "label": "협찬 표현",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-      "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-      "draft_spans": []
+      "note": "애매한 협찬 표현이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p3",
-      "label": "같은 키워드 반복 없음",
+      "label": "키워드 반복",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-      "note": "\"전포동 카페\" 3번이에요. 가이드 숫자(5번)의 2배를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "\"전포동 카페\"를 3번 썼어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p4",
-      "label": "바깥 링크가 많지 않음",
+      "label": "바깥 링크",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-      "note": "바깥 링크가 0개예요. 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "바깥 링크가 0개예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p5",
-      "label": "사진에 비해 글이 충분함",
+      "label": "사진과 글의 양",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-      "note": "사진 1장당 글이 약 52자예요. 30자보다 적으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "사진 1장당 글이 약 52자예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p8",
-      "label": "가이드 문장을 그대로 옮긴 곳",
+      "label": "가이드와 같은 문장",
       "status": "kept",
-      "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-      "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "가이드와 똑같은 긴 문장이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      }
     ],
     "tips": [
@@ -503,7 +498,7 @@ const MOCK = {
       "kind": "keyword_place",
       "condition_id": "c1",
       "label": "넣을 자리 추천: \"전포동 카페\"",
-      "note": "\"전포동 카페\"를 2번 더 넣을 때 표시한 문단에 넣으면 자연스러워요. 지역 이름이나 \"다녀왔\", \"추천\", \"메뉴\" 같은 말이 있는 문단과 첫·끝 문단에서 골랐어요(우리 기준). 같은 키워드가 든 문장 바로 옆은 뺐어요. 문장은 직접 써 주세요. 아래 짧은 틀은 참고용이고 ○○은 직접 채워요",
+      "note": "표시한 문단에 넣으면 자연스러워요",
       "templates": [
        "○○ 찾다가 알게 된 전포동 카페",
        "전포동 카페로 유명한 ○○",
@@ -515,37 +510,9 @@ const MOCK = {
         "end": 339
        }
       ]
-     },
-     {
-      "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "grade": "C",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 전포동 카페 ○○ ○○ 좋았던 후기"
-      }
      }
     ],
-    "keyword_view": {
-     "rows": [
-      {
-       "word": "전포동 카페",
-       "source": "guide",
-       "title": 0,
-       "body": 3,
-       "heads": 0,
-       "tags": 0
-      }
-     ],
-     "unused": [
-      "전포동 카페"
-     ]
-    }
+    "disclosure_example": "업체로부터 음료를 제공받아 작성한 글입니다"
    }
   },
   {
@@ -913,7 +880,7 @@ const MOCK = {
       {
        "id": "c4",
        "type": "disclosure",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "countable": true,
        "params": {
         "phrase": null,
@@ -929,7 +896,7 @@ const MOCK = {
       {
        "id": "c5",
        "type": "link",
-       "label": "링크 삽입",
+       "label": "링크 넣기",
        "countable": true,
        "params": {
         "min": 1,
@@ -991,7 +958,7 @@ const MOCK = {
       {
        "id": "c9",
        "type": "outside_draft",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "countable": false,
        "params": {
         "what": "기간"
@@ -1007,7 +974,7 @@ const MOCK = {
     },
     "dropped": [],
     "result": {
-     "version": "0.4",
+     "version": "0.5",
      "summary": {
       "kept": 7,
       "missing": 1,
@@ -1021,14 +988,15 @@ const MOCK = {
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "제목에 \"바다숲녹차\" 있어요",
+       "note": "제목에 \"바다숲녹차\"가 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 5,
          "field": "title"
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c2",
@@ -1047,7 +1015,8 @@ const MOCK = {
          "start": 186,
          "end": 191
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c3",
@@ -1056,7 +1025,7 @@ const MOCK = {
        "expected": 4,
        "actual": 5,
        "unit": "회",
-       "note": "\"바다숲녹차\" 5번 있어요 (가이드 4번 이상). 키워드별: \"녹차스틱\" 0번, \"바다숲녹차\" 5번(본문 4번 + 글 속 #태그 1번)(충분), \"간편녹차\" 1번(본문 0번 + 글 속 #태그 1번), \"사무실차\" 0번. 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+       "note": "\"바다숲녹차\"가 5번 있어요 (가이드 4번 이상)",
        "draft_spans": [
         {
          "start": 39,
@@ -1078,32 +1047,35 @@ const MOCK = {
          "start": 180,
          "end": 185
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c4",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "status": "kept",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+       "note": "협찬 문구가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 24
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c5",
-       "label": "링크 삽입",
+       "label": "링크 넣기",
        "status": "kept",
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "링크 1개가 있어요 (가이드 1개 이상). 같은 주소는 1개로 셌어요",
-       "draft_spans": []
+       "note": "링크 1개가 있어요 (가이드 1개 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c6",
@@ -1112,8 +1084,9 @@ const MOCK = {
        "expected": 1000,
        "actual": 172,
        "unit": "자",
-       "note": "828자 더 써 주세요 (지금 172자 · 가이드 1,000자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 172자, 띄어쓰기 빼고 137자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-       "draft_spans": []
+       "note": "828자 더 써 주세요 (지금 172자 · 가이드 1,000자 이상)",
+       "draft_spans": [],
+       "group": "fix"
       },
       {
        "condition_id": "c7",
@@ -1122,8 +1095,9 @@ const MOCK = {
        "expected": 15,
        "actual": 15,
        "unit": "장",
-       "note": "사진 15장이에요 (가이드 15장 이상). 자동으로 센 사진 수예요",
-       "draft_spans": []
+       "note": "사진 15장이에요 (가이드 15장 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c8",
@@ -1132,48 +1106,49 @@ const MOCK = {
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "동영상 1개예요 (가이드 1개 이상). 자동으로 센 동영상 수예요",
-       "draft_spans": []
+       "note": "동영상 1개예요 (가이드 1개 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c9",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "status": "hold",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-       "draft_spans": []
+       "note": "리뷰 등록 기간을 확인해 주세요",
+       "draft_spans": [],
+       "group": "look"
       }
      ],
      "principles": [
       {
        "rule_id": "p1",
-       "label": "협찬 표시가 제목이나 글 앞에 있음",
+       "label": "협찬 표시 위치",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-       "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+       "note": "협찬 표시가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 24
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "rule_id": "p2",
-       "label": "애매한 협찬 표현 없음",
+       "label": "협찬 표현",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-       "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-       "draft_spans": []
+       "note": "애매한 협찬 표현이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p3",
-       "label": "같은 키워드 반복 없음",
+       "label": "키워드 반복",
        "status": "hold",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-       "note": "이어진 두 문장에 \"바다숲녹차\"가 반복돼요. 줄일지 직접 확인해 주세요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 횟수 기준은 우리 기준이에요",
+       "note": "이어진 두 문장에 \"바다숲녹차\"가 반복돼요. 줄여 보세요",
        "draft_spans": [
         {
          "start": 39,
@@ -1187,97 +1162,43 @@ const MOCK = {
          "start": 83,
          "end": 88
         }
-       ]
+       ],
+       "group": "advice"
       },
       {
        "rule_id": "p4",
-       "label": "바깥 링크가 많지 않음",
+       "label": "바깥 링크",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-       "note": "바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "가이드에 없는 바깥 링크가 0개예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p5",
-       "label": "사진에 비해 글이 충분함",
+       "label": "사진과 글의 양",
        "status": "hold",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-       "note": "사진 1장당 글이 약 9자예요. 글을 더 쓸지 직접 확인해 주세요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. 사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요",
-       "draft_spans": []
+       "note": "사진 1장당 글이 약 9자예요. 글을 더 써 보세요",
+       "draft_spans": [],
+       "group": "advice"
       },
       {
        "rule_id": "p8",
-       "label": "가이드 문장을 그대로 옮긴 곳",
+       "label": "가이드와 같은 문장",
        "status": "kept",
-       "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-       "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-       "draft_spans": []
-      }
-     ],
-     "tips": [
-      {
-       "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "grade": "C",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
+       "note": "가이드와 똑같은 긴 문장이 없어요",
        "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 후기"
-       }
+       "group": "kept"
       }
      ],
-     "keyword_view": {
-      "rows": [
-       {
-        "word": "녹차스틱",
-        "source": "guide",
-        "title": 0,
-        "body": 0,
-        "heads": 0,
-        "tags": 0
-       },
-       {
-        "word": "바다숲녹차",
-        "source": "guide",
-        "title": 1,
-        "body": 5,
-        "heads": 0,
-        "tags": 1
-       },
-       {
-        "word": "간편녹차",
-        "source": "guide",
-        "title": 0,
-        "body": 1,
-        "heads": 0,
-        "tags": 1
-       },
-       {
-        "word": "사무실차",
-        "source": "guide",
-        "title": 0,
-        "body": 0,
-        "heads": 0,
-        "tags": 0
-       }
-      ],
-      "unused": [
-       "녹차스틱",
-       "사무실차"
-      ]
-     }
+     "tips": []
     }
    },
    "result": {
-    "version": "0.4",
+    "version": "0.5",
     "summary": {
-     "kept": 10,
+     "kept": 9,
      "missing": 1,
-     "hold": 2
+     "hold": 3
     },
     "results": [
      {
@@ -1287,14 +1208,15 @@ const MOCK = {
       "expected": 1,
       "actual": 1,
       "unit": "개",
-      "note": "제목에 \"바다숲녹차\" 있어요",
+      "note": "제목에 \"바다숲녹차\"가 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 5,
         "field": "title"
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c2",
@@ -1313,7 +1235,8 @@ const MOCK = {
         "start": 186,
         "end": 191
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c3",
@@ -1322,7 +1245,7 @@ const MOCK = {
       "expected": 4,
       "actual": 5,
       "unit": "회",
-      "note": "\"바다숲녹차\" 5번 있어요 (가이드 4번 이상). 키워드별: \"녹차스틱\" 0번, \"바다숲녹차\" 5번(본문 4번 + 글 속 #태그 1번)(충분), \"간편녹차\" 1번(본문 0번 + 글 속 #태그 1번), \"사무실차\" 0번. 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+      "note": "\"바다숲녹차\"가 5번 있어요 (가이드 4번 이상)",
       "draft_spans": [
        {
         "start": 39,
@@ -1344,7 +1267,8 @@ const MOCK = {
         "start": 180,
         "end": 185
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c4",
@@ -1353,13 +1277,14 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+      "note": "협찬 문구가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 24
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c5",
@@ -1368,14 +1293,15 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "\"바다숲 녹차\"(으)로 썼어요",
+      "note": "\"바다숲 녹차\"로 썼어요",
       "draft_spans": [
        {
         "start": 14,
         "end": 20,
         "field": "title"
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c6",
@@ -1385,7 +1311,8 @@ const MOCK = {
       "actual": 0,
       "unit": "곳",
       "note": "쓰면 안 되는 말이 없어요",
-      "draft_spans": []
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c7",
@@ -1400,7 +1327,8 @@ const MOCK = {
         "start": 122,
         "end": 142
        }
-      ]
+      ],
+      "group": "look"
      },
      {
       "condition_id": "c8",
@@ -1415,7 +1343,8 @@ const MOCK = {
         "start": 179,
         "end": 185
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c9",
@@ -1424,8 +1353,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "사진에 찍혔는지 확인할 수 없어요. 크롬 확장 프로그램에서 확인해 주세요",
+      "draft_spans": [],
+      "group": "photo"
      },
      {
       "condition_id": "c10",
@@ -1434,8 +1364,9 @@ const MOCK = {
       "expected": 1,
       "actual": 1,
       "unit": "개",
-      "note": "링크 1개가 있어요 (가이드 1개 이상). 같은 주소는 1개로 셌어요",
-      "draft_spans": []
+      "note": "링크 1개가 있어요 (가이드 1개 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c11",
@@ -1444,18 +1375,20 @@ const MOCK = {
       "expected": 1000,
       "actual": 172,
       "unit": "자",
-      "note": "828자 더 써 주세요 (지금 172자 · 가이드 1,000자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 172자, 띄어쓰기 빼고 137자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-      "draft_spans": []
+      "note": "828자 더 써 주세요 (지금 172자 · 가이드 1,000자 이상)",
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c12",
       "label": "사진 15장 이상",
-      "status": "kept",
-      "expected": 15,
-      "actual": 15,
-      "unit": "장",
-      "note": "사진 15장이에요. 가이드에서 몇 장인지 못 찾았어요. 가이드를 확인해 주세요. 자동으로 센 사진 수예요",
-      "draft_spans": []
+      "status": "hold",
+      "expected": null,
+      "actual": null,
+      "unit": null,
+      "note": "가이드에서 몇 장인지 못 찾았어요. 가이드를 확인해 주세요 (지금 15장)",
+      "draft_spans": [],
+      "group": "photo"
      },
      {
       "condition_id": "c13",
@@ -1464,8 +1397,9 @@ const MOCK = {
       "expected": 1,
       "actual": 1,
       "unit": "개",
-      "note": "동영상 1개예요 (가이드 1개 이상). 자동으로 센 동영상 수예요",
-      "draft_spans": []
+      "note": "동영상 1개예요 (가이드 1개 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c14",
@@ -1474,38 +1408,38 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "리뷰 등록기간 12.02 ~ 12.09를 확인해 주세요",
+      "draft_spans": [],
+      "group": "look"
      }
     ],
     "principles": [
      {
       "rule_id": "p1",
-      "label": "협찬 표시가 제목이나 글 앞에 있음",
+      "label": "협찬 표시 위치",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-      "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+      "note": "협찬 표시가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 24
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "rule_id": "p2",
-      "label": "애매한 협찬 표현 없음",
+      "label": "협찬 표현",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-      "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-      "draft_spans": []
+      "note": "애매한 협찬 표현이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p3",
-      "label": "같은 키워드 반복 없음",
+      "label": "키워드 반복",
       "status": "hold",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-      "note": "이어진 두 문장에 \"바다숲녹차\"가 반복돼요. 줄일지 직접 확인해 주세요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 횟수 기준은 우리 기준이에요",
+      "note": "이어진 두 문장에 \"바다숲녹차\"가 반복돼요. 줄여 보세요",
       "draft_spans": [
        {
         "start": 39,
@@ -1519,89 +1453,35 @@ const MOCK = {
         "start": 83,
         "end": 88
        }
-      ]
+      ],
+      "group": "advice"
      },
      {
       "rule_id": "p4",
-      "label": "바깥 링크가 많지 않음",
+      "label": "바깥 링크",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-      "note": "바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "가이드에 없는 바깥 링크가 0개예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p5",
-      "label": "사진에 비해 글이 충분함",
+      "label": "사진과 글의 양",
       "status": "hold",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-      "note": "사진 1장당 글이 약 9자예요. 글을 더 쓸지 직접 확인해 주세요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. 사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요",
-      "draft_spans": []
+      "note": "사진 1장당 글이 약 9자예요. 글을 더 써 보세요",
+      "draft_spans": [],
+      "group": "advice"
      },
      {
       "rule_id": "p8",
-      "label": "가이드 문장을 그대로 옮긴 곳",
+      "label": "가이드와 같은 문장",
       "status": "kept",
-      "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-      "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-      "draft_spans": []
-     }
-    ],
-    "tips": [
-     {
-      "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "grade": "C",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
+      "note": "가이드와 똑같은 긴 문장이 없어요",
       "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 바다숲 녹차 후기"
-      }
+      "group": "kept"
      }
     ],
-    "keyword_view": {
-     "rows": [
-      {
-       "word": "녹차스틱",
-       "source": "guide",
-       "title": 0,
-       "body": 0,
-       "heads": 0,
-       "tags": 0
-      },
-      {
-       "word": "바다숲녹차",
-       "source": "guide",
-       "title": 1,
-       "body": 5,
-       "heads": 0,
-       "tags": 1
-      },
-      {
-       "word": "간편녹차",
-       "source": "guide",
-       "title": 0,
-       "body": 1,
-       "heads": 0,
-       "tags": 1
-      },
-      {
-       "word": "사무실차",
-       "source": "guide",
-       "title": 0,
-       "body": 0,
-       "heads": 0,
-       "tags": 0
-      }
-     ],
-     "unused": [
-      "녹차스틱",
-      "사무실차"
-     ]
-    }
+    "tips": []
    }
   },
   {
@@ -1978,7 +1858,7 @@ const MOCK = {
       {
        "id": "c4",
        "type": "disclosure",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "countable": true,
        "params": {
         "phrase": null,
@@ -1994,7 +1874,7 @@ const MOCK = {
       {
        "id": "c5",
        "type": "link",
-       "label": "링크 삽입",
+       "label": "링크 넣기",
        "countable": true,
        "params": {
         "min": 1,
@@ -2041,7 +1921,7 @@ const MOCK = {
       {
        "id": "c8",
        "type": "outside_draft",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "countable": false,
        "params": {
         "what": "기간"
@@ -2057,7 +1937,7 @@ const MOCK = {
     },
     "dropped": [],
     "result": {
-     "version": "0.4",
+     "version": "0.5",
      "summary": {
       "kept": 5,
       "missing": 2,
@@ -2072,7 +1952,8 @@ const MOCK = {
        "actual": 0,
        "unit": "개",
        "note": "제목에 키워드 하나를 넣어 주세요. 고를 키워드: \"수분크림 추천\", \"이슬결 크림\", \"건성 수분크림\"",
-       "draft_spans": []
+       "draft_spans": [],
+       "group": "fix"
       },
       {
        "condition_id": "c2",
@@ -2081,8 +1962,9 @@ const MOCK = {
        "expected": 1,
        "actual": 0,
        "unit": "개",
-       "note": "태그 하나를 넣어 주세요. 고를 태그: #수분크림추천, #이슬결크림, #건성수분크림. 본문과 적어 주신 태그에서 찾았어요",
-       "draft_spans": []
+       "note": "태그 하나를 넣어 주세요. 고를 태그: #수분크림추천, #이슬결크림, #건성수분크림",
+       "draft_spans": [],
+       "group": "fix"
       },
       {
        "condition_id": "c3",
@@ -2091,7 +1973,7 @@ const MOCK = {
        "expected": 4,
        "actual": 4,
        "unit": "회",
-       "note": "\"겨울 수분크림\" 4번 있어요 (가이드 4번 이상). 키워드별: \"수분크림 추천\" 0번, \"이슬결 크림\" 0번, \"건성 수분크림\" 1번, \"겨울 수분크림\" 4번(충분). 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+       "note": "\"겨울 수분크림\"이 4번 있어요 (가이드 4번 이상)",
        "draft_spans": [
         {
          "start": 64,
@@ -2109,37 +1991,40 @@ const MOCK = {
          "start": 1057,
          "end": 1064
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c4",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "status": "kept",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+       "note": "협찬 문구가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 35
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c5",
-       "label": "링크 삽입",
+       "label": "링크 넣기",
        "status": "kept",
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "링크 1개가 있어요 (가이드 1개 이상). 같은 주소는 1개로 셌어요",
+       "note": "링크 1개가 있어요 (가이드 1개 이상)",
        "draft_spans": [
         {
          "start": 1107,
          "end": 1141
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c6",
@@ -2148,8 +2033,9 @@ const MOCK = {
        "expected": 800,
        "actual": 1073,
        "unit": "자",
-       "note": "글자 수가 충분해요 (지금 1,073자 · 가이드 800자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 1,073자, 띄어쓰기 빼고 813자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-       "draft_spans": []
+       "note": "글자 수가 충분해요 (지금 1,073자 · 가이드 800자 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c7",
@@ -2158,146 +2044,92 @@ const MOCK = {
        "expected": 12,
        "actual": 12,
        "unit": "장",
-       "note": "사진 12장이에요 (가이드 12장 이상). 자동으로 센 사진 수예요",
-       "draft_spans": []
+       "note": "사진 12장이에요 (가이드 12장 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c8",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "status": "hold",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-       "draft_spans": []
+       "note": "리뷰 등록 기간을 확인해 주세요",
+       "draft_spans": [],
+       "group": "look"
       }
      ],
      "principles": [
       {
        "rule_id": "p1",
-       "label": "협찬 표시가 제목이나 글 앞에 있음",
+       "label": "협찬 표시 위치",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-       "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+       "note": "협찬 표시가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 35
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "rule_id": "p2",
-       "label": "애매한 협찬 표현 없음",
+       "label": "협찬 표현",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-       "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-       "draft_spans": []
+       "note": "애매한 협찬 표현이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p3",
-       "label": "같은 키워드 반복 없음",
+       "label": "키워드 반복",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-       "note": "\"겨울 수분크림\" 4번이에요. 가이드 숫자(4번)의 2배를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "\"겨울 수분크림\"을 4번 썼어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p4",
-       "label": "바깥 링크가 많지 않음",
+       "label": "바깥 링크",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-       "note": "바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "가이드에 없는 바깥 링크가 0개예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p5",
-       "label": "사진에 비해 글이 충분함",
+       "label": "사진과 글의 양",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-       "note": "사진 1장당 글이 약 68자예요. 30자보다 적으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "사진 1장당 글이 약 68자예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p8",
-       "label": "가이드 문장을 그대로 옮긴 곳",
+       "label": "가이드와 같은 문장",
        "status": "kept",
-       "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-       "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "가이드와 똑같은 긴 문장이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       }
      ],
      "tips": [
       {
        "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "grade": "C",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 ○○ 후기"
-       }
-      },
-      {
-       "tip_id": "a2",
        "kind": "heads",
        "group": "search",
-       "grade": "A",
        "label": "소제목으로 나누기",
-       "note": "소제목이 없어요. 글이 813자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+       "note": "소제목이 없어요. 2~3개로 나눠 보세요",
        "templates": [],
        "draft_spans": []
       }
-     ],
-     "keyword_view": {
-      "rows": [
-       {
-        "word": "수분크림 추천",
-        "source": "guide",
-        "title": 0,
-        "body": 0,
-        "heads": 0,
-        "tags": 0
-       },
-       {
-        "word": "이슬결 크림",
-        "source": "guide",
-        "title": 0,
-        "body": 0,
-        "heads": 0,
-        "tags": 0
-       },
-       {
-        "word": "건성 수분크림",
-        "source": "guide",
-        "title": 0,
-        "body": 1,
-        "heads": 0,
-        "tags": 0
-       },
-       {
-        "word": "겨울 수분크림",
-        "source": "guide",
-        "title": 0,
-        "body": 4,
-        "heads": 0,
-        "tags": 1
-       }
-      ],
-      "unused": [
-       "수분크림 추천",
-       "이슬결 크림",
-       "건성 수분크림"
-      ]
-     }
+     ]
     }
    },
    "result": {
-    "version": "0.4",
+    "version": "0.5",
     "summary": {
      "kept": 5,
      "missing": 4,
@@ -2312,7 +2144,8 @@ const MOCK = {
       "actual": 0,
       "unit": "개",
       "note": "제목에 키워드 하나를 넣어 주세요. 고를 키워드: \"수분크림 추천\", \"이슬결 크림\", \"건성 수분크림\"",
-      "draft_spans": []
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c2",
@@ -2321,8 +2154,9 @@ const MOCK = {
       "expected": 1,
       "actual": 0,
       "unit": "개",
-      "note": "태그 하나를 넣어 주세요. 고를 태그: #수분크림추천, #이슬결크림, #건성수분크림. 본문과 적어 주신 태그에서 찾았어요",
-      "draft_spans": []
+      "note": "태그 하나를 넣어 주세요. 고를 태그: #수분크림추천, #이슬결크림, #건성수분크림",
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c3",
@@ -2331,7 +2165,7 @@ const MOCK = {
       "expected": 4,
       "actual": 4,
       "unit": "회",
-      "note": "\"겨울 수분크림\" 4번 있어요 (가이드 4번 이상). 키워드별: \"수분크림 추천\" 0번, \"이슬결 크림\" 0번, \"건성 수분크림\" 1번, \"겨울 수분크림\" 4번(충분). 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+      "note": "\"겨울 수분크림\"이 4번 있어요 (가이드 4번 이상)",
       "draft_spans": [
        {
         "start": 64,
@@ -2349,7 +2183,8 @@ const MOCK = {
         "start": 1057,
         "end": 1064
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c4",
@@ -2358,13 +2193,14 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+      "note": "협찬 문구가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 35
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c5",
@@ -2373,14 +2209,15 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "표기를 바꿔 주세요. \"이슬결 보습크림\"으로 쓴 곳이 1곳 있어요. 가이드 표기는 \"이슬결 수분크림\"예요",
+      "note": "표기를 바꿔 주세요. \"이슬결 보습크림\"으로 쓴 곳이 1곳 있어요. 가이드 표기는 \"이슬결 수분크림\"이에요",
       "draft_spans": [
        {
         "start": 0,
         "end": 8,
         "field": "title"
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c6",
@@ -2395,7 +2232,8 @@ const MOCK = {
         "start": 836,
         "end": 838
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c7",
@@ -2410,7 +2248,8 @@ const MOCK = {
         "start": 699,
         "end": 720
        }
-      ]
+      ],
+      "group": "look"
      },
      {
       "condition_id": "c8",
@@ -2425,7 +2264,8 @@ const MOCK = {
         "start": 1107,
         "end": 1141
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c9",
@@ -2434,8 +2274,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "사진에 찍혔는지 확인할 수 없어요. 크롬 확장 프로그램에서 확인해 주세요",
+      "draft_spans": [],
+      "group": "photo"
      },
      {
       "condition_id": "c10",
@@ -2444,8 +2285,9 @@ const MOCK = {
       "expected": 800,
       "actual": 1073,
       "unit": "자",
-      "note": "글자 수가 충분해요 (지금 1,073자 · 가이드 800자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 1,073자, 띄어쓰기 빼고 813자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-      "draft_spans": []
+      "note": "글자 수가 충분해요 (지금 1,073자 · 가이드 800자 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c11",
@@ -2454,8 +2296,9 @@ const MOCK = {
       "expected": 12,
       "actual": 12,
       "unit": "장",
-      "note": "사진 12장이에요 (가이드 12장 이상). 자동으로 센 사진 수예요",
-      "draft_spans": []
+      "note": "사진 12장이에요 (가이드 12장 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c12",
@@ -2464,133 +2307,77 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "리뷰 등록기간을 확인해 주세요",
+      "draft_spans": [],
+      "group": "look"
      }
     ],
     "principles": [
      {
       "rule_id": "p1",
-      "label": "협찬 표시가 제목이나 글 앞에 있음",
+      "label": "협찬 표시 위치",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-      "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+      "note": "협찬 표시가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 35
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "rule_id": "p2",
-      "label": "애매한 협찬 표현 없음",
+      "label": "협찬 표현",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-      "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-      "draft_spans": []
+      "note": "애매한 협찬 표현이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p3",
-      "label": "같은 키워드 반복 없음",
+      "label": "키워드 반복",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-      "note": "\"겨울 수분크림\" 4번이에요. 가이드 숫자(4번)의 2배를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "\"겨울 수분크림\"을 4번 썼어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p4",
-      "label": "바깥 링크가 많지 않음",
+      "label": "바깥 링크",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-      "note": "바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "가이드에 없는 바깥 링크가 0개예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p5",
-      "label": "사진에 비해 글이 충분함",
+      "label": "사진과 글의 양",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-      "note": "사진 1장당 글이 약 68자예요. 30자보다 적으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "사진 1장당 글이 약 68자예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p8",
-      "label": "가이드 문장을 그대로 옮긴 곳",
+      "label": "가이드와 같은 문장",
       "status": "kept",
-      "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-      "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "가이드와 똑같은 긴 문장이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      }
     ],
     "tips": [
      {
       "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "grade": "C",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 이슬결 수분크림 후기"
-      }
-     },
-     {
-      "tip_id": "a2",
       "kind": "heads",
       "group": "search",
-      "grade": "A",
       "label": "소제목으로 나누기",
-      "note": "소제목이 없어요. 글이 813자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+      "note": "소제목이 없어요. 2~3개로 나눠 보세요",
       "templates": [],
       "draft_spans": []
      }
-    ],
-    "keyword_view": {
-     "rows": [
-      {
-       "word": "수분크림 추천",
-       "source": "guide",
-       "title": 0,
-       "body": 0,
-       "heads": 0,
-       "tags": 0
-      },
-      {
-       "word": "이슬결 크림",
-       "source": "guide",
-       "title": 0,
-       "body": 0,
-       "heads": 0,
-       "tags": 0
-      },
-      {
-       "word": "건성 수분크림",
-       "source": "guide",
-       "title": 0,
-       "body": 1,
-       "heads": 0,
-       "tags": 0
-      },
-      {
-       "word": "겨울 수분크림",
-       "source": "guide",
-       "title": 0,
-       "body": 4,
-       "heads": 0,
-       "tags": 1
-      }
-     ],
-     "unused": [
-      "수분크림 추천",
-      "이슬결 크림",
-      "건성 수분크림",
-      "이슬결 수분크림"
-     ]
-    }
+    ]
    }
   },
   {
@@ -2672,7 +2459,7 @@ const MOCK = {
      {
       "id": "c4",
       "type": "disclosure",
-      "label": "대가성 문구를 리뷰 상단에",
+      "label": "협찬 문구 (글 맨 위)",
       "countable": true,
       "params": {
        "phrase": null,
@@ -2818,7 +2605,7 @@ const MOCK = {
      {
       "id": "c13",
       "type": "judgment",
-      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
+      "label": "직접 확인할 가이드 항목 (글자 수)",
       "countable": false,
       "params": {
        "question": "가이드의 이 부분을 다시 읽고 확인해 주세요",
@@ -2833,7 +2620,7 @@ const MOCK = {
      {
       "id": "c14",
       "type": "outside_draft",
-      "label": "리뷰 등록기간",
+      "label": "리뷰 등록 기간",
       "countable": false,
       "params": {
        "what": "기간"
@@ -3013,7 +2800,7 @@ const MOCK = {
       {
        "id": "c4",
        "type": "disclosure",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "countable": true,
        "params": {
         "phrase": null,
@@ -3075,7 +2862,7 @@ const MOCK = {
       {
        "id": "c8",
        "type": "outside_draft",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "countable": false,
        "params": {
         "what": "기간"
@@ -3091,7 +2878,7 @@ const MOCK = {
     },
     "dropped": [],
     "result": {
-     "version": "0.4",
+     "version": "0.5",
      "summary": {
       "kept": 6,
       "missing": 1,
@@ -3105,7 +2892,7 @@ const MOCK = {
        "expected": 1,
        "actual": 2,
        "unit": "개",
-       "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요",
+       "note": "제목에 \"아침 선식\", \"새벽곡물\"이 있어요",
        "draft_spans": [
         {
          "start": 13,
@@ -3117,7 +2904,8 @@ const MOCK = {
          "end": 24,
          "field": "title"
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c2",
@@ -3132,7 +2920,8 @@ const MOCK = {
          "start": 1458,
          "end": 1463
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c3",
@@ -3141,7 +2930,7 @@ const MOCK = {
        "expected": 3,
        "actual": 2,
        "unit": "회",
-       "note": "키워드 하나를 1번 더 넣어 주세요 (지금 2번 · 가이드 3번 이상). 가장 많이 쓴 키워드: \"새벽곡물\", \"간편 아침식사\" 2번. 키워드별: \"아침 선식\" 0번, \"새벽곡물\" 2번(본문 1번 + 글 속 #태그 1번), \"간편 아침식사\" 2번. 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+       "note": "키워드 하나를 1번 더 넣어 주세요 (지금 2번 · 가이드 3번 이상). 지금: \"아침 선식\" 0번, \"새벽곡물\" 2번, \"간편 아침식사\" 2번",
        "draft_spans": [
         {
          "start": 87,
@@ -3159,22 +2948,24 @@ const MOCK = {
          "start": 1459,
          "end": 1463
         }
-       ]
+       ],
+       "group": "fix"
       },
       {
        "condition_id": "c4",
-       "label": "대가성 문구를 리뷰 상단에",
+       "label": "협찬 문구 (글 맨 위)",
        "status": "kept",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+       "note": "협찬 문구가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 29
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "condition_id": "c5",
@@ -3183,8 +2974,9 @@ const MOCK = {
        "expected": 1000,
        "actual": 1362,
        "unit": "자",
-       "note": "글자 수가 충분해요 (지금 1,362자 · 가이드 1,000자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 1,362자, 띄어쓰기 빼고 1,005자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-       "draft_spans": []
+       "note": "글자 수가 충분해요 (지금 1,362자 · 가이드 1,000자 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c6",
@@ -3193,8 +2985,9 @@ const MOCK = {
        "expected": 15,
        "actual": 15,
        "unit": "장",
-       "note": "사진 15장이에요 (가이드 15장 이상). 자동으로 센 사진 수예요",
-       "draft_spans": []
+       "note": "사진 15장이에요 (가이드 15장 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c7",
@@ -3203,73 +2996,75 @@ const MOCK = {
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "동영상 1개예요 (가이드 1개 이상). 자동으로 센 동영상 수예요",
-       "draft_spans": []
+       "note": "동영상 1개예요 (가이드 1개 이상)",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "condition_id": "c8",
-       "label": "리뷰 등록기간",
+       "label": "리뷰 등록 기간",
        "status": "hold",
        "expected": null,
        "actual": null,
        "unit": null,
-       "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-       "draft_spans": []
+       "note": "리뷰 등록 기간을 확인해 주세요",
+       "draft_spans": [],
+       "group": "look"
       }
      ],
      "principles": [
       {
        "rule_id": "p1",
-       "label": "협찬 표시가 제목이나 글 앞에 있음",
+       "label": "협찬 표시 위치",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-       "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+       "note": "협찬 표시가 본문 첫 문단에 있어요",
        "draft_spans": [
         {
          "start": 0,
          "end": 29
         }
-       ]
+       ],
+       "group": "kept"
       },
       {
        "rule_id": "p2",
-       "label": "애매한 협찬 표현 없음",
+       "label": "협찬 표현",
        "status": "kept",
-       "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-       "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-       "draft_spans": []
+       "note": "애매한 협찬 표현이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p3",
-       "label": "같은 키워드 반복 없음",
+       "label": "키워드 반복",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-       "note": "\"간편 아침식사\" 2번이에요. 가이드 숫자(3번)의 2배를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "\"간편 아침식사\"를 2번 썼어요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p4",
-       "label": "바깥 링크가 많지 않음",
+       "label": "바깥 링크",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-       "note": "바깥 링크가 0개예요. 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "바깥 링크가 0개예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p5",
-       "label": "사진에 비해 글이 충분함",
+       "label": "사진과 글의 양",
        "status": "kept",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-       "note": "사진 1장당 글이 약 67자예요. 30자보다 적으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "사진 1장당 글이 약 67자예요",
+       "draft_spans": [],
+       "group": "kept"
       },
       {
        "rule_id": "p8",
-       "label": "가이드 문장을 그대로 옮긴 곳",
+       "label": "가이드와 같은 문장",
        "status": "kept",
-       "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-       "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-       "draft_spans": []
+       "note": "가이드와 똑같은 긴 문장이 없어요",
+       "draft_spans": [],
+       "group": "kept"
       }
      ],
      "tips": [
@@ -3278,7 +3073,7 @@ const MOCK = {
        "kind": "keyword_place",
        "condition_id": "c3",
        "label": "넣을 자리 추천: \"새벽곡물\"",
-       "note": "\"새벽곡물\"을 1번 더 넣을 때 표시한 문단에 넣으면 자연스러워요. 지역 이름이나 \"다녀왔\", \"추천\", \"메뉴\" 같은 말이 있는 문단과 첫·끝 문단에서 골랐어요(우리 기준). 같은 키워드가 든 문장 바로 옆은 뺐어요. 문장은 직접 써 주세요. 아래 짧은 틀은 참고용이고 ○○은 직접 채워요",
+       "note": "표시한 문단에 넣으면 자연스러워요",
        "templates": [
         "○○ 찾다가 알게 된 새벽곡물",
         "새벽곡물을 고른 이유는 ○○",
@@ -3295,9 +3090,8 @@ const MOCK = {
        "tip_id": "a1",
        "kind": "title_front",
        "group": "search",
-       "grade": "C",
        "label": "키워드는 제목 앞쪽에",
-       "note": "제목에서 키워드가 14번째 글자부터 나와요. 앞쪽으로 옮기는 걸 권해요. \"아침 선식\"을 맨 앞에 두는 블로거가 많아요",
+       "note": "키워드가 제목 뒤쪽에 있어요. \"아침 선식\"을 앞쪽에 둬 보세요",
        "templates": [],
        "draft_spans": [
         {
@@ -3305,73 +3099,22 @@ const MOCK = {
          "end": 18,
          "field": "title"
         }
-       ],
-       "suggest": {
-        "field": "title",
-        "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
-       }
+       ]
       },
       {
        "tip_id": "a2",
-       "kind": "title_pick",
-       "group": "click",
-       "grade": "C",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
-       }
-      },
-      {
-       "tip_id": "a3",
        "kind": "heads",
        "group": "search",
-       "grade": "A",
        "label": "소제목으로 나누기",
-       "note": "소제목이 없어요. 글이 1,005자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+       "note": "소제목이 없어요. 2~3개로 나눠 보세요",
        "templates": [],
        "draft_spans": []
       }
-     ],
-     "keyword_view": {
-      "rows": [
-       {
-        "word": "아침 선식",
-        "source": "guide",
-        "title": 1,
-        "body": 0,
-        "heads": 0,
-        "tags": 0
-       },
-       {
-        "word": "새벽곡물",
-        "source": "guide",
-        "title": 1,
-        "body": 2,
-        "heads": 0,
-        "tags": 1
-       },
-       {
-        "word": "간편 아침식사",
-        "source": "guide",
-        "title": 0,
-        "body": 2,
-        "heads": 0,
-        "tags": 0
-       }
-      ],
-      "unused": [
-       "아침 선식",
-       "간편 아침식사"
-      ]
-     }
+     ]
     }
    },
    "result": {
-    "version": "0.4",
+    "version": "0.5",
     "summary": {
      "kept": 6,
      "missing": 4,
@@ -3385,7 +3128,7 @@ const MOCK = {
       "expected": 1,
       "actual": 2,
       "unit": "개",
-      "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요",
+      "note": "제목에 \"아침 선식\", \"새벽곡물\"이 있어요",
       "draft_spans": [
        {
         "start": 13,
@@ -3397,7 +3140,8 @@ const MOCK = {
         "end": 24,
         "field": "title"
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c2",
@@ -3412,7 +3156,8 @@ const MOCK = {
         "start": 1458,
         "end": 1463
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c3",
@@ -3421,7 +3166,7 @@ const MOCK = {
       "expected": 3,
       "actual": 2,
       "unit": "회",
-      "note": "키워드 하나를 1번 더 넣어 주세요 (지금 2번 · 가이드 3번 이상). 가장 많이 쓴 키워드: \"새벽곡물\", \"간편 아침식사\" 2번. 키워드별: \"아침 선식\" 0번, \"새벽곡물\" 2번(본문 1번 + 글 속 #태그 1번), \"간편 아침식사\" 2번. 글 앞부분(본문 앞 300자)에 키워드가 나와요(안내, 우리 기준)",
+      "note": "키워드 하나를 1번 더 넣어 주세요 (지금 2번 · 가이드 3번 이상). 지금: \"아침 선식\" 0번, \"새벽곡물\" 2번, \"간편 아침식사\" 2번",
       "draft_spans": [
        {
         "start": 87,
@@ -3439,22 +3184,24 @@ const MOCK = {
         "start": 1459,
         "end": 1463
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c4",
-      "label": "대가성 문구를 리뷰 상단에",
+      "label": "협찬 문구 (글 맨 위)",
       "status": "kept",
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+      "note": "협찬 문구가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 29
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "condition_id": "c5",
@@ -3464,7 +3211,8 @@ const MOCK = {
       "actual": null,
       "unit": null,
       "note": "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요",
-      "draft_spans": []
+      "draft_spans": [],
+      "group": "look"
      },
      {
       "condition_id": "c6",
@@ -3479,7 +3227,8 @@ const MOCK = {
         "start": 850,
         "end": 854
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c7",
@@ -3489,7 +3238,8 @@ const MOCK = {
       "actual": null,
       "unit": null,
       "note": "\"*제품이 아닌 원료에 관한 설명입니다\" 문구를 넣어 주세요",
-      "draft_spans": []
+      "draft_spans": [],
+      "group": "fix"
      },
      {
       "condition_id": "c8",
@@ -3498,13 +3248,14 @@ const MOCK = {
       "expected": 2,
       "actual": 1,
       "unit": "개",
-      "note": "#아침선식 태그를 넣어 주세요. 본문과 적어 주신 태그에서 찾았어요",
+      "note": "#아침선식 태그를 넣어 주세요",
       "draft_spans": [
        {
         "start": 1458,
         "end": 1463
        }
-      ]
+      ],
+      "group": "fix"
      },
      {
       "condition_id": "c9",
@@ -3513,8 +3264,9 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "사진에 찍혔는지 확인할 수 없어요. 크롬 확장 프로그램에서 확인해 주세요",
+      "draft_spans": [],
+      "group": "photo"
      },
      {
       "condition_id": "c10",
@@ -3523,8 +3275,9 @@ const MOCK = {
       "expected": 1000,
       "actual": 1362,
       "unit": "자",
-      "note": "글자 수가 충분해요 (지금 1,362자 · 가이드 1,000자 이상). 띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요. 띄어쓰기 포함 1,362자, 띄어쓰기 빼고 1,005자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)",
-      "draft_spans": []
+      "note": "글자 수가 충분해요 (지금 1,362자 · 가이드 1,000자 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c11",
@@ -3533,8 +3286,9 @@ const MOCK = {
       "expected": 15,
       "actual": 15,
       "unit": "장",
-      "note": "사진 15장이에요 (가이드 15장 이상). 자동으로 센 사진 수예요",
-      "draft_spans": []
+      "note": "사진 15장이에요 (가이드 15장 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c12",
@@ -3543,83 +3297,86 @@ const MOCK = {
       "expected": 1,
       "actual": 1,
       "unit": "개",
-      "note": "동영상 1개예요 (가이드 1개 이상). 자동으로 센 동영상 수예요",
-      "draft_spans": []
+      "note": "동영상 1개예요 (가이드 1개 이상)",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "condition_id": "c13",
-      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
+      "label": "직접 확인할 가이드 항목 (글자 수)",
       "status": "hold",
       "expected": null,
       "actual": null,
       "unit": null,
       "note": "글자 수가 가이드 기준을 넘었는지 확인해 주세요",
-      "draft_spans": []
+      "draft_spans": [],
+      "group": "look"
      },
      {
       "condition_id": "c14",
-      "label": "리뷰 등록기간",
+      "label": "리뷰 등록 기간",
       "status": "hold",
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "글 밖에서 확인할 것이에요. 직접 확인해 주세요",
-      "draft_spans": []
+      "note": "리뷰 등록 기간을 확인해 주세요",
+      "draft_spans": [],
+      "group": "look"
      }
     ],
     "principles": [
      {
       "rule_id": "p1",
-      "label": "협찬 표시가 제목이나 글 앞에 있음",
+      "label": "협찬 표시 위치",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-      "note": "본문 첫 문단에 있어요. 글자 크기나 색으로 본문과 구분되는지 확인해 주세요. \"첫 부분\" = 본문 첫 문단(우리 기준)",
+      "note": "협찬 표시가 본문 첫 문단에 있어요",
       "draft_spans": [
        {
         "start": 0,
         "end": 29
        }
-      ]
+      ],
+      "group": "kept"
      },
      {
       "rule_id": "p2",
-      "label": "애매한 협찬 표현 없음",
+      "label": "협찬 표현",
       "status": "kept",
-      "basis": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-      "note": "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요",
-      "draft_spans": []
+      "note": "애매한 협찬 표현이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p3",
-      "label": "같은 키워드 반복 없음",
+      "label": "키워드 반복",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-      "note": "\"간편 아침식사\" 2번이에요. 가이드 숫자(3번)의 2배를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "\"간편 아침식사\"를 2번 썼어요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p4",
-      "label": "바깥 링크가 많지 않음",
+      "label": "바깥 링크",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-      "note": "바깥 링크가 0개예요. 가이드에 없는 링크가 3개를 넘으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "바깥 링크가 0개예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p5",
-      "label": "사진에 비해 글이 충분함",
+      "label": "사진과 글의 양",
       "status": "kept",
-      "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-      "note": "사진 1장당 글이 약 67자예요. 30자보다 적으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "사진 1장당 글이 약 67자예요",
+      "draft_spans": [],
+      "group": "kept"
      },
      {
       "rule_id": "p8",
-      "label": "가이드 문장을 그대로 옮긴 곳",
+      "label": "가이드와 같은 문장",
       "status": "kept",
-      "basis": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" 몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-      "note": "가이드와 똑같은 긴 구절이 없어요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)",
-      "draft_spans": []
+      "note": "가이드와 똑같은 긴 문장이 없어요",
+      "draft_spans": [],
+      "group": "kept"
      }
     ],
     "tips": [
@@ -3628,7 +3385,7 @@ const MOCK = {
       "kind": "keyword_place",
       "condition_id": "c3",
       "label": "넣을 자리 추천: \"새벽곡물\"",
-      "note": "\"새벽곡물\"을 1번 더 넣을 때 표시한 문단에 넣으면 자연스러워요. 지역 이름이나 \"다녀왔\", \"추천\", \"메뉴\" 같은 말이 있는 문단과 첫·끝 문단에서 골랐어요(우리 기준). 같은 키워드가 든 문장 바로 옆은 뺐어요. 문장은 직접 써 주세요. 아래 짧은 틀은 참고용이고 ○○은 직접 채워요",
+      "note": "표시한 문단에 넣으면 자연스러워요",
       "templates": [
        "○○ 찾다가 알게 된 새벽곡물",
        "새벽곡물을 고른 이유는 ○○",
@@ -3645,9 +3402,8 @@ const MOCK = {
       "tip_id": "a1",
       "kind": "title_front",
       "group": "search",
-      "grade": "C",
       "label": "키워드는 제목 앞쪽에",
-      "note": "제목에서 키워드가 14번째 글자부터 나와요. 앞쪽으로 옮기는 걸 권해요. \"아침 선식\"을 맨 앞에 두는 블로거가 많아요",
+      "note": "키워드가 제목 뒤쪽에 있어요. \"아침 선식\"을 앞쪽에 둬 보세요",
       "templates": [],
       "draft_spans": [
        {
@@ -3655,69 +3411,18 @@ const MOCK = {
         "end": 18,
         "field": "title"
        }
-      ],
-      "suggest": {
-       "field": "title",
-       "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
-      }
+      ]
      },
      {
       "tip_id": "a2",
-      "kind": "title_pick",
-      "group": "click",
-      "grade": "C",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
-      }
-     },
-     {
-      "tip_id": "a3",
       "kind": "heads",
       "group": "search",
-      "grade": "A",
       "label": "소제목으로 나누기",
-      "note": "소제목이 없어요. 글이 1,005자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+      "note": "소제목이 없어요. 2~3개로 나눠 보세요",
       "templates": [],
       "draft_spans": []
      }
-    ],
-    "keyword_view": {
-     "rows": [
-      {
-       "word": "아침 선식",
-       "source": "guide",
-       "title": 1,
-       "body": 0,
-       "heads": 0,
-       "tags": 0
-      },
-      {
-       "word": "새벽곡물",
-       "source": "guide",
-       "title": 1,
-       "body": 2,
-       "heads": 0,
-       "tags": 1
-      },
-      {
-       "word": "간편 아침식사",
-       "source": "guide",
-       "title": 0,
-       "body": 2,
-       "heads": 0,
-       "tags": 0
-      }
-     ],
-     "unused": [
-      "아침 선식",
-      "간편 아침식사"
-     ]
-    }
+    ]
    }
   }
  ]

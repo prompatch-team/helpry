@@ -71,7 +71,7 @@ class Judge(unittest.TestCase):
         self.assertEqual([r["condition_id"] for r in out], ["q1", "q2"])
         q1, q2 = out
         self.assertEqual(q1["status"], "kept")
-        self.assertTrue(q1["note"].startswith(judge.AI_NOTE))
+        self.assertEqual((q1["note"], q2["note"]), ("분위기를 소개했어요", judge.NO_QUOTE))
         s = q1["draft_spans"][0]
         self.assertEqual(DRAFT[s["start"]:s["end"]], "창가 자리가 넓고 햇빛이 잘 들어요")
         self.assertEqual((q2["status"], q2["draft_spans"]), ("hold", []))       # 근거가 원고에 없으면 판단 보류

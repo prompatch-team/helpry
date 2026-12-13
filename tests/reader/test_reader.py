@@ -44,6 +44,7 @@ def answer(**more) -> dict:
         "problem_ok": True, "problem_why": "짧은 점심시간은 직장인의 흔한 문제예요",
         "versus_ok": True, "versus_why": "다른 백반집보다 반찬이 새로워요",
         "to_check": ["백반 가격"],
+        "read": "skim", "read_quote": "", "time": "now", "time_quote": "", "value": "worth", "value_quote": "", "shape": "story", "shape_quote": "",
     }
     base.update(more)
     return base
@@ -128,7 +129,7 @@ class Engine(unittest.TestCase):
         self.assertNotIn("8,000", text)
         self.assertNotIn("성수동", text)
         self.assertTrue(text.startswith(reader.EXAMPLE))                             # 빈칸이 든 문장은 [예시]예요
-        self.assertIn(reader.BLANK_CHECK, out["to_check"])
+        self.assertFalse([t for t in out["to_check"] if reader.BLANK in t])
         self.assertIn("1,200", reader.Ctx(conds(), {"guide_text": GUIDE}).blank("1,200자"))   # 가이드에 있는 숫자는 그대로예요
 
     def test_things_to_check_get_the_same_word_checks(self):
@@ -245,13 +246,13 @@ class MeetFixedEverywhere(unittest.TestCase):
     VISIT_PARTS = [{"part": p, "why": "처음 가는 사람이 궁금해해요"} for p in ("들어가는 길", "자리", "주문", "대표 메뉴", "계산")]
 
     def test_corrected_meet_reaches_the_order(self):
-        for shape in ("story", "criteria", None):              # 한쪽은 글 꼴이 어긋나서 업종 차례(by_shape)로 바뀌어요
+        for shape in ("story", "criteria", None):              # 글 꼴마다 칸 목록이 달라요 (겪은 차례에는 대표 메뉴, 기준별에는 맛)
             out = run(Fake(answer(meet="visit", order=self.VISIT_PARTS, shape=shape)), guide=self.DELIVERY, conditions=conds())
             self.assertEqual(out["promreader"]["industry"]["meet"], "ship")
             parts = [o["part"] for o in out["read_to_end"]["order"]]
             for gone in ("들어가는 길", "자리", "계산"):
                 self.assertNotIn(gone, parts, (shape, parts))
-            self.assertIn("대표 메뉴", parts)
+            self.assertTrue({"대표 메뉴", "맛"} & set(parts), (shape, parts))
 
 
 class GuideFacts1211(unittest.TestCase):
@@ -279,7 +280,7 @@ class GuideFacts1211(unittest.TestCase):
                            to_check=["운영 시간", "주소 및 연락처", "금요일 대기 여부와 메뉴 구성", "꼬치 메뉴 가격", "콜키지 비용",
                                      "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"]))
         out = run(fake, guide=self.SKEWER, conditions=self.doc(), product_name="별무리양꼬치")
-        self.assertEqual([t for t in out["to_check"] if t != reader.BLANK_CHECK],
+        self.assertEqual(out["to_check"],
                          ["연락처", "메뉴 구성", "꼬치 메뉴 가격", "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"])
         sent = fake.calls[0]["messages"][0]["content"]
         self.assertIn("<guide_facts>", sent)
@@ -313,6 +314,23 @@ class KindsInContract(unittest.TestCase):
         kinds = schema["properties"]["promreader"]["properties"]["industry"]["properties"]["kind"]["enum"]
         for kind in [*promreader.INDUSTRY, "기타"]:
             self.assertIn(kind, kinds)
+
+
+class OrderLock(unittest.TestCase):
+    """가이드가 글 차례를 정했는지 (2026-12-13). "목차", "소제목"이라는 낱말만으로는 잠그지 않아요. 모두 지어낸 줄이에요."""
+
+    def locked(self, *lines):
+        return bool(reader.locks({"conditions": []}, "\n".join(lines))["order"])
+
+    def test_words_alone_do_not_lock(self):
+        for line in ("- 교재 표지, 목차, 본문, 부록 사진을 한 장씩 넣어 주세요", "- 소제목마다 질문형 문장을 하나씩 넣어 보세요", "소제목은 2~3개, 문단은 짧게, 사진은 많이",
+                     "소제목 3개 이상", "소제목을 넣어 주세요", "아래 순서대로 진행 부탁드립니다."):
+            self.assertFalse(self.locked("모래언덕 공방 체험단", line), line)
+
+    def test_a_guide_that_names_the_parts_still_locks(self):
+        for line in ("- 글 순서: 외관 → 메뉴판 → 음료", "포스팅 구성은 자유가 아니에요", "소제목: 공방 소개 / 만들기 / 완성품", "소제목은 공방 소개, 만들기, 완성품으로 나눠 주세요",
+                     "아래 소제목을 그대로 써 주세요", "목차에 맞춰 써 주세요", "[목차]", "1. 소제목 구성", "외관부터 음료까지 순서대로 써 주세요"):
+            self.assertTrue(self.locked("모래언덕 공방 체험단", line), line)
 
 
 if __name__ == "__main__":

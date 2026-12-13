@@ -17,7 +17,11 @@ from ... import reader as common
 
 # 가이드가 정한 자리 (글 차례). 잠그는 일은 common.locks가 해요
 # ponytail: 가이드 줄의 낱말로만 봐요 (우리 기준). 돌려 말한 가이드는 놓쳐서 잠그지 못할 수 있어요. 놓치면 낱말을 늘려요
-ORDER_LOCK = re.compile(r"(?:글|포스팅|본문|원고|리뷰)\s*(?:순서|구성|흐름|차례)|소제목|목차|순서\s*(?:대로|로|는|:)")
+# 소제목·목차는 낱말만으로 잠그지 않아요 (2026-12-13): "목차 사진", "소제목 3개"는 차례를 정한 말이 아니에요. 무엇을 쓸지 가리키거나 늘어놓을 때만이에요.
+ORDER_LOCK = re.compile(r"(?:글|포스팅|본문|원고|리뷰)\s*(?:순서|구성|흐름|차례)|순서\s*(?:대로|로|는|:)(?!\s*(?:진행|참여|신청))"
+                        r"|(?:아래|다음)[^.\n]{0,15}(?:소제목|목차)|(?:소제목|목차)[^.\n]{0,15}(?:아래|다음|대로|맞춰|맞추|따라)"
+                        r"|^[\W\d]*(?:소제목|목차)(?:\s*(?:구성|순서|안내))?\W*$"
+                        r"|(?:소제목|목차)\s*(?:은|는|을|를|[:：(])(?!\s*\d)(?:[^,/→>|·\n]+[,/→>|·]){2}")
 DISCLOSURE_PART = {"part": "협찬 표시", "why": "공정위는 첫 부분에 두라고 안내해요"}
 SHOWN_MAX = 16          # 화면에 보이는 차례 칸의 끝 (packages/contracts/reader-result.schema.json의 maxItems와 같아요)
 
@@ -65,8 +69,7 @@ def measure(data: dict, ctx: common.Ctx) -> dict | None:
         return None
     out = common.build(data, ctx, [], "")
     typed = common.typed_for(ctx, data.get("meet"), out["readers"], out["reasons"], out["click"],
-                             {"shape": data.get("shape"), "shape_quote": common._quote(data, "shape_quote", ctx),
-                              "time": data.get("time"), "time_quote": common._quote(data, "time_quote", ctx)})
+                             common.axes_of(data, ctx))
     return promreader.arrange(typed, [p["part"] for p in given(data, ctx)])
 
 

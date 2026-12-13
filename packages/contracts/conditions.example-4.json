@@ -73,7 +73,7 @@
     {
       "id": "c4",
       "type": "disclosure",
-      "label": "대가성 문구를 리뷰 상단에",
+      "label": "협찬 문구 (글 맨 위)",
       "countable": true,
       "params": {
         "phrase": null,
@@ -219,7 +219,7 @@
     {
       "id": "c13",
       "type": "judgment",
-      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
+      "label": "직접 확인할 가이드 항목 (글자 수)",
       "countable": false,
       "params": {
         "question": "가이드의 이 부분을 다시 읽고 확인해 주세요",
@@ -234,7 +234,7 @@
     {
       "id": "c14",
       "type": "outside_draft",
-      "label": "리뷰 등록기간",
+      "label": "리뷰 등록 기간",
       "countable": false,
       "params": {
         "what": "기간"

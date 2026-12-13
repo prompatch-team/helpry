@@ -323,6 +323,9 @@ PARAMS = {
 assert set(PARAMS) == set(TYPES)
 
 
+KO_NUMBERS = {2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟", 9: "아홉", 10: "열"}
+
+
 def _literals(params: dict) -> list[str]:
     """가이드에 글자 그대로 있어야 하는 값들."""
     out = list(params.get("keywords") or []) + list(params.get("terms") or []) + list(params.get("forbidden") or [])
@@ -428,10 +431,12 @@ def make_condition(guide: str, rc: dict) -> dict:
     for tag in params.get("tags") or []:           # 태그는 띄어쓰기를 빼고 맞춰 봐요 ("솔바람 찻집" ↔ "#솔바람찻집")
         if tag.lstrip("#") not in squeezed:
             raise Drop(VALUE_NOT_IN_GUIDE, f'"{tag}"가 가이드 원문에 없어요')
-    # 기준 숫자가 인용 문구에 아라비아 숫자로 안 보이면("다섯 번" 등) 버리지 않고 확인 표시를 달아요.
-    # 조건표 화면에서 블로거가 숫자를 확인·수정해요.
+    # 기준 숫자가 인용 문구에 안 보이면 버리지 않고 확인 표시를 달아요 (점검은 지킴·빠짐으로 정하지 않고 가이드를 보라고 해요).
+    # "세 번"처럼 우리말로 적은 수는 보이는 것으로 봐요 (2026-12-13)
     digits = re.sub(r"(?<=\d),(?=\d)", "", quote)
-    if params.get("min", 1) > 1 and not re.search(rf"(?<!\d){params['min']}(?!\d)", digits):
+    spoken = KO_NUMBERS.get(params.get("min"))
+    if params.get("min", 1) > 1 and not re.search(rf"(?<!\d){params['min']}(?!\d)", digits) \
+            and not (spoken and re.search(rf"(?<![가-힣]){spoken}\s*(?:번|차례|장|개|가지|곳|군데|문단|줄)", quote)):
         params["needs_review"] = True
 
     countable = kind not in NOT_COUNTABLE
@@ -771,7 +776,7 @@ def _number(m: re.Match) -> int:
 
 
 RP_MISSIONS = (      # 리뷰어 미션의 한 줄 전체가 이 모양일 때만 읽어요
-    (re.compile(r"링크\s*삽입"), lambda m: {"type": "link", "label": "링크 삽입", "min": 1}),
+    (re.compile(r"링크\s*삽입"), lambda m: {"type": "link", "label": "링크 넣기", "min": 1}),
     (re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
     (re.compile(r"(?P<n>\d+)\s*장\s*이상"),
@@ -843,9 +848,9 @@ def _reviewplace(guide: str, lines: list) -> list:
                         found.append((make(m), line, line[:2]))
                         break
         elif RP_PERIOD.fullmatch(text):
-            found.append(({"type": "outside_draft", "label": "리뷰 등록기간", "what": "기간"}, lines[i], (start, end)))
+            found.append(({"type": "outside_draft", "label": "리뷰 등록 기간", "what": "기간"}, lines[i], (start, end)))
         elif RP_DISCLOSURE.search(text):
-            found.append(({"type": "disclosure", "label": "대가성 문구를 리뷰 상단에" if RP_TOP.search(text) else "대가성 문구",
+            found.append(({"type": "disclosure", "label": "협찬 문구 (글 맨 위)" if RP_TOP.search(text) else "협찬 문구",
                            "position": "top" if RP_TOP.search(text) else ""}, lines[i], (start, end)))
     made, out = set(), []
     for item in found:                # 이 형식은 조건 종류마다 하나만 (처음 것). 많아야 9개예요
@@ -888,7 +893,7 @@ def title_rule(text: str, keywords: list[str]) -> tuple[list[str], str]:
     return keywords, "both"
 
 
-TITLE_LABELS = {"any": "제목에 키워드 1개 이상", "each": "제목에 키워드 모두", "both": "제목에 키워드 (전부인지 하나 이상인지 가이드 확인 필요)"}
+TITLE_LABELS = {"any": "제목에 키워드 1개 이상", "each": "제목에 키워드 모두", "both": "제목에 키워드"}
 
 
 # 본문 키워드 기준 (2026-11-27, 일반 가이드): "합계·총 N회" → sum / "각각·모두·키워드마다" → each / 고르는 말 → any /
@@ -929,8 +934,6 @@ def apply_body_rule(guide: str, cond: dict) -> None:
     if pick == "both":
         pick = body_rule(quote_text(guide, cond), keywords)
     cond["params"]["pick"] = pick
-    if pick == "both" and "가이드 기준 확인 필요" not in cond["label"]:
-        cond["label"] = f"{cond['label']} (가이드 기준 확인 필요)"
 
 
 def apply_title_rule(guide: str, cond: dict) -> None:
@@ -952,7 +955,7 @@ GN_LINES = (      # 가이드라인 줄 안에 이 모양이 있으면 읽어요
      lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상 (동영상 포함)", "min": _number(m), "include_video": True}),
     (re.compile(r"(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
     # 가이드라인 칸 형식은 지도 "하단" 위치가 달라도 검수를 통과한 글이 있어서 빠짐 대신 확인해 주세요로 (2026-11-28 카티 확정)
-    (re.compile(r"하단에\s*지도"), lambda m: {"type": "map", "label": "글 하단에 지도", "position": "bottom", "strict": False}),
+    (re.compile(r"하단에\s*지도"), lambda m: {"type": "map", "label": "지도 넣기 (글 맨 아래)", "position": "bottom", "strict": False}),
     (re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
 )
@@ -1017,7 +1020,7 @@ def _revu(guide: str, lines: list) -> list:
                            "keywords": words, "pick": pick}, nxt, (start, end_line[1])))
         elif REVU_BODY_HEAD.fullmatch(key) and nxt and i + 2 < len(lines) and (m := REVU_BODY_RULE.fullmatch(lines[i + 2][2])):
             words = _words(nxt[2], ",")
-            found.append(({"type": "keyword_count", "label": f"본문 키워드를 골라 합계 {_number(m)}회 이상", "keywords": words,
+            found.append(({"type": "keyword_count", "label": f"본문 키워드를 골라 합계 {_number(m)}번 이상", "keywords": words,
                            "min": _number(m), "pick": "sum", "scope": "body"}, lines[i + 2], (start, lines[i + 2][1])))
         elif key == "링크" and nxt and URL_LINE.fullmatch(nxt[2]):
             found.append(({"type": "link", "label": "정해진 링크 넣기", "min": 1, "url": nxt[2]}, nxt, (start, nxt[1])))
@@ -1025,7 +1028,7 @@ def _revu(guide: str, lines: list) -> list:
             # 첫 안내가 칸 이름과 같은 줄에 붙어 오기도 해요 ("추가 안내사항<탭>- …")
             same_line = key != "추가 안내사항"
             last = lines[min(i + REVU_EXTRA_LINES - (1 if same_line else 0), len(lines) - 1)]
-            found.append(({"type": "outside_draft", "label": "추가 안내사항 (등록기간·양도 금지·유지기간·단독 촬영 등)",      # 생성형 AI 금지는 이름에 넣지 않아요: 칸에 그 문장이 없는 가이드도 있어요 (ai_ban이 문장으로 판단)
+            found.append(({"type": "outside_draft", "label": "추가 안내 사항",      # 생성형 AI 금지는 이름에 넣지 않아요: 칸에 그 문장이 없는 가이드도 있어요 (ai_ban이 문장으로 판단)
                            "what": "추가 안내사항"}, lines[i], (start, last[1])))
     return found
 
@@ -1056,9 +1059,9 @@ def _gangnam(guide: str, lines: list) -> list:
             # 세는 범위 (2026-11-28 카티 확정, 실제 글 검수 통과): 제목 + 본문(해시태그 포함) + 아래 태그 칸, 정확히 같은 낱말만
             found.append(({"type": "title_keyword", "label": "제목에 지정 키워드 1개 이상", "keywords": words, "pick": "any"},
                           lines[i + 1], block))
-            found.append(({"type": "keyword_count", "label": f"제목·본문·태그 칸에 지정 키워드 1개 이상을 {m['n']}회 이상",
+            found.append(({"type": "keyword_count", "label": f"제목·본문·태그 칸에 지정 키워드 1개 이상을 {m['n']}번 이상",
                            "keywords": words, "min": int(m["n"]), "pick": "any", "scope": "title_body_tags"}, rule_line, block))
-            found.append(({"type": "keyword_count", "label": f"제목·본문·태그 칸에 자율 키워드 {m['n']}회 이상 (직접 적어 주세요)",
+            found.append(({"type": "keyword_count", "label": f"제목·본문·태그 칸에 직접 고른 키워드 {m['n']}번 이상",
                            "keywords": [], "min": int(m["n"]), "pick": "each", "scope": "title_body_tags", "free": True},
                           rule_line, block))
         elif key == "가이드라인":
@@ -1076,7 +1079,7 @@ def _gangnam(guide: str, lines: list) -> list:
         elif key == "리뷰 시 주의사항":
             notice = next((ln for ln in lines[i:] if ln[2] == "NOTICE"), None)
             last = lines[-1] if notice else lines[min(i + 8, len(lines) - 1)]
-            found.append(({"type": "outside_draft", "label": "리뷰 시 주의사항·NOTICE (예약·비용·유지기간 등)",
+            found.append(({"type": "outside_draft", "label": "리뷰 시 주의 사항",
                            "what": "리뷰 시 주의사항"}, lines[i], (start, last[1])))
     return found
 
@@ -1095,10 +1098,10 @@ RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어�
     (re.compile(r"(?P<n>\d[\d,]*)\s*자(?:\s*이상)?"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
     (re.compile(r"(?:사진\s*)?(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
-    (re.compile(r"지도\s*(?:첨부|삽입)?"), lambda m: {"type": "map", "label": "지도 첨부"}),
+    (re.compile(r"지도\s*(?:첨부|삽입)?"), lambda m: {"type": "map", "label": "지도 넣기"}),
     (re.compile(r"동영상\s*(?:or|또는|/)\s*gif", re.I), lambda m: {"type": "video_count", "label": "동영상이나 움짤 1개 이상", "min": 1}),
     (re.compile(r"동영상\s*(?:첨부)?"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
-    (re.compile(r"공정위\s*(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "공정위 표기", "position": ""}),
+    (re.compile(r"공정위\s*(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "협찬 문구", "position": ""}),
     (re.compile(r"링크\s*(?:첨부|삽입)?"), lambda m: {"type": "link", "label": "링크 넣기", "min": 1}),
 )
 
@@ -1120,7 +1123,7 @@ def _reviewnote(guide: str, lines: list) -> list:
                 rows.append(line)
             if rows:
                 words = list(dict.fromkeys(" ".join(w.split()) for r in rows for w in r[2].split(",")))
-                found.append(({"type": "keyword_count", "label": "본문에 키워드 1개 이상 (횟수는 가이드에 없어요)", "keywords": words,
+                found.append(({"type": "keyword_count", "label": "본문에 키워드 1개 이상", "keywords": words,
                                "min": 1, "pick": "any", "scope": "body"}, rows[0], (start, rows[-1][1])))
         elif key.replace(" ", "") == "체험단미션(블로그)":
             for line in lines[i + 1:i + 1 + RP_MISSION_LINES]:
@@ -1140,7 +1143,7 @@ FORM_READERS.update({"reviewplace": _reviewplace, "revu": _revu, "gangnam": _gan
 # 바로 아래의 괄호 줄(블로그 밖 SNS에 쓸 때의 안내)과 "ex." 예시 줄도 같은 칸으로 가려요 (블로그 원고 조건이 아니에요).
 # 리뷰어 미션 칸 형식의 "공정위 대가성 문구 … 상단" 줄은 이미 _reviewplace가 읽어요. 실제 가이드 문장은 넣지 않고 낱말로만 찾아요.
 BANNER_TOP = re.compile(r"스폰서\s*배너.{0,30}(최상단|맨\s*위|상단)")
-BANNER_LABEL = "체험단 배너를 본문 최상단에"
+BANNER_LABEL = "체험단 배너 넣기"
 
 
 def fixed_sentences(lines: list) -> list:
@@ -1162,7 +1165,7 @@ def fixed_sentences(lines: list) -> list:
 # 코드가 가이드 원문의 줄에서 낱말로 찾아요 (packages/checker/phrases.py의 payback. AI에 묻지 않아요).
 # 연결 형식에 칸을 더하지 않아요: 그 줄을 인용한 "원고 밖" 항목 하나를 내고, 점검(packages/checker/engine.py의 payback_quotes)이 항목의 인용에서
 # 같은 낱말로 알아봐요. AI가 낸 항목이 이미 그 줄을 인용하고 있으면 더 만들지 않아요.
-PAYBACK_LABEL = "사고 나서 돌려받는 캠페인"
+PAYBACK_LABEL = "구매 후 환급 조건"
 
 
 def add_payback(guide: str, kept: list[dict]) -> None:
@@ -1368,7 +1371,7 @@ def conveyed_lines(guide: str, kept: list[dict]) -> None:
 
 
 # ── 가이드 안에서 말이 다른 곳 (10단계): 하나를 고르지 않고 "확인해 주세요"로 보여 줘요 ──
-CONFLICT = "가이드 안에서 말이 달라요"
+CONFLICT = phrases.CONFLICT
 MISSION_LINK = re.compile(r"링크.{0,20}(필수|삽입|넣어|첨부|포함)")
 DELIVERY = re.compile(r"배송형|택배|배송")
 MAP_LINE = re.compile(r"지도\s*(위치\s*)?링크")
@@ -1376,12 +1379,12 @@ MAP_LINE = re.compile(r"지도\s*(위치\s*)?링크")
 
 def contradictions(guide: str, lines: list, form: str | None, found: list) -> list:
     out = []
-    chip_link = any(rc["type"] == "link" and rc["label"] == "링크 삽입" for rc, _, _ in found)    # 요약 칩의 "링크 삽입"
+    chip_link = any(rc["type"] == "link" and not rc.get("url") for rc, _, _ in found)    # 요약 칩의 "링크 삽입"
     if form == "revu" and not chip_link:
         hit = next((ln for ln in lines if MISSION_LINK.search(ln[2]) or URL_LINE.fullmatch(ln[2])), None)
         if hit:
             out.append(({"type": "judgment", "label": f"{CONFLICT}: 링크",
-                         "question": "요약 칩에는 링크가 없는데 미션이나 링크 칸에는 링크가 있어요. 링크가 필요한지 확인해 주세요"}, hit, (0, 0)))
+                         "question": "가이드에 링크를 넣으라는 곳과 링크가 없는 곳이 같이 있어요. 가이드를 확인해 주세요"}, hit, (0, 0)))
     for rc, _, _ in found if form in ("revu", "gangnam") else []:
         if rc["type"] != "title_keyword":
             continue
@@ -1392,14 +1395,14 @@ def contradictions(guide: str, lines: list, form: str | None, found: list) -> li
             other = next((ln for ln in lines for m in spaced.finditer(ln[2]) if " " in m.group()), None)
             if other:
                 out.append(({"type": "judgment", "label": f"{CONFLICT}: 키워드 띄어쓰기",
-                             "question": f"제목 키워드는 \"{k[:30]}\"인데 가이드 다른 곳에는 띄어 써 있어요. 어느 표기인지 확인해 주세요"},
+                             "question": f"\"{k[:30]}\"의 띄어쓰기가 가이드 안에서 서로 달라요. 가이드를 확인해 주세요"},
                             other, (0, 0)))
                 break
     if form == "gangnam" and DELIVERY.search(guide):
         hit = next((ln for ln in lines if MAP_LINE.search(ln[2])), None)
         if hit:
             out.append(({"type": "judgment", "label": f"{CONFLICT}: 지도",
-                         "question": "배송형인데 지도 위치 링크 문장이 있어요. 다른 양식에서 남은 문장일 수 있어요. 확인해 주세요"}, hit, (0, 0)))
+                         "question": "배송 캠페인인데 지도를 넣으라는 말이 있어요. 가이드를 확인해 주세요"}, hit, (0, 0)))
     return out
 
 
@@ -1486,7 +1489,7 @@ TOLD_MUST = re.compile(r"누락|빠뜨리|빠트리|빠지|미기재|미표기|�
 TOP_PLACE = re.compile(r"상단|맨\s*위|맨\s*앞|첫\s*(?:줄|부분|문단|머리)|서두")
 EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’(\[]*\s*$", re.I)
 EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
-BANNER_ASK_LABEL = "협찬 배너 넣기"
+BANNER_ASK_LABEL = BANNER_LABEL
 LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
 LENGTH_NUMBER = re.compile(r"(?P<n>\d[\d,]*)\s*자")       # AI가 낸 글자 수 항목의 숫자를 그 줄에서 찾을 때 ("1,500자 권장"처럼 "이상"이 없어도 돼요)
 SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
@@ -1668,7 +1671,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     if worded and not has("disclosure"):
         line = first(worded)
         top = bool(TOP_PLACE.search(line[2]))
-        kept.append(_rule(guide, line, {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""), "position": "top" if top else None}))
+        kept.append(_rule(guide, line, {"type": "disclosure", "label": "협찬 문구" + (" (글 맨 위)" if top else ""), "position": "top" if top else None}))
     if not any(c["type"] == "length" and c["countable"] for c in kept):
         found = [(ln, m) for ln in blog for m in [LENGTH_LINE.search(ln[2])] if m and LENGTH_FILL_MIN <= _number(m) <= MAX_MIN]
         must = next(((ln, m) for ln, m in found if not _soft(ln[2], m)), None)
@@ -1693,7 +1696,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             if m and 1 <= _number(m) <= MAX_MIN and not _soft(ln[2], m):
                 # 어떤 키워드인지는 이 줄만으로 몰라요. 자율 키워드처럼 비워 두고 블로거가 조건표에서 적어요 (그때까지 판단 보류)
                 scope = "title_and_body" if "제목" in ln[2] and "본문" in ln[2] else "body"
-                kept.append(_rule(guide, ln, {"type": "keyword_count", "label": f"키워드 {_number(m)}회 이상", "min": _number(m), "free": True, "scope": scope}))
+                kept.append(_rule(guide, ln, {"type": "keyword_count", "label": f"키워드 {_number(m)}번 이상", "min": _number(m), "free": True, "scope": scope}))
                 break
     if not has("link"):
         for ln in crowded:
@@ -1726,7 +1729,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
         url = URL_IN.search(ln[2])
         if (url and ADDRESS_ASK.search(before[2]) and not URL_IN.search(before[2]) and not NOT_LINK.search(before[2] + ln[2]) and not on_line(ln, "link")
                 and not any(c["type"] == "link" and c["params"].get("url") == url.group(0) for c in kept)):
-            kept.append(_rule(guide, ln, {"type": "link", "label": "정해진 주소 넣기", "min": 1, "url": url.group(0)}))
+            kept.append(_rule(guide, ln, {"type": "link", "label": "정해진 링크 넣기", "min": 1, "url": url.group(0)}))
 
 
 # ── 조용히 버리지 않기 ───────────────────────────────────────────────────
@@ -1734,7 +1737,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
 # 안내에는 코드가 가이드에서 찾은 줄만 실어요. AI가 쓴 인용이나 라벨은 싣지 않아요.
 
 NOTICE_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED)
-NOTICE_LABEL = "자동으로 확인하기 어려운 부분"
+NOTICE_LABEL = "직접 확인할 가이드 항목"
 # 값이 비어서 버린 조건(SCHEMA_INVALID)은 안내 이름 뒤에 무슨 조건이었는지 붙여요 (2026-12-03). 화면(apps/web-legacy/app.js의 TYPE)과 같은 이름이에요.
 # AI가 쓴 글자는 싣지 않아요: 종류는 정해진 목록 안에서만 골라요
 KIND_NAMES = {"title_keyword": "제목 키워드", "keyword_count": "본문 키워드", "length": "글자 수", "photo_count": "사진 수",
@@ -1770,7 +1773,7 @@ def banned_kind(line: str) -> str:
 
 
 NOTICE_QUESTION = "가이드의 이 부분을 다시 읽고 확인해 주세요"      # 2026-12-11 카티 결정 (전에는 "직접 봐 주세요")
-NOTICE_QUESTION_NO_LINE = "가이드를 직접 다시 봐 주세요"
+NOTICE_QUESTION_NO_LINE = "가이드를 다시 읽고 확인해 주세요"
 MAX_NOTICES = 10
 SIMILAR = 0.5                    # 줄과 인용이 이만큼 닮았으면 그 줄로 봐요 (우리 기준, 두 글자씩 묶어 겹치는 비율)
 
@@ -1915,7 +1918,23 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     doc["campaign_type"] = check_campaign_type(guide, raw.get("campaign_type") if isinstance(raw, dict) else None)
     doc["ai_ban"] = ai_ban(guide, kept)    # 생성형 AI 금지: 가이드 문장과 AI가 뽑은 항목 가운데 하나라도 금지면 금지 (판단은 여기 한 곳)
     doc["conditions"] = kept
+    if not has_length(doc):
+        doc["suggested_chars"] = suggested(raw.get("suggested_chars") if isinstance(raw, dict) else None)
     return doc, dropped
+
+
+CHARS_LEAST, CHARS_MOST, CHARS_DEFAULT = 800, 3000, 1000      # 가이드에 글자 수가 없을 때 AI가 정한 길이의 범위와, 못 받았을 때의 길이 (우리 기준. 공백 빼고)
+
+
+def has_length(doc: dict) -> bool:
+    """가이드가 글자 수를 정했는지 (셀 수 있는 글자 수 항목에 min이나 max가 있는지)."""
+    return any(c.get("type") == "length" and c.get("countable") is not False and any(isinstance((c.get("params") or {}).get(k), int) for k in ("min", "max"))
+               for c in doc.get("conditions") or [])
+
+
+def suggested(n) -> int:
+    """AI가 정한 글 길이 (2026-12-13 카티 결정). 조건이 아니라서 점검은 보지 않아요. 코드는 범위만 봐요."""
+    return min(max(n, CHARS_LEAST), CHARS_MOST) if isinstance(n, int) and not isinstance(n, bool) and n > 0 else CHARS_DEFAULT
 
 
 def drop_counts(dropped: list[dict]) -> dict[str, int]:

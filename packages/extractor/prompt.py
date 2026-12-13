@@ -118,6 +118,12 @@ SYSTEM_PROMPT = """\
 - "기자단": 가이드에 기자단이라고 적혀 있거나, 직접 체험하지 않고 받은 자료로 쓰는 캠페인.
 - "체험": 직접 방문하거나 제품을 써 보고 쓰는 체험단 캠페인.
 - "모름": 가이드만으로는 알 수 없을 때.
+
+## suggested_chars
+
+가이드에 글자 수가 있으면 0이에요. 없으면 이 가이드가 넣으라는 내용과 사진을 무리 없이 담을 본문 길이를 100자 단위로 정해요 (공백을 뺀 글자 수).
+넣을 내용이 두세 가지면 1,000자쯤, 네다섯 가지면 1,500자쯤, 더 많거나 자세히 써 달라면 2,000자 넘게요.
+조건이 아니라서 conditions에는 넣지 않아요.
 """
 
 _TEXT = {"type": "string"}
@@ -161,7 +167,8 @@ OUTPUT_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "suggested_chars": {"type": "integer"},
     },
-    "required": ["campaign_type", "conditions"],
+    "required": ["campaign_type", "conditions", "suggested_chars"],
     "additionalProperties": False,
 }

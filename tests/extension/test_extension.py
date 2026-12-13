@@ -34,7 +34,7 @@ from apps.extension import make
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "apps/extension"
-NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
+NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 BANNED = ("살펴봤어요", "분석 결과", "판정", "추출", "인용", "조건", "원문", "정적", "검토", "원고", "보류", "판단")   # docs/plain-words.md
 # 시험에서만 쓰는 공개 키예요 (비밀 값이 아니에요). manifest에 넣으면 확장 ID가 늘 같아서 시험 화면 주소를 알 수 있어요
 TEST_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3npnbL+Me/qRANPr0TSObJOqsckQUd4EKsUUJHKlnwyVEbsn3wCugKHnoPpnV7Ot8ZawNcs"
@@ -108,7 +108,7 @@ class Build(unittest.TestCase):
         for size, name in self.manifest["icons"].items():           # 아이콘 16·32·48·128 (새 로고, 2026-12-02)
             self.assertTrue((self.out / name).exists(), name)
         self.assertEqual(sorted(self.manifest["icons"], key=int), ["16", "32", "48", "128"])
-        self.assertIn('<svg viewBox=', page.split("<!-- 로고: tools/make_logo.py가 넣어요 -->", 1)[1][:20])   # 머리 로고는 그림
+        self.assertIn('<svg viewBox=', page.split("<!-- Helpry 로고 -->", 1)[1][:20])   # 머리 로고는 그림
 
     def test_zip_is_the_folder_and_chrome_can_load_it(self):
         with zipfile.ZipFile(self.zip) as z:
@@ -202,7 +202,7 @@ class Build(unittest.TestCase):
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
             re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", "".join((ROOT / "apps/web-legacy" / n).read_text(encoding="utf-8") for n in ("vault.js",)))))
         self.assertEqual([w for w in BANNED if w in shown], [])
-        self.assertIn("저장하지 않아요", shown)
+        self.assertIn("저장하지 않습니다", shown)
 
 
 def find_browser() -> str | None:
@@ -350,8 +350,8 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
     return log.read_text(encoding="utf-8", errors="replace")
 
 
-# 점검 결과 요약 한 줄 (2026-12-08 카티 결정: 네 묶음. 사진에서 확인할 것과 더 다듬기는 0이면 빠져요)
-SUMMARY = r"^고칠 것 \d+개 · (사진에서 확인할 것 \d+개 · )?직접 확인할 것 \d+개 · (더 다듬기 \d+개 · )?잘 지킨 것 \d+개"
+# 점검 결과 요약 한 줄 (2026-12-08 카티 결정: 네 묶음. 사진에서 확인할 것과 조언은 0이면 빠져요)
+SUMMARY = r"^고칠 것 \d+개 · (사진에서 확인할 것 \d+개 · )?직접 확인할 것 \d+개 · (조언 \d+개 · )?잘 지킨 것 \d+개"
 
 
 class InBrowser(unittest.TestCase):
@@ -425,9 +425,9 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(got["before"]["lead"], "가이드에 맞춘 초안을 AI로 만들어요.")      # 2026-12-07: 두 단추 아래에 하는 일이 한 줄씩 (12/6에는 "누르면 점검과 초안 만들기 중에 골라요.")
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
-        # 2026-12-08: 사진에서 확인할 것과 더 다듬기는 있을 때만 요약에 들어가요
+        # 2026-12-08: 사진에서 확인할 것과 조언은 있을 때만 요약에 들어가요
         self.assertRegex(got["summary"], SUMMARY)
-        self.assertEqual(got["edit"], "다시 확인")
+        self.assertEqual(got["edit"], "다시 점검")
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)
@@ -462,7 +462,7 @@ class InBrowser(unittest.TestCase):
             self.assertIn("&text=시험 캠페인 · 리뷰 마감&dates=" + due.replace("-", ""), google)
         # 점검한 가이드도 들어가요. 저장한 것은 가이드 쪽뿐이고, 내 글(제목·본문)은 없어요
         self.assertEqual(vault["count"], 2)
-        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "product", "reader", "savedAt"])      # 확인한 제품 이름 (#142), 받은 글 방향 추천 (#162)
+        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "full", "guide", "id", "last", "name", "product", "reader", "savedAt"])      # 확인한 제품 이름 (#142), 받은 글 방향 추천 (#162)
         self.assertFalse(vault["hasPost"])
         # 다시 열면: 지울 날이 지난 캠페인은 지워지고(마감 14일 뒤), 막 지난 것은 남아요. 고르면 가이드를 다시 읽지 않아요
         self.assertTrue(vault["oldGone"])
@@ -579,7 +579,7 @@ PHOTO_HARNESS = r"""
   S.ai = true;
   await recheck('켜고 점검');
   out.on = await snap();
-  out.subject = shownResult().results.filter(r => String(r.note).includes('가이드가 말한 사진')).map(r => [r.status, r.note]);
+  out.subject = shownResult().results.filter(r => String(r.note).includes('가이드 사진으로')).map(r => [r.status, r.note]);
   out.tips = (shownResult().tips || []).filter(t => String(t.kind).startsWith('photo_')).map(t => [t.kind, t.note]);
   out.tipShown = !!document.querySelector('[data-tip="photo-face"]');
   out.baseTips = (S.res.result.tips || []).filter(t => String(t.kind).startsWith('photo_')).length;
@@ -826,7 +826,7 @@ class InBrowserPhotos(unittest.TestCase):
         # 2. 켜면: 사진 다섯(스티커 1 + 사진 4)을 찍어 묻고, 협찬 카드는 "직접 볼 것"까지만 바뀌어요. 코드 결과(base)는 그대로예요
         on = got["on"]
         self.assertEqual((on["photo"], on["skipped"], on["base"], on["shown"], on["kept"]), ("done", [], "missing", "hold", 5), on)
-        self.assertTrue(on["note"].startswith("AI 참고: 1번째 그림에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"), on["note"])
+        self.assertTrue(on["note"].startswith("1번째 그림에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"), on["note"])
         self.assertTrue(on["same"])                                             # 화면은 제자리로, 요소는 그대로, 남긴 것 없음
         self.assertGreaterEqual(moves(off, on), 5)
         self.assertEqual(stages(off, on), ["find", "read", "show"])
@@ -842,7 +842,7 @@ class InBrowserPhotos(unittest.TestCase):
         self.assertAlmostEqual(tall_h / tall_w, 2.5, delta=0.15)                # 창보다 긴 사진도 나눠 찍어 통째로 보내요
         self.assertEqual(len(got["subject"]), 1)
         self.assertEqual(got["subject"][0][0], "hold")                          # 사진 내용 항목도 AI만으로 잘 지킨 것이 되지 않아요
-        self.assertIn("1장 있어요 (2번째 그림). 맞는지 사진을 보고 직접 확인해 주세요", got["subject"][0][1])
+        self.assertRegex(got["subject"][0][1], r"(1장이에요|있어요) \(2번째 그림.*\). 직접 확인해 주세요")
         self.assertIsNone(on["cut"])                                            # 40장을 넘지 않으면 줄이 없어요
         self.assertEqual([t[0] for t in got["tips"]], ["photo_face"])
         self.assertIn("4번째 그림에 얼굴이 보여요", got["tips"][0][1])
@@ -913,7 +913,7 @@ class InBrowserPhotos(unittest.TestCase):
 
         # 12·13. 찍다가 오류가 나거나 멈춰 버려도: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
         for step in (got["thrown"], got["hung"]):
-            self.assertEqual((step["photo"], step["msg"], step["hint"]), ("failed", "사진은 확인하지 못했어요", None), step)
+            self.assertEqual((step["photo"], step["msg"], step["hint"]), ("failed", "사진을 확인하지 못했어요.", None), step)
             self.assertEqual((step["base"], step["shown"]), ("missing", "missing"))
             self.assertRegex(step["summary"], SUMMARY)
             self.assertTrue(step["same"])
@@ -921,7 +921,7 @@ class InBrowserPhotos(unittest.TestCase):
         # 14. 찍는 동안 글을 치면 멈춰요. 블로거가 움직인 화면은 되돌리지 않고, 남긴 것은 없어요
         typed = got["typed"]
         self.assertEqual((typed["photo"], typed["msg"], typed["left"], typed["server"]["photos"]),
-                         ("failed", "사진은 확인하지 못했어요", [], cut["server"]["photos"]))
+                         ("failed", "사진을 확인하지 못했어요.", [], cut["server"]["photos"]))
         self.assertNotEqual(typed["y"], 180)
         # 15. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요). 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
         switched = got["switched"]

@@ -89,9 +89,7 @@ class DraftApi(ServerCase):
     def test_more_than_three_reasons_are_accepted_and_three_go_to_ai(self):
         """다시 보기로 고를 이유가 여섯까지 늘 수 있어요 (2026-12-12). 이미 깔린 확장은 모두 보내서, 서버가 받고 AI에는 앞의 셋만 줘요."""
         reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": [f"이유표식{n}" for n in range(6)], "order": ["메뉴"]}
-        title = {"conditions": json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8")),
-                 "request": {"version": "0.1", "title": None, "text": "점심에 다녀왔어요.", "reader": reader}}
-        for send in (lambda: self.draft(reader=reader), lambda: self.post("/api/title", title)):
+        for send in (lambda: self.draft(reader=reader),):
             self.calls.clear()
             self.assertNotEqual(send().status_code, 422)
             sent = json.dumps(self.calls[0], ensure_ascii=False)
@@ -151,8 +149,8 @@ class DraftApi(ServerCase):
         self.assertEqual(self.draft(memo="가" * 1001).status_code, 422)                           # 메모는 1000자까지
 
     def test_draft_is_checked_for_copied_guide_sentences_too(self):
-        """2026-12-01 조사 기준: 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
-        label = "가이드 문장을 그대로 옮긴 곳"
+        """2026-12-01 조사 기준: 초안도 "가이드와 같은 문장"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
+        label = "가이드와 같은 문장"
         self.assertNotIn(label, [f["label"] for f in self.draft().json()["fix"]])
         line = "사진은 매장 입구와 창가 자리가 잘 보이게 밝은 낮에 찍어 주세요"       # 지어낸 가이드 문장
         doc = json.loads(json.dumps(DOC))
@@ -176,9 +174,6 @@ class DraftApi(ServerCase):
         self.assertIn('"title": "시장 백반 점심에 다녀온 이야기"', body)
         self.assertIn('"first_lines": ["점심시간이 짧은 날 다녀왔어요."]', body)
         self.assertEqual(self.draft(reader={**reader, "first_lines": ["가", "나", "다"]}).status_code, 422)      # 두 줄까지
-        # 제목 요청의 reader에는 이 칸이 없어요. 화면이 빼고 보내요 (apps/web-legacy/app.js의 readerForTitle)
-        title = {"version": "0.1", "title": None, "text": "점심에 다녀왔어요.", "reader": {**reader, "title": "시장 백반 점심에 다녀온 이야기"}}
-        self.assertEqual(self.post("/api/title", {"conditions": DOC, "request": title}).status_code, 422)
 
     def test_memo_rewrite_with_fewer_paragraphs_is_refused_with_a_plain_line(self):
         """2026-12-06 밤 카티 결정: 다듬은 초안의 문단이 줄면 쓰지 않아요. 화면은 지난 초안을 그대로 두고 한 줄로 알려요."""
@@ -230,10 +225,10 @@ class DraftApi(ServerCase):
         for not_yet in (REQUEST, {**REQUEST, "ban_ack": False}):
             with captured() as logs:
                 r = self.post("/api/draft", {"conditions": banned, "request": not_yet})
-            self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.", "ai_ban": banned["ai_ban"]}))
+            self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용을 막고 있어요. 가이드를 확인하고 다시 눌러 주세요.", "ai_ban": banned["ai_ban"]}))
             self.assertEqual(self.calls, [])
             self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
-        self.assertIn("'이 캠페인은 가이드가 AI 사용을 막고 있어요.'", (ROOT / "apps/web-legacy" / "draft.js").read_text(encoding="utf-8"))      # 화면의 경고와 같은 문장
+        self.assertIn("'이 캠페인은 AI 사용을 막고 있어요.'", (ROOT / "apps/web-legacy" / "draft.js").read_text(encoding="utf-8"))      # 화면의 경고와 같은 문장
         with captured() as logs:
             r = self.post("/api/draft", {"conditions": banned, "request": {**REQUEST, "ban_ack": True}})
         self.assertEqual((r.status_code, len(self.calls)), (200, 1), r.text)          # 확인했으면 보통 캠페인과 똑같이 만들어요
@@ -271,9 +266,6 @@ class DraftApi(ServerCase):
             r = self.post("/api/draft", {"conditions": old, "request": REQUEST})
         self.assertEqual((r.status_code, r.json(), self.calls), (422, {"error": server.AI_BAN_UNKNOWN}, []))
         self.assertIn({"code": "AI_BAN_UNKNOWN", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
-        title = {"version": "0.1", "title": None, "text": "전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요."}
-        self.assertEqual(self.post("/api/title", {"conditions": old, "request": title}).json(), {"error": server.AI_BAN_UNKNOWN})
-        self.assertEqual(self.post("/api/title", {"conditions": old, "request": {**title, "guide_text": guide}}).json()["ai_ban"], want)
         # 알 수 없을 때는 "알겠습니다"를 눌렀어도 만들지 않아요. 서버가 가이드 글에서 금지를 찾았으면 눌렀을 때만 만들어요 (2026-12-04 밤)
         r = self.post("/api/draft", {"conditions": old, "request": {**REQUEST, "ban_ack": True}})
         self.assertEqual((r.status_code, r.json(), self.calls), (422, {"error": server.AI_BAN_UNKNOWN}, []))
@@ -322,43 +314,26 @@ class DraftApi(ServerCase):
             raise ai_client.AIError(ai_client.AI_TIMEOUT, "시간 초과") from ValueError(SECRET_MEMO)
         with mock.patch.object(ai_draft, "call_llm", broken), captured() as logs:
             r = self.draft(style_card={**REQUEST["style_card"], "opening": SECRET_MEMO})
-        self.assertEqual((r.status_code, r.json()), (502, {"error": "AI 초안은 잠시 뒤 다시 해 주세요."}))
+        self.assertEqual((r.status_code, r.json()), (502, {"error": "초안을 만들지 못했어요. 잠시 뒤에 다시 해 주세요."}))
         self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
         with mock.patch.object(server.recorded, "active", lambda ready: True):
             self.assertEqual(self.draft().status_code, 503)                            # 저장된 응답 모드에는 AI가 없어요
 
-    def test_grow_adds_new_paragraphs_and_keeps_the_sent_draft(self):
-        """"더 길게 쓰기" (2026-12-11 카티 결정): 지난 초안의 문장·제목은 그대로, 새 문단만 마무리 문단 앞에. 고칠 것 다시 부르기는 없어요."""
-        first = self.draft().json()
-        previous = {"title": "블로거가 고친 제목", "blocks": first["blocks"]}
-        more = {"paragraphs": [{"parts": [part("지어낸 새 문단의 문장이에요.", "example")]}]}
-        sent = []
-        with mock.patch.object(ai_draft, "call_llm", lambda request: sent.append(request) or (more, None)), captured() as logs:
-            r = self.draft(version="0.7", grow=True, previous=previous, memo="아무도몰라야하는메모")
-        self.assertEqual(r.status_code, 200, r.text)
-        got = r.json()
-        self.assertEqual((got["title"], got["fix"], len(sent)), ("블로거가 고친 제목", [], 1))
-        texts = [b["text"] for b in got["blocks"]]
-        self.assertIn("[예시] 지어낸 새 문단의 문장이에요.", texts)
-        self.assertEqual([t for t in texts if t != "[예시] 지어낸 새 문단의 문장이에요."], [b["text"] for b in first["blocks"]])      # 지난 초안은 차례 그대로
-        self.assertIs(sent[0]["output_config"]["format"]["schema"], ai_draft.GROW_SCHEMA)
-        event = [e for e in logs.events if e["event"] == "draft"][-1]
-        self.assertEqual((event["growing"], event["fixing"], event["rewriting"]), (True, False, False))
-        self.assertNotIn("아무도몰라야하는메모", "\n".join(logs.output))
-
-    def test_a_chosen_size_is_used_only_without_a_guide_length(self):
-        """고른 길이(size, 2026-12-11)는 가이드에 글자 수가 없을 때만 써요. 고칠 것이 아니라 모자란 글자(chars_short)로만 보여요."""
+    def test_the_suggested_length_is_used_only_without_a_guide_length(self):
+        """가이드에 글자 수가 없으면 가이드를 읽을 때 AI가 정한 길이(suggested_chars, 2026-12-13)로 써요. 고칠 것에는 넣지 않아요.
+        전에 읽어 둔 조건 목록에는 없어서 1,000자로 봐요. 옛 화면이 보낸 고른 길이와 "더 길게 쓰기"는 막지 않고 버려요."""
         bare = {**DOC, "conditions": [c for c in DOC["conditions"] if c["type"] != "length"]}
-        r = self.post("/api/draft", {"conditions": bare, "request": {**REQUEST, "version": "0.7", "size": 1500}})
+        said = lambda: self.calls[-1]["messages"][0]["content"]
+        r = self.post("/api/draft", {"conditions": {**bare, "suggested_chars": 1800}, "request": REQUEST})
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertIn("1,650자", self.calls[-1]["messages"][0]["content"])
-        p = r.json()["progress"]
-        self.assertEqual(p["chars_short"], 0)                                          # 고른 길이에 모자란 글자는 화면이 chars로 세요 (고칠 것이 아니에요)
-        self.assertGreater(p["chars"], 0)
-        self.draft(version="0.7", size=2000)                                           # 가이드 글자 수(450자)가 있으면 고른 길이는 안 써요
-        self.assertNotIn("2,200자", self.calls[-1]["messages"][0]["content"])
-        self.assertIn("495자", self.calls[-1]["messages"][0]["content"])
-        self.assertEqual(self.draft(version="0.7", size=1234).status_code, 422)        # 고를 수 있는 길이만
+        self.assertIn("1,980자", said())
+        self.assertEqual(r.json()["progress"]["chars_short"], 0)
+        r = self.post("/api/draft", {"conditions": bare, "request": {**REQUEST, "version": "0.7", "size": 2000, "grow": False}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("1,100자", said())
+        self.post("/api/draft", {"conditions": {**DOC, "suggested_chars": 1800}, "request": REQUEST})      # 가이드 글자 수(450자)가 먼저예요
+        self.assertNotIn("1,980자", said())
+        self.assertIn("495자", said())
 
     def test_refusal_falls_back_to_the_small_model_and_says_which(self):
         def refuse_sonnet(request):
@@ -403,65 +378,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TitleApi(ServerCase):
-    """/api/title (2026-12-02 밤): 누를 때만 AI 한 번, 초안과 같은 한도, AI 금지면 막고, 받은 제목은 코드가 다시 봐요. 모두 지어낸 글이에요."""
-    TEXT = "업체로부터 음료를 제공받아 작성한 글입니다\n안녕하세요\n전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요. 라떼가 고소했어요."
-
-    def ask(self, answer, conditions=None, **more):
-        doc = conditions or json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8"))
-        with mock.patch.object(ai_draft, "call_llm", lambda request: ({"title": answer}, {"input_tokens": 100, "output_tokens": 20})):
-            return self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, **more}})
-
-    def test_good_title_comes_back(self):
-        r = self.ask("전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["title"], "전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
-        self.assertTrue(r.json()["frame"])
-        self.assertNotIn("note", r.json())
-
-    def test_a_title_with_a_repeated_word_still_comes_back_with_a_look_note(self):
-        """반복이 있어도 제목은 그대로 주고 직접 볼 것 한 줄을 실어요 (2026-12-06 밤 카티 결정. 초안 제목과 같은 방식. 전에는 제목을 주지 않았어요)."""
-        title = "전포동 카페 하늘계단 창가 자리 넓은 카페 후기"
-        got = self.ask(title).json()
-        self.assertEqual((got["version"], got["title"]), ("0.2", title))
-        self.assertEqual(got["note"], '제목에 "카페"가 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요')
-
-    def test_bad_titles_are_not_given(self):
-        doc = json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8"))
-        doc["conditions"].append({"id": "x1", "type": "banned_terms", "label": "쓰면 안 되는 말", "countable": True,
-                                  "params": {"terms": ["최고"], "category": None, "scope": "title_and_body"},
-                                  "guide_quote": {"text": "최고라는 말은 쓰지 마세요.", "start": 0, "end": 15}})
-        self.assertEqual(self.ask("전포동 카페 하늘계단 후기", doc).json()["title"], "전포동 카페 하늘계단 후기")
-        for bad, conds in (("전포동 카페 하늘계단 내돈내산 후기", None), ("역대급 전포동 카페 하늘계단 후기", None),
-                           ("전포동 카페 하늘계단 루프탑 야경 후기", None), ("전포동 카페 하늘계단 최고 후기", doc)):      # 끝: 가이드 금지어
-            r = self.ask(bad, conds)
-            self.assertEqual(r.status_code, 200, r.text)
-            self.assertIsNone(r.json()["title"], bad)
-            self.assertIn("직접 써 주세요", r.json()["note"])
-            self.assertNotIn("why", r.json())
-
-    def test_title_takes_the_reader_only_when_the_switch_is_on(self):
-        """글 방향 추천 (#162): 제목 요청에 실린 reader는 스위치가 켜졌을 때만 AI로 가요. 글 차례는 안 보내고 기록에 남기지 않아요."""
-        sent = []
-
-        def fake(request):
-            sent.append(request)
-            return {"title": "전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기"}, {"input_tokens": 100, "output_tokens": 20}
-
-        doc = json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8"))
-        reader = {"who": "아무도몰라야하는독자", "situation": "주말 오후에 쉬고 싶은", "reasons": ["넓은 창가 자리"], "order": ["글차례만의말"]}
-        ask = lambda: self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "reader": reader}})
-        with mock.patch.object(ai_draft, "call_llm", fake):
-            with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
-                self.assertEqual(ask().status_code, 200)
-            with captured() as logs, mock.patch.dict("os.environ", {server.READER_ENV: ""}):
-                r = ask()
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertNotIn("<reader>", sent[0]["messages"][0]["content"])           # 꺼져 있으면 보내지 않아요
-        body = sent[1]["messages"][0]["content"]
-        self.assertIn("아무도몰라야하는독자", body)
-        self.assertNotIn("글차례만의말", body)
-        self.assertNotIn("아무도몰라야하는독자", "\n".join(logs.output))
+class ReaderSwitch(ServerCase):
+    """독자 엔진 스위치: 켜져 있을 때만 점검과 가이드 읽기 답에 표시가 실려요."""
 
     def test_check_says_reader_only_when_the_switch_is_on(self):
         """독자 엔진 스위치 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아서 점검 답에도 표시를 실어요. 꺼져 있으면 답이 지금과 같아요."""
@@ -489,31 +407,3 @@ class TitleApi(ServerCase):
         got = on.json()
         self.assertIs(got.pop("reader"), True)
         self.assertEqual(got, off.json())
-
-    def test_product_name_goes_to_the_ai_but_not_the_logs(self):
-        """제품 이름 칸 (#142): 확인한 이름은 내 글에 없어도 제목에 써도 돼요. 기록에는 남기지 않아요."""
-        sent = []
-
-        def fake(request):
-            sent.append(request)
-            return {"title": "솔빛 베이커리 창가 자리 넓어서 좋았던 후기"}, {"input_tokens": 100, "output_tokens": 20}
-
-        doc = json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8"))
-        with captured() as logs, mock.patch.object(ai_draft, "call_llm", fake):
-            r = self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "product_name": "솔빛 베이커리"}})
-        self.assertEqual((r.status_code, r.json()["title"]), (200, "솔빛 베이커리 창가 자리 넓어서 좋았던 후기"), r.text)
-        self.assertIn("<product>\n솔빛 베이커리\n</product>", sent[0]["messages"][0]["content"])
-        self.assertNotIn("솔빛", "\n".join(logs.output))
-        r = self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "product_name": ""}})
-        self.assertEqual(r.status_code, 422)                                 # 빈 이름은 보내지 않아요 (화면이 칸을 빼요)
-
-    def test_ai_ban_and_limit(self):
-        doc = json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8"))
-        ban = json.loads(json.dumps(doc))
-        ban["ai_ban"] = {"banned": True, "quotes": []}
-        r = self.ask("전포동 카페 후기", ban)
-        self.assertEqual((r.status_code, r.json()["error"]), (422, server.AI_BANNED))
-        r = self.ask("전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기", ban, ban_ack=True)      # 경고를 보고 "알겠습니다"를 눌렀으면 받아요 (2026-12-04 밤)
-        self.assertEqual((r.status_code, bool(r.json().get("title"))), (200, True), r.text)
-        codes = [self.ask("전포동 카페 하늘계단 후기").status_code for _ in range(server.DRAFT_PER_IP + 1)]
-        self.assertEqual(codes[-1], 429)

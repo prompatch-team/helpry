@@ -16,7 +16,7 @@ import unicodedata
 
 from . import phrases
 
-VERSION = "0.4"
+VERSION = "0.5"      # 점검 결과와 사진 확인 결과의 형식 (2026-12-13: 묶음 값 group을 더하고 근거 글자와 근거 급을 뺐어요)
 MARKS = {"[사진]": "photo", "[동영상]": "video", "[지도]": "map"}
 # 네이버 글쓰기 화면에서 본문을 복사하면 같이 딸려 오는 편집 화면 줄. 줄 전체가 이것과 같을 때만 빼요.
 EDITOR_LINES = {"대표사진 삭제", "대표사진 설정", "AI 활용 설정", "사진 설명을 입력하세요.", "동영상 설명을 입력하세요.",
@@ -69,40 +69,11 @@ FLAT_MIN_CHARS = 300          # 구조가 빠진 붙여넣기: 서식 없이 띄
 FLAT_MAX_LINES = 2            # 글 있는 줄이 이 수 이하면 줄바꿈이 빠진 것으로 봐요 (우리 기준)
 COPY_CHARS = 20               # p8: 가이드와 띄어쓰기를 빼고 이 글자 수를 넘게 똑같은 구절이면 알림 (우리 기준. 공식 숫자는 없어요)
 
-BASIS = {
-    "p1": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
-    "p2": "공정위 추천·보증 심사지침(2024-12-01 시행)",
-    "p3": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-    "p4": "네이버 콘텐츠 작성 가이드(2026-05-26) \"외부로 이동하는 URL을 과도하게\"",
-    "p5": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
-    "p6": "ㄹ 체험단 기자단 가이드 \"직접 체험한 것처럼 여겨지는 표현 및 내용은 사용 불가\", "
-          "공정위 심사지침 개정(2026-06-01 시행)",
-    "p8": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
-          "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
-    "p10": "네이버 콘텐츠 작성 가이드(2026-05-26) \"반복적인 키워드 나열\" … \"걸러질 가능성이 높습니다\", "
-           "네이버 검색 공식블로그(2016) \"제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다.\"",
-    "p9": "우리 기준, 공식 근거 아님: PromPatch AI 초안이 블로거가 자기 경험으로 바꿔 쓸 자리에 붙인 [예시] 표시가 남아 있어요 (2026-12-02 카티 결정)",
-    "p11": "공정위 추천보증심사지침(2024-12-01 시행) 예시 \"추천글을 작성한 후, 구매대금을 환급받는 경우\", "
-           "공정위 안내서 Q&A(2025-12-02) \"경제적 이해관계를 표시해야 합니다.\" "
-           "직접 샀다는 말을 짚는 것은 우리 기준이에요(공식 근거 아님). 사실일 수 있어서 막지 않고 직접 보게 해요 (2026-12-03 카티 결정)",
-    "p7": "우리 기준, 공식 근거 아님: 일부 체험단 플랫폼 가이드에 생성형 AI 이용을 막는 안내가 흔해요. \"AI 활용\" 표시가 네이버가 붙이는 것인지는 확인 필요",
-}
-PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
-FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"               # p2
-# 숫자만 우리가 정한 원칙 점검(p3, p4, p5, p8)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01)
-LINK_NOTE = "네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요"        # p4 (2026-12-01 카티가 정한 문구)
-TEXT_NOTE = "네이버는 핵심 내용을 글로도 적으라고 안내해요"                          # p5
-OURS_NUMBER = "이 숫자는 우리 기준이에요"
-OURS_COUNT = "횟수 기준은 우리 기준이에요"                                           # p3
-# p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮겨요. 직접 볼 것이라 설명에 "줄일지 직접 확인해 주세요"를 앞에 둬요 (p4와 같아요)
-KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요"
-# p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
-TITLE_REPEAT_NOTE = "한 번으로 줄일지 확인해 보세요. 네이버는 제목을 명확하고 간결하게 쓰라고 안내해요"
-TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
+TITLE_UNKNOWN = "제목을 확인할 수 없어요"
 # 가이드가 이름을 넣을 자리로 둔 말 ("[매장명] 방문 후기"의 [매장명]). 글자 그대로 찾을 말이 아니에요 (2026-12-10. 낱말 목록은 우리 기준)
 # 점검 요청에는 제품 이름이 없어서 직접 확인으로 둬요. 초안은 블로거가 확인한 이름으로 바꿔요 (packages/draft/draft.py의 named)
 NAME_SLOT = re.compile(r"[\[(【<{]?(?<![가-힣])(?:매장|제품|업체|상호|브랜드|가게|상품|업장)명[\])】>}]?")
-SLOT_NOTE = "가이드의 {slot}은 이름을 넣을 자리예요. 실제 이름을 넣었는지 직접 확인해 주세요"
+SLOT_NOTE = "가이드의 {slot} 자리에 실제 이름을 넣었는지 직접 확인해 주세요"
 # 협찬 문구·표기에서는 괄호로 감싼 "[출판사명]" 같은 말도 이름 자리로 봐요 (2026-12-10. 초안이 이름을 채우는 NAME_SLOT은 그대로)
 ANY_SLOT = re.compile(NAME_SLOT.pattern + r"|[\[【<{][가-힣]{1,6}명[\]】>}]")
 SLOT_JOSA = (("으로", "(?:으로|로)"), ("로", "(?:으로|로)"), ("과", "[과와]"), ("와", "[과와]"), ("이", "[이가]"), ("가", "[이가]"),
@@ -163,6 +134,7 @@ class Draft:
         self.req = request
         # 태그 칸까지 세는 방식의 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
         self.exact_words: set[str] = set()
+        self.found: dict[tuple[str, str], list] = {}  # 키워드마다 찾은 자리 (keyword_spots). 조건 여럿이 같은 키워드를 물어도 한 번만 찾아요
         self.title_locked = False                    # 가이드가 제목을 정했는지 (check가 title_lock으로 채워요)
         # 자모가 나뉜 한글(NFD)은 합친 글자(NFC)로 바꿔 찾고 세요. 길이가 달라지니 원래 위치로 돌아갈 표를 둬요.
         self.title, self.title_map = nfc(request.get("title"))      # 제목 None = 모름
@@ -619,11 +591,8 @@ def quoted(items) -> str:
 
 
 def capped(spans, note: str) -> tuple[list[dict], str]:
-    """위치가 너무 많으면 앞에서부터 MAX_SPANS곳만 남기고, 그렇게 했다고 note에 적어요. 개수(actual)는 그대로예요."""
-    spans = ordered(list(spans))
-    if len(spans) > MAX_SPANS:
-        return spans[:MAX_SPANS], f"{note} (위치는 앞에서부터 {MAX_SPANS}곳만 표시해요)"
-    return spans, note
+    """위치가 너무 많으면 앞에서부터 MAX_SPANS곳만 남겨요. 개수(actual)는 그대로예요."""
+    return ordered(list(spans))[:MAX_SPANS], note
 
 
 def result(cond: dict, status: str, note: str, spans=(), expected=None, actual=None, unit=None) -> dict:
@@ -661,13 +630,13 @@ def rule_title_keyword(c, p, d):
     if pick == "both":
         # 가이드가 "전부"인지 "하나 이상"인지 말하지 않은 4개 이상 목록: 두 해석을 같이 보여 줘요 (우리 기준)
         every, one = len(found) == len(keywords), bool(found)
-        word = lambda ok: "잘 지킴" if ok else "고칠 것"
-        note = (f"전부 넣는 뜻이면 {word(every)}, 하나 이상이면 {word(one)}이에요. 가이드를 확인해 주세요. "
-                + f"제목에 있는 키워드 {len(found)}개" + (f": {quoted(found)}" if found else ""))
+        note = (f"제목에 {quoted(found)}{josa(found[-1], 'ga')} 있어요" if every else
+                f"제목에 키워드를 넣어 주세요. 고를 키워드: {quoted(keywords)}" if not one else
+                f"키워드를 모두 넣는지 하나만 넣는지 가이드를 확인해 주세요. 제목에 있는 키워드: {quoted(found)}")
         status = "kept" if every else "missing" if not one else "hold"
         return result(c, status, note, spans, need, len(found), "개")
     if len(found) >= need:
-        return result(c, "kept", f"제목에 {quoted(found)} 있어요", spans, need, len(found), "개")
+        return result(c, "kept", f"제목에 {quoted(found)}{josa(found[-1], 'ga')} 있어요", spans, need, len(found), "개")
     if need == 1:
         note = f"제목에 키워드 하나를 넣어 주세요. 고를 키워드: {quoted(keywords)}"
     else:
@@ -679,19 +648,24 @@ def rule_title_keyword(c, p, d):
 
 
 def body_front_note(d: Draft, spans: list[dict]) -> str:
-    """본문 키워드가 글 앞부분에 한 번은 나오는지 안내. 판정(상태)은 바꾸지 않아요."""
+    """본문 키워드가 글 앞부분에 없으면 붙이는 안내. 판정(상태)은 바꾸지 않아요."""
     body = [s["start"] for s in spans if s.get("field") != "title"]
     if not body:
         return ""
     # 앞의 빈칸(편집 화면 줄)과 빈 줄은 빼고, 첫 글자부터 BODY_FRONT_CHARS자까지를 앞부분으로 봐요
     first = len(d.text) - len(d.text.lstrip())
-    where = f"본문 앞 {BODY_FRONT_CHARS}자"
-    if min(body) < first + BODY_FRONT_CHARS:
-        return f". 글 앞부분({where})에 키워드가 나와요(안내, 우리 기준)"
-    return f". 글 앞부분({where})에는 키워드가 없어요. 확인해 보세요(안내, 우리 기준)"
+    return "" if min(body) < first + BODY_FRONT_CHARS else ". 글 앞부분에도 한 번 넣어 보세요"
 
 
-FREE_EMPTY = "자율 키워드를 적어 주시면 함께 셀게요"
+FREE_EMPTY = "직접 고른 키워드를 확인할 수 없어요. 키워드를 적어 주세요"
+
+
+def keyword_spots(d: Draft, field: str, text: str, word: str) -> list[tuple[dict, bool]]:
+    """키워드를 찾은 자리와, 그 자리가 글 속 #태그 안인지."""
+    if (field, word) not in d.found:
+        tagged = "#" in text
+        d.found[field, word] = [(span(field, s, s + len(word)), tagged and in_hashtag(text, s)) for s in find_all(text, word)]
+    return d.found[field, word]
 
 
 def rule_keyword_count(c, p, d):
@@ -704,23 +678,20 @@ def rule_keyword_count(c, p, d):
         return tag_scope_count(c, p, d, need, keywords)
     texts, unknown = fields(d, p.get("scope", "body"))
     # 본문에 직접 쓴 #해시태그 안의 키워드도 본문 횟수에 세요 (2026-11-27 카티 결정). 맨 아래 태그 칸은 원고(draft_text)에
-    # 없어서(서식) 또는 보기 화면 줄 빼기로(글자만) 세지 않아요. 결과에는 "본문 글 N번 + 해시태그 M번"으로 나눠 보여 줘요.
-    found = {k: [(span(f, s, s + len(k)), in_hashtag(t, s)) for f, t in texts for s in find_all(t, k)] for k in keywords}
+    # 없어서(서식) 또는 보기 화면 줄 빼기로(글자만) 세지 않아요.
+    found = {k: [x for f, t in texts for x in keyword_spots(d, f, t, k)] for k in keywords}
     per = {k: [s for s, _ in v] for k, v in found.items()}
     tags = {k: sum(tag for _, tag in v) for k, v in found.items()}
 
     def told(k: str) -> str:
-        """"키워드" N회, 해시태그가 섞이면 (본문 글 N번 + 해시태그 M번)."""
-        n, m = len(per[k]), tags[k]
-        return f'"{k}" {n}번' + (f"(본문 {n - m}번 + 글 속 #태그 {m}번)" if m else "")
+        return f'"{k}" {len(per[k])}번'
 
     def tag_filled(ks: list[str]) -> str:
         """해시태그를 빼면 기준에 못 미치는 키워드 안내 (판정은 지킴 그대로)."""
         short = [k for k in ks if len(per[k]) - tags[k] < need <= len(per[k])]
         if not short:
             return ""
-        how = "#태그로만 채웠어요" if all(len(per[k]) == tags[k] for k in short) else "#태그까지 세서 숫자를 채웠어요"
-        return f". {how}({quoted(short)}). 본문에도 넣으면 더 자연스러워요"
+        return f". {quoted(short)}{josa(short[-1], 'eul')} 본문에도 넣어 보세요"
 
     if p.get("pick") == "both":
         # 가이드가 키워드마다인지 하나만인지 말하지 않았을 때: 두 해석을 같이 보여 줘요 (우리 기준)
@@ -728,9 +699,9 @@ def rule_keyword_count(c, p, d):
         every, one = all(n >= need for n in counts.values()), any(n >= need for n in counts.values())
         actual = max(counts.values())
         spans = [s for v in per.values() for s in v]
-        word = lambda good: "잘 지킴" if good else "고칠 것"
-        note = (f"키워드마다 {need}번이면 {word(every)}, 하나만 {need}번이면 {word(one)}이에요. 가이드를 확인해 주세요. "
-                + "키워드별: " + ", ".join(told(k) for k in keywords))
+        note = (f"키워드를 모두 충분히 넣었어요 (가이드 각 {need}번 이상)" if every else
+                f"키워드를 {need}번 이상 넣어 주세요" if not one else
+                f"키워드마다 {need}번인지 하나만 {need}번인지 가이드를 확인해 주세요") + ". 지금: " + ", ".join(told(k) for k in keywords)
         status = "kept" if every else "missing" if not one else "hold"
         note += tag_filled([k for k in keywords if counts[k] >= need])
         if status != "kept" and unknown:
@@ -747,7 +718,7 @@ def rule_keyword_count(c, p, d):
         elif ok:
             note = f"키워드를 합계 {actual}번 넣었어요 (가이드 합계 {need}번 이상). {used}"
             if actual - sum(tags.values()) < need:
-                note += ". #태그를 빼면 숫자가 모자라요. 본문에도 넣으면 더 자연스러워요"
+                note += ". 본문에도 넣어 보세요"
         else:
             note = f"키워드를 합쳐 {need - actual}번 더 넣어 주세요 {now(actual, need, '번')}. {used}"
     elif p.get("pick", "any") == "each":
@@ -765,19 +736,16 @@ def rule_keyword_count(c, p, d):
         each_word = " 각" if len(top) > 1 else ""
         ok = actual >= need
         if ok:
-            note = f"{quoted(top)}{each_word} {actual}번 있어요 (가이드 {need}번 이상)"
-            if len(keywords) == 1 and tags[top[0]]:
-                note += f". 본문 {actual - tags[top[0]]}번 + 글 속 #태그 {tags[top[0]]}번이에요"
+            note = f"{quoted(top)}{josa(top[-1], 'ga')}{each_word} {actual}번 있어요 (가이드 {need}번 이상)"
         elif len(keywords) == 1:
             k = keywords[0]
             note = f'"{k}"{josa(k, "eul")} {need - actual}번 더 넣어 주세요 {now(actual, need, "번")}'
         elif actual == 0:
             note = f"키워드 하나를 {need}번 넣어 주세요 {now(0, need, '번')}. 고를 키워드: {quoted(keywords)}"
         else:
-            note = f"키워드 하나를 {need - actual}번 더 넣어 주세요 {now(actual, need, '번')}. 가장 많이 쓴 키워드: {quoted(top)} {actual}번"
-        if len(keywords) > 1:       # 키워드별 횟수를 모두 보여 주고 숫자를 채운 것을 표시해요
-            note += ". 키워드별: " + ", ".join(
-                told(k) + ("(충분)" if len(per[k]) >= need else "") for k in keywords)
+            note = f"키워드 하나를 {need - actual}번 더 넣어 주세요 {now(actual, need, '번')}"
+        if len(keywords) > 1 and not ok:       # 모자라면 키워드별 횟수를 모두 보여 줘요
+            note += ". 지금: " + ", ".join(told(k) for k in keywords)
         if ok:
             note += tag_filled(top)
     # 2026-12-02 밤 카티 결정: 가이드 협찬 문구 안의 키워드도 횟수에 세요. 대신 몇 번이 문구 안인지 같이 보여 줘요
@@ -794,8 +762,7 @@ def rule_keyword_count(c, p, d):
 # 태그 칸까지 세는 키워드 (2026-11-28 카티 확정, 실제 글 검수 통과로 확인): 제목 + 본문(본문 해시태그 포함) + 맨 아래 태그 칸을
 # 합쳐, 정확히 같은 낱말만 세요. 다른 업체는 rule_keyword_count의 원래 방식(포함 세기, 태그 칸 뺌) 그대로예요.
 PARTICLES = ("에서", "으로", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
-TAG_AREA_ASK = "블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요"
-TAG_SCOPE_RULE = "제목 + 본문(#태그 포함) + 아래 태그 칸을 합쳐 같은 낱말만 셌어요 (일부 체험단 플랫폼 방식, 뒤에 붙은 조사 하나는 같은 낱말로 봐요)"
+TAG_AREA_ASK = "태그 칸에 넣은 태그를 적어 주세요"
 
 
 def word_hits(text: str, k: str) -> list[int]:
@@ -845,7 +812,7 @@ def attached(d: Draft, text: str | None, k: str) -> tuple[str, str] | None:
 
 
 def attached_note(found: tuple[str, str]) -> str:
-    return f"'{found[0]}'처럼 붙여 쓴 말은 일부 체험단 플랫폼 기준에서 세지 않아요. '{found[1]}'처럼 띄어 써 주세요"
+    return f"'{found[0]}'{josa(found[0], 'eul')} '{found[1]}'{josa(found[1], 'ro')} 띄어 써 주세요"
 
 
 def tag_scope_where(d: Draft, k: str) -> tuple[list[dict], list[dict], int]:
@@ -860,7 +827,7 @@ def tag_scope_where(d: Draft, k: str) -> tuple[list[dict], list[dict], int]:
 def tag_scope_count(c, p, d, need: int, keywords: list[str]):
     where = {k: tag_scope_where(d, k) for k in keywords}
     n = {k: len(t) + len(b) + g for k, (t, b, g) in where.items()}
-    told = lambda k: f'"{k}" {n[k]}회 (제목 {len(where[k][0])} + 본문 {len(where[k][1])} + 태그 칸 {where[k][2]})'
+    told = lambda k: f'"{k}" {n[k]}번 (제목 {len(where[k][0])} + 본문 {len(where[k][1])} + 태그 칸 {where[k][2]})'
     if p.get("pick") == "each":
         short = [k for k in keywords if n[k] < need]
         ok, actual, shown = not short, min(n.values()), short or keywords
@@ -870,13 +837,13 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
         ok, shown = actual >= need, keywords
         head = f"{need}번 이상 쓴 키워드가 있어요" if ok else f"{need}번 이상 쓴 키워드가 없어요"
     spans = [s for k in keywords for part in where[k][:2] for s in part]
-    note = f"{head}: " + ", ".join(told(k) for k in shown) + f". {TAG_SCOPE_RULE}"
+    note = f"{head}: " + ", ".join(told(k) for k in shown)
     stuck = None if ok else next((a for k in keywords for text in (d.title, d.text) for a in [attached(d, text, k)] if a), None)
     if stuck:
         note += f". {attached_note(stuck)}"
     status = "kept" if ok else "missing"
     if not ok and d.hidden_tags:
-        status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 아래 태그 칸을 펼쳐 확인해 주세요"
+        status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 저희가 확인할 수 없어요. 태그 칸을 펼쳐 확인해 주세요"
     if not ok and not d.tag_area:         # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요 (화면이 태그 입력칸을 보여 줘요)
         status, note = "hold", note + f". {TAG_AREA_ASK}"
     if not ok and d.title is None:
@@ -884,11 +851,8 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
     return result(c, status, note, spans, need, actual, "회")
 
 
-TEXT_ONLY = "글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요"
-
-
 def rule_length(c, p, d):
-    """본문 글 블록의 글자. 공백 포함·제외를 둘 다 적고, 가이드가 정한 기준(없으면 공백 포함)으로 판정해요."""
+    """본문 글 블록의 글자. 가이드가 정한 기준(없으면 공백 포함)으로 판정해요."""
     need = number(p["min"])
     count_spaces = p.get("count_spaces")
     with_spaces = count_spaces is not False
@@ -897,23 +861,12 @@ def rule_length(c, p, d):
         note = f"글자 수가 충분해요 {now(actual, need, '자')}"
     else:
         note = f"{need - actual:,}자 더 써 주세요 {now(actual, need, '자')}"
-    note += ". 띄어쓰기까지 포함해서 셌어요" if with_spaces else ". 띄어쓰기는 빼고 셌어요"
-    if count_spaces is None:
-        note += ". 가이드에 따로 기준이 없어요"
-    note += f". 띄어쓰기 포함 {d.chars_with_spaces:,}자, 띄어쓰기 빼고 {d.chars:,}자예요(줄바꿈은 세지 않아요)"
-    note += ". 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)"
-    if d.text_mode:
-        note += f". {TEXT_ONLY}"
-    if d.editor_lines:
-        note += f". \"대표사진 삭제\" 같은 편집 화면 줄 {d.editor_lines}개는 세지 않았어요"
-    if d.viewer_lines:
-        note += f". 블로그 화면에서 딸려 온 줄(제목·작성자·태그 목록·링크 카드 글 등) {d.viewer_lines}개는 세지 않았어요"
-    if d.caption_lines:
-        note += f". 사진 설명 {d.caption_lines}줄은 셌어요"
+    if not with_spaces:                 # 글쓰기 화면의 글자 수와 다르게 보일 수 있어서 이것만 같이 적어요
+        note += ". 띄어쓰기를 뺀 글자 수예요"
     return result(c, "kept" if actual >= need else "missing", note, (), need, actual, "자")
 
 
-GIF_HOLD = "움짤(GIF) 수를 몰라서 아직 못 봤어요. 내 글의 움짤 수를 직접 확인해 주세요"
+GIF_HOLD = "움짤(GIF) 수를 확인할 수 없어요. 직접 확인해 주세요"
 
 
 def gif_or_video(c, need: int, gifs, video):
@@ -921,13 +874,12 @@ def gif_or_video(c, need: int, gifs, video):
     known = lambda v: isinstance(v, int) and not isinstance(v, bool)
     total = (gifs if known(gifs) else 0) + (video if known(video) else 0)
     parts = [f"{name} {n}개" for name, n in (("동영상", video), ("움짤", gifs)) if known(n)]
-    told = f"{', '.join(parts)}를 합쳐 셌어요" if len(parts) == 2 else f"{parts[0]}를 셌어요" if parts else ""
     if total >= need:
-        return result(c, "kept", f"동영상과 움짤이 {total}개예요 (가이드 {need}개 이상). {told}", (), need, total, "개")
+        return result(c, "kept", f"동영상과 움짤이 {total}개예요 (가이드 {need}개 이상)", (), need, total, "개")
     if len(parts) < 2:
         what = "움짤" if not known(gifs) else "동영상"
-        return result(c, "hold", f"{what} 수를 몰라서 아직 못 봤어요. 내 글의 {what} 수를 직접 확인해 주세요", (), need, None, "개")
-    return result(c, "missing", f"동영상이나 움짤을 {need - total}개 더 넣어 주세요 {now(total, need, '개')}. {told}",
+        return result(c, "hold", f"{what} 수를 확인할 수 없어요. 직접 확인해 주세요", (), need, None, "개")
+    return result(c, "missing", f"동영상이나 움짤을 {need - total}개 더 넣어 주세요 {now(total, need, '개')}",
                   (), need, total, "개")
 
 
@@ -941,64 +893,59 @@ def count_rule(key: str, name: str, unit: str):
             if not isinstance(gifs, int) or isinstance(gifs, bool) or d.text_mode:
                 return result(c, "hold", GIF_HOLD, (), need, None, "개")
             if gifs >= need:
-                return result(c, "kept", f"움짤(GIF) {gifs}개예요 (가이드 {need}개 이상). 자동으로 센 수예요", (), need, gifs, "개")
-            return result(c, "missing", f"움짤(GIF)을 {need - gifs}개 더 넣어 주세요 {now(gifs, need, '개')}. 자동으로 센 수예요",
+                return result(c, "kept", f"움짤(GIF) {gifs}개예요 (가이드 {need}개 이상)", (), need, gifs, "개")
+            return result(c, "missing", f"움짤(GIF)을 {need - gifs}개 더 넣어 주세요 {now(gifs, need, '개')}",
                           (), need, gifs, "개")
         actual = d.req.get(key)
         seen = d.editor_photos if key == "photo_count" else 0       # 편집 화면 줄로 센 사진 수 (확실하지 않은 값)
         if actual is None and not seen:
-            return result(c, "hold", f"{name} 수를 몰라서 아직 못 봤어요. {name} 수를 알려 주시면 볼게요", (), need, None, unit)
-        source = f"적어 주신 {name} 수예요" if d.by_user else f"자동으로 센 {name} 수예요"
+            return result(c, "hold", f"{name} 수를 확인할 수 없어요", (), need, None, unit)
         if actual is None:          # 받은 숫자가 없을 때만 편집 화면 줄 수를 써요
-            actual, source = seen, f"\"대표사진\" 줄로 센 {name} 수예요. 다르면 {name} 수를 직접 넣어 주세요"
-        elif seen and seen != actual:
-            source += f". 내 글의 \"대표사진\" 줄은 {seen}개라서 서로 달라요"
+            actual = seen
         if key == "photo_count" and p.get("include_video") is True:
             # 가이드라인 칸 형식 "동영상을 포함하여 사진은 최소 15장": 동영상도 장수에 넣어요
             video = d.req.get("video_count")
             if video is None:
-                return result(c, "hold", "동영상도 함께 세는데 동영상 수를 몰라요. 동영상 수를 알려 주시면 볼게요",
+                return result(c, "hold", "동영상 수를 확인할 수 없어요",
                               (), need, None, unit)
             actual += video
-            source += f". 동영상 {video}개를 함께 셌어요"
         top = p.get("max")
         top = top if isinstance(top, int) and not isinstance(top, bool) and top >= need else None
         if top is not None and actual > top:
-            return result(c, "missing", f"{name}이 {actual - top}{unit} 많아요 {now(actual, top, unit, '이하')}. {source}",
+            return result(c, "missing", f"{name}이 {actual - top}{unit} 많아요 {now(actual, top, unit, '이하')}",
                           (), need, actual, unit)
         limit = f", {top}{unit} 이하" if top is not None else ""
         if actual >= need:
-            head = f"{name} {actual}{unit}{ieyo(unit)}" if p.get("needs_review") else \
-                f"{name} {actual}{unit}{ieyo(unit)} (가이드 {need}{unit} 이상{limit})"
-            return result(c, "kept", f"{head}. {source}", (), need, actual, unit)
-        return result(c, "missing", f"{name}을 {need - actual}{unit} 더 넣어 주세요 (지금 {actual}{unit} · 가이드 {need}{unit} 이상{limit}). "
-                      f"{source}", (), need, actual, unit)
+            return result(c, "kept", f"{name} {actual}{unit}{ieyo(unit)} (가이드 {need}{unit} 이상{limit})", (), need, actual, unit)
+        return result(c, "missing", f"{name}을 {need - actual}{unit} 더 넣어 주세요 (지금 {actual}{unit} · 가이드 {need}{unit} 이상{limit})",
+                      (), need, actual, unit)
     return rule
+
+
+MAP_PLACE = "지도 위치는 저희가 확인할 수 없어요. 직접 확인해 주세요"
 
 
 def rule_map(c, p, d):
     has_map = d.req.get("has_map")
     position = p.get("position")
     if has_map is None:
-        return result(c, "hold", "지도를 넣었는지 몰라요. 지도가 있는지 알려 주시면 볼게요")
+        return result(c, "hold", "지도를 넣었는지 확인할 수 없어요")
     if not has_map:
-        note = "지도를 넣지 않았다고 알려 주셨어요" if d.by_user else "붙여 넣은 글에서 지도를 못 찾았어요(자동으로 찾은 결과)"
-        return result(c, "missing", f"지도를 넣어 주세요. {note}")
+        return result(c, "missing", "지도를 넣어 주세요")
     if position is None:
         return result(c, "kept", "지도가 있어요")
     if position != "bottom":
-        return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
+        return result(c, "hold", MAP_PLACE)
     starts = d.map_starts
     if not starts:
-        return result(c, "hold", "지도는 있어요. \"하단\"에 있는지는 글을 보고 직접 확인해 주세요")
+        return result(c, "hold", MAP_PLACE)
     last = max(starts)
     spans = [body_span(last, last + len("[지도]"))]
-    rule = "지도 뒤에 글 문단이 없으면 하단으로 봐요 (해시태그 줄, 주소 줄, 사진 줄은 글로 안 봐요)"
     if d.text_after(last):
         if p.get("strict") is False:      # 가이드라인 칸 형식: 위치가 달라도 검수를 통과한 글이 있어서 확인해 주세요로 (2026-11-28)
-            return result(c, "hold", f"지도 뒤에 글이 더 있어요. \"하단\"이 맞는지 가이드를 확인해 주세요. {rule}", spans)
-        return result(c, "missing", f"지도를 글 맨 아래로 옮겨 주세요. 지금은 지도 뒤에 글이 더 있어요. {rule}", spans)
-    return result(c, "kept", f"지도가 글 맨 아래에 있어요. {rule}", spans)
+            return result(c, "hold", "지도 뒤에 글이 더 있어요. 가이드가 말한 자리가 맞는지 확인해 주세요", spans)
+        return result(c, "missing", "지도를 글 맨 아래로 옮겨 주세요. 지금은 지도 뒤에 글이 더 있어요", spans)
+    return result(c, "kept", "지도가 글 맨 아래에 있어요", spans)
 
 
 def rule_link(c, p, d):
@@ -1014,11 +961,11 @@ def rule_link(c, p, d):
         actual = len(d.links)
         spans = [l["span"] for l in d.links if l["span"]]
         if actual >= need:
-            return result(c, "kept", f"링크 {actual}개가 있어요 (가이드 {need}개 이상). 같은 주소는 1개로 셌어요",
+            return result(c, "kept", f"링크 {actual}개가 있어요 (가이드 {need}개 이상)",
                           spans, need, actual, "개")
-        note = f"링크를 {need - actual}개 더 넣어 주세요 {now(actual, need, '개')}. 같은 주소는 1개로 셌어요"
+        note = f"링크를 {need - actual}개 더 넣어 주세요 {now(actual, need, '개')}"
     if d.text_mode:
-        return result(c, "hold", "글만 붙여 넣어서 링크 카드는 못 셌어요. 본문에 적힌 주소만 셌어요",
+        return result(c, "hold", "링크 카드는 저희가 확인할 수 없어요. 직접 확인해 주세요",
                       (), need if not url else 1, actual, "개")
     return result(c, "missing", note, (), need if not url else 1, actual, "개")
 
@@ -1040,9 +987,9 @@ def rule_hashtag(c, p, d):
     if len(found) >= need:
         return result(c, "kept", f"{', '.join(found)} 태그가 있어요", spans, need, len(found), "개")
     if need == 1:
-        note = f"태그 하나를 넣어 주세요. 고를 태그: {', '.join(tags)}. 본문과 적어 주신 태그에서 찾았어요"
+        note = f"태그 하나를 넣어 주세요. 고를 태그: {', '.join(tags)}"
     else:
-        note = f"{', '.join(t for t in tags if t not in found)} 태그를 넣어 주세요. 본문과 적어 주신 태그에서 찾았어요"
+        note = f"{', '.join(t for t in tags if t not in found)} 태그를 넣어 주세요"
     return result(c, "missing", note, spans, need, len(found), "개")
 
 
@@ -1054,7 +1001,7 @@ def tag_total(c, least: int, d, spans, head: str):
         return result(c, "kept", f"{head}태그 {total}개예요 (가이드 {least}개 이상)", spans, least, total, "개")
     note = f"{head}태그를 {least - total}개 더 넣어 주세요 {now(total, least, '개')}"
     if d.hidden_tags:
-        return result(c, "hold", f"{note}. 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 아래 태그 칸을 펼쳐 확인해 주세요",
+        return result(c, "hold", f"{note}. 접힌 태그 {d.hidden_tags}개는 저희가 확인할 수 없어요. 태그 칸을 펼쳐 확인해 주세요",
                       spans, least, total, "개")
     if not d.tag_area:               # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요
         return result(c, "hold", f"{note}. {TAG_AREA_ASK}", spans, least, total, "개")
@@ -1069,7 +1016,7 @@ def rule_exact_phrase(c, p, d):
     bad = [span(f, s, s + len(x)) for x in forbidden for f, t in texts for s in find_all(t, x)]
     if bad:
         return result(c, "missing", f"표기를 바꿔 주세요. {quoted(bad_found)}{josa(bad_found[0], 'ro') if len(bad_found) == 1 else ''} "
-                      f"쓴 곳이 {len(bad)}곳 있어요" + (f'. 가이드 표기는 "{allowed}"예요' if allowed else ""), bad)
+                      f"쓴 곳이 {len(bad)}곳 있어요" + (f'. 가이드 표기는 "{allowed}"{ieyo(allowed)}' if allowed else ""), bad)
     slot = ANY_SLOT.search(allowed) if isinstance(allowed, str) else None
     if slot:                         # "[출판사명]"은 글자 그대로 쓸 표기가 아니에요 (2026-12-10)
         return result(c, "hold", SLOT_NOTE.format(slot=slot.group()))
@@ -1077,7 +1024,7 @@ def rule_exact_phrase(c, p, d):
         return result(c, "hold", TITLE_UNKNOWN)
     good = [span(f, s, s + len(allowed)) for f, t in texts for s in find_all(t, allowed)] if allowed else []
     if good:
-        return result(c, "kept", f'"{allowed}"(으)로 썼어요', good)
+        return result(c, "kept", f'"{allowed}"{josa(allowed, "ro")} 썼어요', good)
     return result(c, "kept", "쓰면 안 되는 표기가 없어요")
 
 
@@ -1114,10 +1061,10 @@ def rule_banned_terms(c, p, d):
     if spans:
         note = f"쓰면 안 되는 말을 빼 주세요: " + ", ".join(f'"{t}" {n}곳' for t, n in counts.items())
         if inside:
-            note += f". 다른 낱말 안에 든 {len(inside)}곳({words})은 세지 않았어요. 뜻이 같은지 직접 확인해 주세요"
+            note += f". 다른 낱말 안에 든 {words}도 확인해 주세요"
         return result(c, "missing", note, spans, 0, len(spans), "곳")
     if inside:
-        return result(c, "hold", f"쓰면 안 되는 말이 다른 낱말 안에만 있어요: {words}. 뜻이 같은지 글을 보고 직접 확인해 주세요",
+        return result(c, "hold", f"쓰면 안 되는 말이 다른 낱말 안에 있어요: {words}. 직접 확인해 주세요",
                       inside_spans, 0, 0, "곳")
     if unknown:
         return result(c, "hold", f"본문에는 쓰면 안 되는 말이 없어요. {TITLE_UNKNOWN}", (), 0, 0, "곳")
@@ -1176,7 +1123,7 @@ def unclear_only(text: str) -> str | None:
 # "마지막으로, 아래 문구를 …"의 "마지막으로"는 자리가 아니라 차례를 말하는 것이라 빼요
 BOTTOM_WORDS = re.compile(r"맨\s*(아래|밑|끝)|최?하단|마지막(?!으로)|말미|끝\s*부분|(글|본문|포스팅|원고)\s*끝")
 TOP_WORDS = re.compile(r"맨\s*(위|앞)|최?상단|첫\s*(부분|문단|줄|머리)|서두|도입")
-GUIDE_BOTTOM = "가이드는 맨 아래, 공정위 지침은 제목이나 첫 부분이에요. 첫 부분에도 한 줄 더 넣으면 둘 다 지킬 수 있어요"
+GUIDE_BOTTOM = "가이드는 맨 아래로 정했어요. 첫 부분에도 한 줄 더 넣어 주세요"
 
 
 def wants_bottom(c: dict) -> bool:
@@ -1208,7 +1155,7 @@ def bottom_result(c, d, hits: list[dict], what: str):
     low = [s for s in hits if is_bottom(d, s)]
     if low:
         return result(c, "kept", f"{what} 글 맨 아래에 있어요", low[-1:])
-    return result(c, "hold", f"{what} 있어요. 가이드는 글 맨 아래에 넣으라고 했어요. 직접 확인해 주세요", hits[:1])
+    return result(c, "hold", f"{what} 있어요. 가이드대로 글 맨 아래에 있는지 직접 확인해 주세요", hits[:1])
 
 
 def is_top(d: Draft, s: dict) -> bool:
@@ -1219,30 +1166,21 @@ def where_top(s: dict) -> str:
     return "제목에 있어요" if s.get("field") == "title" else "본문 첫 문단에 있어요"
 
 
-BANNER_TOP_NOTE = "협찬 표시가 있어요(맨 위 배너). 글 맨 위에 체험단 배너가 있어요"
-BANNER_RULE = "\"맨 위\" = 첫 사진 블록이나 첫 3블록 안(우리 기준)"
-# p1 "잘 지킨 것"에 붙이는 안내 한 줄 (판정은 바꾸지 않아요. 글자 모양과 배너 그림은 보지 않아서 확인만 권해요)
-# 근거: 공정위 심사지침 Ⅴ.6.다.(1)(가) "글자 크기를 본문보다 크게 하거나 글자색을 본문과 달리하는 등",
-#       2024 개정 "표시문구가 생략되지 않도록 제목의 길이를 적절하게 조절한다" (몇 자인지는 공식 숫자가 없어서 말하지 않아요),
-#       공정위 2022·2023년 점검 자료: 글자가 흐리거나 문구가 불명확한 배너는 부적절
-TOP_BODY_HINT = "글자 크기나 색으로 본문과 구분되는지 확인해 주세요"
-TOP_TITLE_HINT = "제목이 길면 잘려서 문구가 안 보일 수 있어요. 제목 길이를 확인해 주세요"
-BANNER_HINT_NOTE = "협찬 표시가 있어요(맨 위 배너). 배너 글자가 또렷하게 보이는지 확인해 주세요. 그림 속 글자는 자동으로 확인하기 어려워요"
-BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요"
+BANNER_TOP_NOTE = "글 맨 위에 체험단 배너가 있어요"
+BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너로 넣었는지 직접 확인해 주세요"
 # 글 맨 위 협찬 배지 (#41): 붙여넣기 서식에도 글자 복사에도 들어오지 않아요. 확장이 읽는 편집 화면에 있는지도 확인하지 않았어요.
 # 배지만으로 협찬 표시가 되는지는 근거 문서에 없어서, 결과는 그대로 두고 못 본다는 것만 알려요 (체크 칸은 두지 않아요. 2026-12-05 규칙)
-BADGE_UNSEEN = "글 맨 위 협찬 배지는 자동으로 보지 못해요"
+BADGE_UNSEEN = "글 맨 위 협찬 배지는 저희가 확인할 수 없어요"
 
 
 def banner_guess_note(d: Draft) -> str:
-    """글 맨 위에 네이버 밖 주소의 사진이 있을 때의 안내. 체험단 배너일 수 있어서 고칠 것으로 하지 않고 직접 보게 해요 (사이트 이름만 써요)."""
-    return (f"글 맨 위에 네이버 밖 주소({d.banner_guess})의 사진이 있어요. 체험단 배너라면 협찬 표시로 볼 수 있어요. "
-            f"배너가 맞는지, 글자가 또렷한지 직접 확인해 주세요. {BANNER_RULE}")
+    """글 맨 위 사진이 블로그에 올린 것이 아닐 때의 안내. 체험단 배너일 수 있어서 고칠 것으로 하지 않고 직접 보게 해요."""
+    return "글 맨 위 사진이 체험단 배너인지 저희가 확인할 수 없어요. 직접 확인해 주세요"
 
 
 def banner_unseen(d: Draft, phrase) -> str:
     """글만 붙여 넣어서 배너 그림을 못 볼 때 붙이는 안내 (가이드가 문구를 정했으면 배너로 대신할 수 없어요)."""
-    return ". 맨 위에 체험단 배너 그림을 넣었다면 괜찮아요" if d.banner_top is None and not phrase else ""
+    return ". 맨 위에 체험단 배너를 넣었다면 괜찮아요" if d.banner_top is None and not phrase else ""
 
 
 # 가이드가 맨 위 배너와 협찬 문구를 각각 따로 요구하는지 볼 때 쓰는 말 (우리 기준)
@@ -1270,7 +1208,7 @@ def banner_asked_apart(c, d) -> bool:
 # 협찬 표현 목록(우리 기준)에서 못 찾아도 "업체 후원으로 다녀왔어요"처럼 다른 말로 밝혔을 수 있어서, 빠짐 대신 직접 볼 것으로 둬요.
 # ponytail: 가이드 문장의 낱말로만 알아봐요 (우리 기준). "공정위 문구를 넣어 주세요"처럼 문구를 넣으라는 항목은 그대로 빠짐이에요
 OWN_WORDS = re.compile(r"밝히|밝혀|알려|알리|(?:라는|다는|이라는)\s*(?:걸|것|사실|내용|문장)")
-OWN_WORDS_NOTE = "협찬 표현 목록에서 못 찾았어요 (우리 기준). 다른 말로 밝혔다면 직접 확인해 주세요"
+OWN_WORDS_NOTE = "협찬 문구를 못 찾았어요. 다른 말로 밝혔는지 직접 확인해 주세요"
 # 다른 말로 밝혔을 수 있는 낱말이 글에 있을 때만 직접 볼 것이에요. 이런 말도 없으면 빠짐(고칠 것)이에요 (우리 기준)
 MAYBE_SAID = re.compile(r"광고|유료|대가|무상|후원|스폰서|무료로\s*(?:받|제공|이용|체험)|무료\s*체험|(?<![A-Za-z])(?:AD|PPL)(?![A-Za-z])|sponsored", re.I)
 
@@ -1285,12 +1223,8 @@ def rule_disclosure(c, p, d):
     alone = not phrase and not banner_asked_apart(c, d)       # 문구를 정하지 않았고 배너와 문구를 각각 요구하지도 않았을 때만 배너가 문구를 대신해요
     position = p.get("position")
     if position not in (None, "top"):
-        return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
+        return result(c, "hold", "협찬 문구의 위치는 저희가 확인할 수 없어요. 직접 확인해 주세요")
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
-    by_list = "" if phrase else " (협찬 표현 목록은 우리 기준)"
-    # 가이드가 정한 문구가 '체험단'뿐이어도 가이드대로 쓴 글이라 잘 지킨 것이에요. 공정위가 어떻게 보는지만 한 줄 알려요
-    vague = unclear_only(phrase) if phrase else None
-    said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
     slot = ANY_SLOT.search(phrase) if phrase and not hits else None
     if slot and slot_left("\n".join(x for x in (d.title, d.text) if x), phrase):
@@ -1299,26 +1233,26 @@ def rule_disclosure(c, p, d):
     if hits and wants_bottom(c):           # 가이드가 글 맨 아래라고 했어요. 가이드 항목은 가이드대로 봐요
         return bottom_result(c, d, hits, "협찬 문구가")
     if position is None and hits:
-        return result(c, "kept", f"협찬 문구가 있어요{by_list}{said}", hits[:1])
+        return result(c, "kept", "협찬 문구가 있어요", hits[:1])
     if top:
-        return result(c, "kept", f"{where_top(top[0])}{by_list}{said}", top[:1])
+        return result(c, "kept", f"협찬 문구가 {where_top(top[0])}", top[:1])
     if d.banner_top and alone:             # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
     if d.banner_guess and alone:           # 목록에 없는 배너일 수 있어요
         return result(c, "hold", banner_guess_note(d), hits[:1])
     if hits:
-        return result(c, "missing", f"협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요{by_list}" + banner_unseen(d, not alone), hits)
+        return result(c, "missing", "협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요" + banner_unseen(d, not alone), hits)
     if alone and d.banner_top is None:
         return result(c, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
-        return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요{by_list}. {TITLE_UNKNOWN}")
+        return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요. {TITLE_UNKNOWN}")
     if not phrase and own_words(c) and MAYBE_SAID.search(" ".join(x for x in (d.title, d.text) if x)):
         return result(c, "hold", OWN_WORDS_NOTE)
-    note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else f"협찬 문구를 넣어 주세요{by_list}"
+    note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else "협찬 문구를 넣어 주세요"
     if alone:
         note += f". {BADGE_UNSEEN}"
     if phrase and any(is_top(d, s) for s in disclosure_hits(d, [], use_terms=True)):
-        note += ". 첫 부분에 협찬 표현은 있지만 가이드 문구와 같지 않아요"
+        note += ". 지금 쓴 문구는 가이드와 달라요"
     return result(c, "missing", note)
 
 
@@ -1339,13 +1273,13 @@ RULES = {
 
 # 셀 수 없는 조건은 12/1 범위에서 AI로 판단하지 않아요. 판단 보류로 두고 직접 확인하라고 알려요.
 CHECK_YOURSELF = "직접 확인해 주세요"
+PHOTO_UNSEEN = "사진에 찍혔는지 확인할 수 없어요. 크롬 확장 프로그램에서 확인해 주세요"      # 확장 패널은 이 뒷말을 바꿔 보여 줘요 (apps/web-legacy/results.js)
 HOLD_NOTES = {
-    "photo_count": f"사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 {CHECK_YOURSELF}",
-    "outside_draft": f"글 밖에서 확인할 것이에요. {CHECK_YOURSELF}",
+    "photo_count": PHOTO_UNSEEN,
 }
-HOLD_DEFAULT = f"자동으로 세기 어려워요. 글을 보고 {CHECK_YOURSELF}"
+HOLD_DEFAULT = f"이 항목은 저희가 확인할 수 없어요. {CHECK_YOURSELF}"
 # 사진을 봐야 아는 조건 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01)
-HOLD_ABOUT_PHOTO = f"사진을 봐야 알 수 있어요. 사진을 보고 {CHECK_YOURSELF}"
+HOLD_ABOUT_PHOTO = PHOTO_UNSEEN
 # 막은 낱말 없이 내용을 막은 가이드 줄 (2026-12-11). 조건 뽑기(packages/extractor의 content_ban)가 붙인 이름으로 알아봐요.
 # 낱말 없이 종류만 있는 쓰면 안 되는 말(category)도 같은 말이에요
 BAN_CONTENT_LABEL = "쓰면 안 되는 내용"
@@ -1359,6 +1293,11 @@ def rule_hold(c, p, d):
     """셀 수 없는 조건(outside_draft, judgment, 낱말 없는 banned_terms): 판단 보류."""
     if c.get("type") == "judgment" and p.get("about") == "photo":
         return result(c, "hold", HOLD_ABOUT_PHOTO)
+    if c.get("type") == "outside_draft":
+        label = (c.get("label") or "").strip().rstrip(".,:")
+        return result(c, "hold", f"{label}{josa(label, 'eul')} 확인해 주세요" if label else CHECK_YOURSELF)
+    if phrases.conflicts(c) and p.get("question"):      # 가이드 안에서 말이 다른 곳: 무엇이 다른지 그대로 보여 줘요
+        return result(c, "hold", p["question"])
     if c.get("type") == "judgment":
         said = [s for s in (c.get("label"), p.get("question")) if isinstance(s, str)]
         if any(phrases.NO_CONS.search(s) for s in said):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
@@ -1375,23 +1314,22 @@ def rule_banner(c, d):
     """스폰서(체험단) 배너를 글 맨 위에 넣으라는 가이드 항목 (params.banner: "top". 2026-12-01).
     원칙 점검 p1과 같은 배너 판정을 써요: 화면이 서식에서 찾은 맨 위 배너(주소로 알아봐요). 못 찾았다고 고칠 것으로 하지는 않아요."""
     if d.banner_top:
-        return result(c, "kept", f"글 맨 위에 체험단 배너가 있어요. 배너 글자가 또렷하게 보이는지 확인해 주세요. {BANNER_RULE}")
+        return result(c, "kept", BANNER_TOP_NOTE)
     if d.banner_top is None:
-        return result(c, "hold", "배너는 사진이라 글만 붙여 넣으면 못 봐요. 글 맨 위에 넣었는지 직접 확인해 주세요")
+        return result(c, "hold", "배너는 저희가 확인할 수 없어요. 글 맨 위에 있는지 직접 확인해 주세요")
     if d.banner_guess:
         return result(c, "hold", banner_guess_note(d))
-    return result(c, "hold", "글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요. "
-                  f"주소로 알아보는 배너만 찾아요(우리 기준). {BANNER_RULE}")
+    return result(c, "hold", "글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요")
 
 # 기준 숫자(min)가 꼭 있어야 판정할 수 있는 조건. 없으면 1 같은 값을 지어내지 않고 판단 보류예요
 # (감자님 packages/checker/counter.py의 "기준 횟수가 없어서 판단하지 않아요" 규칙)
 NEEDS_MIN = {"keyword_count": "회", "length": "자", "photo_count": "장", "video_count": "개"}
-NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드 숫자를 넣어 주세요"
+NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드를 확인해 주세요"
 UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 자"}
 
 
 # 확인하지 못해 남긴 안내 조건의 이름 끝 "(본문 키워드)" 같은 종류 → 무엇을 볼지 한 줄 (2026-12-08 카티 결정:
-# "자동으로 확인하기 어려운 부분"만으로는 무엇을 보라는지 몰랐어요). 이름은 조건 뽑기(packages/extractor)가 붙여요.
+# 이름만으로는 무엇을 보라는지 몰랐어요). 이름은 조건 뽑기(packages/extractor)가 붙여요.
 # 우리가 확인하지 않았다는 것이 보이게 "확인해 주세요"로 끝내요. "없어요"처럼 확인을 마친 말은 쓰지 않아요 (2026-12-11 카티 결정)
 CHECK_WHAT = {"제목 키워드": "제목에 가이드 키워드가 들어갔는지 확인해 주세요",
               "본문 키워드": "본문에 가이드 키워드가 정한 횟수만큼 들어갔는지 확인해 주세요",
@@ -1401,7 +1339,7 @@ CHECK_WHAT = {"제목 키워드": "제목에 가이드 키워드가 들어갔는
               "링크": "가이드가 정한 링크를 넣었는지 확인해 주세요",
               "해시태그": "가이드가 정한 해시태그를 넣었는지 확인해 주세요",
               "이름 표기": "이름을 가이드가 정한 대로 썼는지 확인해 주세요",
-              "쓰면 안 되는 말": "가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요",
+              "쓰면 안 되는 말": "가이드가 쓰지 말라고 한 말이 글에 없는지 확인해 주세요",
               BAN_CONTENT_LABEL: BAN_CONTENT_NOTE,
               "사진 주의": "가이드가 사진에서 피하라고 한 것이 없는지 확인해 주세요",
               "꼭 넣을 문구": "가이드가 꼭 넣으라고 한 문구가 글에 있는지 확인해 주세요",
@@ -1421,7 +1359,7 @@ def unverified(cond: dict) -> dict:
     if quote:
         head = quote if len(quote) <= QUOTE_HEAD else quote[:QUOTE_HEAD] + "…"
         return result(cond, "hold", f'가이드의 "{head}" 부분을 다시 읽고 내 글을 확인해 주세요')
-    return result(cond, "hold", "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요")
+    return result(cond, "hold", "가이드를 다시 읽고 내 글을 확인해 주세요")
 
 
 def judge(cond: dict, d: Draft) -> dict:
@@ -1440,18 +1378,17 @@ def judge(cond: dict, d: Draft) -> dict:
         return rule_hold(cond, params, d)
     rule = RULES.get(kind)
     if rule is None:
-        return result(cond, "hold", "아직 자동으로 못 보는 항목이에요. 글을 보고 직접 확인해 주세요")
+        return result(cond, "hold", HOLD_DEFAULT)
     if kind in NEEDS_MIN and params.get("min") is None:
         return result(cond, "hold", NO_MIN, unit=NEEDS_MIN[kind])
     try:
         out = rule(cond, params, d)
-        if params.get("needs_review") is True:      # 첫 문장 바로 뒤에 넣어요 (화면 카드에 같이 보이게)
-            first, _, rest = out["note"].partition(". ")
-            review = f"가이드에서 {UNIT_WORD.get(out.get('unit'), '숫자가 몇')}인지 못 찾았어요. 가이드를 확인해 주세요"
-            out["note"] = f"{first}. {review}" + (f". {rest}" if rest else "")
+        if params.get("needs_review") is True:      # 가이드 문장에 그 숫자가 없어요. 화면에서 숫자를 고치지 않아서 (2026-12-13) 지킴·빠짐으로 정하지 않아요
+            have = f" (지금 {out['actual']:,}{out.get('unit') or ''})" if isinstance(out.get("actual"), int) else ""
+            return result(cond, "hold", f"가이드에서 {UNIT_WORD.get(out.get('unit'), '숫자가 몇')}인지 못 찾았어요. 가이드를 확인해 주세요{have}")
         return out
     except (KeyError, TypeError, ValueError):
-        return result(cond, "hold", "가이드 항목 값이 이상해요. 가이드 항목 목록에서 값을 확인해 주세요")
+        return result(cond, "hold", "이 항목은 저희가 확인할 수 없어요. 가이드를 확인해 주세요")
 
 
 # ── 원칙 점검 (네이버·공정위) ────────────────────────────────────────────
@@ -1462,10 +1399,30 @@ def principle(rule_id: str, label: str, status: str, note: str, spans=()) -> dic
         "rule_id": rule_id,
         "label": label,
         "status": status,
-        "basis": BASIS[rule_id],
         "note": note,
         "draft_spans": spans,
     }
+
+
+# 화면의 묶음 (2026-12-13 카티 결정: 화면은 이 값만 봐요): 고칠 것 fix, 사진에서 확인할 것 photo, 직접 확인할 것 look, 조언 advice, 잘 지킨 것 kept.
+# 숫자를 우리가 정한 기본 점검이 판단 보류면 조언이에요. 협찬 표시와 닿는 것(p1·p2·p11)은 직접 확인할 것이에요
+ADVICE_RULES = ("p3", "p4", "p5", "p7", "p8", "p10")
+
+
+def group_of(item: dict, cond: dict | None = None) -> str:
+    if item["status"] != "hold":
+        return "fix" if item["status"] == "missing" else "kept"
+    if cond and (cond.get("type") == "photo_count" or (cond.get("params") or {}).get("about") == "photo"):
+        return "photo"
+    return "advice" if item.get("rule_id") in ADVICE_RULES else "look"
+
+
+def grouped(out: dict, conds: list[dict]) -> dict:
+    """결과와 기본 점검의 항목마다 묶음 값을 붙여요 (그 자리에서 고쳐요)."""
+    by_id = {c["id"]: c for c in conds}
+    for item in out["results"] + out["principles"]:
+        item["group"] = group_of(item, by_id.get(item.get("condition_id")))
+    return out
 
 
 def countable(conds: list[dict], kind: str) -> list[dict]:
@@ -1479,29 +1436,27 @@ def guide_disclosures(conds) -> list[str]:
 
 
 def p1(conds, d):
-    label = "협찬 표시가 제목이나 글 앞에 있음"
-    rule = "\"첫 부분\" = 본문 첫 문단(우리 기준)"
+    label = "협찬 표시 위치"
     hits = disclosure_hits(d, guide_disclosures(conds), use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     if top:
-        hint = TOP_TITLE_HINT if top[0].get("field") == "title" else TOP_BODY_HINT
-        return principle("p1", label, "kept", f"{where_top(top[0])}. {hint}. {rule}", top[:1])
+        return principle("p1", label, "kept", f"협찬 표시가 {where_top(top[0])}", top[:1])
     if d.banner_top:
-        return principle("p1", label, "kept", f"{BANNER_HINT_NOTE}. {BANNER_RULE}")
+        return principle("p1", label, "kept", BANNER_TOP_NOTE)
     if d.banner_guess:                  # 목록에 없는 체험단 배너일 수 있어요. 협찬 표시가 없다고 하지 않아요
         return principle("p1", label, "hold", banner_guess_note(d), hits[:1])
     if hits and any(wants_bottom(c) for c in conds):
         # 가이드와 공정위 지침이 부딪쳐요 (2026-12-01): 가이드대로 맨 아래에 쓴 글을 고칠 것으로 하지 않고, 둘 다 지키는 길을 알려요
-        return principle("p1", label, "hold", f"{GUIDE_BOTTOM}. {rule}", hits)
+        return principle("p1", label, "hold", GUIDE_BOTTOM, hits)
     if hits:
         return principle("p1", label, "missing",
-                         f"협찬 표시를 글 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요. {PATTERN_NOTE}. {rule}" + banner_unseen(d, None), hits)
+                         "협찬 표시를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요" + banner_unseen(d, None), hits)
     if d.banner_top is None:            # 글만 붙여 넣어서 배너 그림을 볼 수 없어요. 없다고 하지 않아요
         return principle("p1", label, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
         return principle("p1", label, "hold", f"본문에서 협찬 표시를 못 찾았어요. {TITLE_UNKNOWN}")
     return principle("p1", label, "missing",
-                     f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요. {BADGE_UNSEEN}")
+                     f"협찬 표시를 넣어 주세요. {BADGE_UNSEEN}")
 
 
 def unclear_top(conds, d) -> tuple[list[dict], str | None]:
@@ -1520,23 +1475,22 @@ def unclear_top(conds, d) -> tuple[list[dict], str | None]:
 
 
 def p2(conds, d):
-    label = "애매한 협찬 표현 없음"
+    label = "협찬 표현"
     spans = []
     for term in phrases.VAGUE_TERMS:
         pattern = loose(term)
         if d.title is not None:
             spans += [span("title", m.start(), m.end()) for m in pattern.finditer(d.title)]
         spans += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text)]
-    notes = [f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요"] if spans else []
+    notes = ["\"받을 수 있음\" 같은 애매한 표현을 분명하게 고쳐 주세요"] if spans else []
     unclear, word = unclear_top(conds, d)
     if unclear:
-        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. \"제공받아 썼어요\"처럼 분명하게 적어 주세요. "
-                     f"공정위가 명확하지 않다고 밝힌 표현이에요" + banner_unseen(d, None))
+        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. \"제공받아 썼어요\"처럼 분명하게 적어 주세요" + banner_unseen(d, None))
     if spans or unclear:
         # 글만 붙여 넣어 배너 그림을 못 볼 때는 고치라고 하지 않아요. 맨 위 배너가 협찬 표시일 수 있어요
         status = "missing" if spans or d.banner_top is not None else "hold"
         return principle("p2", label, status, ". ".join(notes), spans + unclear)
-    return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요")
+    return principle("p2", label, "kept", "애매한 협찬 표현이 없어요")
 
 
 def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
@@ -1596,7 +1550,7 @@ def title_names(conds) -> list[str]:
 
 def p3(conds, d):
     """같은 키워드 반복. 넘어도 고칠 것이 아니라 직접 볼 것이에요 (횟수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
-    label = "같은 키워드 반복 없음"
+    label = "키워드 반복"
     # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서).
     # 가이드가 제목을 정했으면 알리지 않아요 (2026-12-10: 가이드가 먼저. 블로거가 고칠 수 없는 제목이에요)
     in_title = [] if d.title_locked else title_repeats(conds, d)
@@ -1604,7 +1558,7 @@ def p3(conds, d):
     title_note = ""
     if in_title:
         said = ". ".join(f'제목에 "{k}"{josa(k, "ga")} {len(hits)}번 나와요' for k, hits in in_title)
-        title_note = f"{said}(우리 기준). {TITLE_REPEAT_NOTE}"
+        title_note = f"{said}. 한 번으로 줄여 보세요"
     limits: dict[str, int] = {}
     for c in countable(conds, "keyword_count"):
         try:
@@ -1629,7 +1583,7 @@ def p3(conds, d):
             most = (k, len(hits), need)
         if len(hits) > need * KEYWORD_REPEAT_FACTOR:
             spans += [body_span(s, s + len(k)) for s in hits]
-            notes.append(f'"{k}"{josa(k, "eul")} {len(hits)}번 썼어요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘어요')
+            notes.append(f'"{k}"{josa(k, "eul")} {len(hits)}번 썼어요 (가이드 {need}번 이상)')
         # 키워드가 든 문장 번호를 찾고, 번호가 이어진 문장들의 키워드 위치를 모아요.
         # (문장마다 전부 훑지 않아요. 큰 원고와 많은 키워드로 서버를 붙잡는 것을 막아요.)
         where: dict[int, list[int]] = {}
@@ -1642,13 +1596,13 @@ def p3(conds, d):
             spans += twice
             notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
-        note = f"{'. '.join(notes)}. 줄일지 직접 확인해 주세요. {KEYWORD_NOTE}. {OURS_COUNT}" + (f". {title_note}" if title_note else "")
+        note = f"{'. '.join(notes)}. 줄여 보세요" + (f". {title_note}" if title_note else "")
         return principle("p3", label, "hold", note, title_spans + spans)
     if title_note:
         return principle("p3", label, "hold", title_note, title_spans)
     k, n, need = most
     return principle("p3", label, "kept",
-                     f'"{k}" {n}번이에요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
+                     f'"{k}"{josa(k, "eul")} {n}번 썼어요')
 
 
 # 네이버 안의 주소 (지도·플레이스·블로그·스마트스토어 등). 근거 문장이 "외부로 이동하는" 링크라서 바깥 링크로 세지 않아요 (2026-12-01 카티 결정)
@@ -1657,7 +1611,7 @@ NAVER_LINK = re.compile(r"^(?:https?:)?(?://)?(?:[^/?#@]*@)?(?:[a-z0-9-]+\.)*(?:
 
 def p4(conds, d):
     """가이드에 없는 바깥 링크가 많은지. 넘어도 고칠 것이 아니라 직접 볼 것이에요 (숫자가 우리 기준이고, 검수를 통과한 실제 글도 넘었어요. 2026-12-01)."""
-    label = "바깥 링크가 많지 않음"
+    label = "바깥 링크"
     inside = [l for l in d.links if NAVER_LINK.match(l["url"].strip())]
     outside = [l for l in d.links if l not in inside]
     required = 0                                      # 가이드가 넣으라고 한 링크 가운데 바깥 것 (주소 없이 개수만 정한 것은 바깥으로 쳐요)
@@ -1669,42 +1623,32 @@ def p4(conds, d):
             continue
     extra = max(0, len(outside) - required)
     taken = len(outside) - extra                      # 가이드가 넣으라고 한 링크로 보고 뺀 수
-    left = [f"가이드가 넣으라고 한 링크 {taken}개는 뺐" if taken else "", f"네이버 안 링크 {len(inside)}개는 세지 않았" if inside else ""]
-    left = [part for part in left if part]
-    said = f"바깥 링크가 {extra}개예요" + (f" ({'고, '.join(left)}어요)" if left else "")
-    rule = f"가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
+    said = f"{'가이드에 없는 ' if taken else ''}바깥 링크가 {extra}개예요"
     if extra > EXTRA_LINK_LIMIT:
-        return principle("p4", label, "hold",
-                         f"{said}. 줄일지 직접 확인해 주세요. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
-                         [l["span"] for l in outside if l["span"]])
-    return principle("p4", label, "kept", f"{said}. {rule}")
+        return principle("p4", label, "hold", f"{said}. 줄여 보세요", [l["span"] for l in outside if l["span"]])
+    return principle("p4", label, "kept", said)
 
 
 def p5(d):
     """사진에 비해 글이 충분한지. 모자라도 고칠 것이 아니라 직접 볼 것이에요 (글자 수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
-    label = "사진에 비해 글이 충분함"
+    label = "사진과 글의 양"
     photos = d.req.get("photo_count")
-    rule = f"{CHARS_PER_PHOTO}자보다 적으면 알려요(우리 기준)"
     if photos is None:
-        return principle("p5", label, "hold", "사진 수를 몰라서 아직 못 봤어요. 사진 수를 알려 주시면 볼게요")
+        return principle("p5", label, "hold", "사진 수를 확인할 수 없어요")
     if photos == 0:
-        return principle("p5", label, "kept", f"사진이 없어요. 사진 1장당 글자 수가 {rule}")
+        return principle("p5", label, "kept", "사진이 없어요")
     per = d.chars / photos
     if per < CHARS_PER_PHOTO:
-        return principle("p5", label, "hold", f"사진 1장당 글이 약 {round(per)}자예요. 글을 더 쓸지 직접 확인해 주세요. {TEXT_NOTE}. "
-                         f"사진 1장당 {CHARS_PER_PHOTO}자보다 적으면 알려요. {OURS_NUMBER}")
-    return principle("p5", label, "kept", f"사진 1장당 글이 약 {round(per)}자예요. {rule}")
+        return principle("p5", label, "hold", f"사진 1장당 글이 약 {round(per)}자예요. 글을 더 써 보세요")
+    return principle("p5", label, "kept", f"사진 1장당 글이 약 {round(per)}자예요")
 
 
 def p6():
     """기자단 가이드일 때만 나와요. 셀 수 없는 판단이라 AI 후보 문장이 붙기 전까지 판단 보류예요."""
-    return principle("p6", "기자단의 체험 표현", "hold",
-                     f"기자단 가이드예요. 직접 체험한 것처럼 읽히는 표현이 있는지 글을 보고 {CHECK_YOURSELF}")
+    return principle("p6", "체험한 것처럼 쓴 표현", "hold", f"기자단 글인데 직접 체험한 것처럼 읽히는 곳이 있는지 {CHECK_YOURSELF}")
 
 
 # "AI 활용" 표시 줄 (p7). 가이드가 생성형 AI를 막으면 문제가 될 수 있다고 알리고, 아니면 "참고"로만 보여요.
-AI_MARK_NOTE = "본문에 \"AI 활용\" 표시 줄이 있어요. 이 표시가 네이버가 붙이는 것인지는 확인이 필요해요"
-AI_OFTEN = "체험단 가이드는 생성형 AI 사용을 막는 경우가 많아요"
 
 
 def ai_ban(conditions: dict) -> dict | None:
@@ -1718,17 +1662,12 @@ def ai_ban(conditions: dict) -> dict | None:
 def p7(d, conditions: dict):
     """본문에 "AI 활용" 표시 줄이 있을 때의 항목. 상태는 늘 판단 보류예요."""
     spans = [body_span(s, e) for s, e in d.ai_marks]
-    if ai_ban(conditions):
-        return principle("p7", "\"AI 활용\" 표시", "hold",
-                         f"{AI_MARK_NOTE}. 가이드가 생성형 AI 사용을 금지해서 문제가 될 수 있어요", spans)
-    if not isinstance(conditions.get("ai_ban"), dict):      # 금지인지 판단하기 전의 조건 목록: 없다고 말하지 않아요
-        return principle("p7", "참고: \"AI 활용\" 표시", "hold", f"참고: {AI_MARK_NOTE}. {AI_OFTEN}. 가이드를 확인해 주세요", spans)
-    return principle("p7", "참고: \"AI 활용\" 표시", "hold",
-                     f"참고: {AI_MARK_NOTE}. 가이드에는 생성형 AI 금지 문장이 없어요. {AI_OFTEN}", spans)
+    note = ("가이드가 AI 사용을 막아요. 본문의 \"AI 활용\" 표시를 확인해 주세요" if ai_ban(conditions)
+            else "본문에 \"AI 활용\" 표시가 있어요. 가이드가 AI 사용을 막는지 확인해 주세요")
+    return principle("p7", "\"AI 활용\" 표시", "hold", note, spans)
 
 
 # ── p8: 가이드 문장을 그대로 옮긴 곳 (2026-12-01. 점검 요청에 가이드 글이 있을 때만) ──────────────────
-COPY_NOTE = "네이버는 업체가 전달한 원고를 올리지 말라고 안내해요"
 
 
 def squeezed(text: str) -> tuple[str, list[int]]:
@@ -1799,9 +1738,7 @@ def p11(conds, d):
     if not spans:
         return None
     return principle("p11", "직접 샀다는 말", "hold",
-                     f"가이드에 사고 나서 돌려받는다는 안내가 있어요. 공정위는 돌려받는 글도 협찬 표시를 하라고 안내해요. "
-                     f"글에 직접 샀다는 말이 {len(spans)}곳 있어요. "
-                     "협찬 표시와 함께 읽어도 괜찮은지 직접 봐 주세요. 우리 기준이에요", spans)
+                     f"직접 샀다는 말이 {len(spans)}곳 있어요. 돌려받는 캠페인이라 협찬 표시와 맞는지 확인해 주세요", spans)
 
 
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
@@ -1814,12 +1751,11 @@ def p9(d):
         + [body_span(s, s + len(EXAMPLE_TAG)) for s in find_all(d.text, EXAMPLE_TAG)]
     if not spans:
         return None
-    return principle("p9", "예시 문장이 남아 있음", "missing", f"예시 문장이 {len(spans)}곳 남아 있어요. 내 경험으로 바꿔 주세요", spans)
+    return principle("p9", "남은 예시 문장", "missing", f"예시 문장이 {len(spans)}곳 남아 있어요. 내 경험으로 바꿔 주세요", spans)
 
 
 LIST_MIN = 3                  # p10: 제목에 가이드 낱말(키워드·이름·태그)이 이만큼 이상이고 (우리 기준)
 LIST_REST = 4                 # 그 밖의 글자(기호·띄어쓰기 빼고)가 이 수 이하면 "키워드 나열 같음" (우리 기준)
-LIST_NOTE = "네이버는 키워드를 늘어놓기만 한 글은 걸러질 수 있다고 안내해요"
 
 
 def guide_words(conds: list[dict]) -> list[str]:
@@ -1851,22 +1787,19 @@ def p10(conds, d):
         return None
     # 가이드가 제목에 키워드를 모두 넣으라고 했으면 빼라고 하지 않고, 모두 넣되 문장으로 이으라고 해요 (가이드가 먼저. 2026-12-02 밤 카티 결정)
     every = any(c["params"].get("pick") in ("each", "both") for c in countable(conds, "title_keyword"))
-    return principle("p10", "제목이 키워드 나열 같음", "hold",
-                     f"제목이 키워드를 늘어놓기만 한 것 같아요. 읽히는 한 문장인지 직접 확인해 주세요. "
-                     + ("키워드는 모두 넣되 문장으로 이어 주세요. " if every else "") + f"{LIST_NOTE}. "
-                     f"가이드 낱말 {LIST_MIN}개 이상에 다른 말이 {LIST_REST}자 이하면 알려요. {OURS_NUMBER}", [span("title", 0, len(d.title))])
+    return principle("p10", "제목의 키워드 나열", "hold",
+                     "제목에 키워드만 이어져 있어요. " + ("키워드는 모두 두고 한 문장으로 이어 보세요" if every else "읽히는 한 문장으로 바꿔 보세요"),
+                     [span("title", 0, len(d.title))])
 
 
 def p8(conds, d, guide: str):
     """가이드 문장을 그대로 옮긴 곳. 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (글자 수 기준이 우리 기준이라서)."""
-    label = "가이드 문장을 그대로 옮긴 곳"
-    rule = f"띄어쓰기를 빼고 {COPY_CHARS}자 넘게 같으면 알려요(우리 기준)"
+    label = "가이드와 같은 문장"
     found = copied_spans(guide, d, conds)
     if not found:
-        return principle("p8", label, "kept", f"가이드와 똑같은 긴 구절이 없어요. {rule}")
+        return principle("p8", label, "kept", "가이드와 똑같은 긴 문장이 없어요")
     return principle("p8", label, "hold",
-                     f"가이드와 똑같은 구절이 {len(found)}곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. {COPY_NOTE}. "
-                     f"띄어쓰기를 빼고 {COPY_CHARS}자 넘게 같으면 알려요. {OURS_NUMBER}. 가이드가 넣으라고 한 문구와 키워드는 뺐어요",
+                     f"가이드와 똑같은 문장이 {len(found)}곳 있어요. 내 말로 바꿔 보세요",
                      [body_span(s, e) for s, e in found])
 
 
@@ -1948,65 +1881,10 @@ def guide_says(conds: list[dict], pattern: re.Pattern) -> bool:
     return False
 
 
-# ── 제목 추천 (2026-12-02 밤 카티 결정): AI 없이 제목 틀만. 말투 카드의 제목 습관 짜임, 없으면 업종 기본 틀(조사 K)에
-# 가이드 키워드와 정한 이름을 코드가 채워요. 나머지는 ○○로 비워 두고 블로거가 채워요 ──
-# 분야 대괄호에 쓸 말과 기본 틀의 보통 길이(띄어쓰기 포함, 실제 글 제목을 센 숫자에서 정한 우리 기준). packages/draft/draft.py도 이것을 써요
+# 업종 이름과 제목의 보통 길이(띄어쓰기 포함, 실제 글 제목을 센 숫자에서 정한 우리 기준), 지역 이름. packages/draft/draft.py와 packages/reader가 써요
 FIELDS = (("카페", r"카페|커피|라떼|디저트", (45, 55)), ("맛집", r"맛집|식당|메뉴|음식|고기|요리", (45, 55)),
           ("뷰티", r"크림|화장품|세럼|토너|스킨|뷰티|피부|립|선크림", (40, 50)), ("교육", r"학원|강의|수업|과외|공부|교육", (50, 70)))
 REGION = re.compile(r"(?<![가-힣])[가-힣]{2,5}(?:동|구|역|시|군|읍|면|리)(?![가-힣])")      # 앞이 두 글자 이상 ("자리"는 지역이 아니에요)
-TITLE_FRAMES = {"카페": ("대괄호", "키워드", "이름", "구체", "좋은 점", "글 종류"), "맛집": ("대괄호", "키워드", "이름", "구체", "좋은 점", "글 종류"),
-                "뷰티": ("대괄호", "키워드", "누구", "어떻게", "좋은 점", "이름", "글 종류"),
-                "교육": ("대괄호", "키워드", "누구", "어떻게", "결과", "이름", "글 종류")}
-OTHER_FRAME = ("대괄호", "키워드", "구체", "좋은 점", "이름", "글 종류")
-FRAME_BLANKS = {"누구": "○○ 찾는 분께", "어떻게": "○○ 해 본", "좋은 점": "○○ 좋았던", "결과": "○○ 달라진", "숫자": "○주", "구체": "○○", "괄호": "(○○)"}
-TAIL_DENIAL = re.compile(r"내\s*돈\s*내\s*산|구[매입]\s*(후기|리뷰|기)")      # 대가를 받지 않았다는 끝맺음은 협찬 글 제목에 쓰지 않아요
-
-
-def fields_in(conds: list[dict]) -> list[tuple[str, tuple[int, int]]]:
-    """가이드 항목의 이름과 값에서 찾은 업종 (FIELDS 차례)."""
-    text = json.dumps([[c.get("label"), c.get("params")] for c in conds], ensure_ascii=False)
-    return [(name, size) for name, rx, size in FIELDS if re.search(rx, text)]
-
-
-def title_frame(conds: list[dict], habit: dict | None) -> str:
-    """제목 틀 한 줄. 가이드 제목 키워드(하나 고르기면 하나, 모두면 모두)와 정한 이름은 글자 그대로, 같은 낱말은 두 번 넣지 않아요."""
-    habit = habit if isinstance(habit, dict) else {}
-    fields = [n for n, _ in fields_in(conds)]
-    order = [k for k in habit.get("order") or [] if isinstance(k, str)] or list(TITLE_FRAMES.get(fields[0] if fields else "", OTHER_FRAME))
-    if habit.get("order") and (habit.get("bracket") or 0) >= 0.5 and "대괄호" not in order:
-        order.insert(0, "대괄호")
-    keys = []
-    for c in countable(conds, "title_keyword"):
-        words = strs(c["params"].get("keywords") or [], allow_empty=True)
-        keys += words if c["params"].get("pick") in ("each", "both") else words[:1]
-    if not keys:
-        keys = [w for c in countable(conds, "keyword_count") for w in strs(c["params"].get("keywords") or [], allow_empty=True)][:1]
-    keys = list(dict.fromkeys(keys))
-    names = [a for c in countable(conds, "exact_phrase") for a in [c["params"].get("allowed")] if isinstance(a, str) and a.strip()][:1]
-    names = [n for n in names if not any(n in k for k in keys)]
-    fixed = " ".join(keys + names)
-    regions = [m.group() for t in keys + names for m in REGION.finditer(t)]
-    kinds = habit.get("bracket_kinds") or []
-    out = []
-    for piece in order:
-        if piece == "대괄호":
-            word = next((w for w in ([regions[0]] if "지역" in kinds and regions else []) + fields + ["체험", "리뷰"] if w not in fixed), None)
-            if word:
-                out.append(f"[{word}]")
-                fixed += " " + word
-        elif piece == "지역":
-            if regions and regions[0] not in " ".join(out) and not any(regions[0] in k for k in keys):
-                out.append(regions[0])
-        elif piece == "키워드":
-            out.append(" ".join(keys) if keys else "○○")
-        elif piece == "이름":
-            out.append(names[0] if names else "○○")
-        elif piece == "글 종류":
-            out.append(next((t for t in habit.get("tails") or [] if isinstance(t, str) and not TAIL_DENIAL.search(t)), "후기"))
-        elif piece in FRAME_BLANKS:
-            out.append(FRAME_BLANKS[piece])
-    return " ".join(dict.fromkeys(out)) if out else "○○"
-
 
 # ── 가이드가 제목을 정했나 (2026-12-10): 초안·독자 엔진·점검이 모두 title_lock 하나로 봐요. 같은 가이드면 늘 같은 답이에요 ──
 GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + NAME_SLOT.pattern)      # 가이드의 빈자리 (블로거가 채울 몫)
@@ -2059,9 +1937,9 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
     title_rule = (d.title_locked or guide_says([c for c in conds if c["type"] not in WORD_ITEMS], GUIDE_TITLE)
                   or guide_says([c for c in conds if c["type"] in WORD_ITEMS], TITLE_SHAPE))
 
-    def add(kind, group, grade, label, note, spans=(), suggest=None):
+    def add(kind, group, label, note, spans=(), suggest=None):
         spans, note = capped(list(spans), note)
-        out.append({"tip_id": f"a{len(out) + 1}", "kind": kind, "group": group, "grade": grade, "label": label, "note": note,
+        out.append({"tip_id": f"a{len(out) + 1}", "kind": kind, "group": group, "label": label, "note": note,
                     "templates": [], "draft_spans": spans, **({"suggest": suggest} if suggest else {})})
 
     # 검색에 잘 뜨게 ① 키워드는 제목 앞쪽에 (업계 글 여러 곳)
@@ -2073,36 +1951,35 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
         hits = sorted((s, w) for w in dict.fromkeys(words) for s in keyword_hits(d, d.title, w))
         if hits and hits[0][0] > lead:
             at, w = hits[0]
-            moved = " ".join((d.title[:lead] + w + " " + d.title[lead:at] + " " + d.title[at + len(w):]).split())
-            add("title_front", "search", "C", "키워드는 제목 앞쪽에",
-                f"제목에서 키워드가 {at + 1}번째 글자부터 나와요. 앞쪽으로 옮기는 걸 권해요. \"{w}\"{josa(w, 'eul')} 맨 앞에 두는 블로거가 많아요",
-                [span("title", at, at + len(w))], {"field": "title", "text": moved})
-    # 더 많이 눌리게 ⓪ 제목 추천 (2026-12-02 밤 카티 결정): 가이드가 제목 모양을 정했으면 숨겨요 (가이드가 먼저).
-    # AI 없이 틀만이에요. 화면의 "추천 제목 받기"를 누를 때만 AI가 제목 하나를 줘요 (/api/title)
-    if not title_rule:
-        habit = d.req.get("title_habit") if isinstance(d.req.get("title_habit"), dict) else None
-        add("title_pick", "click", "C", "제목 추천",
-            ("내 제목 습관 짜임에 키워드와 이름을 넣었어요" if habit and habit.get("order") else "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요")
-            + ". ○○는 내 글에 맞게 채워 주세요", (), {"field": "title", "text": title_frame(conds, habit)})
+            add("title_front", "search", "키워드는 제목 앞쪽에",
+                f"키워드가 제목 뒤쪽에 있어요. \"{w}\"{josa(w, 'eul')} 앞쪽에 둬 보세요",
+                [span("title", at, at + len(w))])
     # 검색에 잘 뜨게 ② 소제목·문단 나누기 (네이버 서치어드바이저 안내 + 업계 글)
     heads = head_lines(d)
     if not d.flat and d.chars >= HEADS_FROM and not heads:
-        add("heads", "search", "A", "소제목으로 나누기",
-            f"소제목이 없어요. 글이 {d.chars:,}자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. "
-            f"{HEADS_FROM}자라는 숫자는 우리 기준이에요")
+        add("heads", "search", "소제목으로 나누기",
+            "소제목이 없어요. 2~3개로 나눠 보세요")
     long_ones = [(a, b) for a, b in paragraphs(d) if len(re.sub(r"\s", "", d.text[a:b])) > LONG_PARA] if not d.flat else []
     if long_ones:
-        add("paragraphs", "search", "A", "짧은 문단",
-            f"긴 문단이 {len(long_ones)}곳이에요. 2~3문장씩 나누는 걸 권해요. 띄어쓰기 빼고 {LONG_PARA}자가 넘으면 알려요. 이 숫자는 우리 기준이에요",
+        add("paragraphs", "search", "짧은 문단",
+            f"긴 문단이 {len(long_ones)}곳이에요. 2~3문장씩 나눠 보세요",
             [body_span(a, b) for a, b in long_ones])
+    # 소제목과 태그에 없는 가이드 말 (키워드, 이름 표기)
+    words = [w for c in countable(conds, "title_keyword") + countable(conds, "keyword_count") for w in strs(c["params"].get("keywords") or [], allow_empty=True)]
+    words += [c["params"]["allowed"] for c in countable(conds, "exact_phrase") if isinstance(c["params"].get("allowed"), str)]
+    head_text = " ".join(d.text[a:b] for a, b in heads)
+    tags = {t.replace(" ", "").lstrip("#") for t in [*d.tag_area, *(h for h in d.req.get("hashtags") or [] if isinstance(h, str))]}
+    unused = [w for w in dict.fromkeys(words) if w.strip() and w not in head_text and w.replace(" ", "") not in tags and not w.startswith(("http", "#"))][:3]
+    if heads and unused:
+        add("guide_words", "search", "소제목과 태그", f"{quoted(unused)}{josa(unused[-1], 'ga')} 소제목과 태그에 없어요. 한 번 넣어 보세요")
     # 더 많이 눌리게 ① 첫 두세 줄에 결론 (업계 글 여러 곳)
     shown = disclosure_hits(d, guide_disclosures(conds), True)
     after = max((s["end"] for s in shown if s.get("field") != "title" and s["start"] < BODY_FRONT_CHARS), default=0)
     # 협찬 문구 → 인사 다음 두세 줄 안에 결론이 있으면 괜찮아요 (2026-12-02 밤: 우리 초안 차례와 같게). 세 문장이 모두 인사·들어가는 말일 때만 알려요
     opening = [(a, b) for a, b in d.sentences if a >= after and d.text[a:b].strip() not in MARKS][:INTRO_LINES]
     if len(opening) == INTRO_LINES and all(INTRO.search(d.text[a:b]) for a, b in opening) and not guide_says(conds, GUIDE_OPENING):
-        add("first_lines", "click", "C", "첫 두세 줄에 결론",
-            f"협찬 문구 다음 {INTRO_LINES}문장이 모두 인사예요. 인사 바로 다음에 결론이나 가장 좋았던 점을 쓰는 걸 권해요",
+        add("first_lines", "click", "첫 두세 줄에 결론",
+            "글 첫머리가 모두 인사예요. 가장 좋았던 점을 먼저 써 보세요",
             [body_span(opening[0][0], opening[-1][1])], {"field": "body", "at": line_end(d.text, opening[0][1]), "text": FIRST_LINE_FRAME})
     # 더 많이 눌리게 ② 대표 사진 (업계 글)
     photo = next((m.start() for m in re.finditer(r"(?m)^\s*\[사진\]\s*$", d.text)), None)
@@ -2112,18 +1989,18 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
     elif d.banner_top:
         # 배너를 내리면 협찬 표시가 첫 부분에서 빠져요(공정위 기준). 배너는 그대로 두라고 먼저 말해요 (2026-12-02 밤 카티 결정)
         if not banner_rule:
-            add("cover_photo", "click", "C", "대표 사진 고르기",
-                "협찬 배너는 그대로 두고, 대표 사진을 따로 지정해 보세요. 안 고르면 맨 위 그림이 대표가 된다고 해요")
+            add("cover_photo", "click", "대표 사진 고르기",
+                "협찬 배너는 그대로 두고, 대표 사진을 따로 정해 보세요")
     elif photo is not None and len(re.sub(r"\s", "", d.text[:photo])) > COVER_AFTER:
-        add("cover_photo", "click", "C", "대표 사진 고르기",
-            f"첫 사진이 글 {len(re.sub(chr(92) + 's', '', d.text[:photo])):,}자 뒤에 나와요. 가장 눈에 띄는 한 장을 대표 사진으로 고르는 걸 권해요")
+        add("cover_photo", "click", "대표 사진 고르기",
+            "첫 사진이 글 뒤쪽에 나와요. 가장 눈에 띄는 한 장을 대표 사진으로 골라 보세요")
     # 더 많이 눌리게 ③ 제목에 구체적인 숫자 (업계 글 여러 곳). 본문에 실제로 있는 숫자만 보여 줘요
     # [예시] 문장(블로거가 바꿔 쓸 자리)의 숫자는 고르지 않아요. 블로거가 쓴 문장과 메모에서 온 문장(표시가 없는 문장)만 (2026-12-02 밤)
     own = " ".join(d.text[a:b] for a, b in d.sentences if EXAMPLE_TAG not in d.text[a:b])
     nums = list(dict.fromkeys(m.group().replace(" ", "") for m in NUM_UNIT.finditer(own)))[:3]
     if d.title and not re.search(r"\d", d.title) and nums and not title_rule:
-        add("title_number", "click", "C", "제목에 구체적인 숫자",
-            f"본문에 {', '.join(chr(39) + n + chr(39) for n in nums)}이 있어요. 제목에 구체적인 숫자를 쓰는 블로거가 많아요")
+        add("title_number", "click", "제목에 구체적인 숫자",
+            f"본문에 {', '.join(chr(39) + n + chr(39) for n in nums)}{josa(nums[-1], 'ga')} 있어요. 제목에도 숫자를 넣어 보세요")
     return out
 
 
@@ -2135,17 +2012,15 @@ def keyword_view(conds: list[dict], d: Draft) -> dict | None:
     mine = [w for w in dict.fromkeys(mine) if w not in guide]
     heads = head_lines(d)
     tags = {t.replace(" ", "") for t in d.tag_area} | {h.lstrip("#") for h in d.req.get("hashtags") or [] if isinstance(h, str)}
+    if any((c["params"].get("min") or 0) > 0 for c in countable(conds, "keyword_count")):
+        return None                   # 가이드가 횟수를 정했으면 조건 결과가 세어 줘요 (2026-12-13 카티 결정)
     rows = []
     for word, source in [(w, "guide") for w in guide] + [(w, "mine") for w in mine]:
         hits = keyword_hits(d, d.text, word)
         in_heads = sum(any(a <= s < b for a, b in heads) for s in hits)
         rows.append({"word": word, "source": source, "title": len(keyword_hits(d, d.title, word)) if d.title else 0,
                      "body": len(hits) - in_heads, "heads": in_heads, "tags": sum(word.replace(" ", "") in t for t in tags)})
-    head_text = " ".join(d.text[a:b] for a, b in heads)
-    names = [c["params"]["allowed"] for c in countable(conds, "exact_phrase") if isinstance(c["params"].get("allowed"), str)]
-    unused = [w for w in dict.fromkeys(guide + names) if w not in head_text and w.replace(" ", "") not in tags and not w.startswith(("http", "#"))]
-    rows, unused = rows[:KEYWORD_VIEW_MAX], unused[:KEYWORD_VIEW_MAX]
-    return {"rows": rows, "unused": unused} if rows or unused else None
+    return {"rows": rows[:KEYWORD_VIEW_MAX]} if rows else None
 
 
 # ── 도움이 될 팁 ─────────────────────────────────────────────────────────
@@ -2156,7 +2031,6 @@ TIP_KEYWORDS = 3          # pick이 each인 조건 하나에서 자리 추천 �
 TIP_PLACES = 2            # 자리 추천 팁 하나가 짚는 문단 수
 TIP_MIN_CHARS = 10        # 이보다 짧은 문단(공백 제외)은 짚지 않아요 (우리 기준)
 TIP_MAX = 10              # 한 번에 돌려주는 팁 수의 상한 (우리 기준). 큰 입력으로 서버를 붙잡는 것도 막아요
-TIP_SELF = "문장은 직접 써 주세요. 아래 짧은 틀은 참고용이고 ○○은 직접 채워요"
 
 
 def squash(text: str) -> tuple[str, list[int]]:
@@ -2173,17 +2047,15 @@ def loose_hits(squashed: tuple[str, list[int]], keyword: str) -> list[tuple[int,
     return [(at[i], at[i + len(needle) - 1] + 1) for i in find_all(text, needle)]
 
 
+JOSA = {"ro": ("으로", "로"), "eul": ("을", "를"), "ga": ("이", "가"), "wa": ("과", "와")}
+TAIL_SOUND = {**dict.fromkeys("036", 1), **dict.fromkeys("178", 8), **dict.fromkeys("LlRr", 8), **dict.fromkeys("MmNn", 1)}      # 소리 내 읽을 때 받침이 있는 숫자와 영어 글자 (8 = ㄹ)
+
+
 def josa(word: str, kind: str) -> str:
-    """받침을 보고 고른 조사. kind: "ro"(로/으로), "eul"(을/를), "ga"(이/가). 한글로 끝나지 않으면 둘 다 적어요."""
-    last = word[-1]
-    if not "가" <= last <= "힣":
-        return {"ro": "(으)로", "eul": "을(를)", "ga": "이(가)"}[kind]
-    final = (ord(last) - 0xAC00) % 28
-    if kind == "ro":
-        return "로" if final in (0, 8) else "으로"        # 받침이 없거나 ㄹ
-    if kind == "ga":
-        return "이" if final else "가"
-    return "을" if final else "를"
+    """받침을 보고 고른 조사 (JOSA). 숫자와 영어는 읽는 소리로, 괄호 같은 문장부호는 건너뛰고 봐요."""
+    last = next((ch for ch in reversed(word) if ch.isalnum()), "가")
+    final = (ord(last) - 0xAC00) % 28 if "가" <= last <= "힣" else TAIL_SOUND.get(last, 0)
+    return JOSA[kind][0 if final and not (kind == "ro" and final == 8) else 1]
 
 
 def region_of(keyword: str) -> str | None:
@@ -2303,10 +2175,8 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
                       if t[s:e] != k and (s == 0 or not WORD_CHAR.match(t[s - 1]))
                       and not any(a <= s and e <= b for a, b in wanted[f])]
             if spaced:
-                how = ("가이드와 똑같이 써야" if any(ch.isspace() for ch in k) else "붙여 써야")
-                what = ("표기와 띄어쓰기가 다른 곳" if any(ch.isspace() for ch in k) else "사이를 띄어 쓴 곳")
                 add("keyword_spacing", c, k, "띄어쓰기 안내",
-                    f'키워드 "{k}" {what}이 {len(spaced)}곳 있어요. {how} 키워드로 세져요',
+                    f'"{k}"{josa(k, "wa")} 띄어쓰기가 다른 곳이 {len(spaced)}곳 있어요. 가이드와 똑같이 써 주세요',
                     [span(f, s, e) for f, s, e in spaced[:MAX_SPANS + 1]])       # 위치는 상한까지만 만들어요 (개수는 전부 센 값)
             if not in_body or (k, lack) not in place or len(spaced) >= lack:      # 띄어 쓴 곳만 고쳐도 채워지면 자리 추천은 안 해요
                 continue
@@ -2314,18 +2184,15 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
             frames = [f.format(k=k, ro=josa(k, "ro"), eul=josa(k, "eul")) for f in frames]
             spans = tip_places(d, k, [s for s, _ in hits["body"]])
             if spans:
-                note = (f'"{k}"{josa(k, "eul")} {lack}번 더 넣을 때 표시한 문단에 넣으면 자연스러워요. 지역 이름이나 "다녀왔", "추천", "메뉴" 같은 말이 '
-                        f"있는 문단과 첫·끝 문단에서 골랐어요(우리 기준). 같은 키워드가 든 문장 바로 옆은 뺐어요. {TIP_SELF}")
+                note = "표시한 문단에 넣으면 자연스러워요"
             else:
-                note = (f'"{k}"{josa(k, "eul")} {lack}번 더 넣을 때 지역·가게 소개, 방문 이유, 마무리 문단에 넣으면 자연스러워요'
-                        f"(우리 기준). 이 글에서는 어울리는 문단을 따로 짚지 못했어요. {TIP_SELF}")
+                note = "방문 이유나 마무리 문단에 넣으면 자연스러워요"
             add("keyword_place", c, k, "넣을 자리 추천", note, spans, frames)
     return out[:TIP_MAX]
 
 
 # ── 구조가 빠진 붙여넣기 (2026-12-01) ─────────────────────────────────────────
 FLAT_NOTICE = "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."
-FLAT_WHY = "줄바꿈이 빠진 채 붙여 넣어져서"
 
 
 def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d: Draft) -> None:
@@ -2342,20 +2209,19 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
             continue
         if kind == "length":
             r["status"] = "hold"
-            r["note"] = (f"{FLAT_WHY} 글자 수가 정확하지 않을 수 있어요. 직접 확인해 주세요 {now(r['actual'], r['expected'], '자')}. "
-                         "\"[사진]\" 같은 자리 글자는 뺐어요")
+            r["note"] = f"글자 수는 정확하지 않을 수 있어요. 직접 확인해 주세요 {now(r['actual'], r['expected'], '자')}"
         elif kind in ("photo_count", "video_count") and not typed(kind):
             name = "사진" if kind == "photo_count" else "동영상"
-            r.update(status="hold", actual=None, note=f"{FLAT_WHY} {name} 수를 못 봤어요. {name} 수를 직접 확인해 주세요")
+            r.update(status="hold", actual=None, note=f"{name} 수를 확인할 수 없어요")
         elif kind == "disclosure" and p.get("position") == "top" and in_body(r):
-            r.update(status="hold", note=f"협찬 문구는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")
+            r.update(status="hold", note="협찬 문구가 글 앞에 있는지 확인할 수 없어요. 직접 확인해 주세요")
         elif wants_bottom(c) and in_body(r):          # 줄바꿈이 없으면 어디든 "맨 아래"로 보여요
-            r.update(status="hold", note=f"문구는 있어요. {FLAT_WHY} 글 맨 아래에 있는지는 못 봤어요. 직접 확인해 주세요")
+            r.update(status="hold", note="문구가 글 맨 아래에 있는지 확인할 수 없어요. 직접 확인해 주세요")
     for item in principles:
         if item["rule_id"] == "p1" and item["status"] != "hold" and in_body(item):
-            item.update(status="hold", note=f"협찬 표시는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")
+            item.update(status="hold", note="협찬 표시가 글 앞에 있는지 확인할 수 없어요. 직접 확인해 주세요")
         elif item["rule_id"] == "p5" and item["status"] != "hold" and not typed("photo_count"):
-            item.update(status="hold", note=f"{FLAT_WHY} 사진 수를 못 봤어요. 직접 확인해 주세요")
+            item.update(status="hold", note="사진 수를 확인할 수 없어요")
 
 
 # ── 전체 ─────────────────────────────────────────────────────────────────
@@ -2406,9 +2272,12 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
            "tips": extra}
     if view:                      # 셀 키워드가 있을 때만 (2026-12-02 밤)
         out["keyword_view"] = view
+    said = [p for p in guide_disclosures(conds) if not unclear_only(p)]
+    if said:                      # 협찬 문구 예시: 가이드가 정한 문구가 있을 때만
+        out["disclosure_example"] = said[0]
     if d.flat:                    # 안내가 있을 때만 칸을 넣어요 (없으면 결과가 지금과 같아요)
         out["notices"] = [{"kind": "flat_paste", "note": FLAT_NOTICE}]
-    return out
+    return grouped(out, conds)
 
 
 def summarize(conds: list[dict], results: list[dict]) -> dict:

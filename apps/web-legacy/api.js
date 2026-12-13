@@ -37,7 +37,7 @@ const Api = (() => {
     // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
     // status: 화면이 "너무 자주"(429)를 알아보려고 실어요 (세부 항목 점검을 끌 때. 2026-12-04)
     if (res.status === 403 && data.key === true && path !== 'key' && locked) locked();
-    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
+    if (!res.ok) throw Object.assign(new Error(data.error || '문제가 생겼어요. 새로 고친 뒤 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 
@@ -94,15 +94,8 @@ const Api = (() => {
     // AI 말투 초안: 가이드 항목 + 초안 요청(말투 카드. "메모로 다듬기"일 때만 경험 메모와 지난 초안. 0.6) → 초안 결과. 블로거가 "초안 만들기"를 고르고 확인 창을 지났을 때만 불러요.
     // 가이드 항목과 말투 카드(적었으면 메모도)가 AI 서비스로 가요. 내 글과 본인 글 원문은 보내지 않아요. 예시 모드에는 AI가 없어요
     async draft(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 AI 초안을 만들 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 초안을 만들 수 없어요.');
       return post('draft', { conditions: doc, request }, 60000);
-    },
-
-    // 점검 결과의 "추천 제목 받기" (2026-12-02 밤): 가이드 항목 + 내 글(점검한 원고) + 제목 습관 → 제목 하나. 블로거가 눌렀을 때만 불러요.
-    // 내 글이 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
-    async title(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 AI 제목을 받을 수 없어요.');
-      return post('title', { conditions: doc, request }, 30000);
     },
 
     // 제목 다시 점검 (2026-12-06 밤): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로만 다시 봐요.
@@ -112,7 +105,7 @@ const Api = (() => {
       return post('title-check', { conditions: doc, request }, 20000);
     },
 
-    // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
+    // 글 설계 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,
     readerNames: () => readerNames,
@@ -129,7 +122,7 @@ const Api = (() => {
       } catch { /* 모르는 채로 둬요 (전과 같아요) */ }
     },
     async reader(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 글 방향 추천을 받을 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 글 설계를 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);
     },
 
@@ -145,7 +138,7 @@ const Api = (() => {
 
     // 단계별 확인 시험 (2026-12-05): 참가 열쇠로 동의한 블로거와 관리자 열쇠만. 단계·한 일만 보내요 (글은 보내지 않아요. 참가 번호는 서버가 열쇠로 알아요)
     async step(payload) {
-      if (!live) throw new Error('예시 모드에서는 보낼 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 보낼 수 없어요.');
       return post('reader-step', payload, 15000);
     },
 

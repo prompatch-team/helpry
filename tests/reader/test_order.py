@@ -117,5 +117,6 @@ class Order(unittest.TestCase):
         self.assertIn("order는 글 차례야: 문단을 그 차례대로 써", draft.READER_RULE)       # 초안은 그 차례를 그대로 따라요
 
 
+
 if __name__ == "__main__":
     unittest.main()

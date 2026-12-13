@@ -187,7 +187,7 @@ class Fill(unittest.TestCase):
         made = [c for c in doc["conditions"] if c.get("source") == "rule"]
         self.assertEqual([(c["type"], c["label"], c["params"]) for c in made],
                          [("length", "1,200자 이상", {"min": 1200, "count_spaces": False}),
-                          ("disclosure", "협찬 표시 (글 맨 위)", {"phrase": None, "position": "top"})])
+                          ("disclosure", "협찬 문구 (글 맨 위)", {"phrase": None, "position": "top"})])
         self.assertEqual(made[1]["guide_quote"]["text"], "- 글 맨 위에 공정위 문구를 넣어 주세요")          # 블로그 부분의 줄
         self.assertEqual(GUIDE[made[1]["guide_quote"]["start"]:made[1]["guide_quote"]["end"]], made[1]["guide_quote"]["text"])
 
@@ -216,7 +216,7 @@ class Fill(unittest.TestCase):
     def test_place_only_when_the_guide_says_it(self):
         doc, _ = build("안내\n- 공정위 문구를 꼭 넣어 주세요\n")
         (c,) = doc["conditions"]
-        self.assertEqual((c["type"], c["label"], c["params"]), ("disclosure", "협찬 표시", {"phrase": None, "position": None}))
+        self.assertEqual((c["type"], c["label"], c["params"]), ("disclosure", "협찬 문구", {"phrase": None, "position": None}))
 
     def test_a_banner_line_becomes_a_banner_item_that_is_never_something_to_fix(self):
         """배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장과 같은 모양으로 만들어서, 점검에서 "고칠 것"으로 나오지 않아요."""
@@ -224,7 +224,7 @@ class Fill(unittest.TestCase):
         for guide in ("안내\n공정위 배너\n배너를 함께 올려 주세요\n", "안내\n배너를 내려받아 글 맨 위에 붙여 주세요\n- 공정위 문구(배너)는 필수예요\n"):
             doc, _ = build(guide)
             (c,) = doc["conditions"]
-            self.assertEqual((c["type"], c["label"], c["countable"], c["source"]), ("judgment", "협찬 배너 넣기", False, "rule"))
+            self.assertEqual((c["type"], c["label"], c["countable"], c["source"]), ("judgment", "체험단 배너 넣기", False, "rule"))
             self.assertEqual(c["params"], {"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"})
             self.assertIn("배너", c["guide_quote"]["text"])
             request = {"version": "0.4", "input_mode": "html", "counts_source": "parsed", "title": "달빛국수 다녀온 후기",
@@ -248,16 +248,16 @@ class Fill(unittest.TestCase):
                    "links": [], "hashtags": [], "media": []}
         with_words = {**request, "draft_text": "업체에서 식사권을 제공받아 썼어요.\n국물이 진했어요."}
         status = lambda doc, req: {r["label"]: r["status"] for r in engine.check(doc, req)["results"]}
-        for given in ((), (said("disclosure", "글 첫 줄에 공정위 문구도 적어 주세요", "협찬 표시 (글 맨 위)", position="top"),)):      # AI가 문구 줄만 뽑았어도 같아요
+        for given in ((), (said("disclosure", "글 첫 줄에 공정위 문구도 적어 주세요", "협찬 문구 (글 맨 위)", position="top"),)):      # AI가 문구 줄만 뽑았어도 같아요
             doc, _ = build(guide, *given)
             self.assertEqual([(c["type"], c["label"], c["guide_quote"]["text"].lstrip("- ")) for c in doc["conditions"]],
-                             [("judgment", "협찬 배너 넣기", "협찬 배너를 내려받아 글 맨 위에 붙여 주세요"),
-                              ("disclosure", "협찬 표시 (글 맨 위)", "글 첫 줄에 공정위 문구도 적어 주세요")])
-            self.assertEqual(status(doc, {**request, "banner_top": True}), {"협찬 배너 넣기": "kept", "협찬 표시 (글 맨 위)": "missing"})
-            self.assertEqual(status(doc, {**with_words, "banner_top": True}), {"협찬 배너 넣기": "kept", "협찬 표시 (글 맨 위)": "kept"})
-            self.assertEqual(status(doc, request), {"협찬 배너 넣기": "hold", "협찬 표시 (글 맨 위)": "missing"})
+                             [("judgment", "체험단 배너 넣기", "협찬 배너를 내려받아 글 맨 위에 붙여 주세요"),
+                              ("disclosure", "협찬 문구 (글 맨 위)", "글 첫 줄에 공정위 문구도 적어 주세요")])
+            self.assertEqual(status(doc, {**request, "banner_top": True}), {"체험단 배너 넣기": "kept", "협찬 문구 (글 맨 위)": "missing"})
+            self.assertEqual(status(doc, {**with_words, "banner_top": True}), {"체험단 배너 넣기": "kept", "협찬 문구 (글 맨 위)": "kept"})
+            self.assertEqual(status(doc, request), {"체험단 배너 넣기": "hold", "협찬 문구 (글 맨 위)": "missing"})
             pasted = {**request, "input_mode": "text", "counts_source": "user"}                              # 글만 붙여 넣어 그림을 못 볼 때도 문구는 문구대로 봐요
-            self.assertEqual(status(doc, pasted), {"협찬 배너 넣기": "hold", "협찬 표시 (글 맨 위)": "missing"})
+            self.assertEqual(status(doc, pasted), {"체험단 배너 넣기": "hold", "협찬 문구 (글 맨 위)": "missing"})
         # AI가 배너 줄을 협찬 표시로 읽었으면 그 줄에서 배너 항목을 또 만들지 않아요. 그때는 전처럼 맨 위 배너가 협찬 표시예요
         only = "안내\n- 협찬 배너를 내려받아 글 맨 위에 붙여 주세요\n"
         doc, _ = build(only, said("disclosure", "협찬 배너를 내려받아 글 맨 위에 붙여 주세요", "협찬 표시", position="top"))
@@ -277,12 +277,12 @@ class Fill(unittest.TestCase):
         for given in ((told,), (told, said("required_phrase", banner_line, "체험단 배너 이미지 삽입", phrase="체험단 배너 이미지"))):
             with self.subTest(given=len(given)):
                 doc, _ = build(guide, *given)
-                self.assertEqual(sorted(kinds(doc)), [("disclosure", "협찬 표시"), ("judgment", "협찬 배너 넣기")])
+                self.assertEqual(sorted(kinds(doc)), [("disclosure", "협찬 표시"), ("judgment", "체험단 배너 넣기")])
                 banner = next(c for c in doc["conditions"] if c["type"] == "judgment")
                 self.assertEqual((banner["params"], banner["source"]), ({"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}, "rule"))
                 self.assertEqual(banner["guide_quote"]["text"].lstrip("- "), banner_line)
                 status = {r["label"]: r["status"] for r in engine.check(doc, request)["results"]}
-                self.assertEqual(status, {"협찬 표시": "kept", "협찬 배너 넣기": "hold"})          # 배너 글자가 없다고 고칠 것이 되지 않아요
+                self.assertEqual(status, {"협찬 표시": "kept", "체험단 배너 넣기": "hold"})          # 배너 글자가 없다고 고칠 것이 되지 않아요
         # 배너를 넣으라는 줄이 아닌 줄의 "꼭 넣을 문구"는 그대로예요. 배너를 말하는 안내 문장을 넣으라는 문구도요
         doc, _ = build("안내\n- 본문에 '달빛국수 본점'을 꼭 적어 주세요\n", said("required_phrase", "본문에 '달빛국수 본점'을 꼭 적어 주세요", "가게 이름", phrase="달빛국수 본점"))
         self.assertEqual(kinds(doc), [("required_phrase", "가게 이름")])
@@ -348,12 +348,12 @@ class Fill(unittest.TestCase):
                                 key=lambda item: ("length", "photo_count", "keyword_count", "link").index(item[0])), [
             ("length", "900자 이상", {"min": 900, "count_spaces": None}, None, first[3:]),
             ("photo_count", "사진 12장 이상", {"min": 12, "include_video": True}, "rule", first),
-            ("keyword_count", "키워드 4회 이상", {"keywords": [], "min": 4, "pick": "any", "scope": "title_and_body", "free": True}, "rule", second),
+            ("keyword_count", "키워드 4번 이상", {"keywords": [], "min": 4, "pick": "any", "scope": "title_and_body", "free": True}, "rule", second),
             ("link", "링크 넣기", {"min": 1, "url": None}, "rule", second)])
         request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "후기", "draft_text": "짧은 글이에요.",
                    "photo_count": 3, "video_count": 0, "has_map": None, "links": [], "hashtags": [], "media": []}
         got = {r["label"]: r["status"] for r in engine.check(doc, request)["results"]}
-        self.assertEqual(got, {"900자 이상": "missing", "사진 12장 이상": "missing", "키워드 4회 이상": "hold", "링크 넣기": "hold"})     # 키워드는 블로거가 적을 때까지 보류
+        self.assertEqual(got, {"900자 이상": "missing", "사진 12장 이상": "missing", "키워드 4번 이상": "hold", "링크 넣기": "hold"})     # 키워드는 블로거가 적을 때까지 보류
         self.assertEqual({r["label"]: r["status"] for r in engine.check(doc, {**request, "input_mode": "html", "counts_source": "parsed"})["results"]}["링크 넣기"], "missing")
         # AI가 뽑았으면 만들지 않아요
         doc, _ = build(guide, said("length", first, "900자 이상", min=900), said("photo_count", first, "사진", min=12),
@@ -398,9 +398,9 @@ class EmptyValues(unittest.TestCase):
                              said("photo_count", "사진을 넉넉히 넣어 주시기 바랍니다", "사진", min=5))
         self.assertEqual([d["code"] for d in dropped], [ex.SCHEMA_INVALID, ex.SCHEMA_INVALID, ex.QUOTE_NOT_FOUND])
         self.assertEqual([(c["label"], c["guide_quote"]["text"]) for c in doc["conditions"]],
-                         [("자동으로 확인하기 어려운 부분 (제목 키워드)", "- 제목에 키워드를 넣어 주세요"),
+                         [("직접 확인할 가이드 항목 (제목 키워드)", "- 제목에 키워드를 넣어 주세요"),
                           ("쓰면 안 되는 내용", "- 과장 표현은 쓰지 말아 주세요"),      # 막은 낱말이 없는 줄은 글 내용 항목 (2026-12-11)
-                          ("자동으로 확인하기 어려운 부분", "- 사진을 넉넉히 넣어 주세요")])           # 값이 빈 것이 아니면 이름을 붙이지 않아요
+                          ("직접 확인할 가이드 항목", "- 사진을 넉넉히 넣어 주세요")])           # 값이 빈 것이 아니면 이름을 붙이지 않아요
         self.assertEqual([bool(c["params"].get("unverified")) for c in doc["conditions"]], [True, False, True])
         self.assertTrue(all(c["type"] == "judgment" for c in doc["conditions"]))
 

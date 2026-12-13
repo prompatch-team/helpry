@@ -6,7 +6,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 주소
 - POST /api/extract   {"guide": "..."}                        → {"conditions": 조건 목록, "dropped": 버린 목록}
 - POST /api/check     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정적 분석만, AI 안 부름)
-- POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI 참고를 붙임. 상태는 늘 직접 볼 것)
+- POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI가 본 까닭을 붙임. 상태는 늘 직접 확인할 것)
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(packages/contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
@@ -139,16 +139,19 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 # AI에 보내는 글의 한도 (AI를 부르기 전에 확인). 정적 분석 한도(MAX_GUIDE, MAX_DRAFT)보다 클 수는 없어요.
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
-JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
+# 오류 안내는 세 꼴이에요 (2026-12-13): 요청이 많을 때, 보낸 모양이 다를 때, AI가 답하지 않을 때
+BUSY = "요청이 많아요. 잠시 뒤에 다시 해 주세요."
+BROKEN = "문제가 생겼어요. 새로 고친 뒤 다시 해 주세요."
+JUDGE_RETRY = "세부 항목을 확인하지 못했어요. 잠시 뒤에 다시 해 주세요"
 # AI 말투 초안 (2026-12-01 되살림. 로그인·플랜 없이 IP 한도로만 막아요): 한 번에 드는 돈이 커서 따로, 더 좁게 막아요. 셋 다 설정값이에요.
 DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나가 10분에 (만들기와 고치기를 따로 세요)
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
-DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
+DRAFT_RETRY = "초안을 만들지 못했어요. 잠시 뒤에 다시 해 주세요"
 # 독자 엔진과 PromReader (2026-12-05 카티 결정): 기본은 켜짐이에요. 배포 사이트에서 써 볼 수 있게요 (docs/plan/2026-12-04-reader-engine-v0.md).
 # 끄려면 PROMPATCH_READER=0이에요. 로컬과 배포가 같은 기본값이에요. 한도는 초안·추천 제목과 같은 값을 따로 세요
 READER_ENV = "PROMPATCH_READER"
-READER_RETRY = "독자 추천은 잠시 뒤 다시 받아 주세요"
+READER_RETRY = "글 설계를 받지 못했어요. 잠시 뒤에 다시 해 주세요"
 
 
 def reader_on() -> bool:
@@ -170,18 +173,18 @@ def reader_names() -> dict | None:
     axes = {axis: {"title": sides["title"], "sides": {side: {"letter": said[0], "label": said[1]} for side, said in sides.items() if side != "title"}}
             for axis, sides in ai_names.AXES.items()}
     return {"order": list(ai_names.ORDER), "axes": axes, "types": {".".join(key): name for key, (name, _english) in ai_names.TYPES.items()}}
-AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 apps/web-legacy/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
+AI_BANNED = "이 캠페인은 AI 사용을 막고 있어요. 가이드를 확인하고 다시 눌러 주세요."      # 첫 문장은 apps/web-legacy/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
 UI_EVENTS = ("skeleton_make", "draft_make", "draft_copy")
 # 글 AI의 판단은 참고예요 (2026-12-01 카티 결정. 사진 확인과 같은 원칙): AI 답만으로 잘 지킨 것(kept)·고칠 것(missing)이 되지 않아요.
 # 늘 직접 볼 것(hold)으로 두고, AI가 어떻게 봤는지는 설명에만 남겨요. 근거 문장의 자리(draft_spans)는 그대로 둬요
 AI_LEANS = {"kept": "지킨 것 같아요", "missing": "빠진 것 같아요"}
-LOOK_YOURSELF = "글을 보고 직접 확인해 주세요"
-PHOTO_FAILED = "사진은 확인하지 못했어요"
+LOOK_YOURSELF = "직접 확인해 주세요"
+PHOTO_FAILED = "사진을 확인하지 못했어요"
 # 서버에 AI 키가 없을 때 블로거에게 보여 주는 말. 키 이야기는 서버 기록의 이유 코드(AI_NO_KEY)에만 남겨요
 # 화면이 이 말 뒤에 "먼저 읽은 결과는 그대로예요"를 붙여서, 코드로 센 결과 이야기는 여기서 하지 않아요
-AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요."
+AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤에 다시 해 주세요."
 
 
 def _schema(name: str) -> Draft202012Validator:
@@ -189,7 +192,7 @@ def _schema(name: str) -> Draft202012Validator:
 
 
 SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
-                                                 "draft-request", "draft-result", "title-request", "title-result",
+                                                 "draft-request", "draft-result",
                                                  "reader-request", "reader-result", "title-check-request", "title-check-result")}
 
 
@@ -205,10 +208,11 @@ def shape_errors(kind: str, data) -> list[str]:
     return sorted({"/".join(str(p)[:40] for p in e.path) or "(맨 위)" for e in SCHEMAS[kind].iter_errors(data)})
 
 
-def require_shape(kind: str, data, name: str) -> None:
+def require_shape(kind: str, data, name: str) -> None:      # name: 읽는 사람을 위한 이름이에요
     bad = shape_errors(kind, data)
     if bad:
-        raise Problem(422, f"{name} 형식이 달라요: " + ", ".join(bad[:8]))
+        log_event("bad_shape", what=kind, at=bad[0])      # 어느 칸인지는 기록에만 남겨요 (이름만, 값은 없어요)
+        raise Problem(422, BROKEN)
 
 
 def require_small(conditions: dict) -> None:
@@ -225,7 +229,7 @@ def require_small(conditions: dict) -> None:
             if any(isinstance(v, str) and len(v) > MAX_ITEM_CHARS for v in items):
                 raise Problem(413, "키워드나 문구가 너무 길어요.")
             if any(isinstance(v, (dict, list)) for v in items):
-                raise Problem(422, "조건 목록 형식이 달라요: params")
+                raise Problem(422, BROKEN)
     if total > MAX_ITEMS_TOTAL:
         raise Problem(413, "가이드 항목에 든 키워드가 너무 많아요.")
 
@@ -308,13 +312,13 @@ async def on_problem(request: Request, why: Problem):
 
 @app.exception_handler(RequestValidationError)
 async def on_bad_body(request: Request, why: RequestValidationError):
-    return JSONResponse({"error": "보낸 내용을 읽지 못했어요."}, status_code=400)   # 받은 값을 되돌려 보내지 않아요
+    return JSONResponse({"error": BROKEN}, status_code=400)   # 받은 값을 되돌려 보내지 않아요
 
 
 @app.exception_handler(Exception)
 async def on_crash(request: Request, why: Exception):
     log_event("error", kind=type(why).__name__, path=request.url.path)        # 오류 종류와 주소만. 내용은 남기지 않아요
-    return JSONResponse({"error": "서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요."}, status_code=500)
+    return JSONResponse({"error": BROKEN}, status_code=500)
 
 
 def quiet(handler):
@@ -327,7 +331,7 @@ def quiet(handler):
             raise
         except Exception as why:        # 오류 종류와 주소만 남겨요. 오류 문장에는 받은 글이 섞여 있을 수 있어요
             log_event("error", kind=type(why).__name__, path=request.url.path)
-            return JSONResponse({"error": "서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요."}, status_code=500)
+            return JSONResponse({"error": BROKEN}, status_code=500)
     return wrapper
 
 
@@ -335,7 +339,7 @@ async def body(request: Request, limit: int = MAX_BODY) -> dict:
     """JSON 본문을 읽어요. 한도를 넘으면 다 읽기 전에 그만 읽어요."""
     # JSON이라고 밝힌 요청만 받아요. 다른 사이트의 화면이 방문자 몰래 이 주소를 부르는 것을 브라우저가 막게 돼요.
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-        raise Problem(415, "JSON으로 보내 주세요.")
+        raise Problem(415, BROKEN)
     chunks, size = [], 0
     async for chunk in request.stream():
         size += len(chunk)
@@ -345,9 +349,9 @@ async def body(request: Request, limit: int = MAX_BODY) -> dict:
     try:
         data = json.loads(b"".join(chunks))
     except ValueError:
-        raise Problem(400, "보낸 내용을 읽지 못했어요.") from None
+        raise Problem(400, BROKEN) from None
     if not isinstance(data, dict):
-        raise Problem(400, "보낸 내용을 읽지 못했어요.")
+        raise Problem(400, BROKEN)
     return data
 
 
@@ -379,7 +383,7 @@ async def key_of(request: Request) -> dict | None:
     got = testers.known(key)
     if got is testers.MISS:
         if not limiters["key"].allow(client_ip(request)):
-            raise Problem(429, "열쇠를 너무 자주 넣었어요. 10분쯤 뒤에 다시 해 주세요.")
+            raise Problem(429, "열쇠를 너무 자주 넣었어요. 잠시 뒤에 다시 해 주세요.")
         got = await _in_thread(testers.who, key)
     if got is None:
         raise Problem(403, KEY_NEEDED, {"key": True})
@@ -485,14 +489,14 @@ async def api_extract(request: Request):
     no = ai_client.refuse(guide, AI_MAX_GUIDE)
     if no:
         log_event("ai_skipped", what="guide", code=no[0])
-        raise Problem(413 if no[0] == ai_client.TOO_LONG else 422, f"가이드를 확인할 수 없어요. {no[1]}.")
+        raise Problem(413 if no[0] == ai_client.TOO_LONG else 422, f"{no[1]}.")
     # form: 화면의 "바꾸기"로 고른 가이드 형식. 없으면 코드가 가이드 문장으로 알아봐요
     form = data.get("form") if data.get("form") in (*ai_extract.FORM_READERS, ai_extract.GENERAL) else None
     if data.get("ai") is False:
         # 나눠 보여 주기 1단계: AI 없이 코드가 고정 칸에서 읽은 조건만 바로 돌려줘요 (AI를 부르지 않아서 점검 한도로 세요)
         if not allow("check", request, me):
             log_event("limited", route="rules")
-            raise Problem(429, "너무 자주 점검했어요. 잠시 뒤에 다시 해 주세요.")
+            raise Problem(429, BUSY)
         started = time.perf_counter()
         doc, dropped = ai_extract.build(guide, {"campaign_type": None, "conditions": []}, form=form)
         log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
@@ -500,7 +504,7 @@ async def api_extract(request: Request):
         return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
     if not allow("extract", request, me):
         log_event("limited", route="extract")
-        raise Problem(429, "가이드를 너무 자주 읽었어요. 10분쯤 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
         # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
@@ -522,7 +526,7 @@ def recorded_extract(request: Request, guide: str, me: dict | None) -> dict:
     """저장된 응답 모드: 예시 가이드의 조건 목록을 그대로 돌려줘요. AI를 부르지 않아서 점검 한도로 세요."""
     if not allow("check", request, me):
         log_event("limited", route="recorded")
-        raise Problem(429, "너무 자주 점검했어요. 잠시 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     doc = recorded.conditions(guide)
     if doc is None:
         log_event("refused", code="RECORDED_UNKNOWN_GUIDE")
@@ -546,7 +550,7 @@ async def api_check(request: Request):
     data = await body(request)
     if not allow("check", request, me):
         log_event("limited", route="check")
-        raise Problem(429, "너무 자주 점검했어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
@@ -569,7 +573,7 @@ async def api_judge(request: Request):
     data = await body(request)
     if not allow("check", request, me):      # 정적 분석도 서버 일이라 /api/check와 같은 한도를 먼저 세요
         log_event("limited", route="judge")
-        raise Problem(429, "너무 자주 점검했어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
@@ -589,7 +593,7 @@ async def api_judge(request: Request):
         raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
     if not allow("judge", request, me):
         log_event("limited", route="judge_ai")
-        raise Problem(429, f"너무 자주 불렀어요. {JUDGE_RETRY}.")
+        raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
         judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
@@ -603,17 +607,18 @@ async def api_judge(request: Request):
     by_id = {r["condition_id"]: as_reference(r) for r in judged}
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
+    engine.grouped(result, conditions["conditions"])
     require_shape("check-result", result, "점검 결과")
     return result
 
 
 def as_reference(item: dict) -> dict:
-    """글 AI가 낸 결과 하나를 화면에 나갈 모양으로: 상태는 늘 hold, 설명은 "AI 참고: 지킨 것 같아요. (이유). 글을 보고 직접 확인해 주세요"."""
+    """글 AI가 낸 결과 하나를 화면에 나갈 모양으로: 상태는 늘 hold, 설명은 "지킨 것 같아요. (이유). 직접 확인해 주세요"."""
     lean = AI_LEANS.get(item["status"])
-    if not lean:
-        return item                                     # AI도 알 수 없다고 한 것, 근거 문장을 글에서 못 찾은 것은 그대로예요
-    reason = item["note"].removeprefix(ai_judge.AI_NOTE).lstrip(": ").rstrip(". ")
-    note = ". ".join(part for part in (f"{ai_judge.AI_NOTE}: {lean}", reason, LOOK_YOURSELF) if part)
+    reason = item["note"].rstrip(". ")
+    if reason in (ai_judge.NO_QUOTE, ai_judge.EXAMPLE_REASON, LOOK_YOURSELF):      # 할 일이 이미 들어 있는 문장
+        return {**item, "status": "hold", "note": reason}
+    note = ". ".join(part for part in (lean, reason, LOOK_YOURSELF) if part)
     return {**item, "status": "hold", "note": note}
 
 
@@ -662,7 +667,10 @@ async def api_draft(request: Request):
     data = await body(request)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
+    if isinstance(req, dict):                                       # 이미 깔린 확장은 없앤 칸(글 길이 고르기, 더 길게 쓰기)을 실을 수 있어요. 막지 않고 버려요 (2026-12-13)
+        req = {k: v for k, v in req.items() if k not in ("size", "grow")}
     require_shape("draft-request", req, "초안 요청")
+    conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
     require_small(conditions)
     previous = req.get("previous") or {}
     sent = (len(previous.get("title") or "") + sum(len(p.get("text") or "") for b in previous.get("blocks") or [] for p in b.get("parts") or [])
@@ -672,28 +680,18 @@ async def api_draft(request: Request):
     guide_text, banned = require_ai_allowed(conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
-    growing = bool(req.get("grow") and req.get("previous"))                    # "더 길게 쓰기" (2026-12-11): 지난 초안에 새 문단만 더해요
-    fixing = bool(not growing and req.get("fix") and req.get("previous"))
-    rewriting = bool(not growing and not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
-    size = req.get("size")                                                      # 가이드에 글자 수가 없을 때만 쓰는 고른 길이 (2026-12-11)
+    fixing = bool(req.get("fix") and req.get("previous"))
+    rewriting = bool(not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
     if not allow("draft", request, me):
         log_event("limited", route="draft")
-        raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
+        raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
-        if growing:
-            # 지난 초안의 문장·제목·표시는 그대로 두고, 목표 글자 수까지 모자란 만큼 새 문단만 마무리 문단 앞에 넣어요 (packages/draft grow)
-            sent = ai_draft.count({"version": ai_draft.VERSION, "title": previous["title"], "blocks": previous["blocks"]})
-            made = await _in_thread(ai_draft.grow, conditions, req.get("style_card"), sent, req.get("memo"), req.get("product_name"), guide_text, size,
-                                    req.get("reader") if reader_on() else None)
-            made["model"] = made.get("model") or ai_draft.last_model or ai_draft.model_name(None)
-        else:
-            made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                    req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
-                                    req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
-                                    req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
-                                    guide_text=guide_text,           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
-                                    chosen=size)
+        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
+                                req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
+                                req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
+                                req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
+                                guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리나 키워드, 글자 수가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
@@ -703,53 +701,16 @@ async def api_draft(request: Request):
     # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
     result = engine.check(ai_draft.named(conditions, req.get("product_name")), ai_draft.to_request(made, conditions=conditions), title_guide=guide_text)
     made["progress"] = ai_draft.progress(made, result, conditions)
-    made["fix"] = [] if fixing or growing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting, growing=growing,
+    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
-    return made
-
-
-@app.post("/api/title")
-@quiet
-async def api_title(request: Request):
-    """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.2).
-
-    - 블로거가 누를 때만 불러요. AI는 한 번이에요 (거절하면 작은 모델로 한 번 더). 초안과 같은 IP 한도·하루 한도를 같이 써요.
-    - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban. 화면도 단추를 꺼요).
-    - 받은 글과 만든 제목은 저장하지 않아요. 기록에는 숫자와 모델 이름, 제목을 줬는지만 남겨요.
-    """
-    me = await key_of(request)
-    data = await body(request)
-    conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("title-request", req, "제목 요청")
-    require_small(conditions)
-    guide_text, _ = require_ai_allowed(conditions, req, "title")
-    if recorded.active(AI_READY):
-        raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
-    if not allow("draft", request, me):
-        log_event("limited", route="title")
-        raise Problem(429, f"제목을 너무 자주 받았어요. {DRAFT_RETRY}.")
-    started = time.perf_counter()
-    try:
-        # 받은 글 방향 추천 (#162): 스위치가 꺼져 있으면 AI로 보내지 않아요. 기록에 남기지 않아요
-        made = await _in_thread(ai_draft.suggest_title, conditions, req if reader_on() else {k: v for k, v in req.items() if k != "reader"},
-                                guide_text=guide_text)
-    except ai_client.AIError as why:
-        log_event("ai_error", route="title", code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
-    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    log_event("title", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"],
-              text_chars=len(req.get("text") or ""), given=made["title"] is not None, why=made.get("why"))
-    made.pop("why", None)
-    require_shape("title-result", made, "제목 결과")
     return made
 
 
@@ -765,7 +726,7 @@ async def api_title_check(request: Request):
     data = await body(request)
     if not allow("check", request, me):
         log_event("limited", route="title_check")
-        raise Problem(429, "너무 자주 점검했어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-check-request", req, "제목 점검 요청")
@@ -792,19 +753,20 @@ async def api_reader(request: Request):
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("reader-request", req, "독자 엔진 요청")
+    conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 초안과 같은 길이로 (api_draft)
     require_small(conditions)
     guide_text = req["guide_text"]
     if len(guide_text) > AI_MAX_GUIDE:
         raise Problem(413, f"가이드가 너무 길어요. {AI_MAX_GUIDE:,}자까지 돼요.")
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
-        raise Problem(503, "지금은 독자 추천을 받을 수 없어요.")
+        raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
     redo, again = req.pop("redo", None), again_job(req.pop("again", None), me)
     if redo and again:
-        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+        raise Problem(422, BROKEN)
     if not allow("reader", request, me):
         log_event("limited", route="reader")
-        raise Problem(429, f"독자 추천을 너무 자주 받았어요. {READER_RETRY}.")
+        raise Problem(429, BUSY)
     job = redo_job(redo, me)
     started = time.perf_counter()
     try:
@@ -848,10 +810,10 @@ def again_job(again, me: dict | None) -> dict | None:
         return None
     require_shape("reader-result", again["keep"], "앞 추천")
     if again["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
     facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
     if not any(ai_reader.usp_own.lines(v) for v in facts.values()):      # 대가를 부정하는 줄, 예시 문장, 빈칸뿐이에요
-        raise Problem(422, "추천에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
+        raise Problem(422, "글 설계에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
     n = me["n"] if me and me["role"] == "tester" else None
     return {"keep": again["keep"], "facts": facts, "liked": {(n, s, again.get("card")) for s in ("who", "why")}}
 
@@ -869,7 +831,7 @@ def redo_job(redo, me: dict | None) -> dict | None:
         raise Problem(422, "모르는 까닭이에요.")
     require_shape("reader-result", redo["keep"], "앞 추천")
     if redo["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
     key = (n, redo["stage"], redo["card"])
     with _redo_lock:
         if key in _liked:
@@ -897,7 +859,7 @@ async def api_reader_step(request: Request):
     if set(data) - {"action", "stage", "card"} or data.get("action") not in ("join", "like") \
             or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and ("stage" in data or "card" in data)) \
             or ("card" in data and not (isinstance(data["card"], str) and CARD.fullmatch(data["card"]))):
-        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+        raise Problem(422, BROKEN)
     if me is None:
         raise Problem(403, "단계별 확인 시험 기간이 아니에요.")
     if data["action"] == "like" and "card" in data:            # 같은 카드의 이 단계는 이제 다시 만들지 않아요 (redo_job이 봐요)
@@ -906,10 +868,10 @@ async def api_reader_step(request: Request):
     if me["role"] == "admin":
         return {"saved": False}
     if not limiters["feedback"].allow(client_ip(request)):
-        raise Problem(429, "너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     if not testers.write(me["n"], data.get("stage"), data["action"]):
         log_event("error", kind="STEPS_FULL", path="/api/reader-step")
-        raise Problem(503, "지금은 받을 수 없어요. 나중에 다시 해 주세요.")
+        raise Problem(503, "지금은 받을 수 없어요. 잠시 뒤에 다시 해 주세요.")
     return {"saved": True}
 
 
@@ -921,9 +883,9 @@ async def api_event(request: Request):
     data = await body(request)
     name = data.get("name")
     if name not in UI_EVENTS or set(data) - {"name"}:
-        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+        raise Problem(422, BROKEN)
     if not limiters["event"].allow(client_ip(request)):
-        raise Problem(429, "너무 자주 보냈어요.")
+        raise Problem(429, BUSY)
     log_event("ui", what=name)
     return {"ok": True}
 
@@ -935,7 +897,7 @@ async def api_photos(request: Request):
 
     블로거가 "AI로 확인하기"를 켠 점검에서만 와요. 다른 주소(/api/check, /api/judge)의 결과는 바꾸지 않아요.
     받은 사진과 AI가 읽은 글자는 저장하지도 기록하지도 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
-    실패하면 "사진은 확인하지 못했어요"만 돌려줘요. 화면은 코드로 센 결과를 그대로 둬요.
+    실패하면 "사진을 확인하지 못했어요"만 돌려줘요. 화면은 코드로 센 결과를 그대로 둬요.
     """
     me = await key_of(request)
     data = await body(request, MAX_PHOTO_BODY)
@@ -976,6 +938,7 @@ async def api_photos(request: Request):
     usage = info.get("usage") or {}
     log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
+    engine.grouped(out, conditions["conditions"] if conditions else [])
     require_shape("photo-result", out, "사진 확인 결과")
     return out
 
@@ -991,13 +954,13 @@ async def api_timing(request: Request):
         if v is None and key == "full_ms":
             return None
         if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 600_000:
-            raise Problem(422, "보낸 내용을 읽지 못했어요.")
+            raise Problem(422, BROKEN)
         return v
     first, full = millis("first_ms"), millis("full_ms")
     if data.get("ai") not in ("done", "failed"):
-        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+        raise Problem(422, BROKEN)
     if not limiters["timing"].allow(client_ip(request)):
-        raise Problem(429, "너무 자주 보냈어요.")
+        raise Problem(429, BUSY)
     log_event("timing", first_ms=first, full_ms=full, ai=data["ai"])
     return {"ok": True}
 
@@ -1010,12 +973,12 @@ async def api_feedback(request: Request):
     if data.get("consent") is not True:
         raise Problem(422, "동의가 있어야 보낼 수 있어요.")
     if data.get("kind") not in ("condition", "principle") or data.get("status") not in ("kept", "missing", "hold"):
-        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+        raise Problem(422, BROKEN)
     if not limiters["feedback"].allow(client_ip(request)):
-        raise Problem(429, "너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     if FEEDBACK_FILE.exists() and FEEDBACK_FILE.stat().st_size > MAX_FEEDBACK_BYTES:
         log_event("error", kind="FEEDBACK_FULL", path="/api/feedback")
-        raise Problem(503, "지금은 받을 수 없어요. 나중에 다시 해 주세요.")
+        raise Problem(503, "지금은 받을 수 없어요. 잠시 뒤에 다시 해 주세요.")
     record = {
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "kind": data["kind"],
@@ -1081,7 +1044,7 @@ def extension_download(request: Request):
         raise Problem(404, "없는 주소예요.")
     if not limiters["download"].allow(client_ip(request)):
         log_event("limited", route="extension")
-        raise Problem(429, "너무 자주 받았어요. 조금 뒤에 다시 해 주세요.")
+        raise Problem(429, BUSY)
     try:
         data = extension_zip(public_server(request))
     except ValueError:                  # 주소가 https가 아니거나 모양이 이상해요. 주소 글자는 기록하지 않아요

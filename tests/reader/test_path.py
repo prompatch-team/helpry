@@ -51,7 +51,7 @@ class Path(unittest.TestCase):
         self.assertEqual([(t["time"], t["time_from"], t["time_quote"]) for t in tied], [("save", "guide", WHO_LINE)])
 
     def test_ties_save_for_shipped_products(self):
-        tied = checks.ties(run(Fake(answer(meet="ship")), keywords=["혼밥 점심"]), GUIDE)
+        tied = checks.ties(run(Fake(answer(time="save", meet="ship")), keywords=["혼밥 점심"]), GUIDE)
         self.assertEqual({(t["time"], t["time_from"]) for t in tied}, {("save", "card")})
 
     def test_measure_gives_a_before_and_an_after_line(self):

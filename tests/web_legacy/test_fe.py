@@ -26,7 +26,7 @@ FE = ROOT / "apps/web-legacy"
 OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js",
         "store.js", "vault.js", "app.js", "selftest.js", "web.js", "web.css")      # 손으로 쓴 파일 (web.*: 2026-12-01 웹의 새 틀)
 ALL = OURS + ("analyze.js", "mock-data.js")
-NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
+NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
 OFFICIAL_LINKS = (
     "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
@@ -34,8 +34,6 @@ OFFICIAL_LINKS = (
     "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
     "https://platform.claude.com/docs/en/manage-claude/data-residency",
 )
-# 7-2: 키워드를 누르면 네이버 화면을 새 탭으로 여는 링크. results.js에만 있고, 요청은 보내지 않아요.
-NAVER_LINKS = ("https://search.naver.com/search.naver?query=", "https://datalab.naver.com/keyword/trendSearch.naver")
 # 3단계(캘린더): 마감일을 구글 캘린더에 넣는 화면을 새 탭으로 여는 링크. calendar.js에만 있고, 요청은 보내지 않아요.
 GOOGLE_CALENDAR = "https://calendar.google.com/calendar/render?action=TEMPLATE"
 
@@ -148,7 +146,7 @@ class DeviceStorage(unittest.TestCase):
         self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
         app = read("app.js")
         saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
-        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
 
     def test_web_page_loads_the_shared_files(self):
         page = read("index.html")
@@ -180,9 +178,6 @@ class Rules(unittest.TestCase):
             if name == "privacy.html":
                 for link in OFFICIAL_LINKS:
                     text = text.replace(link, "")
-            if name == "results.js":
-                for link in NAVER_LINKS:
-                    text = text.replace(f"'{link}'", "")
             if name == "calendar.js":                  # 구글 캘린더의 "일정 만들기" 화면을 새 탭으로 여는 링크 하나
                 text = text.replace(f"'{GOOGLE_CALENDAR}'", "", 1)
             self.assertIsNone(re.search(r"https?://", text), f"{name}에 밖의 주소가 있어요")
@@ -336,16 +331,8 @@ class Rules(unittest.TestCase):
         for name in ("favicon-16.png", "favicon-32.png"):
             self.assertTrue((FE / name).exists(), name)
 
-    def test_naver_links_are_plain_new_tab_links_only(self):
-        """7-2: 네이버 주소는 새 탭 링크(href)로만 써요. 불러오거나(fetch, img, iframe) 가공하지 않아요."""
-        res = read("results.js")
-        self.assertEqual(res.count(NAVER_LINKS[0]), 1)
-        self.assertEqual(res.count(NAVER_LINKS[1]), 1)
-        self.assertIn("h('a', { href, target: '_blank', rel: 'noopener noreferrer'", res)
-        self.assertEqual(re.findall(r"NAVER_(?:SEARCH|DATALAB)\b", res).count("NAVER_SEARCH"), 2)    # 정의 1 + 링크 1
-        for name in ALL:
-            if name != "results.js":
-                self.assertFalse(any(link in read(name) for link in NAVER_LINKS), name)
+    def test_server_does_not_call_the_blog_site(self):
+        """검색 사이트로 가는 링크는 없앴어요 (2026-12-13 카티 결정). 화면 코드에 밖 주소가 없는지는 위의 시험이 봐요."""
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         self.assertNotIn("naver.com", server)                     # 서버는 네이버에 요청하지 않아요
 
@@ -467,16 +454,10 @@ class EditorCopy(unittest.TestCase):
         self.assertEqual((d.chars_with_spaces, d.chars), (376 + 8, 308 + 6))
 
     def test_body_keywords_count_body_hashtags(self):
-        want = {"시험맛집": (3, "본문 2번 + 글 속 #태그 1번"), "테스트카페": (3, None), "라떼추천": (2, "본문 1번 + 글 속 #태그 1번")}
-        for word, (n, split) in want.items():
+        for word, n in {"시험맛집": 3, "테스트카페": 3, "라떼추천": 2}.items():      # 본문과 글 속 #태그를 같이 세요
             c = {"id": "k", "type": "keyword_count", "label": word, "countable": True,
                  "params": {"keywords": [word], "min": 1, "scope": "body"}, "guide_quote": {"text": word}}
-            r = engine.check({"conditions": [c]}, self.req)["results"][0]
-            self.assertEqual(r["actual"], n, word)
-            if split:
-                self.assertIn(split, r["note"], word)
-            else:
-                self.assertNotIn("#태그", r["note"], word)
+            self.assertEqual(engine.check({"conditions": [c]}, self.req)["results"][0]["actual"], n, word)
 
 
 def se_block(kind: str, inner: str) -> str:
@@ -524,7 +505,7 @@ class BannerFilter(unittest.TestCase):
         p1 = lambda req: next(p for p in engine.check({"version": "0.4", "conditions": []}, req)["principles"] if p["rule_id"] == "p1")
         with_banner = dict(self.read(photo(self.REVIEWNOTE) + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(with_banner)["status"], "kept")
-        self.assertIn("협찬 표시가 있어요(맨 위 배너)", p1(with_banner)["note"])
+        self.assertIn("글 맨 위에 체험단 배너가 있어요", p1(with_banner)["note"])
         nothing = dict(self.read(photo(self.NAVER + "a.png") + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(nothing)["status"], "missing")
 
@@ -541,7 +522,7 @@ class BannerFilter(unittest.TestCase):
         # 엔진은 협찬 표시가 없다고 하지 않고 직접 볼 것으로 알려요
         p1 = next(p for p in engine.check({"version": "0.4", "conditions": []}, dict(req, title="다녀온 곳"))["principles"] if p["rule_id"] == "p1")
         self.assertEqual(p1["status"], "hold")
-        self.assertIn("네이버 밖 주소(img.banner-example.invalid)의 사진이 있어요", p1["note"])
+        self.assertIn("글 맨 위 사진이 체험단 배너인지 저희가 확인할 수 없어요", p1["note"])
 
     def test_no_candidate_for_naver_pictures_far_down_ones_or_known_banners(self):
         only_naver = self.read(photo(self.NAVER + "a.png") + text("글이에요.") + photo("https://blogfiles.naver.net/example/b.png"))
@@ -691,40 +672,17 @@ class Browser(unittest.TestCase):
 
 
 class CheckGroups(unittest.TestCase):
-    """점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면(results.js의 checkGroup)에서 나눠요. 지어낸 조건이에요."""
+    """묶음은 서버가 준 값(group) 그대로예요 (2026-12-13). 기기에 남은 옛 결과에는 없어서 상태로 봐요."""
 
-    def test_four_groups_from_the_values_we_get_now(self):
+    def test_group_comes_from_the_server(self):
         code = read("results.js")
-        part = lambda start, end: code[code.index(start):code.index(end, code.index(start)) + len(end)]
-        conds = [{"id": "c1", "type": "judgment", "label": "음식 사진", "params": {"about": "photo"}},
-                 {"id": "c2", "type": "judgment", "label": "분위기", "params": {}},
-                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}},
-                 {"id": "c4", "type": "photo_count", "label": "메뉴 사진", "params": {"min": 2, "subject": "메뉴"}}]
-        cases = [
-            ({"status": "missing", "condition_id": "c2"}, "fix"),
-            ({"status": "hold", "condition_id": "c1"}, "photo"),                       # 사진 조건은 번호로 찾아요
-            ({"status": "hold", "condition_id": "c2"}, "look"),
-            ({"status": "hold", "label": "음식 사진", "note": "직접 봐 주세요"}, "photo"),   # 초안 점검: 번호가 없으면 이름이 하나 맞을 때만
-            ({"status": "hold", "label": "분위기", "note": "직접 봐 주세요"}, "look"),       # 이름이 둘 맞으면 직접 확인할 것
-            ({"status": "hold", "condition_id": "c4"}, "photo"),                       # 장수를 정한 사진 항목도 사진에서 확인할 것 (2026-12-08 카티 결정)
-            ({"status": "hold", "label": "메뉴 사진", "note": "직접 봐 주세요"}, "photo"),
-            ({"status": "missing", "condition_id": "c4"}, "fix"),                      # 장수가 모자라면 고칠 것
-            ({"status": "hold", "rule_id": "p3", "note": "반복돼요"}, "polish"),           # 숫자를 우리가 정한 원칙 점검
-            ({"status": "hold", "rule_id": "p11", "note": "직접 샀다는 말이 있어요"}, "look"),   # 공정위가 걸린 것은 다듬기가 아니에요
-            ({"status": "hold", "rule_id": "p1", "note": "앞에 있는지 못 봤어요"}, "look"),
-            ({"status": "hold", "label": "제목 길이", "note": "이 숫자는 우리 기준이에요"}, "polish"),   # 가이드 조건이 아닌 우리 기준 알림
-            ({"status": "hold", "label": "제목 낱말 반복", "note": '제목에 "영어"가 두 번 나와요(우리 기준). 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'}, "polish"),
-            ({"status": "hold", "label": "대가를 숨기는 가이드 태그", "note": "대가를 숨기는 말이라 넣지 않았어요. 우리 기준"}, "look"),
-            ({"status": "kept", "condition_id": "c1"}, None),
-        ]
-        expr = (part("const BASIS_TAGS = {", "};") + "\n" + part("function checkGroup(", "\n}") + "\n"
-                + f"{json.dumps([r for r, _ in cases], ensure_ascii=False)}.map(r => checkGroup(r, {json.dumps(conds, ensure_ascii=False)}))")
+        line = next(x for x in code.splitlines() if x.startswith("const groupOf = "))
+        rows = [{"group": "advice", "status": "hold"}, {"group": "photo", "status": "hold"}, {"status": "missing"}, {"status": "hold", "rule_id": "p3"}, {"status": "kept"}]
         node = shutil.which("node")
         if not node:
             self.skipTest("node 없음")
-        done = subprocess.run([node, "-e", f"process.stdout.write(JSON.stringify(eval({json.dumps(expr)})))"], capture_output=True, timeout=60)
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
-        self.assertEqual(json.loads(done.stdout.decode("utf-8")), [g for _, g in cases])
+        done = subprocess.run([node, "-e", f"{line}\nprocess.stdout.write(JSON.stringify({json.dumps(rows)}.map(groupOf)))"], capture_output=True, timeout=60)
+        self.assertEqual(json.loads(done.stdout.decode("utf-8")), ["advice", "photo", "fix", "look", "kept"])
 
 
 class PhotoCheck(unittest.TestCase):
@@ -772,7 +730,7 @@ class PhotoCheck(unittest.TestCase):
 
     def test_words_on_the_screen(self):
         app = read("app.js")
-        for line in ("'사진 확인 중… 화면이 잠깐 움직여요'", "'사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.'", "'사진은 확인하지 못했어요'",
+        for line in ("'사진을 확인하고 있어요. 화면이 잠깐 움직여요.'", "'사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.'", "'사진을 확인하지 못했어요.'",
                      "켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'",
                      "\'\"AI로 확인하기\"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.\'"):
             self.assertEqual(app.count(line), 1, line)
@@ -795,7 +753,7 @@ class PhotoCheck(unittest.TestCase):
         app, web = read("app.js"), read("web.js")
         self.assertIn("const ONBOARD_HIDDEN = true;", app)
         self.assertIn("if (ONBOARD_HIDDEN || S.onboarded) return null;", app)
-        self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기'", app)
+        self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 가이드'", app)
         self.assertIn("WEBUI && !ONBOARD_HIDDEN ? h('button', { type: 'button', class: 'top-btn', id: 'onboard-open', onclick: WEBUI.openGuide }, '사용 가이드') : null]));", app)      # 2026-12-07: 왼쪽 메뉴가 없어져 머리의 단추 자리로
         self.assertIn("function openGuide()", web)                                  # 코드는 그대로예요
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요.", app)    # 사진이 간다는 말은 확장의 동의 창에 남아요
@@ -884,8 +842,6 @@ class AiReference(unittest.TestCase):
         judge = app[app.index("async function runJudge()"):app.index("// ── 사진 확인")]
         for word in ("status =", "'kept'", "'missing'"):
             self.assertNotIn(word, judge, word)
-        self.assertIn("evidence ? h('p', { class: 'note evidence' }, 'AI가 본 문장: ', h('q', { text: evidence })) : null,", results)
-        self.assertIn("evidence: cond && qualitative({ conditions: [cond] }).length ? evidenceOf(r, S.res && S.res.request) : '',", app)
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         self.assertIn('AI_LEANS = {"kept": "지킨 것 같아요", "missing": "빠진 것 같아요"}', server)
         self.assertIn('by_id = {r["condition_id"]: as_reference(r) for r in judged}', server)
@@ -924,7 +880,7 @@ class ReaderSwitch(unittest.TestCase):
 
 
 class ReaderCardLines(unittest.TestCase):
-    """글 방향 추천 카드의 두 줄 (2026-12-10): 읽을 사람 한 줄과, 초안 결과 화면의 미리보기 첫 두 줄 (results.js)."""
+    """글 설계 카드의 줄: 읽을 사람 한 줄, 복사하는 미리보기, 직접 확인할 것 한 장 (results.js)."""
 
     def js(self, expr: str):
         got = run_js(("analyze.js", "results.js"), expr)
@@ -941,20 +897,13 @@ class ReaderCardLines(unittest.TestCase):
         self.assertEqual(self.js(f"{json.dumps(cases, ensure_ascii=False)}.map(readerWho)"),
                          ["점심시간이 짧은 근처 직장인", "주말에 산책할 동네 주민", "동네 주민 (주말마다 산책해요)", "근처 직장인", "반려견과 나들이하는 사람"])
 
-    def test_preview_follows_the_draft(self):
-        lines = [{"text": "지어낸 가게에서 제공받아 썼어요.", "from": "guide"}, {"text": "[예시] 옛 추천 문장이에요.", "from": "guess"}]
-        top = "지어낸 가게에서 제공받아 썼어요."
-        draft = {"blocks": [{"kind": "text", "text": top, "fixed": True, "parts": [{"text": top, "from": ["guide"], "example": False}]},
-                            {"kind": "text", "text": "안녕하세요 [예시] 첫 문장이에요. 둘째 문장이에요.",
-                             "parts": [{"text": "안녕하세요", "from": ["style"], "example": False},
-                                       {"text": "[예시] 첫 문장이에요.", "from": ["example"], "example": True},
-                                       {"text": "둘째 문장이에요.", "from": ["memo"], "example": False}]}]}
-        got = self.js(f"[previewLines({json.dumps(lines, ensure_ascii=False)}, {json.dumps(draft, ensure_ascii=False)}),"
-                      f" previewLines({json.dumps(lines, ensure_ascii=False)}, null), previewCopy([{{ text: '[예시] 가 [예시] 나' }}, {{ text: '다' }}])]")
-        # 협찬 줄은 추천 그대로, AI 줄 자리(한 줄)는 초안의 인사 다음 첫 문장. 초안이 없으면 추천 그대로. 복사에는 [예시]가 없어요
-        self.assertEqual(got[0], [lines[0], {"text": "[예시] 첫 문장이에요.", "from": "guess"}])
-        self.assertEqual(got[1], lines)
-        self.assertEqual(got[2], "가 나\n다")
+    def test_copied_preview_has_no_example_mark(self):
+        self.assertEqual(self.js("previewCopy([{ text: '[예시] 가 [예시] 나' }, { text: '다' }])"), "가 나\n다")
+
+    def test_things_to_check_read_as_one_sentence(self):
+        """가이드에 없어서 글 설계가 비워 둔 것 (2026-12-13): 이름만 이어 붙이고, 옛 추천의 빈칸 안내는 빼요. 없으면 카드도 없어요."""
+        got = self.js("[['주차', '영업시간'], ['주차'], ['빈칸(○○)은 가서 확인하고 채워 주세요'], []].map(x => (readerToCheck({ to_check: x }) || {}).note || null)")
+        self.assertEqual(got, ["주차, 영업시간은 저희가 확인할 수 없어요. 직접 확인해 주세요", "주차는 저희가 확인할 수 없어요. 직접 확인해 주세요", None, None])
 
 
 class GuideTextInTheRequest(unittest.TestCase):
@@ -981,7 +930,7 @@ class GuideTextInTheRequest(unittest.TestCase):
         page = read("privacy.html")
         self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 써요", page)
         self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
-        self.assertIn("AI 말투 초안이나 추천 제목을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
+        self.assertIn("AI 말투 초안을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
         self.assertNotIn("초안을 만들 때만 우리 서버의 코드가 가이드에서 찾은 가게 정보 줄", page)      # PRIVACY.md에 맞춰 뺐어요 (2026-12-11 카티 결정)
 
     def test_schema_allows_it_and_keeps_it_optional(self):
@@ -991,43 +940,15 @@ class GuideTextInTheRequest(unittest.TestCase):
 
 
 class ResultGroups(unittest.TestCase):
-    """결과를 근거 종류 세 묶음으로 (2026-12-01): 가이드 항목 / 네이버·공정위가 밝힌 것 / 참고(우리 기준). 화면만 바꿔요. 판정과 개수는 그대로예요."""
+    """결과 화면에는 할 일만 있어요 (2026-12-13 카티 결정): 근거·출처·우리 기준·"자세히"·자리 보기 단추가 없어요."""
 
-    def test_three_groups_in_every_result_list(self):
-        results, app = read("results.js"), read("app.js")
-        self.assertIn("const BASIS_GROUPS = [['draft', 'AI 초안 예시'], ['guide', '가이드 항목'], ['official', '네이버·공정위가 밝힌 것'], ['ours', '참고 (우리 기준)']];", results)
-        self.assertIn("const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === 'p9' ? 'draft'", results)      # 남은 예시 문장 (2026-12-02)
-        # 숫자를 우리가 정한 원칙 점검은 "참고 (우리 기준)" 묶음이에요 (이름표에 "우리 기준"이 있는 것). 판정은 서버가 준 그대로예요
-        self.assertIn("(BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';", results)
-        tags = results[results.index("const BASIS_TAGS = {"):results.index("const tagRow")]
-        ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d+): \[[^\]]*우리 기준", tags))
-        self.assertEqual(ours, ["p10", "p11", "p3", "p4", "p5", "p7", "p8", "p9"])          # p9는 이름표만 우리 기준이고 묶음은 "AI 초안 예시"예요
-        for rule in ours:                                                          # 서버의 설명도 우리 기준이라고 말해요
-            self.assertIn("우리 기준", engine.BASIS[rule] + (ROOT / "packages/checker" / "engine.py").read_text(encoding="utf-8"), rule)
-        view = app[app.index("function viewResult()"):]
-        self.assertEqual(view.count("byBasis("), 3)                               # 고칠 것, 직접 볼 것, 잘 지킨 것
-        # 묶음은 보여 주는 차례만 바꿔요. 내 글의 번호는 지금처럼 글 앞에서부터예요 (fixNotes는 그대로)
-        notes = app[app.index("function fixNotes()"):app.index("// \"점검에 필요한 것\"")]
-        self.assertNotIn("basis", notes)
-        self.assertIn(".sort((a, b) => firstAt(a[1]) - firstAt(b[1]))", notes)
-
-    def test_basis_tags_match_the_engine_numbers(self):
-        """카드의 "우리 기준(숫자)" 이름표는 엔진의 기준 숫자와 같아요. 공식 근거와 우리가 정한 숫자를 따로 보여 줘요."""
-        results = read("results.js")
-        self.assertIn(f"p4: ['네이버 안내', '우리 기준({engine.EXTRA_LINK_LIMIT}개)']", results)
-        self.assertIn(f"p5: ['네이버 안내', '우리 기준({engine.CHARS_PER_PHOTO}자)']", results)
-        self.assertIn(f"p8: ['네이버 안내', '우리 기준({engine.COPY_CHARS}자)']", results)
-        self.assertIn("p3: ['네이버 안내', '우리 기준(반복 횟수)']", results)          # 배수는 서버 설정으로 바뀔 수 있어서 숫자를 적지 않아요
-        self.assertIn("p7: ['참고', '우리 기준']", results)
-        self.assertIn("p9: ['우리 기준(초안 예시)']", results)
-        self.assertIn(f"p10: ['네이버 안내', '우리 기준(키워드 {engine.LIST_MIN}개)']", results)
-        tags = results[results.index("const BASIS_TAGS = {"):results.index("const basisGroup")]
-        self.assertEqual(sorted(re.findall(r"\bp\d+\b", tags)), sorted(engine.BASIS))    # 엔진의 원칙 점검마다 이름표가 있어요
-        for rule, basis in engine.BASIS.items():                                  # 우리 기준이라고 적은 근거에는 우리 기준 이름표가 붙어요
-            line = re.search(rf"\b{rule}: \[([^\]]*)\]", tags).group(1)
-            if "우리 기준" in basis:
-                self.assertIn("우리 기준", line, rule)
-        self.assertNotIn("text: '네이버·공정위'", results)                          # 한데 묶은 예전 이름표는 쓰지 않아요
+    def test_no_sources_or_inner_words_in_the_screen_code(self):
+        for name in ("results.js", "app.js", "draft.js"):
+            code = re.sub(r"//.*", "", read(name))
+            for word in ("우리 기준", "공정위", "업계", "글에서 보기", "가이드에서 보기", "더 다듬기", "결과가 이상해요", "AI 참고", "이 항목 빼기", "숫자 고치기"):
+                self.assertNotIn(word, code, (name, word))
+        notes = read("app.js")[read("app.js").index("function fixNotes()"):read("app.js").index("// \"점검에 필요한 것\"")]
+        self.assertIn(".sort((a, b) => firstAt(a[1]) - firstAt(b[1]))", notes)      # 내 글의 번호는 글 앞에서부터예요
 
     def test_experience_checklist_is_gone(self):
         """2026-12-02 카티 결정: "내 경험이 들어갔나요" 목록을 점검 결과와 초안 아래에서 뺐어요. 남은 [예시] 알림(p9)이 그 일을 해요."""
@@ -1166,21 +1087,13 @@ class DraftBox(unittest.TestCase):
         made = {"title": "[예시] 지어낸 제목", "blocks": [{"kind": "text", "text": "[예시] 지어낸 문장이에요.", "parts": []}]}      # 서버가 돌려준 AI 초안 모양
         expr = ("(() => { const made = " + json.dumps(made, ensure_ascii=False) + ";"
                 " const cases = " + json.dumps(cases, ensure_ascii=False) + ";"
-                " const hold = n => Array.from({ length: n }, () => ({ status: 'hold', label: '지어낸 항목', note: '직접 봐 주세요' }));"
-                " const p9 = { status: 'missing', rule_id: 'p9', label: 'x', note: 'x' }, miss = { status: 'missing', label: 'y', note: 'y' };"
-                " const say = list => list.map(t => `${t.key}:${t.do}:${t.what}`);"
-                " const todos = [say(Draft.todo({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }, [p9, miss, miss, ...hold(2)])),"
-                " say(Draft.todo({ items: 0, kept: 0, examples: 21, chars_short: 0, photos: 10 }, [p9, ...hold(10)])),"
-                " say(Draft.todo({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 }, []))];"
                 " const mixed = { title: '[예시] 지어낸 제목', blocks: [{ kind: 'text', text: 'a', fixed: true, parts: [{ text: 'a', from: ['guide'], example: false }] },"
                 " { kind: 'text', text: 'b c', parts: [{ text: 'b', from: ['style'], example: false }, { text: '[예시] c', from: ['example'], example: true }] },"
                 " { kind: 'photo', text: '[사진 1: 입구]', parts: [] }, { kind: 'text', text: '가는 길', parts: [{ text: '가는 길', from: ['head'], example: false }] },"
                 " { kind: 'text', text: 'd e', parts: [{ text: '[예시] d', from: ['example'], example: true }, { text: '[예시] e', from: ['example'], example: true }] },"
                 " { kind: 'text', text: 'f', parts: [{ text: 'f', from: ['memo'], example: false }] }] };"
-                " const where = Draft.places(mixed).map(p => `${p.n}:${p.name}:${p.examples}`);"
-                " const says = [Draft.placeSay(Draft.places(mixed)), Draft.placeSay(Draft.places({ ...mixed, title: '제목' })), Draft.placeSay(Draft.places({ title: '[예시] 제목', blocks: [] })), Draft.placeSay([])];"
-                " const tile = say(Draft.todo({ items: 2, kept: 2, examples: 4, chars_short: 0, photos: 0 }, [p9], says[0]));"
-                " return { where, says, tile, todos, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
+                " const where = [Draft.places(mixed), Draft.places({ ...mixed, title: '제목' }), Draft.places({ title: '[예시] 제목', blocks: [] })];"
+                " return { where, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
                 " mark: Draft.AI_MARK, copied: Draft.AI_COPIED, left: Draft.examplesLeft(3) }; })()")
         cls.got = run_js(("draft.js",), expr)
 
@@ -1192,15 +1105,14 @@ class DraftBox(unittest.TestCase):
         # 생성형 AI 금지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 화면은 판단하지 않아요: 항목 이름에 금지라는 말이 있어도 칸이 없으면 아니에요
         self.assertEqual(self.got["ban"], [False, True, False, False, True])
         # 금지로 본 까닭: 걸린 가이드 문장 (결정 21). 문장 없이 금지로 온 캠페인은 직접 보라고 해요
-        self.assertEqual(self.got["why"], ["", '금지로 본 까닭: "- 생성형 AI는 글 작성에 이용 불가"', "", "", "금지로 본 문장은 못 찾았어요. 가이드를 직접 봐 주세요."])
+        self.assertEqual(self.got["why"], ["", '가이드 문장: "- 생성형 AI는 글 작성에 이용 불가"', "", "", "가이드에서 AI 사용을 막는 문장을 직접 확인해 주세요."])
         # 칸이 없는 옛 저장 캠페인을 화면이 옛 규칙으로 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 가이드 글을 같이 보내고,
         # 서버가 금지로 보면 돌려준 칸(ai_ban)을 조건 목록에 받아 적어요
         draft_js, app_js = read("draft.js"), read("app.js")
         for gone in ("withBan", "LEGACY_AI_BAN", "tools.guide"):
             self.assertNotIn(gone, draft_js + app_js, gone)
         self.assertIn("const d = await askAi(Api.draft, request);", app_js)
-        self.assertIn("return askAi(Api.title, {", app_js)
-        ask = app_js[app_js.index("async function askAi("):app_js.index('// "추천 제목 받기"')]
+        ask = app_js[app_js.index("async function askAi("):app_js.index('// 글 설계 (독자 엔진 첫 판')]
         self.assertIn("{ ...asked, guide_text: guide }", ask)
         # 금지 캠페인에서 "알겠습니다"를 눌렀을 때만 확인 칸(ban_ack)을 같이 보내요 (2026-12-04 밤)
         self.assertIn("const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;", ask)
@@ -1213,7 +1125,7 @@ class DraftBox(unittest.TestCase):
         대신 AI 초안을 복사할 때 안내를 띄워요. 근거와 남은 확인은 solo의 근거 문서에 있어요 (원문 확인 전)."""
         mark = self.got["mark"]
         self.assertEqual(mark, "AI로 만든 초안이에요.")
-        self.assertEqual(self.got["copied"], "AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.")
+        self.assertEqual(self.got["copied"], "AI로 만든 초안을 복사했어요. 본인 경험으로 바꿔 쓴 뒤 올려 주세요.")
         self.assertNotIn(mark, self.got["text"])
         shown = read("draft.js")
         self.assertNotIn("aiTextOf", shown)                                                    # 표시 줄을 끼워 넣던 코드는 없어요
@@ -1231,7 +1143,7 @@ class DraftBox(unittest.TestCase):
         """금지 캠페인도 보통 캠페인도 초안을 만드는 길은 하나예요. 금지 캠페인의 뼈대 길은 없어요 (2026-12-04 밤 카티 결정).
         2026-12-05 카티 결정: 초안 탭과 AI 단추는 없어요. "점검하기"에서 "초안 만들기"를 고르면 확인 창(Draft.confirm)을 하나씩 지난 뒤 만들어요."""
         code, web = read("draft.js"), read("web.js")
-        self.assertIn("h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),", code)
+        self.assertIn("h('h2', { id: 'draft-box-title', text: '초안' }),", code)
         for gone in ("skeleton", "뼈대 만들기", "draft-make", "소제목 자리", "draft-ai'", "makeAi", "banOkBox", "banWarn("):
             self.assertNotIn(gone, code + web, gone)
         self.confirm_step(code)
@@ -1243,7 +1155,7 @@ class DraftBox(unittest.TestCase):
     def warn_step(self, code):
         """2026-12-04 밤 카티 결정: 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 고르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
         "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요. 2026-12-05부터 가운데 뜨는 창이에요."""
-        self.assertIn("const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';", code)
+        self.assertIn("const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';", code)
         chain = self.chain(code)
         # 경고 창은 warnBan 한 곳이에요 (2026-12-06 밤: 초안을 쓰기 전 독자 엔진을 돌릴 때도 같은 창을 써요)
         self.assertIn("if (!await warnBan(doc)) return false;", chain)
@@ -1257,9 +1169,7 @@ class DraftBox(unittest.TestCase):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
-        # 추천 제목·글 방향 추천도 같은 확인 창을 써요. 창을 다 지나야 AI를 불러요
         self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
-        self.assertEqual(app.count("confirm: () => confirmAi()"), 1)      # 추천 제목만이에요. 글 방향 추천은 단추 없이 자동으로 받아요 (2026-12-06 밤)
         auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
         # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
@@ -1273,8 +1183,6 @@ class DraftBox(unittest.TestCase):
         self.assertIn(ban, auto)
         self.assertLess(auto.index(ban), auto.index("askAi(Api.reader, request)"))
         self.assertNotIn("READER_BAN_MORE", app)
-        self.assertIn("if (onTitle.confirm && !await onTitle.confirm()) return;", results)
-        self.assertLess(results.index("if (onTitle.confirm && !await onTitle.confirm()) return;"), results.index("const got = await onTitle();"))
         for gone in ("onReader.confirm", "await onReader()", "reader-ask", "reader-keywords"):      # 받기 단추와 키워드 칸은 없어요 (2026-12-06 밤 카티 결정)
             self.assertNotIn(gone, results + app, gone)
 
@@ -1294,46 +1202,28 @@ class DraftBox(unittest.TestCase):
     def test_check_result_is_shown_with_the_ai_draft(self):
         """초안을 점검기로 본 결과(초안 결과의 left)를 초안 옆에 같이 보여 줘요. 잘 지킨 것은 빼고, 쉬운 말로.
         2026-12-07 카티 결정: 남은 일은 목록 위의 칩이고, 칩을 누르면 그 묶음만 보여요. 0인 칩은 없어요.
-        2026-12-08 카티 결정: 고칠 것 · 사진에서 확인할 것 · 직접 확인할 것 · 더 다듬기 네 묶음이고, 묶음 이름은 묶음 제목에만 써요."""
+        2026-12-13 카티 결정: 본인 경험으로 적을 곳 · 사진 · 직접 확인할 것 · 조언 · 추천이에요. 고칠 것은 이 화면에 없고 "이 초안으로 점검"에서 보여 줘요."""
         code = read("draft.js")
-        # 남은 [예시](p9)는 초안 결과에서 고칠 것이 아니라 바꿀 곳이에요 (2026-12-06 카티 결정). 상태 값은 그대로이고 화면에서만 따로 보여 줘요
-        self.assertIn("const miss = of('missing').filter(x => x.rule_id !== 'p9'), holds = of('hold');", code)
-        self.assertIn("const groupOf = x => (typeof checkGroup === 'function' ? checkGroup(x, conds) : 'look');", code)      # 나누는 규칙은 점검 결과 화면과 같은 것
-        self.assertIn("`바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳`", code)
-        self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
-        self.assertNotIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)                  # 항목 앞에 묶음 이름을 붙이지 않아요
-        self.assertIn("h('strong', { text: x.label }), ours(x), h('br'), x.note);", code)
-        self.assertIn("if (!Array.isArray(d.left)) return [reader, tips];", code)
-        self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),", code)
-        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)))];", code)   # 점검했다는 줄은 맨 위에 한 번만 (2026-12-10)
-        self.assertEqual(code.count("text: '초안을 그대로 점검한 결과예요"), 1)
-        self.assertNotIn("같은 말 ${", code)                                                # 묶음 이름 "같은 말 N개"는 쓰지 않아요 (2026-12-10)
-        self.assertNotIn("todoStrip", code)
-        # 직접 볼 것은 접어 두고 같은 말은 묶어요 (2026-12-06). 묶는 코드는 점검 결과 화면과 같은 것이에요
-        self.assertIn("sameNote(look.map(r => ({ r }))).map(same)", code)
+        self.assertIn("leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9')", code)      # 묶음은 서버가 준 값
+        self.assertNotIn("고칠 것 $", code)
+        self.assertIn("`본인 경험으로 적을 곳 ${where}문단`", code)
+        self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),", code)
+        # 같은 말은 묶어요. 묶는 코드는 점검 결과 화면과 같은 것이에요
+        self.assertIn("sameNote(list).map(", code)
         self.assertIn("function sameNote(entries) {", read("results.js"))
         self.assertNotIn("function sameNote", read("app.js"))
         self.assertNotIn("innerHTML", code)
 
     def test_places_count_paragraphs_not_sentences(self):
-        """바꿀 곳 (2026-12-06 카티 결정): 예시 문장이 든 문단마다 하나로 세요 (예시인 제목도 하나). 이름은 바로 위 소제목이에요.
-        인사만 있는 문단, 메모와 맞는 문장만 있는 문단, 코드가 넣은 줄, 사진 자리는 바꿀 곳이 아니에요."""
-        self.assertEqual(self.got["where"], ["1:제목:1", "2:첫머리:1", "3:가는 길:2"])
-        self.assertEqual(self.got["says"], ["2문단과 제목", "2문단", "제목", ""])
-        self.assertEqual(self.got["tile"], ["examples:내 경험으로 바꾸기:바꿀 곳 2문단과 제목 · 예시 4곳"])
+        """본인 경험으로 적을 곳 (2026-12-13 카티 결정): 예시 문장이 든 문단마다 하나로 세고 개수만 보여 줘요 (예시인 제목도 하나).
+        인사만 있는 문단, 메모와 맞는 문장만 있는 문단, 코드가 넣은 줄, 사진 자리는 세지 않아요."""
+        self.assertEqual(self.got["where"], [3, 2, 1])
 
-    def test_todo_and_draft_request(self):
-        """"가이드 점검 통과" 표시 대신 남은 일을 칸으로 보여 줘요 (2026-12-06 카티 결정. 전에는 "가이드 항목 N개 중 M개 반영 · 남은 일" 한 줄).
-        0인 것은 빼요. 고칠 것은 남은 예시(p9)를 빼고 세고, 모자란 글자 수는 같은 칸에 붙여요. 가이드 항목이 모두 직접 볼 것이어도 "0개 중 0개"가 나오지 않아요."""
-        self.assertEqual(self.got["todos"], [
-            ["fix:가이드에 맞게 고치기:고칠 것 2개 · 글 1,240자 더", "examples:내 경험으로 바꾸기:예시 문장 3곳", "photos:사진 넣기:사진 자리 12곳", "look:직접 확인하기:직접 볼 것 2개"],
-            ["examples:내 경험으로 바꾸기:예시 문장 21곳", "photos:사진 넣기:사진 자리 10곳", "look:직접 확인하기:직접 볼 것 10개"],
-            ["none:할 일:남은 일 없음"]])
-        self.assertNotIn("개 반영", read("draft.js").split("function todo(")[1])
+    def test_draft_request(self):
         self.assertNotIn("통과", read("draft.js"))
-        self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 내 경험으로 바꿔 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
+        self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]
-        self.assertEqual(request, {"version": "0.7", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
+        self.assertEqual(request, {"version": "0.8", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
         try:
             from jsonschema import Draft202012Validator
         except ImportError:
@@ -1537,16 +1427,15 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (notice && !notice.seen()) {", code)
         self.assertIn("가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
         # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
-        self.assertIn("notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';", code)
-        # 예시 문장을 바꾸지 않고 메모의 경험을 새 문장으로 넣었을 때의 한 줄 (2026-12-06 밤)
-        self.assertIn(": added > 0 ? `메모의 경험을 ${added}곳에 넣었어요. 예시 문장은 ${got.examples}곳 남아 있어요.`", code)
-        self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader, ...sizePart(tools.doc && tools.doc()) })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요. 고른 길이는 가이드에 글자 수가 없을 때만 (2026-12-11)
-        self.assertIn("...sizePart(doc), grow: true,", code)                                              # "더 길게 쓰기"는 지금 초안과 grow를 보내요 (2026-12-11)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
+        self.assertIn("notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
+        self.assertIn("const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';", code)
+        self.assertIn("said = { text: seen ? '메모를 반영했어요.' : '메모를 반영했어요. 글 설계는 새로 받지 못했어요.' };", code)
+        self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요
+        for gone in ("sizePart", "growMore", "자 모자라요", "더 길게 쓰기"):
+            self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13)
+        self.assertIn("requestOf(card, { ...sent, ...productPart(tools.product()), ...readerPart(tools), previous: { title: d0.title, blocks: d0.blocks } })", code)
         self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
         self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
-        # 없앤 것은 "더 다듬기" 단추예요. 2026-12-08부터 같은 이름의 묶음(우리 기준 알림)은 있어요
         for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('복사', 'quiet',"), 1)                                       # 복사 단추는 초안 위에 하나
@@ -1554,8 +1443,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("    withCheckButton(Draft.memoBar(), !!box),", read("app.js"))                                           # 2026-12-07 카티 결정: 메모는 초안 화면의 아래 막대에서만
         self.assertIn("return h('section', { class: 'bar draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title', 'data-open': memoOpen },", code)
         self.assertIn("const reader = readerPart(tools);", code)
-        app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
-        self.assertIn("...readerForTitle() });", app)
+        app = read("app.js")
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
@@ -1563,7 +1451,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertIn("r.version !== READER_VERSION) return null;", read("results.js"))
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; grown = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
         voice = read("voice.js")
@@ -1572,7 +1460,6 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         # 예시 문장: 노란색 표시, 복사 글에 "[예시]"가 남고, 남았으면 복사할 때 한 줄 더 알려요
         self.assertIn("p.example ? exampleMark(p.text, words) : p.text", code)
         self.assertIn("return h('mark', { class: 'example', title: EXAMPLE_NOTE }, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s));", code)
-        self.assertIn("const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';", code)      # [예시] 안의 키워드는 굵게, 남겨 달라는 안내 (2026-12-02 저녁)
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
         app = read("app.js")
         self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
@@ -1783,12 +1670,12 @@ class WebShell(unittest.TestCase):
         self.assertIn("return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',", app)
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
-        """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
+        """"AI로 확인하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
         2026-12-04 카티 결정: 점검하기를 누르면 먼저 묻는 칸으로 옮겼어요. 기본은 켬이고, 금지 경고와는 상관없어요. 예시 모드는 묻지 않아요.
         2026-12-05: "가이드 지켰는지 점검하기"를 고르면 뜨는 가운데 창이에요."""
         app, web = read("app.js"), read("web.js")
         box = app[app.index("async function askCheck()"):app.index("// 말투 카드 쌓기")]
-        self.assertIn("h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' })", box)
+        self.assertIn("h('strong', { text: 'AI로 확인하기' })", box)
         self.assertIn(": '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';", box)     # 웹: 사진을 말하지 않아요
         self.assertIn("const help = PHOTOS ? '켜면 내 글과 글 속 사진이", box)                                                  # 확장: 사진도 간다고 적어요
         self.assertIn("if (!Api.mock) {", box)
@@ -1799,15 +1686,13 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("p.useAi", web)
         # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
         self.assertIn("const tooOften = why => !!why && why.status === 429;", app)
-        self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }", app)
+        self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `AI로 확인하기를 껐어요. ${why.message}`; }", app)
         self.assertIn("{ status: res.status, key: data.key === true }", read("api.js"))
-        self.assertIn('"세부 항목까지 함께 점검하기"(크롬 확장에서는 "세기 어려운 항목도 AI로 확인하기")', read("privacy.html"))
+        self.assertIn('"AI로 확인하기"를 켜면', read("privacy.html"))
 
-    def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):
+    def test_photo_count_is_asked_once_on_the_result_screen(self):
         code = read("web.js")
-        field = code[code.index("function photoField("):code.index("  function work(")]
-        self.assertIn("S.extra.photo = Number.isFinite(n) && n >= 0 ? n : null;", field)      # 비우면 모르는 것 (0으로 보내지 않아요)
-        self.assertIn("input.disabled = counted;", field)                                    # 서식째 붙여 넣어 이미 셌으면 그 수를 보여 줘요
+        self.assertNotIn("post-photos", code)                                                # 입력 화면에는 사진 수 칸이 없어요 (2026-12-13 카티 결정)
         app = read("app.js")
         self.assertIn("extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }", app)   # 점검을 시작해도 적은 수를 남겨요
         self.assertIn("counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\\r\\n?/g, '\\n').length)", code)     # 글자 수는 점검할 때와 같게 세요
@@ -1866,7 +1751,7 @@ class TitleHabitCard(unittest.TestCase):
 
     def test_no_titles_means_no_habit(self):
         self.assertNotIn("title", self.got["none"])
-        self.assertIn("제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요", read("voice.js"))
+        self.assertIn("제목이 있는 글을 넣으면 찾아 드려요", read("voice.js"))
 
 
 class TagHabitCard(unittest.TestCase):
@@ -1883,18 +1768,14 @@ class TagHabitCard(unittest.TestCase):
         self.assertEqual(t["long"], 0.67)
         self.assertNotIn("솔빛", json.dumps(t, ensure_ascii=False))
         self.assertNotIn("tags", got["none"])
-        self.assertIn("'태그 습관을 찾지 못했어요'", read("voice.js"))
+        self.assertIn("'태그가 있는 글을 넣으면 찾아 드려요'", read("voice.js"))
         self.assertNotIn("초안 태그가 내 습관을 따라요", read("voice.js"))      # 초안 태그는 가이드 필수 태그만이에요 (2026-12-08)
 
 
 class AdviceScreen(unittest.TestCase):
     """결과 화면 조언 (2026-12-02 밤 카티 결정): 묶음마다 두 개만 펼치고 나머지·일반 조언은 접어요. 제안은 누를 때만, 확장은 복사만."""
 
-    def test_two_open_and_the_rest_folded(self):
-        results = read("results.js")
-        self.assertIn("const ADVICE_OPEN = 2;", results)
-        self.assertIn("summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }", results)
-        self.assertIn("const ADVICE_LINE = '업계에서 많이 권하는 방법이에요. 효과가 확인된 건 아니에요.';", results)
+    def test_title_picks_come_from_the_reader(self):
         # 조언 카드의 제목 후보는 걷었어요 (내 습관 그대로 하나). 초안의 제목 칸은 받은 추천 제목 셋에서 하나 골라요 (2026-12-06 밤 카티 결정)
         self.assertNotIn("suggest.titles", read("draft.js"))
         self.assertIn("titlePicker('draft-title', d.title_picks || (tools.titles ? tools.titles() : []), titleNow(d),", read("draft.js"))      # 만들 때 받은 셋 (2026-12-11)
@@ -1902,20 +1783,14 @@ class AdviceScreen(unittest.TestCase):
     def test_suggestions_never_touch_the_naver_screen(self):
         app = read("app.js")
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
-        self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
+        self.assertIn("if (SOURCE || !plain) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle())", app)
-        self.assertIn("(r => r && readerCard(r))(aiReader()),", app)          # 글 방향 추천(PromReader)은 결과 칸 맨 위예요 (2026-12-05)
-        self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
-        ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
-        self.assertIn("Api.mock", ai)
-        self.assertNotIn("Draft.banned(S.doc)) ||", ai)                       # AI 금지 캠페인에도 단추가 있어요 (누르면 먼저 경고. 2026-12-04 밤)
-        results = read("results.js")
-        self.assertIn("'추천 제목 받기'", results)
-        self.assertNotIn("'이 제목으로 바꾸기'", results[results.index("if (t.kind === 'title_pick') {"):results.index("return h('div', { class: 'suggest', 'data-suggest': s.field }")])
+        self.assertIn("groupPanel('result', 'rec', got && readerCard(got)),", app)          # 글 설계는 그 묶음의 맨 위예요
+        for gone in ("추천 제목 받기", "이 제목으로 바꾸기", "title_pick"):      # 추천 제목은 글 설계의 셋뿐이에요 (2026-12-13 카티 결정)
+            self.assertNotIn(gone, app + read("results.js") + read("api.js"), gone)
         draft = read("draft.js")
         self.assertIn("id: 'draft-advice'", draft)
-        self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)
+        self.assertIn("tools.copy(t.suggest.text, btn, '복사했어요');", draft)
 
 
 class TitleHabitLength(unittest.TestCase):

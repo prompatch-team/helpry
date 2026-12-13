@@ -9,7 +9,7 @@
   2. 주소로 알아본 맨 위 배너로 잘 지킨 것인데, 그 배너 글자가 흐리거나 읽을 수 없거나, 읽은 글자에 분명한 협찬 표현이 없음
      ('체험단'만 있는 배너 등. 글자 협찬 문구와 같은 목록으로 봐요) → 직접 볼 것(hold)
   3. 맨 위에는 없고 아래쪽 사진에만 협찬 문구가 있음 → 상태는 그대로, "맨 위로 옮겨 주세요"를 알려요
-- 설명(note)은 "AI 참고"로 시작하고, 근거는 "N번째 그림"으로 적어요. 블로거가 바로 볼 수 있게요.
+- 설명(note)의 근거는 "N번째 그림"으로 적고, "직접 확인해 주세요"로 끝내요. 블로거가 바로 볼 수 있게요.
 - 이 파일은 받은 사진과 읽은 글자를 화면, 로그, 파일에 남기지 않아요.
 """
 from __future__ import annotations
@@ -18,9 +18,6 @@ import re
 
 from . import engine, phrases
 
-AI_NOTE = "AI 참고"
-UNSURE = "그림 속 글자는 틀리게 읽을 수 있어요"
-FAINT_BASIS = "공정위 점검 자료는 글자가 배경과 구별하기 어려운 배너를 부적절한 예로 들었어요"
 
 
 def nth(numbers: list[int]) -> str:
@@ -43,10 +40,10 @@ def tips(found: dict) -> list[dict]:
     out = []
     if found.get("face"):
         out.append({"tip_id": "photo-face", "kind": "photo_face", "label": "사진 속 얼굴", "draft_spans": [],
-                    "note": f"{AI_NOTE}: {nth(found['face'])}에 얼굴이 보여요. 올려도 되는지 확인해 주세요. 누구인지는 보지 않아요"})
+                    "note": f"{nth(found['face'])}에 얼굴이 보여요. 올려도 되는지 확인해 주세요"})
     if found.get("plate"):
         out.append({"tip_id": "photo-plate", "kind": "photo_plate", "label": "사진 속 차 번호", "draft_spans": [],
-                    "note": f"{AI_NOTE}: {nth(found['plate'])}에 차 번호가 보여요. 가릴지 확인해 주세요"})
+                    "note": f"{nth(found['plate'])}에 차 번호가 보여요. 가릴지 확인해 주세요"})
     return out
 
 
@@ -77,23 +74,19 @@ def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], read
             if item["draft_spans"]:                       # 글자 협찬 문구로 지킨 것은 그대로 둬요
                 return None
             if banner_faint:
-                status, note = "hold", f"{AI_NOTE}: {nth(banner_faint)}의 협찬 글자가 흐려 보여요. 직접 확인해 주세요. {FAINT_BASIS}"
+                status, note = "hold", f"{nth(banner_faint)}의 협찬 글자가 흐려 보여요. 직접 확인해 주세요"
             elif banner_vague:
-                word = next((w for w in (engine.unclear_only(r["text"]) for r in banner_vague) if w), None)
-                why = (f"'{word}'만으로는 협찬인지 알기 어려워요. 공정위가 명확하지 않다고 밝힌 표현이에요" if word
-                       else "읽은 글자에 '제공받아' 같은 협찬 표현이 없었어요 (표현 목록은 우리 기준)")
                 status = "hold"
-                note = (f"{AI_NOTE}: 맨 위 배너({nth([r['n'] for r in banner_vague])})에서 분명한 협찬 표현을 못 찾았어요. "
-                        f"직접 확인해 주세요. {why}. {UNSURE}")
+                note = f"맨 위 배너({nth([r['n'] for r in banner_vague])})에서 분명한 협찬 문구를 못 찾았어요. 직접 확인해 주세요"
             elif banner_blank:
-                status, note = "hold", f"{AI_NOTE}: 맨 위 배너({nth(banner_blank)})에서 글자를 읽지 못했어요. 직접 확인해 주세요. {FAINT_BASIS}"
+                status, note = "hold", f"맨 위 배너({nth(banner_blank)})의 글자를 읽지 못했어요. 직접 확인해 주세요"
             elif banner_clear:
-                note = f"{AI_NOTE}: 맨 위 배너({nth(banner_clear)})의 글자가 또렷해 보여요. 협찬 표시가 있어요(맨 위 배너). {engine.BANNER_RULE}"
+                note = f"맨 위 배너({nth(banner_clear)})에 협찬 표시가 있어요"
         elif top_seen:
             status = "hold"
-            note = f"{AI_NOTE}: {nth(top_seen)}에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요. {UNSURE}. {engine.BANNER_RULE}"
+            note = f"{nth(top_seen)}에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"
         elif lower_seen:
-            note = f"{AI_NOTE}: {nth(lower_seen)}에 협찬 표시가 있어요. 글 맨 위로 옮겨 주세요. {UNSURE}. {engine.PATTERN_NOTE}"
+            note = f"{nth(lower_seen)}에 협찬 표시가 있어요. 글 맨 위로 옮겨 주세요"
         return {**item, "status": status, "note": note} if note else None
 
     static = engine.check(conditions, request)
@@ -117,20 +110,15 @@ def subject_patch(asked: list[dict], found: dict[str, list[int]]) -> list[dict]:
         if c["type"] != "photo_count":
             # 사진을 봐야 아는 조건(분위기·느낌, 장수 없는 장면): 가이드에 장수가 없어서 장수를 견주지 않아요. 그렇게 보이는 그림 번호만 알려요
             numbers = found[c["id"]]
-            note = (f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것이 있어요 ({nth(numbers)}). 맞는지 사진을 보고 직접 확인해 주세요" if numbers
-                    else f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것을 못 찾았어요. 사진을 보고 직접 확인해 주세요")
+            note = (f"가이드 사진으로 보이는 것이 있어요 ({nth(numbers)}). 직접 확인해 주세요" if numbers
+                    else "가이드 사진으로 보이는 것을 못 찾았어요. 직접 확인해 주세요")
             out.append({"condition_id": c["id"], "label": c["label"], "status": "hold", "expected": None, "actual": None,
                         "unit": None, "note": note, "draft_spans": []})
             continue
         numbers, need = found[c["id"]], c["params"].get("min")
         need = need if isinstance(need, int) and not isinstance(need, bool) and need > 0 else 1
-        if len(numbers) >= need:
-            note = (f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것이 {len(numbers)}장 있어요 ({nth(numbers)}). "
-                    f"맞는지 사진을 보고 직접 확인해 주세요. 가이드 {need}장 이상")
-        else:
-            where = f" ({nth(numbers)})" if numbers else ""
-            note = (f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것이 {len(numbers)}장이에요{where}. 가이드 {need}장 이상. "
-                    "사진을 보고 직접 확인해 주세요")
+        where = f"{nth(numbers)} · " if numbers else ""
+        note = f"가이드 사진으로 보이는 것이 {len(numbers)}장이에요 ({where}가이드 {need}장 이상). 직접 확인해 주세요"
         out.append({"condition_id": c["id"], "label": c["label"], "status": "hold", "expected": None, "actual": None,
                     "unit": None, "note": note, "draft_spans": []})
     return out

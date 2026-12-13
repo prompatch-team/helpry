@@ -242,7 +242,7 @@ class QuoteCheck(unittest.TestCase):
         self.assertIs(params(GUIDE, "photo_count", quote, min=2)["needs_review"], True)   # "12장"의 2는 2장이 아니에요
         korean = "키워드를 다섯 번 넣어 주세요. 키워드는 솔바람이에요."
         got = params(korean, "keyword_count", "키워드를 다섯 번 넣어 주세요.", keywords=["솔바람"], min=5)
-        self.assertEqual((got["min"], got["needs_review"]), (5, True))                    # 한글 숫자
+        self.assertEqual((got["min"], got.get("needs_review")), (5, None))
         comma = "글은 1,500자 이상 써 주세요."
         self.assertNotIn("needs_review", params(comma, "length", comma, min=1500))        # 쉼표가 든 숫자는 알아봄
         self.assertNotIn("needs_review", params("링크 삽입", "link", "링크 삽입"))            # 숫자 없는 1개 조건
@@ -317,6 +317,16 @@ class DecidedByCode(unittest.TestCase):
         self.assertIsNone(ex.detect_platform(GUIDE))
         self.assertEqual(ex.detect_platform("제목키워드\n가, 나\n\n리뷰어 미션\n링크 삽입"), "reviewplace")
         self.assertIsNone(ex.detect_platform("본문키워드를 넣어 주세요"))
+
+    def test_length_is_suggested_only_when_the_guide_has_none(self):
+        """가이드에 글자 수가 없으면 AI가 정한 길이를 조건 목록에 따로 실어요 (2026-12-13 카티 결정). 조건이 아니고, 코드는 범위만 봐요."""
+        raw = lambda n, *conds: {"campaign_type": "모름", "suggested_chars": n, "conditions": list(conds)}
+        for n, want in ((1700, 1700), (200, ex.CHARS_LEAST), (90000, ex.CHARS_MOST), (0, ex.CHARS_DEFAULT), ("천 자", ex.CHARS_DEFAULT), (True, ex.CHARS_DEFAULT), (None, ex.CHARS_DEFAULT)):
+            doc, _ = ex.build("모래언덕 공방 체험 후기를 써 주세요.", raw(n))
+            self.assertEqual((doc["suggested_chars"], [c["type"] for c in doc["conditions"] if c["type"] == "length"]), (want, []), n)
+        guide = "본문은 1,200자 이상 써 주세요."
+        doc, _ = ex.build(guide, raw(1700))                        # AI가 글자 수를 놓쳐도 코드가 가이드에서 찾아요
+        self.assertNotIn("suggested_chars", doc)
 
     def test_campaign_type_needs_the_word_in_the_guide(self):
         self.assertEqual(ex.extract(GUIDE, llm=fake([], "체험"))[0]["campaign_type"], "체험")
@@ -539,7 +549,7 @@ class Notices(unittest.TestCase):
         doc, dropped = ex.extract(GUIDE, llm=fake([changed]))
         self.assertEqual((checked(doc), dropped[0]["code"]), ([], ex.QUOTE_NOT_FOUND))
         (n,) = notices(doc)
-        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "자동으로 확인하기 어려운 부분", False))
+        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "직접 확인할 가이드 항목", False))
         self.assertEqual(n["params"], {"question": "가이드의 이 부분을 다시 읽고 확인해 주세요", "unverified": True})
         self.assertEqual(n["guide_quote"]["text"], "2. 사진은 12장 이상 올려 주세요.")       # 코드가 찾은 가이드의 줄
         self.assertEqual(GUIDE[n["guide_quote"]["start"]:n["guide_quote"]["end"]], n["guide_quote"]["text"])
@@ -548,7 +558,7 @@ class Notices(unittest.TestCase):
         doc, dropped = ex.extract(GUIDE, llm=fake([said("video_count", "동영상을 1개 이상 넣어 주세요.", "동영상", min=1)]))
         (n,) = notices(doc)
         self.assertEqual(n["guide_quote"], {"text": "", "start": 0, "end": 0})
-        self.assertEqual(n["params"], {"question": "가이드를 직접 다시 봐 주세요", "unverified": True})
+        self.assertEqual(n["params"], {"question": ex.NOTICE_QUESTION_NO_LINE, "unverified": True})
 
     def test_notice_never_carries_what_the_ai_wrote(self):
         bad = said("required_phrase", "3. '특효' 단어는 쓰지 말아 주세요.", "<b>AI가 쓴 라벨</b>", phrase="AI가 지어낸 문구")
@@ -579,7 +589,7 @@ class Notices(unittest.TestCase):
         result = engine.check(doc, request)
         self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 1})
         hold = next(r for r in result["results"] if r["status"] == "hold")
-        self.assertEqual(hold["label"], "자동으로 확인하기 어려운 부분 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
+        self.assertEqual(hold["label"], "직접 확인할 가이드 항목 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
         self.assertIn("확인해 주세요", hold["note"])
         self.assertNotIn("셀 수 없는", hold["note"])
 
@@ -1156,7 +1166,7 @@ class BodyRule(unittest.TestCase):
               "min": 3, "pick": "each", "quote": "- 키워드를 본문에 3회 이상 넣어 주세요."}]}
         (kw,) = ex.build(guide, ai)[0]["conditions"]
         self.assertEqual(kw["params"]["pick"], "both")
-        self.assertIn("가이드 기준 확인 필요", kw["label"])
+        self.assertEqual(kw["label"], "본문 키워드 3회")             # 무엇을 확인할지는 점검 결과가 말해요
 
     def test_pick_one_line_is_not_read_as_each_from_the_tag_line_below(self):
         """2026-12-10: "한 가지를 골라 세 번"을 바로 아래 태그 줄의 "전부" 때문에 키워드마다로 읽었어요. 지어낸 가이드예요."""
@@ -1193,7 +1203,7 @@ class FixedSentences(unittest.TestCase):
         doc = rule_doc(GANGNAM)
         outside = [c for c in doc["conditions"] if c["type"] == "outside_draft"]
         self.assertEqual(len(outside), 1)
-        self.assertIn("NOTICE", outside[0]["label"])
+        self.assertEqual(outside[0]["label"], "리뷰 시 주의 사항")
         self.assertEqual(outside[0]["guide_quote"]["text"], "리뷰 시 주의사항")          # 인용은 칸 이름, 가리는 범위는 칸 전체
         self.assertEqual([c["label"] for c in doc["conditions"] if c["label"] == ex.BANNER_LABEL], [ex.BANNER_LABEL])
         text = ex.masked(GANGNAM)

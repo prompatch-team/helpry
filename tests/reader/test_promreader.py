@@ -11,7 +11,7 @@ from packages.reader import promreader as pr
 from packages.reader import promreader_names as names
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-NO_AI = {"shape": None, "shape_quote": None, "time": None, "time_quote": None}
+NO_AI = {}
 
 
 def conds(length=None, photos=None, kind=None, extra=()):
@@ -57,36 +57,20 @@ class Names(unittest.TestCase):
 
 
 class Axes(unittest.TestCase):
-    def test_value_comes_from_the_reason_words(self):
-        self.assertEqual(side(decide(reason="객실마다 따로 있는 야외 욕조"), "value")["side"], "aura")
-        self.assertEqual(side(decide(reason="접으면 폭 12cm"), "value")["side"], "worth")
-        self.assertEqual(side(decide(reason=""), "value")["side"], "worth")
+    def test_all_four_come_from_the_ai_with_or_without_a_sentence(self):
+        """2026-12-13 카티 결정: 네 축 모두 AI가 정해요. 글자 수, 키워드, 고를 이유의 낱말로 코드가 뒤집지 않아요. 문장이 없어도 값은 그대로예요."""
+        for pick in itertools.product(*pr.SIDES.values()):
+            ai = dict(zip(pr.SIDES, pick))
+            out = decide(conds(1600), reason="접으면 폭 12cm", ai={**ai, "time_quote": "기념일 상차림 예약제로만 받아요"})
+            self.assertEqual({a["axis"]: a["side"] for a in out["axes"]}, ai)
+            self.assertEqual({a["by"] for a in out["axes"]}, {"ai"})
+            self.assertEqual([a["quote"] for a in out["axes"]], [None, "기념일 상차림 예약제로만 받아요", None, None])
 
-    def test_time_default_and_flip_only_with_a_guide_sentence(self):
-        self.assertEqual(side(decide(), "time")["side"], "now")                            # 가서 씀 + 지역·끼니 키워드
-        self.assertEqual(side(decide(meet="ship", words=("건성 수분크림",)), "time")["side"], "save")
-        self.assertEqual(side(decide(product="구름마루 스테이", words=("해오름 숙소",)), "time")["side"], "save")
-        no_quote = side(decide(ai={"time": "save"}), "time")
-        self.assertEqual((no_quote["side"], no_quote["by"]), ("now", "code"))             # 문장 없이는 뒤집지 않아요
-        flip = side(decide(ai={"time": "save", "time_quote": "기념일 상차림 예약제로만 받아요"}), "time")
-        self.assertEqual((flip["side"], flip["by"], flip["quote"]), ("save", "ai", "기념일 상차림 예약제로만 받아요"))
-
-    def test_read_follows_time_and_the_guide_length(self):
-        self.assertEqual(side(decide(conds(1000)), "read")["side"], "skim")                # 지금 → 훑기
-        self.assertEqual(side(decide(conds(1500)), "read")["side"], "full")                # 1,500자 이상 → 끝까지
-        self.assertEqual(side(decide(conds(1000), meet="ship", words=("원룸 건조대",)), "read")["side"], "full")
-        self.assertEqual(side(decide(conds(500), meet="ship", words=("원룸 건조대",)), "read")["side"], "skim")
-        self.assertEqual(side(decide(None, meet="ship"), "read")["side"], "skim")         # 글자 수 없음
-
-    def test_shape_press_is_fixed_and_a_different_pick_needs_a_sentence(self):
+    def test_press_shape_is_fixed_and_a_broken_answer_gets_the_usual_side(self):
         press = side(decide(conds(kind="기자단"), ai={"shape": "story"}), "shape")
         self.assertEqual((press["side"], press["by"]), ("criteria", "rule"))
-        self.assertEqual(side(decide(ai={"shape": "story"}), "shape")["by"], "ai")       # 음식점 참고값과 같아요
-        other = side(decide(ai={"shape": "criteria"}), "shape")
-        self.assertEqual((other["side"], other["by"]), ("story", "ref"))
-        quoted = side(decide(ai={"shape": "criteria", "shape_quote": "메뉴별 장단점을 정리해 주세요"}), "shape")
-        self.assertEqual((quoted["side"], quoted["by"]), ("criteria", "ai"))
-        self.assertEqual(side(decide(ai={"shape": "nonsense"}), "shape")["by"], "ref")
+        bad = decide(ai={"shape": "nonsense", "read": None})
+        self.assertEqual([(a["side"], a["by"]) for a in bad["axes"]], [("full", "code"), ("save", "code"), ("worth", "code"), ("story", "ref")])
 
     def test_industry_three_slots(self):
         self.assertEqual(decide(product="이슬결 수분크림", meet="ship")["industry"], {"kind": "화장품·뷰티", "meet": "ship", "claims": "body"})
@@ -152,7 +136,7 @@ class Assembly(unittest.TestCase):
     def test_example_four_shortlister(self):
         """12/3 기획 6-5의 ④ (지어낸 건조대): 500자 → 훑기, 받아서 씀 → 저장, 접은 폭 → 실속, 생활용품 → 기준별로."""
         out = decide(conds(500, 10, extra=(("link", {"url": "주소"}),)), product="바람결 건조대", words=("원룸 빨래건조대",), meet="ship",
-                     reason="접으면 폭 12cm", ai={"shape": "criteria"})
+                     reason="접으면 폭 12cm", ai={"read": "skim", "time": "save", "value": "worth", "shape": "criteria"})
         self.assertEqual(out["code"], "QPVB")
         parts = [b["part"] for b in out["layout"]]
         self.assertLess(parts.index("한눈에 정리 표"), parts.index("설치"))                   # 훑기: 정리를 앞에
@@ -162,7 +146,7 @@ class Assembly(unittest.TestCase):
 
 class DraftPayload(unittest.TestCase):
     def test_the_draft_gets_the_type_only_when_it_came(self):
-        """초안 요청: PromReader를 받았을 때만 글 꼴 규칙과 칸이 붙어요. 옛 추천이면 요청 글이 전과 같아요. 제목에는 안 가요."""
+        """초안 요청: PromReader를 받았을 때만 글 꼴 규칙과 칸이 붙어요. 옛 추천이면 요청 글이 전과 같아요."""
         import json
         from packages.draft import draft
         keys = ("who", "situation", "reasons", "order", "type", "layout", "shots")
@@ -174,7 +158,6 @@ class DraftPayload(unittest.TestCase):
         sent = draft.reader_part(new, draft.READER_RULE, keys)
         self.assertIn(draft.PROMREADER_RULE, sent)
         self.assertIn('"code": "QGVJ"', sent)
-        self.assertNotIn("QGVJ", draft.reader_part(new, draft.TITLE_READER_RULE, ("who", "situation", "reasons")))
 
 
 if __name__ == "__main__":

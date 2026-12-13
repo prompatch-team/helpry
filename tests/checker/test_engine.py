@@ -106,7 +106,7 @@ class Sample1(unittest.TestCase):
         keys = ("condition_id", "label", "status", "expected", "actual", "unit", "draft_spans")
         self.assertEqual([{k: r[k] for k in keys} for r in self.out["results"]],
                          [{k: r[k] for k in keys} for r in want["results"]])
-        keys = ("rule_id", "label", "status", "basis", "draft_spans")
+        keys = ("rule_id", "label", "status", "group", "draft_spans")
         self.assertEqual([{k: p[k] for k in keys} for p in self.out["principles"]],
                          [{k: p[k] for k in keys} for p in want["principles"]])
 
@@ -175,19 +175,13 @@ class Sample2(unittest.TestCase):
         r = self.by_id["c3"]
         self.assertEqual(r["actual"], 5)   # 본문 글 4번 + 본문 해시태그 1번 (2026-11-27부터 해시태그도 세요)
         self.assertEqual([cut(BODY2, s) for s in r["draft_spans"]], ["바다숲녹차"] * 5)
-        self.assertIn("본문 4번 + 글 속 #태그 1번", r["note"])
 
     def test_length_shows_both_counts_when_guide_is_silent(self):
-        note = self.by_id["c11"]["note"]
         d = engine.Draft(GOOD2)
         self.assertEqual(self.by_id["c11"]["actual"], d.chars_with_spaces)     # 가이드가 안 정하면 공백 포함으로 판정
-        self.assertIn(f"띄어쓰기 포함 {d.chars_with_spaces:,}자, 띄어쓰기 빼고 {d.chars:,}자예요(줄바꿈은 세지 않아요)", note)
-        self.assertIn("띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요", note)
 
-    def test_counts_say_where_the_number_came_from(self):
-        self.assertIn("자동으로 센 사진 수", self.by_id["c12"]["note"])
-        typed = engine.check(load("conditions.example-2.json"), dict(GOOD2, counts_source="user"))
-        self.assertIn("적어 주신 사진 수", typed["results"][11]["note"])
+    def test_kept_sentences_are_short(self):
+        self.assertEqual(self.by_id["c12"]["note"], "사진 15장이에요 (가이드 15장 이상)")
 
 
 class Rules(unittest.TestCase):
@@ -267,10 +261,10 @@ class Rules(unittest.TestCase):
         r = one("banned_terms", {"terms": ["효능", "효과"], "category": None, "scope": "body"}, req(text))
         # 따로 쓴 곳만 세요. 다른 낱말 안에 든 곳은 세지 않고 알려만 줘요 (2026-12-01 카티 결정. 전에는 3곳 모두 셌어요)
         self.assertEqual((r["status"], r["actual"], starts(r)), ("missing", 1, [0]))
-        self.assertIn('다른 낱말 안에 든 2곳("효과적이에요", "역효과는")은 세지 않았어요. 뜻이 같은지 직접 확인해 주세요', r["note"])
+        self.assertIn('다른 낱말 안에 든 "효과적이에요", "역효과는"', r["note"])
         inside = one("banned_terms", {"terms": ["효능", "효과"], "scope": "body"}, req("효과적이에요. 역효과는 없어요."))
         self.assertEqual((inside["status"], inside["actual"], starts(inside)), ("hold", 0, [0, 9]))     # 다른 낱말 안에만 있으면 직접 볼 것
-        self.assertTrue(inside["note"].startswith('쓰면 안 되는 말이 다른 낱말 안에만 있어요: "효과적이에요", "역효과는"'))
+        self.assertTrue(inside["note"].startswith('쓰면 안 되는 말이 다른 낱말 안에 있어요: "효과적이에요", "역효과는"'))
         plain = one("banned_terms", {"terms": ["효과"], "scope": "body"}, req("효과가 좋아요"))
         self.assertNotIn("다른 단어", plain["note"])
         self.assertEqual(one("banned_terms", {"terms": ["효과"], "scope": "body"}, req("좋아요"))["status"], "kept")
@@ -289,7 +283,7 @@ class Rules(unittest.TestCase):
         first = "안녕하세요.\n제품을 제공받아 썼어요.\n\n본문이에요."
         r = one("disclosure", top, req(first))
         self.assertEqual((r["status"], cut(first, r["draft_spans"][0])), ("kept", "제품을 제공받아 썼어요."))
-        self.assertIn("우리 기준", r["note"])
+        self.assertEqual(r["note"], "협찬 문구가 본문 첫 문단에 있어요")
         late = "안녕하세요.\n\n본문이에요.\n제품을 제공받아 썼어요."
         self.assertEqual(one("disclosure", top, req(late, title="후기"))["status"], "missing")
         after_photo = "안녕하세요.\n[사진]\n제품을 제공받아 썼어요."
@@ -336,25 +330,21 @@ class Rules(unittest.TestCase):
         p = {"phrase": "업체로부터 음료를 제공받아 작성한 글입니다", "position": "top"}
         other = one("disclosure", p, req("음료를 제공받아 썼어요.\n\n본문.", title="후기"))
         self.assertEqual(other["status"], "missing")
-        self.assertIn("가이드 문구와 같지 않아요", other["note"])
+        self.assertIn("지금 쓴 문구는 가이드와 달라요", other["note"])
 
-    def test_needs_review_is_judged_and_flagged(self):
+    def test_needs_review_is_never_judged(self):
         r = one("photo_count", {"min": 5, "needs_review": True}, req("글", photo_count=3))
-        self.assertEqual((r["status"], r["expected"], r["actual"]), ("missing", 5, 3))
-        self.assertIn("가이드를 확인해 주세요", r["note"])
+        self.assertEqual((r["status"], r["note"]), ("hold", "가이드에서 몇 장인지 못 찾았어요. 가이드를 확인해 주세요 (지금 3장)"))      # 화면에서 숫자를 고치지 않아서 정하지 않아요 (2026-12-13)
         self.assertNotIn("가이드를 확인해 주세요", one("photo_count", {"min": 5}, req("글", photo_count=3))["note"])
 
     def test_positions_are_capped_but_the_count_is_not(self):
         text = "가 " * 1000
         r = one("keyword_count", {"keywords": ["가"], "min": 1, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((r["actual"], len(r["draft_spans"]), starts(r)[:3]), (1000, engine.MAX_SPANS, [0, 2, 4]))
-        self.assertIn(f"{engine.MAX_SPANS}곳만 표시", r["note"])
-        few = one("keyword_count", {"keywords": ["가"], "min": 1, "pick": "any", "scope": "body"}, req("가 가"))
-        self.assertNotIn("곳만 표시", few["note"])
 
     def test_conditions_that_cannot_be_counted_ask_the_blogger_to_check(self):
         """셀 수 없는 조건은 판단 보류로 두고, 결과마다 "이 조건은 직접 확인해 주세요"라고 알려요."""
-        ask = engine.CHECK_YOURSELF
+        ask = "확인해 주세요"
         text = "찻잎이에요.\n*안내 문구"
         holds = [
             one("judgment", {"question": "느낌이 있는가"}, req(text), countable=False),
@@ -482,7 +472,7 @@ class BannerDisclosure(unittest.TestCase):
     def test_banner_only_without_words_is_kept(self):
         p = self.p1(banner_top=True, banner_count=1)
         self.assertEqual(p["status"], "kept")
-        self.assertIn("협찬 표시가 있어요(맨 위 배너)", p["note"])
+        self.assertEqual(p["note"], engine.BANNER_TOP_NOTE)
 
     def test_no_banner_and_no_words_is_missing(self):
         self.assertEqual(self.p1(banner_top=False, banner_count=0)["status"], "missing")
@@ -496,12 +486,12 @@ class BannerDisclosure(unittest.TestCase):
     def test_text_only_paste_cannot_see_the_banner(self):
         p = self.p1(input_mode="text", counts_source="user", banner_top=None)
         self.assertEqual(p["status"], "hold")
-        self.assertIn("협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요", p["note"])
+        self.assertIn("배너로 넣었는지 직접 확인해 주세요", p["note"])
         later = run([], req("교재를 써 봤어요.\n\n" * 5 + "제품을 제공받아 작성했어요.", title="교재 후기",
                             input_mode="text", counts_source="user"))
         p = next(p for p in later["principles"] if p["rule_id"] == "p1")
         self.assertEqual(p["status"], "missing")                       # 문구가 뒤쪽에 있는 것은 그대로 알려요
-        self.assertIn("배너 그림을 넣었다면 괜찮아요", p["note"])
+        self.assertIn("배너를 넣었다면 괜찮아요", p["note"])
 
     def test_disclosure_condition_accepts_a_top_banner_unless_the_guide_names_the_words(self):
         plain = cond("disclosure", {"phrase": None, "position": "top"})
@@ -560,21 +550,20 @@ class Decisions(unittest.TestCase):
         text = "솔바람 차를 마셨어요. 솔바람 좋아요.\n\n#솔바람 #아침솔바람차"
         r = one("keyword_count", {"keywords": ["솔바람"], "min": 3, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((r["status"], r["actual"], starts(r)), ("kept", 4, [0, 13, 24, 31]))
-        self.assertIn("본문 2번 + 글 속 #태그 2번", r["note"])
-        self.assertIn("#태그까지 세서 숫자를 채웠어요(\"솔바람\"). 본문에도 넣으면 더 자연스러워요", r["note"])
+        self.assertIn('"솔바람"을 본문에도 넣어 보세요', r["note"])
         only = one("keyword_count", {"keywords": ["솔바람"], "min": 1, "scope": "body"}, req("차를 마셨어요.\n#솔바람"))
         self.assertEqual(only["status"], "kept")
-        self.assertIn("#태그로만 채웠어요", only["note"])
+        self.assertIn('"솔바람"을 본문에도 넣어 보세요', only["note"])
         plain = one("keyword_count", {"keywords": ["솔바람"], "min": 2, "scope": "body"}, req(text))
-        self.assertNotIn("해시태그로", plain["note"])         # 본문 글만으로 기준을 넘으면 안내하지 않아요
+        self.assertNotIn("본문에도", plain["note"])         # 본문 글만으로 기준을 넘으면 안내하지 않아요
         many = one("keyword_count", {"keywords": ["솔바람", "녹차"], "min": 3, "scope": "body"}, req(text))
-        self.assertIn('"솔바람" 4번(본문 2번 + 글 속 #태그 2번)', many["note"])
+        self.assertIn('"솔바람"이 4번 있어요', many["note"])
 
     def test_2_tied_keywords_all_show_their_positions(self):
         text = "가가 나나 가가 나나 다다"
         r = one("keyword_count", {"keywords": ["가가", "나나", "다다"], "min": 3, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((r["status"], r["actual"], starts(r)), ("missing", 2, [0, 3, 6, 9]))
-        self.assertIn('"가가", "나나" 2번', r["note"])
+        self.assertIn('"가가" 2번, "나나" 2번', r["note"])
         none = one("keyword_count", {"keywords": ["라라", "마마"], "min": 1, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((none["actual"], none["draft_spans"]), (0, []))
 
@@ -613,8 +602,7 @@ class Principles(unittest.TestCase):
         late = req("안녕하세요.\n\n본문이에요.\n\n제품을 제공받아 썼어요.", title="후기")
         p = rule(run([], late), "p1")
         self.assertEqual((p["status"], cut(late["draft_text"], p["draft_spans"][0])), ("missing", "제품을 제공받아 썼어요."))
-        self.assertIn("불리하다고 밝힌 패턴", p["note"])
-        self.assertIn("우리 기준", p["note"])
+        self.assertIn("글 맨 앞으로 옮겨 주세요", p["note"])
         self.assertEqual(rule(run([], req("본문이에요.", title="후기")), "p1")["status"], "missing")
         self.assertEqual(rule(run([], req("본문이에요.")), "p1")["status"], "hold")
         self.assertEqual(rule(run([], req("본문이에요.", title="협찬 후기")), "p1")["status"], "kept")
@@ -640,7 +628,7 @@ class Principles(unittest.TestCase):
             # 글만 붙여 넣어 배너 그림을 못 볼 때: 고치라고 하지 않고 직접 볼 것
             unseen = run(ask, req(text, title="모래알 카페", input_mode="text"))
             self.assertEqual(three(unseen), ["hold"] * 3, word)
-            self.assertIn("배너 그림을 넣었다면 괜찮아요", rule(unseen, "p2")["note"])
+            self.assertIn("배너를 넣었다면 괜찮아요", rule(unseen, "p2")["note"])
             # 맨 위 배너가 있으면 배너가 협찬 표시라서 알리지 않아요
             self.assertEqual(three(run(ask, req(text, title="모래알 카페", banner_top=True))), ["kept"] * 3, word)
         # 제목에만 적었을 때도 같아요
@@ -657,12 +645,10 @@ class Principles(unittest.TestCase):
 
     def test_guide_phrase_with_only_an_unclear_word_stays_kept(self):
         """가이드가 정한 문구가 '체험단'뿐이면 잘 지킨 것은 그대로 두고, 공정위가 어떻게 보는지 한 줄을 더해요."""
-        line = "가이드 문구대로 썼어요. 다만 공정위는 '체험단'만으로는 분명하지 않다고 봐요"
         phrase = "모래알 카페 체험단으로 다녀온 후기입니다."
         for position in ("top", None):
             out = run(cond("disclosure", {"phrase": phrase, "position": position}), req(phrase + "\n\n라떼가 고소했어요.", title="모래알 카페"))
             self.assertEqual([out["results"][0]["status"], rule(out, "p1")["status"], rule(out, "p2")["status"]], ["kept"] * 3)
-            self.assertIn(line, out["results"][0]["note"])
         # 가이드 문구에 대가성 표현이 함께 있으면 그 줄을 붙이지 않아요
         clear = "모래알 카페 체험단으로 음료를 제공받아 쓴 후기입니다."
         out = run(cond("disclosure", {"phrase": clear, "position": "top"}), req(clear + "\n\n라떼가 고소했어요.", title="모래알 카페"))
@@ -673,36 +659,20 @@ class Principles(unittest.TestCase):
         self.assertEqual(out["results"][0]["status"], "missing")
         self.assertNotIn("가이드 문구대로", out["results"][0]["note"])
 
-    def test_p1_kept_notes_ask_to_check_what_we_cannot_see(self):
-        """p1 "잘 지킨 것"에 안내 한 줄: 첫 문단이면 글자 크기·색, 제목이면 제목 길이, 배너만 있으면 배너 글자. 판정은 그대로예요."""
-        body, title, banner = engine.TOP_BODY_HINT, engine.TOP_TITLE_HINT, "배너 글자가 또렷하게 보이는지 확인해 주세요"
+    def test_p1_kept_notes_say_only_where(self):
+        """p1 "잘 지킨 것"은 어디에 있는지만 말해요 (2026-12-13. 전에는 글자 크기·제목 길이를 확인하라는 한 줄이 붙었어요)."""
         ask = cond("disclosure", {"phrase": None, "position": "top"})
-        cases = (
-            (req("제품을 제공받아 썼어요.\n\n맛있어요.", title="모래알 카페 후기"), body),
-            (req("맛있어요.", title="모래알 카페 협찬 후기"), title),
-            (req("맛있어요.", title="모래알 카페 후기", banner_top=True), banner),
-        )
-        for request, want in cases:
-            out = run(ask, request)
-            p = rule(out, "p1")
-            self.assertEqual(p["status"], "kept", want)
-            for hint in (body, title, banner):
-                self.assertEqual(hint in p["note"], hint == want, (want, p["note"]))
-                self.assertNotIn(hint, out["results"][0]["note"])            # 가이드 항목 카드의 설명은 그대로예요
-            self.assertEqual(out["results"][0]["status"], "kept")
-            self.assertNotRegex(p["note"], r"\d+\s*자")                       # 제목이 몇 자에서 잘리는지는 말하지 않아요
-        # 고칠 것·직접 볼 것에는 붙이지 않아요
-        for request in (req("맛있어요.\n\n제품을 제공받아 썼어요.", title="후기"), req("맛있어요.", title="후기", banner_top=False), req("맛있어요.")):
+        for request, want in ((req("제품을 제공받아 썼어요.\n\n맛있어요.", title="모래알 카페 후기"), "협찬 표시가 본문 첫 문단에 있어요"),
+                              (req("맛있어요.", title="모래알 카페 협찬 후기"), "협찬 표시가 제목에 있어요"),
+                              (req("맛있어요.", title="모래알 카페 후기", banner_top=True), engine.BANNER_TOP_NOTE)):
             p = rule(run(ask, request), "p1")
-            self.assertNotEqual(p["status"], "kept")
-            for hint in (body, title, banner):
-                self.assertNotIn(hint, p["note"])
+            self.assertEqual((p["status"], p["note"], p["group"]), ("kept", want, "kept"))
 
     def test_p3(self):
         kw = cond("keyword_count", {"keywords": ["녹차"], "min": 1, "pick": "any", "scope": "body"})
         many = rule(run(kw, req("녹차 좋아요.\n\n맛있어요.\n\n녹차 또.\n\n그래요.\n\n녹차 끝.")), "p3")
         self.assertEqual((many["status"], len(many["draft_spans"])), ("hold", 3))
-        self.assertIn("2배", many["note"])
+        self.assertEqual((many["note"], many["group"]), ('"녹차"를 3번 썼어요 (가이드 1번 이상). 줄여 보세요', "advice"))
         kw5 = cond("keyword_count", {"keywords": ["녹차"], "min": 5, "pick": "any", "scope": "body"})
         twice = rule(run(kw5, req("녹차 좋아요. 녹차 맛있어요.")), "p3")
         self.assertEqual(twice["status"], "hold")
@@ -712,7 +682,7 @@ class Principles(unittest.TestCase):
         # 해시태그 안의 키워드는 반복으로 치지 않아요
         tagged = rule(run(kw5, req("녹차가 맛있어요.\n\n#녹차 #차", hashtags=["#녹차", "#차"])), "p3")
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
-        self.assertIn('"녹차" 1번', tagged["note"])
+        self.assertIn('"녹차"를 1번 썼어요', tagged["note"])
 
     def test_p3_skips_the_accepted_sentence_outside_the_first_paragraph(self):
         """p3: 가이드의 협찬 항목이 자리를 정하지 않았으면, 첫 문단 밖에 있어도 협찬 표시로 인정한 그 문장은 반복으로 세지 않아요 (지어낸 글)."""
@@ -737,7 +707,7 @@ class Principles(unittest.TestCase):
         p = rule(run([in_title, kw], req(body, title=twice)), "p3")
         self.assertEqual((p["status"], [(s.get("field"), twice[s["start"]:s["end"]]) for s in p["draft_spans"]]),
                          ("hold", [("title", "달빛정원")] * 2))
-        self.assertIn('제목에 "달빛정원"이 2번 나와요(우리 기준). 한 번으로 줄일지 확인해 보세요', p["note"])
+        self.assertIn('제목에 "달빛정원"이 2번 나와요. 한 번으로 줄여 보세요', p["note"])
         # 한 번이면 전과 같아요
         self.assertEqual(rule(run([in_title, kw], req(body, title="부산대 카페 달빛정원 후기")), "p3")["status"], "kept")
         # 2026-12-02 밤 카티 결정: 가이드가 정한 제품명 표기 안에 든 키워드는 반복으로 세지 않아요 (정한 말끼리 낱말을 나눈 것)
@@ -772,7 +742,7 @@ class Principles(unittest.TestCase):
         for fixed in (top, cond("required_phrase", {"phrase": phrase})):
             p = rule(run([fixed, kw], req(text)), "p3")
             self.assertEqual((p["status"], p["draft_spans"]), ("kept", []), fixed["type"])
-            self.assertIn('"달빛정원" 1번', p["note"])
+            self.assertIn('"달빛정원"을 1번 썼어요', p["note"])
         # 문구 밖에서 이어지면 전처럼 알려요. 조사는 받침에 맞춰요
         both = rule(run([top, kw], req(text.replace("조용해서", "달빛정원은 조용해서"))), "p3")
         self.assertEqual((both["status"], len(both["draft_spans"])), ("hold", 2))
@@ -830,28 +800,25 @@ class Principles(unittest.TestCase):
         as_links = lambda urls: [{"url": u, "start": None} for u in urls]
         p4 = rule(run([], req("글", links=as_links(naver + out))), "p4")
         self.assertEqual(p4["status"], "kept")                                    # 바깥은 3개뿐이에요
-        self.assertTrue(p4["note"].startswith("바깥 링크가 3개예요 (네이버 안 링크 5개는 세지 않았어요). "), p4["note"])
+        self.assertEqual(p4["note"], "바깥 링크가 3개예요")
         over = rule(run([], req("글", links=as_links(naver[:1] + out + ["https://other.example.invalid/x"]))), "p4")
         self.assertEqual(over["status"], "hold")
-        self.assertEqual(over["note"], "바깥 링크가 4개예요 (네이버 안 링크 1개는 세지 않았어요). 줄일지 직접 확인해 주세요. "
-                                       "네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
-                                       "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요")
+        self.assertEqual((over["note"], over["group"]), ("바깥 링크가 4개예요. 줄여 보세요", "advice"))
         # 가이드가 넣으라고 한 링크가 네이버 안 주소면 바깥 링크에서 빼지 않아요 (처음부터 세지 않았으니까요)
         store = cond("link", {"min": 1, "url": "https://smartstore.naver.com/example"})
         both = rule(run(store, req("글", links=as_links(["https://smartstore.naver.com/example"] + out + ["https://other.example.invalid/x"]))), "p4")
         self.assertEqual(both["status"], "hold")
-        self.assertTrue(both["note"].startswith("바깥 링크가 4개예요 (네이버 안 링크 1개는 세지 않았어요). "), both["note"])
-        # 둘 다 있으면 한 괄호에 같이 적어요
+        self.assertIn("바깥 링크가 4개예요", both["note"])
         outer = cond("link", {"min": 1, "url": out[0]})
         mixed = rule(run(outer, req("글", links=as_links(naver[:2] + out))), "p4")
-        self.assertTrue(mixed["note"].startswith("바깥 링크가 2개예요 (가이드가 넣으라고 한 링크 1개는 뺐고, 네이버 안 링크 2개는 세지 않았어요). "), mixed["note"])
+        self.assertEqual(mixed["note"], "가이드에 없는 바깥 링크가 2개예요")
         # 이름이 비슷할 뿐인 다른 사이트는 바깥이에요
         fake = ["https://naver.com.example.invalid/a", "https://notnaver.com/a", "https://example.invalid/naver.com", "https://example.invalid/?u=naver.me"]
-        self.assertTrue(rule(run([], req("글", links=as_links(fake))), "p4")["note"].startswith("바깥 링크가 4개예요. "))
+        self.assertTrue(rule(run([], req("글", links=as_links(fake))), "p4")["note"].startswith("바깥 링크가 4개예요"))
 
     def test_p5(self):
         self.assertEqual(rule(run([], req("가" * 59, photo_count=2)), "p5")["status"], "hold")
-        self.assertIn("글을 더 쓸지 직접 확인해 주세요", rule(run([], req("가" * 59, photo_count=2)), "p5")["note"])      # 직접 볼 것 (2026-12-02 카티 결정)
+        self.assertIn("글을 더 써 보세요", rule(run([], req("가" * 59, photo_count=2)), "p5")["note"])      # 직접 볼 것 (2026-12-02 카티 결정)
         self.assertEqual(rule(run([], req("가" * 60, photo_count=2)), "p5")["status"], "kept")
         self.assertEqual(rule(run([], req("가")), "p5")["status"], "hold")
         self.assertEqual(rule(run([], req("가", photo_count=0)), "p5")["status"], "kept")
@@ -927,7 +894,6 @@ class EditorPaste(unittest.TestCase):
         for text in self.both():
             without = one("length", {"min": 1, "count_spaces": False}, req(text))
             self.assertEqual(without["actual"], len("ㅇㅇㅇㅇdddd"))
-            self.assertIn("편집 화면 줄 3개", without["note"])
             self.assertEqual(one("length", {"min": 1, "count_spaces": True}, req(text))["actual"], len("ㅇㅇㅇㅇdddd"))
 
     def test_words_inside_editor_lines_are_not_found(self):
@@ -962,16 +928,11 @@ class EditorPaste(unittest.TestCase):
         text = self.PASTE
         seen = one("photo_count", {"min": 1}, req(text, input_mode="text", counts_source="user"))
         self.assertEqual((seen["status"], seen["actual"]), ("kept", 1))
-        self.assertIn("\"대표사진\" 줄로 센", seen["note"])
         self.assertEqual(one("photo_count", {"min": 2}, req(text))["status"], "missing")
         self.assertEqual(one("video_count", {"min": 1}, req(text))["status"], "hold")      # 동영상은 줄로 세지 않아요
 
         typed = one("photo_count", {"min": 3}, req(text, input_mode="text", counts_source="user", photo_count=3))
         self.assertEqual((typed["status"], typed["actual"]), ("kept", 3))                  # 입력한 수가 먼저예요
-        self.assertIn("적어 주신 사진 수", typed["note"])
-        self.assertIn("서로 달라요", typed["note"])
-        same = one("photo_count", {"min": 1}, req(text, input_mode="text", counts_source="user", photo_count=1))
-        self.assertNotIn("달라요", same["note"])
 
     def test_two_photos_make_two(self):
         text = "글\n대표사진 삭제\nAI 활용 설정\n내가 쓴 사진 설명\n글\n대표사진 설정\nAI 활용 설정\n사진 설명을 입력하세요."
@@ -1037,27 +998,18 @@ class KeywordGuide(unittest.TestCase):
         kinds = lambda out: [t["kind"] for t in out["tips"] if t.get("group")]
         self.assertNotIn("title_front", kinds(front))
         card = next(t for t in back["tips"] if t["kind"] == "title_front")
-        self.assertEqual((card["group"], card["grade"], card["draft_spans"]), ("search", "C", [{"field": "title", "start": 15, "end": 17}]))
-        self.assertIn("16번째 글자부터", card["note"])
+        self.assertEqual((card["group"], card["draft_spans"]), ("search", [{"field": "title", "start": 15, "end": 17}]))
+        self.assertIn("제목 뒤쪽에 있어요", card["note"])
         bracket = run(c, req("본문", title="[리뷰] 녹차 스틱 한 달 후기"))
         self.assertNotIn("title_front", kinds(bracket))          # 맨 앞 대괄호는 습관이라 건너뛰어요
 
-    def test_body_keyword_in_first_part_or_not(self):
-        early = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req("녹차를 마셨어요.\n" + "가" * 400))
-        late = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req("가" * 400 + "\n녹차를 마셨어요."))
-        self.assertEqual((early["status"], late["status"]), ("kept", "kept"))
-        self.assertIn("글 앞부분(본문 앞 300자)에 키워드가 나와요", early["note"])
-        self.assertIn("앞부분(본문 앞 300자)에는 키워드가 없어요. 확인해 보세요", late["note"])
-        none = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req("가" * 50))
-        self.assertNotIn("앞부분", none["note"])          # 한 번도 없으면 위치 안내는 하지 않아요
-
-    def test_repeat_warning_uses_the_official_sentence_and_no_number_claim(self):
+    def test_repeat_warning_is_advice_without_a_source(self):
         text = "녹차를 마셨어요. 오늘은 날이 맑아요. " * 4
         p = rule(run(cond("keyword_count", {"keywords": ["녹차"], "min": 1}), req(text)), "p3")
         self.assertEqual(p["status"], "hold")
-        self.assertIn("줄일지 직접 확인해 주세요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요", p["note"])
-        self.assertIn("억지로 끼워 넣지 마세요", p["basis"])
-        self.assertNotIn("반복적인 키워드 나열", p["note"] + p["basis"])
+        self.assertEqual(p["group"], "advice")
+        self.assertNotIn("기준", p["note"])
+        self.assertNotIn("basis", p)
 
     def test_repeat_factor_comes_from_a_setting(self):
         import os
@@ -1218,8 +1170,6 @@ class ViewerPaste(unittest.TestCase):
         r = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req(VIEWER))
         # 제목·[출처]·링크 카드·영상 제목·맨 아래 태그 목록은 빼요. 본문 글 2회 + 본문에 쓴 해시태그 2회 (2026-11-27부터)
         self.assertEqual(r["actual"], 4)
-        self.assertIn("본문 2번 + 글 속 #태그 2번", r["note"])
-        self.assertIn("블로그 화면에서 딸려 온 줄", one("length", {"min": 1, "count_spaces": False}, req(VIEWER))["note"])
 
     def test_spans_still_point_into_the_pasted_text(self):
         r = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req(VIEWER))
@@ -1240,14 +1190,13 @@ class ViewerPaste(unittest.TestCase):
         text = "AI 활용\n녹차를 마셨어요."
         out = run(cond("keyword_count", {"keywords": ["녹차"], "min": 1}), req(text))
         p = rule(out, "p7")                     # 가이드에 생성형 AI 금지 조건이 없으면 "참고"로만
-        self.assertEqual((p["status"], p["label"]), ("hold", '참고: "AI 활용" 표시'))
-        self.assertTrue(p["note"].startswith("참고:"))
-        self.assertIn("확인이 필요해요", p["note"])
+        self.assertEqual((p["status"], p["label"]), ("hold", '"AI 활용" 표시'))
+        self.assertIn("가이드가 AI 사용을 막는지 확인해 주세요", p["note"])
         self.assertEqual([cut(text, s) for s in p["draft_spans"]], ["AI 활용"])
         self.assertNotIn("p7", [x["rule_id"] for x in run([], req("녹차를 마셨어요."))["principles"]])
         self.assertEqual(engine.Draft(req(text)).chars, len("녹차를마셨어요."))      # 표시 줄은 글자 수에서 빼요
         self.assertNotIn("금지 문장이 없어요", p["note"])       # 금지 칸(ai_ban)이 없는 조건 목록에서는 없다고 말하지 않아요
-        self.assertIn("가이드를 확인해 주세요", p["note"])
+        self.assertIn("확인해 주세요", p["note"])
 
     def test_ai_mark_follows_the_ai_ban_field_only(self):
         """가이드가 생성형 AI를 막는지는 조건 목록의 ai_ban 칸으로만 알아요. 엔진은 항목 이름이나 인용을 훑지 않아요 (2026-12-03)."""
@@ -1257,10 +1206,10 @@ class ViewerPaste(unittest.TestCase):
         ban = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}
         p = rule(engine.check({**doc, "ai_ban": ban}, req(text)), "p7")
         self.assertEqual((p["status"], p["label"]), ("hold", '"AI 활용" 표시'))
-        self.assertIn("생성형 AI 사용을 금지해서 문제가 될 수 있어요", p["note"])
+        self.assertIn("가이드가 AI 사용을 막아요", p["note"])
         self.assertEqual([cut(text, s) for s in p["draft_spans"]], ["AI 활용"])
         out = engine.check({**doc, "ai_ban": {"banned": False, "quotes": []}}, req(text))
-        self.assertIn("가이드에는 생성형 AI 금지 문장이 없어요", rule(out, "p7")["note"])
+        self.assertNotIn("막아요", rule(out, "p7")["note"])
         self.assertNotIn("AI 활용", out["results"][1]["note"])                       # 항목 결과에 붙이지 않아요
         self.assertEqual(engine.ai_ban({**doc, "ai_ban": ban}), ban)
         for not_banned in (doc, {**doc, "ai_ban": {"banned": False, "quotes": []}}, {**doc, "ai_ban": "금지"}, None):
@@ -1294,7 +1243,6 @@ class RealCaseRules(unittest.TestCase):
     def test_photo_count_can_include_videos(self):
         r = one("photo_count", {"min": 15, "include_video": True}, req("본문", photo_count=13, video_count=2))
         self.assertEqual((r["status"], r["actual"]), ("kept", 15))
-        self.assertIn("동영상 2개를 함께 셌어요", r["note"])
         r = one("photo_count", {"min": 15, "include_video": True}, req("본문", photo_count=13, video_count=None))
         self.assertEqual(r["status"], "hold")
 
@@ -1302,7 +1250,7 @@ class RealCaseRules(unittest.TestCase):
         """움짤 개수 조건("gif": true)은 0.4 형식에 움짤 수 칸이 없어서 판단 보류. 사진 수 조건은 GIF를 1장으로 센 값 그대로 (2026-11-29)."""
         gif = one("photo_count", {"min": 2, "gif": True}, req("본문", photo_count=17))
         self.assertEqual((gif["status"], gif["actual"], gif["unit"]), ("hold", None, "개"))
-        self.assertIn("움짤 수를 직접 확인", gif["note"])
+        self.assertIn("움짤(GIF) 수를 확인할 수 없어요", gif["note"])
         self.assertEqual(one("photo_count", {"min": 15}, req("본문", photo_count=17))["status"], "kept")
 
     def test_photo_count_maximum(self):
@@ -1322,15 +1270,15 @@ class NewCountingRules(unittest.TestCase):
     def test_gangnam_keyword_two_times_is_missing_and_three_times_is_kept(self):
         two = one("keyword_count", self.GANGNAM, req("솔바람찻집 솔바람찻집 성수카페"))
         self.assertEqual((two["status"], two["actual"]), ("missing", 2))
-        self.assertIn('키워드별: "솔바람찻집" 2번, "성수카페" 1번', two["note"])
+        self.assertIn('지금: "솔바람찻집" 2번, "성수카페" 1번', two["note"])
         three = one("keyword_count", self.GANGNAM, req("솔바람찻집 솔바람찻집 솔바람찻집 성수카페"))
         self.assertEqual((three["status"], three["actual"]), ("kept", 3))
-        self.assertIn('"솔바람찻집" 3번(충분), "성수카페" 1번', three["note"])     # 3회 이상인 것을 표시해요
+        self.assertEqual(three["note"], '"솔바람찻집"이 3번 있어요 (가이드 3번 이상)')
 
     def test_free_keyword_empty_is_hold_and_filled_is_counted(self):
         free = {"keywords": [], "min": 3, "pick": "each", "scope": "body", "free": True}
         empty = one("keyword_count", free, req("성수 디저트 이야기"))
-        self.assertEqual((empty["status"], empty["note"]), ("hold", "자율 키워드를 적어 주시면 함께 셀게요"))
+        self.assertEqual((empty["status"], empty["note"]), ("hold", engine.FREE_EMPTY))
         filled = dict(free, keywords=["말차라떼"])
         self.assertEqual(one("keyword_count", filled, req("말차라떼 말차라떼"))["status"], "missing")
         self.assertEqual(one("keyword_count", filled, req("말차라떼 말차라떼 말차라떼"))["status"], "kept")
@@ -1345,8 +1293,7 @@ class NewCountingRules(unittest.TestCase):
         four = {"keywords": ["가나", "다라", "마바", "사아"], "pick": "both"}
         some = one("title_keyword", four, req("본문", title="가나 이야기"))
         self.assertEqual(some["status"], "hold")
-        self.assertIn("전부 넣는 뜻이면 고칠 것, 하나 이상이면 잘 지킴", some["note"])
-        self.assertIn("가이드를 확인해 주세요", some["note"])
+        self.assertIn("모두 넣는지 하나만 넣는지 가이드를 확인해 주세요", some["note"])
         self.assertEqual(one("title_keyword", four, req("본문", title="가나 다라 마바 사아"))["status"], "kept")
         self.assertEqual(one("title_keyword", four, req("본문", title="다른 제목"))["status"], "missing")
 
@@ -1354,8 +1301,7 @@ class NewCountingRules(unittest.TestCase):
         both = {"keywords": ["가나", "다라"], "min": 2, "pick": "both", "scope": "body"}
         r = one("keyword_count", both, req("가나 가나 다라"))
         self.assertEqual(r["status"], "hold")
-        self.assertIn("키워드마다 2번이면 고칠 것, 하나만 2번이면 잘 지킴", r["note"])
-        self.assertIn("가이드를 확인해 주세요", r["note"])
+        self.assertIn("키워드마다 2번인지 하나만 2번인지 가이드를 확인해 주세요", r["note"])
         self.assertEqual(one("keyword_count", both, req("가나 가나 다라 다라"))["status"], "kept")
         self.assertEqual(one("keyword_count", both, req("가나 다라"))["status"], "missing")
 
@@ -1365,7 +1311,6 @@ class NewCountingRules(unittest.TestCase):
         request = req(text, captions=[{"start": at, "end": at + len("사진 설명")}])
         with_caption = one("length", {"min": 1, "count_spaces": False}, request)
         self.assertEqual(with_caption["actual"], len("본문글이에요사진설명끝문단"))
-        self.assertIn("사진 설명 1줄은 셌어요", with_caption["note"])
         # 옛 화면이 보내던 count_captions=false는 받기만 하고 쓰지 않아요
         self.assertEqual(one("length", {"min": 1, "count_spaces": False}, dict(request, count_captions=False))["actual"],
                          len("본문글이에요사진설명끝문단"))
@@ -1377,14 +1322,8 @@ class NewCountingRules(unittest.TestCase):
         text = "가나 다라\n마바"
         silent = one("length", {"min": 1, "count_spaces": None}, req(text))
         self.assertEqual(silent["actual"], len("가나 다라마바"))                    # 줄바꿈은 안 세요 (2026-11-28)
-        self.assertIn("띄어쓰기 포함 7자, 띄어쓰기 빼고 6자예요(줄바꿈은 세지 않아요)", silent["note"])
         self.assertEqual(one("length", {"min": 1, "count_spaces": False}, req(text))["actual"], 6)
         self.assertEqual(one("length", {"min": 1, "count_spaces": True}, req(text))["actual"], 7)
-
-    def test_text_only_count_says_so(self):
-        text_req = req("글만 붙여 넣었어요", input_mode="text", counts_source="user")
-        self.assertIn("글자만 붙여 넣어서", one("length", {"min": 1, "count_spaces": None}, text_req)["note"])
-        self.assertNotIn("글자만 붙여 넣어서", one("length", {"min": 1, "count_spaces": None}, req("서식에서 읽었어요"))["note"])
 
 
 # apps/web-legacy/selftest.js의 SE_HTML(스마트에디터 서식)과 같은 글을 보기 화면에서 글자로 복사한 모양 (지어낸 글)
@@ -1422,7 +1361,7 @@ class Tips(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.out = run(TIP_CONDS, TIP_REQ)
-        cls.tips = no_pick(cls.out["tips"])          # 제목 추천 틀은 빼고 봐요
+        cls.tips = cls.out["tips"]          # 제목 추천 틀은 빼고 봐요
 
     def kind(self, kind: str, out=None) -> list[dict]:
         return [t for t in (self.tips if out is None else out["tips"]) if t["kind"] == kind]
@@ -1453,17 +1392,16 @@ class Tips(unittest.TestCase):
         title, body = self.kind("keyword_spacing")
         self.assertEqual((title["condition_id"], title["draft_spans"]), ("c1", [{"start": 0, "end": 5, "field": "title"}]))
         self.assertEqual([cut(TIP_BODY, s) for s in body["draft_spans"]], ["부산 맛집"])
-        self.assertIn("붙여 써야 키워드로 세져요", body["note"])
+        self.assertIn("가이드와 똑같이 써 주세요", body["note"])
         self.assertEqual(body["templates"], [])
 
     def test_place_tip_only_when_short_and_points_at_fitting_paragraphs(self):
         (place,) = self.kind("keyword_place")
         self.assertEqual([cut(TIP_BODY, s) for s in place["draft_spans"]],
                          ["주말에 부산 여행을 갔다가 돌솥집에 다녀왔어요.", "다음에 부모님과 또 가려고요. 추천해요."])
-        self.assertIn("3번 더 넣을 때", place["note"])
-        self.assertIn("우리 기준", place["note"])
+        self.assertEqual(place["note"], "표시한 문단에 넣으면 자연스러워요")
         enough = [dict(TIP_CONDS[1], params=dict(TIP_CONDS[1]["params"], min=1))]
-        self.assertEqual(no_pick(run(enough, TIP_REQ)["tips"]), [])                     # 기준을 채웠으면 팁이 없어요
+        self.assertEqual(run(enough, TIP_REQ)["tips"], [])                     # 기준을 채웠으면 팁이 없어요
 
     def test_frames_are_short_fragments_with_a_blank(self):
         """틀은 문장이 아니에요: 빈칸(○○)이 있고, 문장 끝(다/요/마침표)이 없고, 짧아요."""
@@ -1477,7 +1415,7 @@ class Tips(unittest.TestCase):
                 self.assertLessEqual(len(f), 25)
                 self.assertNotRegex(f, r"[.!?]|[다요]$")
         self.assertEqual((engine.josa("제주도", "ro"), engine.josa("서울", "ro"), engine.josa("수분크림", "eul"),
-                          engine.josa("녹차", "eul"), engine.josa("cafe", "eul")), ("로", "로", "을", "를", "을(를)"))
+                          engine.josa("녹차", "eul"), engine.josa("cafe", "eul")), ("로", "로", "을", "를", "를"))
         self.assertEqual((engine.region_of("부산맛집"), engine.region_of("솔밭동 카페"), engine.region_of("수분크림")),
                          ("부산", "솔밭동", None))
         cream = run(cond("keyword_count", {"keywords": ["수분크림"], "min": 2}), req("겨울이라 하나 찾다가 골랐어요. 가볍게 잘 발려요."))
@@ -1500,8 +1438,8 @@ class Tips(unittest.TestCase):
     def test_no_place_tip_when_fixing_the_spacing_is_enough(self):
         text = "솔밭동 카페에 다녀왔어요.\n\n다음에 또 가려고요. 솔밭동카페 추천해요."
         out = run(cond("keyword_count", {"keywords": ["솔밭동 카페"], "min": 2}), req(text))
-        self.assertEqual([t["kind"] for t in no_pick(out["tips"])], ["keyword_spacing"])
-        self.assertIn("가이드와 똑같이 써야 키워드로 세져요", out["tips"][0]["note"])     # 띄어 쓰는 키워드를 붙여 쓴 반대 경우
+        self.assertEqual([t["kind"] for t in out["tips"]], ["keyword_spacing"])
+        self.assertIn("가이드와 똑같이 써 주세요", out["tips"][0]["note"])     # 띄어 쓰는 키워드를 붙여 쓴 반대 경우
         self.assertEqual(cut(text, out["tips"][0]["draft_spans"][0]), "솔밭동카페")
 
     def test_spaced_form_must_start_a_word(self):
@@ -1520,7 +1458,7 @@ class Tips(unittest.TestCase):
                 (cond("judgment", {"question": "부산맛집 느낌"}, countable=False), TIP_REQ)):
             out = run(conds, request)
             self.assertNotEqual(out["results"][0]["status"], "missing")
-            self.assertEqual(no_pick(out["tips"]), [])
+            self.assertEqual(out["tips"], [])
 
     def test_which_keywords_get_a_place_tip(self):
         text = "솔밭동에 다녀왔어요.\n\n메뉴가 많아요. 분위기도 좋아요.\n\n다음에 또 가려고요. 추천해요."
@@ -1555,7 +1493,6 @@ class Tips(unittest.TestCase):
         # 띄어 쓴 곳이 아주 많으면 개수는 전부 센 값으로 적고, 위치는 상한까지만 줘요
         note = run(cond("keyword_count", {"keywords": ["부산맛집"], "min": 5000}), req(spaced))["tips"][0]["note"]
         self.assertIn(f'{spaced.count("부산 맛집")}곳 있어요', note)
-        self.assertIn(f"(위치는 앞에서부터 {engine.MAX_SPANS}곳만 표시해요)", note)
 
     def test_positions_point_at_the_draft_as_received(self):
         """자모가 나뉜 한글(NFD)로 와도 팁의 위치는 받은 원고 그대로의 위치예요."""
@@ -1631,7 +1568,7 @@ class GangnamTagScope(unittest.TestCase):
                     pick="each", keywords=[self.K, "달빛차"])
         self.assertEqual(r["status"], "missing")
         self.assertIn("기준보다 적은 키워드", r["note"])
-        self.assertIn('"달빛차" 0회', r["note"])
+        self.assertIn('"달빛차" 0번', r["note"])
 
     def test_tips_still_work_for_missing(self):
         out = run(cond("keyword_count", {"keywords": [self.K], "min": 9, "pick": "any", "scope": "title_body_tags"}),
@@ -1692,14 +1629,7 @@ class CopiedGuide(unittest.TestCase):
         got, request = self.p8(body)
         self.assertEqual(got["status"], "hold")                                  # 고칠 것이 아니라 직접 볼 것
         self.assertEqual([cut(request["draft_text"], s) for s in got["draft_spans"]], [self.INTRO])
-        # 설명은 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01)
-        self.assertEqual(got["note"], "가이드와 똑같은 구절이 1곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. "
-                                      "네이버는 업체가 전달한 원고를 올리지 말라고 안내해요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요. "
-                                      "이 숫자는 우리 기준이에요. 가이드가 넣으라고 한 문구와 키워드는 뺐어요")
-        self.assertIn("우리 기준", got["basis"])
-        self.assertEqual(got["basis"], "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
-                                       "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)")
-        self.assertNotIn("…", got["basis"])                                      # 줄여 옮긴 인용은 근거로 쓰지 않아요
+        self.assertEqual((got["note"], got["group"]), ("가이드와 똑같은 문장이 1곳 있어요. 내 말로 바꿔 보세요", "advice"))
 
     def test_spacing_and_line_breaks_do_not_hide_a_copy(self):
         body = "달빛정원은 매일아침 직접 구운 빵과\n제철 과일로 브런치를  준비합니다. 그래서 가 봤어요."
@@ -1716,7 +1646,7 @@ class CopiedGuide(unittest.TestCase):
         self.assertEqual((got["status"], [cut(request["draft_text"], s) for s in got["draft_spans"]]), ("hold", [same]))
         kept = self.p8("가이드와 겹치지 않는 제 경험만 적은 글이에요. 창가 자리가 넓어서 좋았어요.")[0]
         self.assertEqual((kept["status"], kept["draft_spans"]), ("kept", []))
-        self.assertTrue(kept["note"].startswith("가이드와 똑같은 긴 구절이 없어요"))
+        self.assertEqual(kept["note"], "가이드와 똑같은 긴 문장이 없어요")
 
     def test_what_the_guide_told_to_put_in_is_not_counted(self):
         phrase = "본 포스팅은 달빛정원으로부터 식사를 제공받아 솔직하게 작성했습니다"
@@ -1800,7 +1730,7 @@ class HunCheck(unittest.TestCase):
                 "성수동나들이 때 들러 보세요.\n\n성수동산책 뒤에 가기 좋아요. 성수동주말 나들이로 추천해요.")
         out = run(conds, req(body, title="성수동맛집 달빛정원 후기", tag_area=["#달빛정원"]))
         title, count = out["results"]
-        why = "'성수동맛집'처럼 붙여 쓴 말은 일부 체험단 플랫폼 기준에서 세지 않아요. '성수동 맛집'처럼 띄어 써 주세요"
+        why = "'성수동맛집'을 '성수동 맛집'으로 띄어 써 주세요"
         self.assertEqual((title["status"], title["actual"]), ("missing", 0))        # 제목 키워드도 "제목 0"과 같은 기준이에요
         self.assertTrue(title["note"].endswith(why), title["note"])
         self.assertEqual((count["status"], count["actual"]), ("missing", 0))
@@ -1834,7 +1764,7 @@ class HunCheck(unittest.TestCase):
         self.assertTrue(none["results"][0]["note"].startswith("글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요"))
         pasted = run(banner, req("주말에 다녀왔어요.", input_mode="text", counts_source="user"))
         self.assertEqual(pasted["results"][0]["status"], "hold")
-        self.assertIn("글만 붙여 넣으면 못 봐요", pasted["results"][0]["note"])
+        self.assertIn("배너는 저희가 확인할 수 없어요", pasted["results"][0]["note"])
         # 표시가 없는 셀 수 없는 조건은 지금처럼 직접 볼 것이에요
         other = dict(banner, params={"question": "본문 맨 위에 체험단 배너를 넣었는가"})
         self.assertEqual(run(other, req(body, banner_count=1, banner_top=True))["results"][0]["status"], "hold")
@@ -1843,11 +1773,11 @@ class HunCheck(unittest.TestCase):
         conds = [cond("link", {"min": 1, "url": "https://example.invalid/reserve"}, cid="c1"), cond("link", {"min": 1, "url": None}, cid="c2")]
         links = [{"url": f"https://example.invalid/{name}", "start": None} for name in ("reserve", "map", "a", "b")]
         p4 = rule(run(conds, req("다녀왔어요.", links=links)), "p4")
-        self.assertTrue(p4["note"].startswith("바깥 링크가 2개예요 (가이드가 넣으라고 한 링크 2개는 뺐어요). "), p4["note"])
+        self.assertEqual(p4["note"], "가이드에 없는 바깥 링크가 2개예요")
         none = rule(run([], req("다녀왔어요.", links=links)), "p4")
-        self.assertTrue(none["note"].startswith("바깥 링크가 4개예요. "), none["note"])        # 뺀 것이 없으면 적지 않아요
+        self.assertTrue(none["note"].startswith("바깥 링크가 4개예요"), none["note"])        # 뺀 것이 없으면 적지 않아요
         few = rule(run(conds, req("다녀왔어요.", links=links[:1])), "p4")
-        self.assertTrue(few["note"].startswith("바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). "), few["note"])
+        self.assertEqual(few["note"], "가이드에 없는 바깥 링크가 0개예요")
 
 
 class DeployCheck(unittest.TestCase):
@@ -1867,8 +1797,8 @@ class DeployCheck(unittest.TestCase):
             item, p1 = out["results"][0], rule(out, "p1")
             self.assertEqual((item["status"], p1["status"]), ("kept", "hold"), kind)
             self.assertIn("글 맨 아래에 있어요", item["note"])                      # 뒤에 #태그 줄만 있으면 맨 아래예요
-            self.assertTrue(p1["note"].startswith("가이드는 맨 아래, 공정위 지침은 제목이나 첫 부분이에요. "
-                                                  "첫 부분에도 한 줄 더 넣으면 둘 다 지킬 수 있어요."), p1["note"])
+            self.assertEqual(p1["note"], engine.GUIDE_BOTTOM)
+            self.assertIn("첫 부분에도 한 줄 더 넣어 주세요", p1["note"])
             self.assertEqual(out["summary"]["missing"], 0)
             # 첫 부분에도 한 줄 넣으면 둘 다 잘 지킨 것이에요
             both = run(self.bottom(kind), req(self.PHRASE + "\n\n" + self.BODY + "\n\n" + self.PHRASE, photo_count=10))
@@ -1876,7 +1806,7 @@ class DeployCheck(unittest.TestCase):
             # 문구가 맨 아래가 아닌 곳에만 있으면 가이드 항목은 직접 볼 것 (가이드와 다르지만 고칠 것이라고 하지는 않아요)
             top = run(self.bottom(kind), req(self.PHRASE + "\n\n" + self.BODY, photo_count=10))
             self.assertEqual((top["results"][0]["status"], rule(top, "p1")["status"]), ("hold", "kept"), kind)
-            self.assertIn("가이드는 글 맨 아래에 넣으라고 했어요. 직접 확인해 주세요", top["results"][0]["note"])
+            self.assertIn("글 맨 아래에 있는지 직접 확인해 주세요", top["results"][0]["note"])
             # 협찬 표시가 아예 없으면 지금처럼 고칠 것이에요
             none = run(self.bottom(kind), req(self.BODY, title="주말 브런치 후기", photo_count=10, banner_top=False))
             self.assertEqual((none["results"][0]["status"], rule(none, "p1")["status"]), ("missing", "missing"), kind)
@@ -1886,7 +1816,7 @@ class DeployCheck(unittest.TestCase):
         text = self.BODY + "\n\n" + self.PHRASE
         plain = run(self.bottom(quote=f"아래 문구를 넣어 주세요: {self.PHRASE}"), req(text, photo_count=10))
         self.assertEqual((plain["results"][0]["status"], rule(plain, "p1")["status"]), ("kept", "missing"))
-        self.assertIn("협찬 표시를 글 앞으로 옮겨 주세요", rule(plain, "p1")["note"])
+        self.assertIn("협찬 표시를 글 맨 앞으로 옮겨 주세요", rule(plain, "p1")["note"])
         for quote, want in (("마지막으로, 아래 문구를 넣어 주세요", False), ("글 맨 아래에 문구를 넣어 주세요", True), ("본문 하단에 문구 기재", True), ("포스팅 마지막에 문구를 넣어 주세요", True),
                             ("원고 끝에 공정위 문구 삽입", True), ("맨 위에 문구를 넣어 주세요", False), ("문구를 넣어 주세요", False),
                             ("맨 위 또는 맨 아래에 문구를 넣어 주세요", False)):
@@ -1915,21 +1845,20 @@ class DeployCheck(unittest.TestCase):
                                                                          "글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."}])
         length, photo, top = out["results"]
         self.assertEqual((length["status"], length["actual"]), ("hold", good["results"][0]["actual"]))     # 글자 수가 줄바꿈 있을 때와 같아요
-        self.assertIn('"[사진]" 같은 자리 글자는 뺐어요', length["note"])
         self.assertEqual((photo["status"], top["status"], rule(out, "p1")["status"], rule(out, "p5")["status"]), ("hold",) * 4)
-        self.assertIn("글 앞에 있는지는 못 봤어요", top["note"])
+        self.assertIn("글 앞에 있는지 확인할 수 없어요", top["note"])
         self.assertEqual(out["summary"], {"kept": 0, "missing": 0, "hold": 3})
         # 서식째 읽었는데 사진이 0장으로 온 경우도 같아요 (자리 글자가 줄 가운데에 있어요)
         html = run(self.CONDS, req(flat, photo_count=0, video_count=0))
         self.assertEqual(([r["status"] for r in html["results"]], rule(html, "p5")["status"], "notices" in html), (["hold"] * 3, "hold", True))
-        self.assertIn("사진 수를 못 봤어요", html["results"][1]["note"])
+        self.assertIn("사진 수를 확인할 수 없어요", html["results"][1]["note"])
         # 블로거가 직접 적은 사진 수는 그대로 써요
         typed = run(self.CONDS, req(flat, photo_count=3, **text))
         self.assertEqual(typed["results"][1]["status"], "kept")
         # 가이드가 맨 아래라고 한 문구도 줄바꿈이 없으면 자리를 알 수 없어요 (어디에 있든 맨 아래로 보여서요)
         low = run(self.bottom(), req(self.PHRASE + " " + " ".join(self.PARAS), **text))
         self.assertEqual(low["results"][0]["status"], "hold")
-        self.assertIn("글 맨 아래에 있는지는 못 봤어요", low["results"][0]["note"])
+        self.assertIn("글 맨 아래에 있는지 확인할 수 없어요", low["results"][0]["note"])
         # 협찬 표시가 아예 없으면 지금처럼 고칠 것이에요 (줄바꿈과 상관없어요)
         none = run(self.CONDS, req(" ".join(self.PARAS[:-1]), title="달빛정원 후기", banner_top=False, photo_count=0))
         self.assertEqual((none["results"][2]["status"], rule(none, "p1")["status"]), ("missing", "missing"))
@@ -1959,25 +1888,21 @@ class DeployCheck(unittest.TestCase):
         self.assertEqual([n["kind"] for n in flat["notices"]], ["flat_paste"])
 
 
-class OursNumberNotes(unittest.TestCase):
-    """숫자만 우리가 정한 원칙 점검(키워드 반복, 바깥 링크, 사진 대비 글)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01).
-    판정은 그대로예요. 화면은 이 항목들을 "참고 (우리 기준)" 묶음에 보여 줘요. 모두 지어낸 글이에요."""
+class AdviceNotes(unittest.TestCase):
+    """숫자를 우리가 정한 점검(키워드 반복, 바깥 링크, 사진 대비 글)은 "조언" 묶음이고, 할 일만 말해요 (2026-12-13). 모두 지어낸 글이에요."""
 
-    def test_repeat_links_and_photo_text_say_both(self):
+    def test_repeat_links_and_photo_text_are_advice(self):
         kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"})
         p3 = rule(run(kw, req("달빛정원 좋아요. 달빛정원 또 가요.\n\n맛있어요.")), "p3")
         self.assertEqual(p3["status"], "hold")
-        self.assertTrue(p3["note"].startswith('이어진 두 문장에 "달빛정원"이 반복돼요. 줄일지 직접 확인해 주세요. '
-                                              "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 횟수 기준은 우리 기준이에요"), p3["note"])
+        self.assertEqual(p3["note"], '이어진 두 문장에 "달빛정원"이 반복돼요. 줄여 보세요')
         links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
         p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
-        self.assertEqual((p4["status"], p4["note"]), ("hold", "바깥 링크가 5개예요. 줄일지 직접 확인해 주세요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
-                                                            "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
+        self.assertEqual((p4["status"], p4["note"]), ("hold", "바깥 링크가 5개예요. 줄여 보세요"))
         p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
-        self.assertEqual((p5["status"], p5["note"]), ("hold", "사진 1장당 글이 약 1자예요. 글을 더 쓸지 직접 확인해 주세요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
-                                                               "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
+        self.assertEqual((p5["status"], p5["note"]), ("hold", "사진 1장당 글이 약 1자예요. 글을 더 써 보세요"))
         for item in (p3, p4, p5):
-            self.assertNotIn("불리하다고 밝힌 패턴", item["note"])
+            self.assertEqual(item["group"], "advice")
 
 
 class BannerGuessAndGifCount(unittest.TestCase):
@@ -1992,17 +1917,16 @@ class BannerGuessAndGifCount(unittest.TestCase):
         out = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
         p1 = rule(out, "p1")
         self.assertEqual(p1["status"], "hold")
-        self.assertTrue(p1["note"].startswith("글 맨 위에 네이버 밖 주소(banner.example.invalid)의 사진이 있어요. 체험단 배너라면 협찬 표시로 볼 수 있어요. "
-                                              "배너가 맞는지, 글자가 또렷한지 직접 확인해 주세요."), p1["note"])
+        self.assertIn("글 맨 위 사진이 체험단 배너인지 저희가 확인할 수 없어요", p1["note"])
         # 글자 협찬 문구가 글 앞에 있으면 후보와 상관없이 잘 지킨 것이에요
         text = "달빛정원으로부터 식사를 제공받아 작성했어요.\n\n" + self.BODY
         self.assertEqual(rule(run([], req(text, banner_candidate_host="banner.example.invalid", **base)), "p1")["status"], "kept")
         # 목록에 있는 배너를 찾았으면 후보는 쓰지 않아요. 글만 붙여 넣으면 그림을 못 봐서 후보도 없어요
         found = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **dict(base, banner_count=1, banner_top=True)))
         self.assertEqual(rule(found, "p1")["status"], "kept")
-        self.assertNotIn("네이버 밖 주소", rule(found, "p1")["note"])
+        self.assertNotIn("배너인지", rule(found, "p1")["note"])
         pasted = run([], req(self.BODY, input_mode="text", counts_source="user", title="주말 브런치 후기", banner_candidate_host="banner.example.invalid"))
-        self.assertNotIn("네이버 밖 주소", rule(pasted, "p1")["note"])
+        self.assertNotIn("배너인지", rule(pasted, "p1")["note"])
         # 가이드의 협찬 항목(문구를 정하지 않음)과 체험단 배너 항목도 같은 안내예요
         loose = cond("disclosure", {"phrase": None, "position": "top"}, cid="c1")
         banner = {"id": "c2", "type": "judgment", "label": "체험단 배너를 본문 최상단에", "countable": False, "source": "rule",
@@ -2010,7 +1934,7 @@ class BannerGuessAndGifCount(unittest.TestCase):
         both = run([loose, banner], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
         self.assertEqual([r["status"] for r in both["results"]], ["hold", "hold"])
         for r in both["results"]:
-            self.assertIn("네이버 밖 주소(banner.example.invalid)", r["note"])
+            self.assertIn("배너인지 저희가 확인할 수 없어요", r["note"])
         # 이상한 값은 쓰지 않아요 (글자가 아니거나 비어 있음)
         for bad in (None, "", "   ", 3, ["a"]):
             self.assertEqual(rule(run([], req(self.BODY, banner_candidate_host=bad, **base)), "p1")["status"], "missing", bad)
@@ -2069,7 +1993,7 @@ class HashtagCount(unittest.TestCase):
         # 태그 칸을 모르면(글쓰기 화면 복사) 모자랄 때 판단 보류예요. 넘으면 지킴이에요
         unknown = one("hashtag", five, req(self.BODY, hashtags=self.FOUR))
         self.assertEqual(unknown["status"], "hold")
-        self.assertIn("태그를 적어 주시면", unknown["note"])
+        self.assertIn("태그 칸에 넣은 태그를 적어 주세요", unknown["note"])
         self.assertEqual(one("hashtag", {"min": 3}, req(self.BODY, hashtags=self.FOUR))["status"], "kept")
 
     def test_tags_and_count(self):
@@ -2091,9 +2015,9 @@ class Advice(unittest.TestCase):
         out = run(cond("title_keyword", {"keywords": ["녹차"]}), req(text, title="한 달 동안 마셔 본 후기 녹차", banner_top=False))
         groups = {t["kind"]: t["group"] for t in out["tips"] if t.get("group")}
         self.assertEqual(groups, {"title_front": "search", "heads": "search", "paragraphs": "search", "first_lines": "click",
-                                  "cover_photo": "click", "title_number": "click", "title_pick": "click"})
+                                  "cover_photo": "click", "title_number": "click"})
         self.assertEqual(out["summary"], run(cond("title_keyword", {"keywords": ["녹차"]}), req("본문", title="녹차 후기"))["summary"])
-        self.assertTrue(all(t["grade"] in ("A", "C") for t in out["tips"] if t.get("group")))
+        self.assertFalse(any("grade" in t for t in out["tips"]))
         number = next(t for t in out["tips"] if t["kind"] == "title_number")
         self.assertIn("'12,000원'", number["note"])
         greet = next(t for t in out["tips"] if t["kind"] == "first_lines")
@@ -2102,18 +2026,21 @@ class Advice(unittest.TestCase):
     def test_no_card_when_nothing_to_point_at(self):
         text = "\n".join([self.DISCLOSE, "창가 자리가 제일 좋았어요.", "", "[사진]", "", "커피 이야기", "", "라떼가 고소했어요."])
         out = run(cond("title_keyword", {"keywords": ["녹차"]}), req(text, title="녹차 라떼 3잔 마신 후기", banner_top=False))
-        self.assertEqual([t["kind"] for t in out["tips"] if t.get("group")], ["title_pick"])      # 제목 추천 틀은 늘 나와요 (가이드가 제목을 정했을 때만 숨겨요)
+        self.assertEqual([t["kind"] for t in out["tips"] if t.get("group")], ["guide_words"])
         banner = run([], req(text, title="녹차 3잔", banner_top=True))
         self.assertIn("협찬 배너", next(t for t in banner["tips"] if t["kind"] == "cover_photo")["note"])
 
     def test_keyword_view_counts_title_body_heads_tags_and_my_words(self):
         text = "\n".join(["녹차 스틱을 마셨어요.", "", "녹차 스틱 고르는 법", "", "녹차 스틱은 물에 잘 녹았어요.", "", "#녹차스틱 #사무실차"])
-        conds = [cond("keyword_count", {"keywords": ["녹차 스틱"], "min": 1}), cond("exact_phrase", {"allowed": "바다숲 녹차"}, cid="c2")]
+        conds = [cond("keyword_count", {"keywords": ["녹차 스틱"]}), cond("exact_phrase", {"allowed": "바다숲 녹차"}, cid="c2")]
         out = run(conds, req(text, title="녹차 스틱 후기", my_keywords=["사무실차", "녹차 스틱"], tag_area=["#녹차스틱", "#사무실차"]))
         view = out["keyword_view"]
         self.assertEqual(view["rows"], [{"word": "녹차 스틱", "source": "guide", "title": 1, "body": 2, "heads": 1, "tags": 1},
                                         {"word": "사무실차", "source": "mine", "title": 0, "body": 1, "heads": 0, "tags": 1}])
-        self.assertEqual(view["unused"], ["바다숲 녹차"])           # 소제목에도 태그에도 없는 가이드 말
+        card = next(t for t in out["tips"] if t["kind"] == "guide_words")       # 소제목에도 태그에도 없는 가이드 말은 조언으로
+        self.assertEqual(card["note"], '"바다숲 녹차"가 소제목과 태그에 없어요. 한 번 넣어 보세요')
+        counted = [cond("keyword_count", {"keywords": ["녹차 스틱"], "min": 1})]
+        self.assertNotIn("keyword_view", run(counted, req(text, title="녹차 스틱 후기")))      # 가이드가 횟수를 정했으면 조건 결과가 말해요 (2026-12-13)
         self.assertNotIn("keyword_view", run([], req("본문")))
 
     def test_title_listing_is_a_hold_only_when_it_is_just_keywords(self):
@@ -2121,14 +2048,13 @@ class Advice(unittest.TestCase):
         listed = run(conds, req("본문", title="녹차 스틱 사무실차 간편녹차 후기"))
         p = rule(listed, "p10")
         self.assertEqual((p["status"], p["draft_spans"]), ("hold", [{"field": "title", "start": 0, "end": 18}]))
-        self.assertIn("우리 기준", p["note"])
-        self.assertIn("반복적인 키워드 나열", p["basis"])
+        self.assertEqual(p["group"], "advice")
         sentence = run(conds, req("본문", title="사무실에서 녹차 스틱으로 간편녹차 즐긴 한 달, 사무실차로 딱이었어요"))
         self.assertNotIn("p10", [p["rule_id"] for p in sentence["principles"]])
-        self.assertNotIn("모두 넣되", p["note"])
+        self.assertNotIn("모두 두고", p["note"])
         each = [cond("title_keyword", {"keywords": ["녹차 스틱", "사무실차", "간편녹차"], "pick": "each"})]
         p = rule(run(each, req("본문", title="녹차 스틱 사무실차 간편녹차 후기")), "p10")
-        self.assertIn("키워드는 모두 넣되 문장으로 이어 주세요", p["note"])      # 가이드가 모두 넣으라고 했을 때
+        self.assertIn("키워드는 모두 두고 한 문장으로 이어 보세요", p["note"])      # 가이드가 모두 넣으라고 했을 때
 
     def test_greeting_then_conclusion_is_fine(self):
         """우리 초안 차례(협찬 문구 → 인사 → 결론)에는 "첫 두세 줄에 결론" 카드가 뜨지 않아요 (2026-12-02 밤)."""
@@ -2152,52 +2078,30 @@ class Advice(unittest.TestCase):
     def test_banner_card_keeps_the_banner_and_hides_for_the_guide(self):
         text = "\n".join([self.DISCLOSE, "녹차가 좋았어요."])
         card = next(t for t in run([], req(text, title="녹차 3잔", banner_top=True))["tips"] if t["kind"] == "cover_photo")
-        self.assertTrue(card["note"].startswith("협찬 배너는 그대로 두고, 대표 사진을 따로 지정해 보세요."))
+        self.assertIn("협찬 배너", card["note"])
         rule = cond("judgment", {"banner": "top"}, countable=False)
         self.assertNotIn("cover_photo", [t["kind"] for t in run(rule, req(text, title="녹차 3잔", banner_top=True))["tips"]])
 
-    def test_our_numbers_are_said_on_heads_and_paragraphs(self):
+    def test_heads_and_paragraphs_are_advised_without_our_numbers(self):
         text = "\n".join([self.DISCLOSE, "가" * 650])
         tips = {t["kind"]: t for t in run([], req(text, title="녹차 3잔", banner_top=False))["tips"]}
-        self.assertIn("우리 기준", tips["heads"]["note"])
-        self.assertIn("우리 기준", tips["paragraphs"]["note"])
+        for kind in ("heads", "paragraphs"):
+            self.assertNotIn("기준", tips[kind]["note"])
 
-    def test_title_front_offers_a_title_and_steps_back_for_the_guide(self):
+    def test_title_front_points_and_steps_back_for_the_guide(self):
         c = cond("title_keyword", {"keywords": ["녹차"]})
         card = next(t for t in run(c, req("본문", title="[리뷰] 한 달 동안 마셔 본 녹차 후기"))["tips"] if t["kind"] == "title_front")
-        self.assertEqual(card["suggest"], {"field": "title", "text": "[리뷰] 녹차 한 달 동안 마셔 본 후기"})
+        self.assertNotIn("suggest", card)                  # 코드가 낱말만 옮긴 제목은 읽히지 않아서 주지 않아요 (2026-12-13)
         said = dict(c, guide_quote={"text": "제목은 '후기'로 끝나게 써 주세요", "start": 0, "end": 17})
         self.assertNotIn("title_front", [t["kind"] for t in run(said, req("본문", title="[리뷰] 한 달 동안 마셔 본 녹차 후기"))["tips"]])
 
 
-def no_pick(tips):
-    """제목 추천 틀(title_pick)은 늘 나오는 카드라서, 다른 팁을 볼 때는 빼고 봐요 (2026-12-02 밤)."""
-    return [t for t in tips if t["kind"] != "title_pick"]
+class TitleAdvice(unittest.TestCase):
+    """제목 조언은 가이드가 제목을 정하면 숨겨요 (가이드가 먼저). "제목에 구체적인 숫자" 카드로 봐요. 지어낸 가이드예요."""
 
-
-class TitlePick(unittest.TestCase):
-    """점검 결과의 제목 추천 (2026-12-02 밤 카티 결정): AI 없이 틀만. 습관 짜임, 없으면 업종 기본 틀. 가이드가 제목을 정하면 숨겨요. 지어낸 가이드예요."""
-
-    def pick(self, conds, habit=None, title="솔빛 다녀온 날"):
-        r = {**req("솔빛 베이커리 연남동 디저트 카페에 다녀왔어요.", title=title), **({"title_habit": habit} if habit else {})}
-        out = engine.check({"version": "0.4", "conditions": conds}, r)
-        return next((t for t in out["tips"] if t["kind"] == "title_pick"), None)
-
-    def test_default_frame_by_field_with_guide_words(self):
-        conds = [dict(cond("title_keyword", {"keywords": ["연남동 디저트 카페", "소금빵 맛집"], "pick": "any"}), id="t"),
-                 dict(cond("exact_phrase", {"allowed": "솔빛 베이커리"}), id="e")]
-        got = self.pick(conds)
-        self.assertEqual((got["group"], got["grade"]), ("click", "C"))
-        self.assertEqual(got["suggest"], {"field": "title", "text": "[맛집] 연남동 디저트 카페 솔빛 베이커리 ○○ ○○ 좋았던 후기"})
-        self.assertIn("업종에서 흔히 쓰는 짜임", got["note"])
-
-    def test_habit_order_and_all_keywords_when_the_guide_says_each(self):
-        conds = [dict(cond("title_keyword", {"keywords": ["연남동 카페", "소금빵"], "pick": "each"}), id="t")]
-        habit = {"made_from": 3, "bracket": 1, "emoji": 0, "separators": [], "tails": ["내돈내산", "방문기"], "bracket_kinds": ["지역"],
-                 "order": ["대괄호", "키워드", "누구", "좋은 점", "글 종류"]}
-        got = self.pick(conds, habit)
-        self.assertEqual(got["suggest"]["text"], "[체험] 연남동 카페 소금빵 ○○ 찾는 분께 ○○ 좋았던 방문기")      # 지역·분야 낱말은 키워드에 있어서 겹치지 않는 말로, 내돈내산은 안 써요
-        self.assertIn("내 제목 습관 짜임", got["note"])
+    def pick(self, conds, title="솔빛 다녀온 날"):
+        out = engine.check({"version": "0.4", "conditions": conds}, req("솔빛 베이커리 디저트 카페에 3번 다녀왔어요.", title=title))
+        return next((t for t in out["tips"] if t["kind"] == "title_number"), None)
 
     def test_hidden_when_the_guide_sets_the_title(self):
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), guide_quote={"text": "제목은 '후기'로 끝나게 써 주세요", "start": 0, "end": 17})
@@ -2210,13 +2114,13 @@ class TitlePick(unittest.TestCase):
         # 제품명 표기를 제목에 정한 -2도 나와요: 표기는 그 말을 넣으라는 뜻일 뿐이에요 (2026-12-10 코디네이터 판단. 전에는 숨겼어요)
         for n in ("-2", "-3", "-4"):
             doc = json.loads((ROOT / "packages/contracts" / f"conditions.example{n}.json").read_text(encoding="utf-8"))
-            kinds = [t["kind"] for t in engine.check(doc, req("본문이에요.", title="다녀온 날 후기"))["tips"]]
-            self.assertIn("title_pick", kinds, n)
+            kinds = [t["kind"] for t in engine.check(doc, req("본문이에요. 3번 갔어요.", title="다녀온 날 후기"))["tips"]]
+            self.assertIn("title_number", kinds, n)
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
 
     def test_hidden_when_the_guide_says_write_this_title_as_is(self):
-        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 추천 틀이 나왔어요."""
+        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 조언이 나왔어요."""
         title = "솔빛 베이커리 연남동 소금빵 후기"
         said = dict(cond("title_keyword", {"keywords": [title]}), guide_quote={"text": "아래 제목을 그대로 써 주세요", "start": 0, "end": 15})
         self.assertIsNone(self.pick([said], title=title))
@@ -2245,10 +2149,10 @@ class NotesSayWhatToCheck(unittest.TestCase):
         r = notice("자동으로 확인하기 어려운 부분", "매장 안 좌석 사진을 꼭 넣어 주세요")
         self.assertEqual((r["label"], r["note"]), ("자동으로 확인하기 어려운 부분", '가이드의 "매장 안 좌석 사진을 꼭 넣…" 부분을 다시 읽고 내 글을 확인해 주세요'))
         r = notice("자동으로 확인하기 어려운 부분")
-        self.assertEqual(r["note"], "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
+        self.assertEqual(r["note"], "가이드를 다시 읽고 내 글을 확인해 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
         self.assertNotIn("자동으로 확인하기 어려", r["note"])
         r = notice("자동으로 확인하기 어려운 부분 (쓰면 안 되는 말)")                          # 낱말을 모를 때만 이 문장이에요
-        self.assertEqual(r["note"], "가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요")
+        self.assertEqual(r["note"], engine.CHECK_WHAT["쓰면 안 되는 말"])
         # 기기에 남은 옛 안내에 막은 낱말이 붙어 있으면 그 낱말을 글에서 직접 찾아요 (2026-12-11 카티 결정)
         c = cond("judgment", {"unverified": True}, countable=False)
         c["label"] = "자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)"

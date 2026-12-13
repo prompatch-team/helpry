@@ -118,12 +118,9 @@ class BoughtMyself(unittest.TestCase):
         out = self.check(GUIDE, text, title="달빛국수 직접 구매 후기")
         (p,) = [p for p in out["principles"] if p["rule_id"] == "p11"]
         self.assertEqual((p["status"], p["label"]), ("hold", "직접 샀다는 말"))
-        self.assertIn("가이드에 사고 나서 돌려받는다는 안내가 있어요", p["note"])
+        self.assertIn("협찬 표시와 맞는지 확인해 주세요", p["note"])
         self.assertIn("3곳", p["note"])
-        self.assertIn("직접 봐 주세요", p["note"])
-        self.assertIn("공정위는 돌려받는 글도 협찬 표시를 하라고 안내해요", p["note"])
-        self.assertIn("구매대금을 환급받는 경우", p["basis"])
-        self.assertIn("우리 기준", p["note"] + p["basis"])
+
         self.assertEqual([s.get("field", "body") for s in p["draft_spans"]], ["title", "body", "body"])
         self.assertEqual([cut(text, s) for s in p["draft_spans"][1:]], ["직접 구매", "제 돈으로"])
         for word in ("보장", "상위노출", "위반", "불법", "처벌", "안 돼요"):     # 단정하는 말은 쓰지 않아요

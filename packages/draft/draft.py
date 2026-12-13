@@ -2760,6 +2760,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if given:
         draft["title"] = given           # 가이드가 정한 제목은 글자 그대로, 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 "[성수]"를 붙였어요)
     one_address(draft, guide_text)
+    same_price(draft, guide_text, memo, keep=guide_wording(conditions))                # 같은 금액은 가이드·메모의 표기로 (#292)
     count(draft)
     draft["model"] = name
     if previous or fix:
@@ -2779,6 +2780,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             pass
         total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
+    same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name
     return draft
 
@@ -2956,6 +2958,47 @@ def one_address(draft: dict, guide_text: str | None) -> dict:
         keep.append(b)
     draft["blocks"] = keep
     return draft
+
+
+# 같은 값 같은 표기 (#292: 이름, 가격, 메뉴 같은 사실은 글 전체에서 같은 표기): 같은 금액을 "20,000원"과 "2만 원"처럼 다르게 쓰면
+# 가이드에 쓴 표기로, 가이드에 없으면 메모에 쓴 표기로, 둘 다 없으면 초안에 처음 나온 표기로 맞춰요.
+# ponytail: 숫자로 쓴 금액만 봐요 ("이만 원"처럼 글자로 쓴 것은 못 봐요). 값이 다른 금액은 그대로예요 (지어낸 숫자는 blank_facts가 비워요)
+PRICE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(만|천)?\s*(?:(\d)\s*천)?\s*원")
+
+
+def price_value(m: re.Match) -> int | None:
+    """금액 표기를 원 단위 수로 ("2만 5천 원" → 25000). 못 읽으면 None."""
+    number, unit, thousands = m.group(1), m.group(2), m.group(3)
+    value = float(number.replace(",", "")) *{"만": 10000, "천": 1000, None: 1}[unit] + (int(thousands) * 1000 if thousands and unit == "만" else 0)
+    return int(value) if value == int(value) else None
+
+
+def same_price(draft: dict, *sources: str | None, keep: list[str] | tuple = ()) -> int:
+    """본문에서 같은 금액의 다른 표기를 앞 자료(가이드 글, 메모)의 표기로 맞춰요. 바꾼 수를 돌려줘요.
+    keep(가이드가 정한 말) 안의 금액은 그대로 둬요: 키워드 "2만원 선물"이 "20,000원 선물"이 되면 횟수가 줄어요 (2026-12-14)."""
+    form: dict[int, str] = {}
+    for text in sources:
+        for m in PRICE.finditer(text or ""):
+            value = price_value(m)
+            if value is not None:
+                form.setdefault(value, m.group(0))
+    parts = [p for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed") for p in b.get("parts") or []]
+    for p in parts:                                       # 자료에 없는 금액은 초안에 처음 나온 표기로
+        for m in PRICE.finditer(p.get("text") or ""):
+            value = price_value(m)
+            if value is not None:
+                form.setdefault(value, m.group(0))
+    changed = 0
+    to = lambda m: form.get(price_value(m), m.group(0))
+    for b in draft.get("blocks") or []:
+        if b.get("kind") == "text" and not b.get("fixed") and b.get("parts"):
+            before = changed
+            for p in b["parts"]:
+                p["text"], n = swap_outside(PRICE, to, p.get("text") or "", keep)
+                changed += n
+            if changed > before:
+                b["text"] = " ".join(p["text"] for p in b["parts"])
+    return changed
 
 
 def title_banned_rows(title: str, conditions: dict, text: str = "") -> list[dict]:

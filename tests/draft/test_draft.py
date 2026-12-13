@@ -2383,6 +2383,34 @@ class Quality1210q(unittest.TestCase):
         texts = [b.get("text") for b in made["blocks"]]
         self.assertEqual(texts, ["주소는 달빛시 별빛로 12-3이에요. 찾기 쉬웠어요.", "국물이 진했어요. 면이 얇았어요.", "지도로 찾아가면 돼요.", "[지도: 달빛시 별빛로 12-3]"])
 
+    def test_one_price_is_written_one_way(self):
+        """같은 금액은 글 전체에서 같은 표기예요 (#292): 가이드 표기, 없으면 메모 표기, 없으면 초안에 처음 나온 표기로 맞춰요. 지어낸 가이드예요."""
+        value = lambda s: draft.price_value(draft.PRICE.search(s))
+        for s, n in [("20,000원", 20000), ("20000원", 20000), ("2만 원", 20000), ("2만5천원", 25000), ("2만 5천 원", 25000), ("2.5만원", 25000),
+                     ("5천원", 5000), ("12,500 원", 12500)]:
+            self.assertEqual(value(s), n, s)
+        for s in ["○○원", "1,200자", "50ml"]:
+            self.assertIsNone(draft.PRICE.search(s), s)
+        t = lambda *s: {**block("text", *[part(x, "example") for x in s]), "text": " ".join(s)}
+        made = {"title": "x", "blocks": [t("콜키지는 병마다 2만 원이었어요.", "둘이 25000원 나왔어요."), t("콜키지 20,000원, 세트 2만5천원이에요.", "커피는 4,500원이에요."),
+                                         {**t("협찬 2만원"), "fixed": True}]}
+        self.assertEqual(draft.same_price(made, "- 콜키지는 병마다 20,000원", "둘이 2만 5천 원 나옴"), 3)
+        self.assertEqual([b["text"] for b in made["blocks"]], ["콜키지는 병마다 20,000원이었어요. 둘이 2만 5천 원 나왔어요.",
+                                                             "콜키지 20,000원, 세트 2만 5천 원이에요. 커피는 4,500원이에요.", "협찬 2만원"])   # 코드가 넣은 줄은 그대로
+        self.assertEqual(draft.same_price({"blocks": [t("커피 4500원", "커피는 4,500원이에요.")]}), 1)      # 자료가 없으면 처음 나온 표기로
+
+    def test_a_price_inside_a_guide_keyword_stays_when_rewriting(self):
+        """가이드 키워드에 금액이 들어 있으면 그 자리는 바꾸지 않아요: 바꾸면 키워드 횟수가 줄어요 (2026-12-14)."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["2만원 선물"], min=2, pick="any", scope="body")]}
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        first, second = "2만원 선물로 골라 봤어요.", "2만원 선물을 찾는 분께 어울려요."
+        previous = {"title": "컵 후기", "blocks": [{"kind": "text", "text": EX + s, "parts": [ex(s)]} for s in (first, second)]}
+        back = {"title": "컵 후기", "blocks": [block("text", part(first, "example")), block("text", part(second, "example"), part("컵은 2만 원이었어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            got = draft.make(doc, None, None, previous, memo="컵은 2만 원이었음", guide_text="컵 가격은 20,000원이에요.")
+        self.assertEqual(draft.keyword_short(got, doc), 0)
+        self.assertIn("컵은 20,000원이었어요.", draft.text_of(got))                 # 키워드 밖의 금액은 가이드 표기로
+
     def test_a_keyword_goes_in_once_per_paragraph(self):
         """키워드는 한 문단에 한 번까지예요 (2026-12-11 카티 결정). 문단마다 세서, 두 번 넘게 든 문단의 뒤쪽 예시 문장을 빼요.
         이어 쓰기 앞에서는 모자라게 돼도 빼고(이어 쓰기가 다른 문단에 채워요), 그 밖에는 가이드 횟수에 모자라게 되면 빼지 않아요."""
@@ -2734,10 +2762,11 @@ class GuideFacts1211(unittest.TestCase):
         self.assertNotIn("<guide_facts>", draft.build_request(self.DOC, None)["messages"][0]["content"])      # 가이드 글이 없으면 없어요
 
     def test_a_guide_price_written_another_way_is_not_blanked(self):
-        """가이드의 "20,000원"을 AI가 "2만 원"으로 써도 같은 값이라 비우지 않아요 (2026-12-11: 다듬은 초안이 콜키지 값을 ○○로 비웠어요)."""
+        """가이드의 "20,000원"을 AI가 "2만 원"으로 써도 같은 값이라 비우지 않아요 (2026-12-11: 다듬은 초안이 콜키지 값을 ○○로 비웠어요).
+        표기는 가이드 표기로 맞춰요 (#292: 같은 금액은 글 전체에서 같은 표기)."""
         made = self.made({"title": "달빛역 양꼬치 모임", "blocks": [block("text", part("콜키지는 한 병에 2만 원이에요.", "guide"),
                                                                        part("가게는 은하시 별무리구 달빛로12길 8 2층이에요.", "guide"))]})
-        self.assertIn("콜키지는 한 병에 2만 원이에요.", draft.text_of(made))
+        self.assertIn("콜키지는 한 병에 20,000원이에요.", draft.text_of(made))
         self.assertEqual([p["example"] for b in made["blocks"] if b["kind"] == "text" for p in b["parts"] if "콜키지" in p["text"] or "달빛로" in p["text"]],
                          [False, False])                                                 # 가이드 정보 문장은 [예시]가 아니에요
         self.assertIn("○○만 원", draft.blank_facts("콜키지는 한 병에 3만 원이에요.", SKEWER))      # 가이드에 없는 값은 지금처럼 비워요

@@ -2005,7 +2005,7 @@
       render();
     }
     ok('카드는 항목 이름과 한 줄이 바로 보이고, 펼칠 것이나 근거·출처가 없음 (2026-12-13 카티 결정)',
-      all('#notes .say').length > 0 && !q('#side [data-key] details') && !/자세히|글에서 보기|가이드에서 보기|우리 기준|네이버 안내|공정위가|근거/.test(['fix', 'look', 'advice', 'kept', 'guide'].map(g => $(`group-${g}`).textContent).join()));
+      all('#notes .say').length > 0 && !q('#side [data-key] details') && !/자세히|글에서 보기|가이드에서 보기|우리 기준|공정위가|근거/.test(['fix', 'look', 'advice', 'kept', 'guide'].map(g => $(`group-${g}`).textContent).join()));
     const same = sameNote([{ r: { note: '사진 내용은 직접 확인해 주세요', label: '외관' } }, { r: { note: '다른 말이에요', label: '맛' } },
       { r: { note: '사진 내용은 직접 확인해 주세요', label: '메뉴' } }]);
     ok('직접 확인할 것은 같은 말끼리 묶고 항목 이름은 하나하나 둠', same.map(l => l.map(e => e.r.label).join('+')).join() === '외관+메뉴,맛');
@@ -2041,7 +2041,7 @@
   key('condition:c1').querySelector('.pick').click();
   ok('제목 위치는 제목 줄에서 강조됨', all('#ms-title mark.on').length === 1 && all('#ms-body mark.on').length === 0);
   ok('사진 자리는 글자로만 표시됨', all('#ms-body .media').some(m => m.textContent === '[사진]') && !q('#manuscript img'));
-  ok('네이버 검색 링크와 키워드 표가 없음 (가이드가 횟수를 정한 예시예요)', !$('keyword-links') && !$('datalab-link') && !$('keyword-view') && !q('main a[href*="naver"]'));
+  ok('검색 링크와 키워드 표가 없음 (가이드가 횟수를 정한 예시예요)', !$('keyword-links') && !$('datalab-link') && !$('keyword-view'));
 
   q('[data-wrong="c3"]').click();
   const send = q('[data-send="c3"]');

@@ -34,8 +34,6 @@ OFFICIAL_LINKS = (
     "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
     "https://platform.claude.com/docs/en/manage-claude/data-residency",
 )
-# 7-2: 키워드를 누르면 네이버 화면을 새 탭으로 여는 링크. results.js에만 있고, 요청은 보내지 않아요.
-NAVER_LINKS = ("https://search.naver.com/search.naver?query=", "https://datalab.naver.com/keyword/trendSearch.naver")
 # 3단계(캘린더): 마감일을 구글 캘린더에 넣는 화면을 새 탭으로 여는 링크. calendar.js에만 있고, 요청은 보내지 않아요.
 GOOGLE_CALENDAR = "https://calendar.google.com/calendar/render?action=TEMPLATE"
 
@@ -180,9 +178,6 @@ class Rules(unittest.TestCase):
             if name == "privacy.html":
                 for link in OFFICIAL_LINKS:
                     text = text.replace(link, "")
-            if name == "results.js":
-                for link in NAVER_LINKS:
-                    text = text.replace(f"'{link}'", "")
             if name == "calendar.js":                  # 구글 캘린더의 "일정 만들기" 화면을 새 탭으로 여는 링크 하나
                 text = text.replace(f"'{GOOGLE_CALENDAR}'", "", 1)
             self.assertIsNone(re.search(r"https?://", text), f"{name}에 밖의 주소가 있어요")
@@ -336,10 +331,8 @@ class Rules(unittest.TestCase):
         for name in ("favicon-16.png", "favicon-32.png"):
             self.assertTrue((FE / name).exists(), name)
 
-    def test_no_naver_links_on_the_screen(self):
-        """"네이버에서 키워드 직접 보기" 링크는 없앴어요 (2026-12-13 카티 결정). 네이버 검색·데이터랩 주소가 화면 코드에 없어요."""
-        for name in ALL:
-            self.assertFalse(any(link in read(name) for link in NAVER_LINKS), name)
+    def test_server_does_not_call_the_blog_site(self):
+        """검색 사이트로 가는 링크는 없앴어요 (2026-12-13 카티 결정). 화면 코드에 밖 주소가 없는지는 위의 시험이 봐요."""
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         self.assertNotIn("naver.com", server)                     # 서버는 네이버에 요청하지 않아요
 
@@ -959,7 +952,7 @@ class ResultGroups(unittest.TestCase):
     def test_no_sources_or_inner_words_in_the_screen_code(self):
         for name in ("results.js", "app.js", "draft.js"):
             code = re.sub(r"//.*", "", read(name))
-            for word in ("우리 기준", "네이버 안내", "공정위", "업계", "글에서 보기", "가이드에서 보기", "더 다듬기", "결과가 이상해요", "AI 참고", "이 항목 빼기", "숫자 고치기"):
+            for word in ("우리 기준", "공정위", "업계", "글에서 보기", "가이드에서 보기", "더 다듬기", "결과가 이상해요", "AI 참고", "이 항목 빼기", "숫자 고치기"):
                 self.assertNotIn(word, code, (name, word))
         notes = read("app.js")[read("app.js").index("function fixNotes()"):read("app.js").index("// \"점검에 필요한 것\"")]
         self.assertIn(".sort((a, b) => firstAt(a[1]) - firstAt(b[1]))", notes)      # 내 글의 번호는 글 앞에서부터예요

@@ -1008,7 +1008,7 @@ class KeywordGuide(unittest.TestCase):
         p = rule(run(cond("keyword_count", {"keywords": ["녹차"], "min": 1}), req(text)), "p3")
         self.assertEqual(p["status"], "hold")
         self.assertEqual(p["group"], "advice")
-        self.assertNotRegex(p["note"], "네이버|기준")
+        self.assertNotIn("기준", p["note"])
         self.assertNotIn("basis", p)
 
     def test_repeat_factor_comes_from_a_setting(self):

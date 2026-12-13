@@ -1,11 +1,18 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "items": [
     {
       "code": "keyword",
       "label": "제목 키워드",
       "status": "missing",
       "note": "제목에 '시장 백반 맛집'이 없어요. 넣어 주세요."
+    },
+    {
+      "code": "length",
+      "label": "제목 길이",
+      "status": "hold",
+      "note": "제목이 짧아요 (지금 19자). 30~42자로 늘려 보세요",
+      "group": "advice"
     }
   ]
 }

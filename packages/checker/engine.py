@@ -1924,10 +1924,24 @@ def title_lock(conditions: dict | list | None, guide_text: str | None = None) ->
                 and re.search(TITLE_GIVEN, guide_text[:guide_text.rfind("\n", 0, s) + 1].rstrip().rsplit("\n", 1)[-1])):
             title = words[0].strip()
             break
+    return {"locked": bool(title or any(TITLE_LOCK.search(ln) for ln in guide_lines(conds, guide_text))), "title": title}
+
+
+def guide_lines(conds: list[dict], guide_text: str | None = None) -> list[str]:
+    """가이드 글의 줄과 항목에 딸린 가이드 문장의 줄."""
     quotes = [q.get("text") for c in conds for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])] if isinstance(q, dict)]
-    text = "\n".join([guide_text or "", *(q for q in quotes if isinstance(q, str))])
-    lines = any(TITLE_LOCK.search(ln) for ln in text.splitlines())
-    return {"locked": bool(title or lines), "title": title}
+    return "\n".join([guide_text or "", *(q for q in quotes if isinstance(q, str))]).splitlines()
+
+
+# 가이드가 제목의 글자 수를 말한 줄 ("제목은 30자 이내", "제목: 25~35자"). 두 자리까지만 봐요: 본문 글자 수("1,000자")가 아니에요
+# ponytail: 같은 줄의 낱말로만 봐요 (우리 기준). 애매하면 우리 길이 조언을 말하지 않는 쪽이에요
+TITLE_CHARS = re.compile(r"제목(?:(?!본문|원고)[^\n]){0,20}?(?<![\d,.])\d{1,2}\s*(?:글자|자)(?!리)")
+
+
+def title_chars_said(conditions: dict | list | None, guide_text: str | None = None) -> bool:
+    """가이드가 제목 글자 수를 정했는지 (2026-12-13). 그러면 우리 제목 길이는 말하지 않아요 (가이드가 먼저)."""
+    conds = (conditions.get("conditions") if isinstance(conditions, dict) else conditions) or []
+    return any(TITLE_CHARS.search(ln) for ln in guide_lines(conds, guide_text))
 
 
 def advice(conds: list[dict], d: Draft) -> list[dict]:

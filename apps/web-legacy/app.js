@@ -554,7 +554,12 @@ const backButton = () => button('입력으로 돌아가기', 'link back-input', 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
 // 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
-const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요.';
+const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요. 말투 카드가 있으면 내 제목의 글자 수도 가요.';
+// 말투 카드의 제목 글자 수 (최소·최대 숫자 둘뿐이에요. 2026-12-13): 추천 제목과 제목 길이 조언이 같은 범위를 쓰게 두 요청에 실어요. 너무 긴 것은 문단을 잰 옛 카드라 빼요
+const titleLength = () => {
+  const size = (((VOICE && VOICE.get()) || {}).title || {}).length;
+  return size && size.min >= 1 && size.max >= size.min && size.max <= Style.TITLE_LONG ? { title_length: { min: size.min, max: size.max } } : {};
+};
 async function askCheck() {
   if (!Api.mock) {
     const useAi = h('input', { type: 'checkbox', id: 'use-ai' });
@@ -606,7 +611,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   // checkTitle: 고르거나 고친 제목을 코드로만 다시 봐요 (2026-12-06 밤. AI로 가지 않아요). 걸린 것 목록을 주고, 못 받으면 null이에요
   checkTitle: title => {
     const g = readerGuide(), w = readerKeywords();
-    return Api.titleCheck(S.doc, { version: '0.1', title: title.slice(0, 100), ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}),
+    return Api.titleCheck(S.doc, { version: '0.2', title: title.slice(0, 100), ...titleLength(), ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}),
       ...(g.trim() && g.length <= GUIDE_MAX ? { guide_text: g } : {}) }).then(r => (r && Array.isArray(r.items) ? r.items : null), () => null);
   },
   // prepare: 초안을 쓰기 전에 독자 엔진을 먼저 돌려요 (2026-12-06 밤. 받아 둔 것이 있으면 바로 지나가요). readerNote: 추천 없이 만든 까닭 한 줄
@@ -1067,7 +1072,7 @@ function autoReader(making = false) {
   const work = async () => {
     try {
       const w = readerKeywords();
-      const request = { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
+      const request = { version: '0.6', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength() };
       let got = null;
       for (let i = 0; i < 2 && !got; i++) {
         if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);
@@ -1099,13 +1104,14 @@ function aiReader(held = false) {
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
-    checkTitle: title => draftTools().checkTitle(title) };
+    // 조언(길이·반복)은 초안 화면에서만 보여 줘요
+    checkTitle: title => draftTools().checkTitle(title).then(left => left && left.filter(x => x.group !== 'advice')) };
 }
 // 다시 보기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
 function readerBase(guide) {
   const sent = S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null;
   const w = sent || readerKeywords();
-  return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
+  return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength() };
 }
 // "메모로 다듬기"의 앞 단계 (2026-12-13 카티 결정. 전에는 "메모 반영해서 다시 보기" 단추): 메모에서 나온 것만 읽을 사람과 고를 이유에 보태고,
 // 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요. 다듬기가 새 이유를 실어 가요 (readerForDraft).
@@ -1114,7 +1120,7 @@ async function reviewMemo(memo) {
   const guide = readerGuide(), c = S.reader;
   if (!c || c.guide !== guide || c.seenMemo === memo || c.result.version !== READER_VERSION || !Api.readerOn()) return true;
   let got;
-  try { got = await askAi(Api.reader, { ...readerBase(guide), version: '0.5', again: { keep: c.result, memo } }); } catch { return false; }
+  try { got = await askAi(Api.reader, { ...readerBase(guide), version: '0.6', again: { keep: c.result, memo } }); } catch { return false; }
   if (S.reader !== c) return false;                     // 그 사이 다른 가이드로 갔거나 추천이 바뀌었어요
   const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
   // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)

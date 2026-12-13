@@ -248,6 +248,9 @@ class Ctx:
         self.conditions = conditions = draft.named(conditions, self.product)
         self.words = search_words(conditions, req.get("keywords"))
         self.locked = locks(conditions, self.guide)
+        # 추천 제목의 길이 (2026-12-13 카티 결정): 초안의 제목 길이 조언과 같은 범위예요. 말투 카드의 제목 길이(최소·최대 두 숫자)를 받으면 그것이 먼저고,
+        # 가이드가 제목이나 제목 글자 수를 정했으면 None이에요
+        self.title_goal = draft.title_goal({"title": {"length": req.get("title_length")}}, conditions, self.guide)
         # 미리보기 첫 두 줄 (2026-12-05 카티 결정): 협찬 줄은 늘 맨 위예요. 초안과 같은 줄을 코드가 넣고 AI는 나머지 줄만 써요
         self.sponsor = draft.disclosure_lead(conditions, self.product)[0]
         self.free_lines = max(0, PREVIEW_LINES - len(self.sponsor))
@@ -354,6 +357,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             break
     out += click_checks.check_keyword(data, ctx)
     out += click_checks.check_tacked(data, ctx)            # 제목 끝에 이어 붙인 키워드 (2026-12-11). 다시 부르기만 해요 (build)
+    out += click_checks.check_length(data, ctx)            # 제목 길이 조언의 범위 (2026-12-13). 다시 부르기만 해요 (build)
     out += click_checks.check_press(data, ctx)             # 기자단 (2026-12-10). 다시 부르기만 해요 (build)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
     out += click_checks.check_preview_reason(data, ctx, usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
@@ -373,6 +377,7 @@ def user_message(ctx: Ctx, fix: list[str] | None = None) -> str:
              f"<keywords>\n{as_data(', '.join(w['word'] for w in ctx.words)) or '(없음)'}\n</keywords>",
              # 제목에 꼭 넣을 키워드 (코드 검사 title_musts와 같은 묶음. 2026-12-06 밤): 줄마다 하나는 있어야 해요
              "<title_keywords>\n" + (as_data("\n".join(", ".join(g) + (" (이 가운데 하나)" if len(g) > 1 else "") for g in musts)) or "(없음)") + "\n</title_keywords>",
+             *([] if ctx.locked["title"] else [f"<title_length>\n{click_checks.length_ask(ctx)}\n</title_length>"]),
              f"<locked>\n{', '.join(locked) or '(없음)'}\n</locked>",
              # 가이드에 글자 수가 없으면 가이드를 읽을 때 정한 길이 (2026-12-13): 읽는 법(read)을 초안과 같은 길이로 골라요
              *([f"<length>\n가이드에 글자 수가 없어서 본문은 {ctx.conditions['suggested_chars']:,}자쯤으로 정했어.\n</length>"]
@@ -430,7 +435,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
-            and click_checks.TACKED not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
+            and click_checks.TACKED not in p and click_checks.LENGTH not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
     parts = order_checks.given(data, ctx)          # 안쪽 말을 빼기 전에 읽어요 (칸 이름은 코드가 준 이름이에요, #292)
     data = inner_words.without(data, lambda text: find_inner(text, ctx.known))
     readers = icp_checks.build(data, ctx)
@@ -527,7 +532,7 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
         if len(left_again) <= len(left):
             other, data, left = data, again, left_again
     last_usage, last_model, last_tries = usage, name, tries
-    return build(icp_checks.fill(data, other, ctx), ctx, left, name)
+    return build(icp_checks.fill(click_checks.pooled(data, other, ctx), other, ctx), ctx, left, name)
 
 
 # 단계 이름과, 그 단계의 코드 검사를 알아보는 낱말 (서브 엔진 하나만 재 보는 subengines/__main__.py가 써요)
@@ -583,12 +588,13 @@ def again_titles(ctx: Ctx, model: str, old: dict, now: dict) -> None:
         last_usage, last_tries = add_usage(last_usage, more), last_tries + 1
         data["guesses"] = [g for g in data.get("guesses") or [] if isinstance(g, str) and not any(usp_own.words(g) and usp_own.words(g) <= usp_own.words(f) for f in facts_)]
         new += [t for t in click_checks.recommended(data, ctx) if all(squeeze(t["text"]) != squeeze(n["text"]) for n in new)]
-        if len(new) >= click_checks.TITLES_MAX and seen():
+        short = click_checks.check_length(data, ctx)
+        if len(new) >= click_checks.TITLES_MAX and seen() and not short:
             break
-        fix = [*click_checks.check_keyword(data, ctx),
+        fix = [*click_checks.check_keyword(data, ctx), *short,
                f"title에 새로 들어온 고를 이유 '{cut(fresh[0], 40)}'{josa(cut(fresh[0], 40), '이가')} 보이게, 앞 답과 다른 제목으로 다시 써 주세요" if fresh else "추천 제목을 다시 써 주세요"]
     if new and seen():
-        titles = click_checks.merge(old["click"]["titles"], new, keys)
+        titles = click_checks.merge(old["click"]["titles"], click_checks.fitting(new, ctx), keys)
         now["click"] |= {"titles": titles, "title": click_checks.first_of(titles)}
 
 

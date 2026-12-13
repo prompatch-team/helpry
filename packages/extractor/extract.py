@@ -689,7 +689,7 @@ def _drop(kept: list[dict], dropped: list[dict], c: dict, code: str, reason: str
         dropped.append({"code": code, "reason": reason, "type": c["type"], "label": c["label"], "quote": c["guide_quote"]["text"]})
 
 
-def _ai_judgment(c: dict) -> bool:
+def ai_judgment(c: dict) -> bool:
     """AI가 낸 셀 수 없는 조건. 코드가 읽은 조건(source: rule)과 "직접 봐 주세요" 안내(unverified)는 아니에요."""
     return c["type"] == "judgment" and c.get("source") != "rule" and not c["params"].get("unverified")
 
@@ -717,12 +717,12 @@ def _content(text) -> str:
 def drop_noise_judgments(kept: list[dict], dropped: list[dict]) -> None:
     """AI가 낸 셀 수 없는 조건 가운데 확실히 원고 조건이 아닌 것만 버려요 (2026-11-30 카티, R7·R3).
     코드가 읽은 조건과 안내 조건은 건드리지 않아요. 버린 것은 버린 목록에 이유 코드와 함께 남아요."""
-    for c in [c for c in kept if _ai_judgment(c)]:
+    for c in [c for c in kept if ai_judgment(c)]:
         text = c["guide_quote"]["text"]
         if len(_flat(text)[0]) <= SHORT_QUOTE_MAX and not REQUEST_WORDS.search(text):
             _drop(kept, dropped, c, SHORT_QUOTE, f"인용이 띄어쓰기 빼고 {SHORT_QUOTE_MAX}글자 이하이고 요청 말이 없어요 (칸 이름만 잡았어요)")
     seen: set[tuple] = set()
-    for c in [c for c in kept if _ai_judgment(c)]:
+    for c in [c for c in kept if ai_judgment(c)]:
         # R3: 같은 문장이어도 내용(이름·물음)이 다르면 둘 다 남겨요. 띄어쓰기·문장부호만 다를 때만 하나로 해요
         # (글자까지 똑같은 조건은 build 앞부분의 DUPLICATE가 이미 버려요)
         key = (c["guide_quote"]["start"], c["guide_quote"]["end"], _content(c["label"]), _content(c["params"].get("question")))

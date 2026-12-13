@@ -325,8 +325,9 @@
     // 골라 둔 캠페인은 그대로예요. 초안과 글 설계는 지어낸 실패로 바꿔서 AI로 가지 않아요
     {
       const picked = S.campaign, before = JSON.stringify(PromPatchVault.get(picked) || null);
-      const realDraft = Api.draft, realReader = Api.reader;
+      const realDraft = Api.draft, realReader = Api.reader, realExtract = Api.extract;
       let sentDoc = null;
+      Api.extract = async (...a) => { const d = await realExtract(...a); if (d) d.doc.suggested_chars = 1800; return d; };      // 가이드를 읽을 때 정한 글 길이
       Api.draft = async doc => { sentDoc = doc; throw new Error('지어낸 실패'); };
       Api.reader = async () => { throw new Error('지어낸 실패'); };
       Draft.forget();
@@ -346,7 +347,9 @@
       const now = S.campaign && PromPatchVault.get(S.campaign);
       ok('빠른 초안 칸에서 가이드를 고쳐 만들면 골라 둔 캠페인은 그대로이고, 고친 가이드의 캠페인으로 만듦', box && !!picked && !!sentDoc
         && JSON.stringify(PromPatchVault.get(picked)) === before && S.campaign !== picked && !!now && now.guide === two.guide.replace(/\r\n?/g, '\n'));
+      ok('가이드를 읽으면서 정한 글 길이가 초안 요청까지 그대로 감', !!sentDoc && sentDoc.suggested_chars === 1800);
       Api.draft = realDraft;
+      Api.extract = realExtract;
       Api.reader = realReader;
     }
     const local = location.origin;

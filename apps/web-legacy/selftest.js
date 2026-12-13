@@ -707,7 +707,7 @@
         // 메모는 초안 화면의 아래 막대에 있어요 (2026-12-07 카티 결정. 12/6에는 초안 바로 아래)
         && $('main').lastElementChild === $('draft-memo') && $('draft-memo').classList.contains('bar') && !$('draft-box').contains($('draft-memo'))
         && getComputedStyle($('draft-memo')).position === 'sticky' && q('#draft-memo label').textContent === '내 경험·느낌 메모'
-        && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'
+        && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.'
         && $('draft-memo-text').value === '' && !$('draft-shape') && !q('#draft-out #experience'));
       {
         // 칩을 누르면 그 묶음만 보이고, 화면을 다시 그려도 고른 묶음이 남아요
@@ -1222,110 +1222,95 @@
       fake.click = keptClick;
       render();
     }
-    // 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸, 첫 초안 뒤 메모나 내 글이 들어오면 단추.
-    // 누를 때만 가고, 받은 것은 지난 추천에 보탠 것이에요 (2026-12-12 카티 결정). 새 항목에만 "새로"가 붙어요
+    // "메모로 다듬기"의 앞 단계 (2026-12-13 카티 결정): 메모로 글 설계를 먼저 다시 보고, 새로 나온 이유까지 실어 다듬어요. 따로 누르는 단추는 없어요.
+    // 받은 것은 지난 추천에 보탠 것이고, 새 항목에만 "새로"가 붙어요
     {
-      const keep = S.reader, realText = S.res.request.draft_text;
+      const keep = S.reader, MEMO = '뚝배기가 끓으면서 나옴';
       const thin = JSON.parse(JSON.stringify(fake));
-      thin.reasons_thin = true;
       thin.reasons = [{ text: '2인 정식 세트', source: 'guide', quote: '2인 정식 1회' }];
-      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }, ...S.reader.result.reasons]; x.reasons_thin = false; return x; };
+      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }, ...S.reader.result.reasons]; return x; };
       let sent = [], next = null;
       Api.reader = async (doc, request) => { sent.push(request); return next; };
-      const show_ = async () => { render(); await settle(); };
-      S.reader = { guide: readerGuide(), result: thin };
-      await show_();
-      const none = !$('reader-own');                      // 한 줄 적는 칸은 없어요 (2026-12-13 카티 결정)
-      // 첫 초안 뒤: 우리가 만든 초안의 문장과 [예시] 문장은 내 글로 보내지 않아요
-      S.res.request.draft_text = '초안에 있던 문장이에요.\n창가 자리가 넓었어요. [예시] 맛있었어요.';
+      const run = memo => draftTools().again(memo), show_ = async () => { render(); await settle(); };
+      S.reader = { guide: readerGuide(), result: thin, liked: { who: true, why: true, click: true }, card: 'card000000000001' };
       Draft.restore({ result: { title: '지어낸 제목', blocks: [{ kind: 'text', text: '초안에 있던 문장이에요.', parts: [{ text: '초안에 있던 문장이에요.', from: ['c1'] }] }], examples: 1,
-        progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, memo: '뚝배기가 끓으면서 나옴' });
-      await show_();
-      const ready = !!$('reader-own-memo') && !$('reader-own-again').hidden && $('reader-own-memo').textContent === '메모 반영해서 다시 보기';
+        progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, memo: MEMO });
       next = again('끓으면서 나오는 뚝배기', 'memo');
-      S.reader = { ...S.reader, liked: { who: true, why: true, click: true }, card: 'card000000000001' };
+      const went = await run(MEMO);
       await show_();
-      $('reader-own-memo').click();
-      await until(() => sent.length === 1 && $('reader-own-again') && $('reader-own-again').hidden);
       const b = (sent[0] || {}).again || {};
-      const added = all('#reader-why li').map(li => li.textContent).join('|') === '새로 끓으면서 나오는 뚝배기|2인 정식 세트';
-      // 더할 것이 없으면 그대로 두고 알려요. 실패해도 원래 추천 그대로예요
-      const same0 = JSON.stringify(S.reader.result), run = aiReader(true).own.run;
+      const added = went && all('#reader-why li').map(li => li.textContent).join('|') === '새로 끓으면서 나오는 뚝배기|2인 정식 세트' && readerForDraft().reasons[0] === '끓으면서 나오는 뚝배기';
+      const once = await run(MEMO) && sent.length === 1;      // 같은 메모는 다시 보지 않아요
+      // 더할 것이 없으면 그대로예요. 실패해도 원래 추천 그대로예요
+      const same0 = JSON.stringify(S.reader.result);
       next = JSON.parse(same0);
-      await run(null);
-      const nothing = JSON.stringify(S.reader.result) === same0 && $('reader-own-said').textContent === '새로 더할 내용이 없어요.' && !all('#reader-why li').some(li => li.textContent.startsWith('새로'));
+      await run(MEMO + ' 다시');
+      await show_();
+      const nothing = JSON.stringify(S.reader.result) === same0 && !all('#reader-why li').some(li => li.textContent.startsWith('새로'));
       // 추천 제목도 새로 받아요 (2026-12-12 카티 결정): 고르거나 고친 제목은 첫 자리에 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
       const named = (n, list) => { const x = again(`새 이유 ${n}`, 'memo'); x.click = { ...x.click, title: { text: list[0], locked: false, source: 'guess', note: null }, titles: list.map(text => ({ text, marks: [] })) }; return x; };
       const texts = r => titlesOf(r).map(t => t.text).join('|'), base0 = S.reader, d0 = Draft.current(), { keep: keep0, keepMade: made0 } = VAULT;
       VAULT.keep = VAULT.keepMade = async () => S.campaign;      // 지어낸 제목을 보관함에 남기지 않아요
-      const restored = more => Draft.restore({ result: { ...d0, title: '옛 하나', title_marks: [], title_picks: ['옛 하나', '옛 둘', '옛 셋?'].map(text => ({ text, marks: [] })), ...more }, memo: '뚝배기가 끓으면서 나옴' });
+      const restored = more => Draft.restore({ result: { ...d0, title: '옛 하나', title_marks: [], title_picks: ['옛 하나', '옛 둘', '옛 셋?'].map(text => ({ text, marks: [] })), ...more }, memo: MEMO });
       const oldOnes = named(0, ['옛 하나', '옛 둘', '옛 셋?']);
       const tryTitles = async (more, pick) => {
-        S.reader = { ...base0, ownNext: false, result: oldOnes };
+        S.reader = { ...base0, seenMemo: '', result: oldOnes };
         restored(more);
         if (pick) TITLE_NOW.set(oldOnes.click, pick);
         next = named(1, ['새 하나', '새 둘', '새 셋?']);
-        await run(null);
-        const out = [texts(S.reader.result), Draft.titleText(Draft.current()), Draft.current().title_picks.map(t => t.text).join('|'), $('reader-own-said').textContent, S.reader.result.click.title.text].join(' / ');
+        await run(MEMO);
+        await show_();
+        const out = [texts(S.reader.result), Draft.titleText(Draft.current()), Draft.current().title_picks.map(t => t.text).join('|'), S.reader.result.click.title.text].join(' / ');
         TITLE_NOW.delete(oldOnes.click);
         return out;
       };
-      const say1 = '글 설계에 반영했어요.';
-      // 새 이유가 들어오면 언제 초안에 들어가는지 한 줄로 알려요 (2026-12-13 카티 결정). 초안을 다시 만들면 사라져요
-      const nextLine = () => ($('reader-own-next') || {}).textContent || '';
-      await tryTitles({});
-      const shownNext = nextLine(), realEvent = Api.event;
-      Api.event = () => {};
-      draftTools().event('draft_copy');
-      render();
-      const afterCopy = nextLine();
-      draftTools().event('draft_make');
-      render();
-      const afterMake = nextLine();
-      Api.event = realEvent;
-      S.reader = { ...base0, ownNext: false, result: oldOnes };
-      next = JSON.parse(JSON.stringify(oldOnes));
-      await run(null);
-      const noneNew = nextLine();
-      ok('다시 보기로 새 이유가 들어오면 "새 이유는 초안을 다시 만들 때 들어가요." 한 줄이 보이고, 초안을 다시 만들거나 새 이유가 없으면 보이지 않음',
-        shownNext === '새 이유는 초안을 다시 만들 때 들어가요.' && afterCopy === shownNext && afterMake === '' && noneNew === '');
       const t1 = await tryTitles({}), t2 = await tryTitles({ title: '옛 둘' }), t3 = await tryTitles({ title: '내가 고친 3일 제목', title_marks: ['3일'] });
       const marked = JSON.stringify(S.reader.result.click.titles[0].marks) === '[{"start":6,"end":8}]' && S.reader.result.click.title.text === '[예시] 내가 고친 3일 제목';
       const t4 = await tryTitles({ title_mine: true }), t5 = await tryTitles({ title: '옛 셋?' }), t6 = await tryTitles({}, { text: '카드에서 고친 제목', marks: [] });
       const carried = (TITLE_NOW.get(S.reader.result.click) || {}).text === '카드에서 고친 제목' && $('reader-title-text').value === '카드에서 고친 제목';
       ok('다시 보면 추천 제목도 새로 받음: 고르거나 고친 제목은 첫 자리에 그대로 두고 나머지만, 고르지 않았으면 초안 제목도 새 첫째',
-        t1 === `새 하나|새 둘|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / ${say1} / 새 하나` && t2 === `옛 둘|새 하나|새 셋? / 옛 둘 / 옛 둘|새 하나|새 셋? / ${say1} / 옛 둘`
+        t1 === `새 하나|새 둘|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / 새 하나` && t2 === `옛 둘|새 하나|새 셋? / 옛 둘 / 옛 둘|새 하나|새 셋? / 옛 둘`
         && t3.startsWith('내가 고친 3일 제목|새 하나|새 셋? / 내가 고친 3일 제목 / ') && marked && t4.startsWith('옛 하나|새 하나|새 셋? / 옛 하나 / ') && t5.startsWith('옛 셋?|새 하나|새 둘 / 옛 셋? / ')
         && t6.startsWith('카드에서 고친 제목|새 하나|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / ') && carried);
       S.reader = base0;
-      Object.assign(VAULT, { keep: keep0, keepMade: made0 });
-      Draft.restore({ result: d0, memo: '뚝배기가 끓으면서 나옴' });
-      await show_();
       const okReader = Api.reader;
       Api.reader = async () => { throw new Error('1분 뒤에 다시 해 주세요.'); };
-      const failed = await run(null).then(() => false, () => JSON.stringify(S.reader.result) === same0);
+      const failed = await run('다른 메모') === false && JSON.stringify(S.reader.result) === same0;
       Api.reader = okReader;
-      ok('다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 나머지는 그대로, 더할 것이 없거나 실패하면 원래 추천 그대로',
-        added && nothing && failed);
-      const memoed = !('stages' in b) && b.memo === '뚝배기가 끓으면서 나옴' && b.post === '창가 자리가 넓었어요.' && b.card === 'card000000000001' && !('said' in b)
-        && S.reader.result.reasons[0].source === 'memo' && JSON.stringify(S.reader.liked) === '{"who":false,"why":false,"click":true}' && !JSON.stringify(savedNow()).includes('창가 자리가 넓었어요');     // 내 글은 기기에도 저장하지 않아요
-      // 초안 화면에서 메모를 고치고 칸을 떠나면 단추가 다시 나와요 (화면을 다시 그리지 않아요)
-      S.reader = { ...S.reader, liked: {}, ownUsed: JSON.stringify(['뚝배기가 끓으면서 나옴', '']) };
-      show('draft');
-      await settle();
-      const camp = S.campaign;
-      S.campaign = null;                                 // 메모 칸을 떠나면 캠페인에 저장해요. 여기서는 지어낸 초안을 보관함에 남기지 않아요
-      const area = $('draft-memo-text'), wasHidden = !!$('reader-own-again') && $('reader-own-again').hidden;
-      area.value = '뚝배기가 끓으면서 나옴\n창가 자리가 넓음';
-      area.dispatchEvent(new Event('input', { bubbles: true }));
-      area.dispatchEvent(new Event('change', { bubbles: true }));
-      const typedMemo = wasHidden && !$('reader-own-again').hidden && $('draft-memo-text') === area;
-      S.campaign = camp;
-      show('result');
-      await settle();
-      ok('초안 뒤에 메모나 내 글이 들어오면 "메모 반영해서 다시 보기"가 나오고, 초안에 있던 문장과 [예시]는 보내지 않으며, 좋아요를 눌렀어도 보태고, 반영한 뒤에는 사라짐',
-        none && ready && memoed && typedMemo);
-      S.res.request.draft_text = realText;
+      ok('메모로 글 설계 다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 초안 요청에 실림. 더할 것이 없거나 실패하면 원래 추천 그대로이고, 같은 메모는 다시 보지 않음',
+        added && once && nothing && failed && !$('reader-own'));
+      ok('다시 보기에는 메모만 가고, 좋아요를 눌렀어도 보태고 그 둘의 좋아요는 지움',
+        b.memo === MEMO && !('post' in b) && !('said' in b) && b.card === 'card000000000001' && JSON.stringify(S.reader.liked) === '{"who":false,"why":false,"click":true}');
+      // 초안 화면에서: 다시 보기가 먼저, 다듬기가 나중. 다시 보기가 실패해도 다듬어요
+      {
+        const realDraft = Api.draft, realAsk = Draft.confirm, order = [];
+        const made = { ...d0, examples: 1 };
+        let got = null, broken = false;
+        Draft.confirm = async () => true;
+        Api.reader = async () => { order.push('다시 보기'); if (broken) throw new Error('지어낸 실패'); return again('창가에서 먹는 점심', 'memo'); };
+        Api.draft = async (doc, request) => { order.push('다듬기'); got = request; return made; };
+        const go = async memo => {
+          S.reader = { ...base0, seenMemo: '' };
+          order.length = 0;
+          Draft.restore({ result: made, memo });
+          show('draft');
+          await settle();
+          $('draft-memo-go').click();
+          await until(() => order.includes('다듬기') && !$('draft-busy'));
+          return [order.join('→'), got.reader.reasons[0], got.memo, $('draft-memo-said').textContent].join(' / ');
+        };
+        const well = await go('창가 자리가 넓음');
+        broken = true;
+        const still = await go('창가 자리가 넓음');
+        ok('"메모로 다듬기"를 누르면 글 설계를 먼저 다시 보고 새 이유를 실어 다듬음. 다시 보기가 실패해도 다듬기는 이어 감',
+          well === '다시 보기→다듬기 / 창가에서 먹는 점심 / 창가 자리가 넓음 / 메모를 반영했어요.'
+          && still === '다시 보기→다듬기 / 끓으면서 나오는 뚝배기 / 창가 자리가 넓음 / 메모를 반영했어요. 글 설계는 새로 받지 못했어요.');
+        Api.draft = realDraft;
+        Draft.confirm = realAsk;
+        show('result');
+        await settle();
+      }
+      Object.assign(VAULT, { keep: keep0, keepMade: made0 });
       Draft.forget();
       Api.reader = async (doc, request) => { readerAsks += 1; asked = request; return fake; };
       S.reader = keep;

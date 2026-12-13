@@ -189,6 +189,7 @@ OUTPUT_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "kind": {"type": "string", "enum": list(BLOCK_KINDS)},
+                    "part": {"type": "string"},          # 글 꼴(layout)의 어느 칸인지 (#292). 코드가 문단 차례를 맞추는 데만 쓰고 결과에는 싣지 않아요
                     "parts": {
                         "type": "array",
                         "items": {
@@ -350,6 +351,7 @@ SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ
 
 last_usage: dict | None = None
 last_model: str | None = None
+last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 
 
 def model_name(model: str | None = None) -> str:
@@ -536,6 +538,7 @@ NO_CONS_RULE = ("[부정적인 내용] 가이드가 부정적인 내용을 빼 �
 ASK_CONS_RULE = "[아쉬운 점] 가이드가 아쉬운 점도 적어 달라고 했어. 아쉬운 점 예시를 한두 문장 둬 (from은 \"example\")."
 # PromReader를 받았을 때만 더하는 규칙 (2026-12-05). 없으면(옛 추천) 요청이 전과 같아요
 PROMREADER_RULE = """[글 꼴] <reader>의 type은 이 독자의 유형이고, layout은 코드가 짠 글 꼴(블록 차례, 글자 수 어림, 사진 수)이야. 블록 차례와 분량을 따라 써.
+블록마다 part에 그 블록이 쓰는 layout의 part 이름을 글자 그대로 적어 (인사처럼 layout에 없는 블록은 빈 글자). 한 part를 여러 블록에 나눠 써도 돼.
 <conditions>와 말투 카드가 먼저야. 블록의 글자 수는 다 더하면 가이드 글자 수를 넘게 잡은 목표라서 블록마다 그만큼 써. 사진 자리는 photos만큼 둬 (layout의 photos는 블록마다 나눈 수야). shots는 찍을 사진 장면이야. 이 글에 맞는 또렷한 장면으로 바꿔 적어."""
 # 가이드에 적힌 가게 정보 (2026-12-11 카티 결정: 가이드에 주소·영업시간·가격이 있는데 초안이 ○○로 비웠어요). 줄은 코드가 찾아요 (packages/extractor/facts.py)
 FACTS_RULE = """[가게 정보] <guide_facts>는 가이드에 적힌 가게 정보야. 영업시간, 가게 위치, 가격, 예약·웨이팅을 쓰는 자리에서는 빈칸 없이 이 정보를 써.
@@ -1136,6 +1139,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if not isinstance(b, dict) or b.get("kind") not in BLOCK_KINDS:
             continue
         kind = b["kind"]
+        label = {"part": b["part"]} if isinstance(b.get("part"), str) and b["part"].strip() else {}      # 글 꼴 칸 (#292). follow_layout이 쓰고 지워요
         parts = [p for p in b.get("parts") or [] if isinstance(p, dict) and isinstance(p.get("text"), str) and p["text"].strip()]
         if kind == "photo":
             if photos >= photo_max:
@@ -1150,7 +1154,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             guided = bool(scene) and any(scene in a or a in scene for a in asked)
             if photos == 1 and not guided:                # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤). 가이드가 정한 장면이면 가이드대로
                 scene = f"{COVER} - {scene}" if scene else COVER
-            blocks.append({"kind": kind, "text": f"[사진 {photos}: {scene}]" if scene else f"[사진 {photos}]", "parts": []})
+            blocks.append({"kind": kind, "text": f"[사진 {photos}: {scene}]" if scene else f"[사진 {photos}]", "parts": [], **label})
             continue
         if kind in ("video", "map"):
             blocks.append({"kind": kind, "text": PLACE[kind], "parts": []})
@@ -1203,10 +1207,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         for p in out + [None]:
             if p is None or p["from"] == ["head"]:
                 if run_parts:
-                    blocks.append({"kind": kind, "text": " ".join(q["text"] for q in run_parts), "parts": run_parts})
+                    blocks.append({"kind": kind, "text": " ".join(q["text"] for q in run_parts), "parts": run_parts, **label})
                     run_parts = []
                 if p is not None:
-                    blocks.append({"kind": kind, "text": p["text"], "parts": [p]})
+                    blocks.append({"kind": kind, "text": p["text"], "parts": [p], **label})
             else:
                 run_parts.append(p)
     if not asked_cons:
@@ -1328,13 +1332,55 @@ def is_head(text: str) -> bool:
     return bool(bare_text) and len(bare_text) <= HEAD_MAX and not SENTENCE_END.search(bare_text) and not EMOJI.search(bare_text)
 
 
+def layout_key(part) -> str:
+    """글 꼴 칸 이름을 견줄 꼴로: 띄어쓰기를 하나로, 끝의 " 표"는 떼요 (promreader.part_key와 같아요)."""
+    key = " ".join(str(part or "").split())
+    return key[:-2] if key.endswith(" 표") else key
+
+
+def follow_layout(draft: dict, reader: dict | None) -> int:
+    """문단 차례를 글 꼴(reader의 layout) 차례에 맞춰요 (#292: 사용자 테스트에서 입구 문단이 주문 문단보다 뒤에 왔어요).
+    AI가 블록마다 적은 칸 이름(part)으로 묶음을 만들어요: 칸 이름이 있는 글 블록에서 새 묶음이 시작되고, 이름이 없거나
+    같은 칸인 블록(사진 자리 포함)은 앞 묶음에 붙어요. 첫 칸 앞의 블록(인사)과 마지막 칸 뒤의 이름 없는 블록(맺음)은 자리를 지켜요.
+    묶음을 칸 차례로 (같은 칸끼리는 쓴 차례대로) 다시 놓고, 자리가 바뀐 묶음 수를 돌려줘요. 칸 이름 표시(part)는 여기서 지워요."""
+    names = [layout_key(b.get("part")) for b in (reader or {}).get("layout") or [] if isinstance(b, dict)] if isinstance(reader, dict) else []
+    rank: dict[str, int] = {}
+    for i, n in enumerate(names):
+        if n:
+            rank.setdefault(n, i)
+    ranks = [rank.get(layout_key(b.pop("part", ""))) for b in draft["blocks"]]
+    named = [at for at, (b, r) in enumerate(zip(draft["blocks"], ranks)) if r is not None and b["kind"] == "text"]
+    if not named:
+        return 0
+    end = named[-1] + 1
+    while end < len(draft["blocks"]) and draft["blocks"][end]["kind"] != "text":
+        end += 1                                      # 마지막 칸 문단 뒤의 사진 자리는 그 문단과 같이 다녀요
+    head, tail, starts = draft["blocks"][:named[0]], draft["blocks"][end:], set(named)
+    groups: list[tuple[int, list]] = []
+    for at in range(named[0], end):
+        b, r = draft["blocks"][at], ranks[at]
+        if at in starts and (not groups or groups[-1][0] != r):
+            groups.append((r, [b]))
+        else:
+            groups[-1][1].append(b)
+    order = sorted(range(len(groups)), key=lambda i: groups[i][0])
+    if order == list(range(len(groups))):
+        return 0
+    draft["blocks"] = head + [b for i in order for b in groups[i][1]] + tail
+    return sum(1 for at, i in enumerate(order) if at != i)
+
+
+PARAGRAPH_SENTENCES = 3   # 말투 카드에 문단 길이가 없을 때 한 문단의 문장 수 (우리 기준. #292: 한 문단에 [예시] 여덟 문장이 왔어요)
+PARAGRAPH_MAX = 5         # 카드가 길게 잡아도 한 문단은 이 문장 수까지 (우리 기준)
+
+
 def split_paragraphs(draft: dict, card: dict | None) -> None:
     """문단을 말투 카드의 문단당 문장 수에 맞춰 나눠요 (2026-12-11 카티 결정: 카드는 한 문단 2문장인데 초안 문단이 길었어요).
+    카드에 문단 길이가 없으면 PARAGRAPH_SENTENCES로, 카드가 길게 잡아도 PARAGRAPH_MAX까지만 (#292).
     문장 조각(parts)을 그대로 옮겨서 [예시] 표시는 문장마다 그대로예요. 끝에 한 문장만 남으면 앞 문단에 붙여요.
     소제목(한 문장 문단)과 코드가 넣은 줄(fixed)은 그대로예요."""
     n = ((card or {}).get("paragraph") or {}).get("sentences_median")
-    if not isinstance(n, int) or n < 1:
-        return
+    n = min(n, PARAGRAPH_MAX) if isinstance(n, int) and n >= 1 else PARAGRAPH_SENTENCES
     out = []
     for b in draft["blocks"]:
         parts = b.get("parts") or []
@@ -2371,7 +2417,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
-    global last_usage, last_model
+    global last_usage, last_model, last_moved
     conditions = named(conditions, product)
     memo = without_denial(memo)
     name = model_name(model)
@@ -2404,6 +2450,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         keep_scenes(data, previous)
     cut = {"blocks": 0, "chars": 0}
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, cut)
+    last_moved = follow_layout(tidied, reader)          # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     if rewriting:
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에

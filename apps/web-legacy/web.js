@@ -226,7 +226,6 @@ const PromPatchWeb = (() => {
     area.value = S.guide || '';
     area.addEventListener('input', () => {      // 입력 칸(app.js의 viewInput)처럼: 골라 둔 캠페인의 가이드를 고치면 새 캠페인이에요. 만들 때 고친 가이드를 읽어 넣어요 (2026-12-09)
       S.guide = area.value;
-      S.formPick = null;
       S.campaign = null;
       err.textContent = '';
     });
@@ -410,8 +409,8 @@ function resetComposer() {
   Object.assign(S, {
     view: 'input', guide: '', draft: '', base: null, pasted: null, scenario: null,
     pasteInfo: null, info: null, doc: null, original: null, dropped: [], form: null,
-    picking: false, removed: [], request: null, readGuide: null, aiState: 'idle', aiMsg: '',
-    edits: {}, gone: new Set(), formPick: null, res: null, error: null, busy: '', aiOff: '',
+    request: null, readGuide: null, aiState: 'idle', aiMsg: '',
+    edits: {}, res: null, error: null, busy: '', aiOff: '',
     tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false },
     judging: false, judgeMsg: '', judged: null, last: null, changed: null, reader: null,
     draftStale: false, photo: { state: 'idle' }, photoDone: null, selected: null, campaign: null,

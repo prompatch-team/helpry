@@ -14,7 +14,8 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": "0.4"
+      "const": "0.5",
+      "description": "0.5 (2026-12-13): 항목마다 묶음 값 group을 더하고, 근거 글자 basis와 조언의 근거 급 grade를 뺐어요"
     },
     "stage": {
       "enum": [
@@ -39,9 +40,9 @@
           "rule_id",
           "label",
           "status",
-          "basis",
           "note",
-          "draft_spans"
+          "draft_spans",
+          "group"
         ],
         "properties": {
           "rule_id": {
@@ -88,9 +89,15 @@
               "additionalProperties": false
             }
           },
-          "basis": {
-            "type": "string",
-            "description": "근거 원문 이름과 날짜"
+          "group": {
+            "enum": [
+              "fix",
+              "photo",
+              "look",
+              "advice",
+              "kept"
+            ],
+            "description": "화면의 묶음 (2026-12-13). 고칠 것 fix, 사진에서 확인할 것 photo, 직접 확인할 것 look, 조언 advice, 잘 지킨 것 kept. 화면은 이 값만 보고 나눠요"
           }
         },
         "additionalProperties": false
@@ -106,7 +113,8 @@
           "label",
           "status",
           "note",
-          "draft_spans"
+          "draft_spans",
+          "group"
         ],
         "properties": {
           "condition_id": {
@@ -170,6 +178,16 @@
               "string",
               "null"
             ]
+          },
+          "group": {
+            "enum": [
+              "fix",
+              "photo",
+              "look",
+              "advice",
+              "kept"
+            ],
+            "description": "화면의 묶음 (2026-12-13). 고칠 것 fix, 사진에서 확인할 것 photo, 직접 확인할 것 look, 조언 advice, 잘 지킨 것 kept. 화면은 이 값만 보고 나눠요"
           }
         },
         "additionalProperties": false

@@ -246,10 +246,6 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
   background: #F6F7F9; border: 1px solid #E5E8EB; font-size: 12.5px; color: var(--c-text-2);
   margin: 0 8px 8px 0;
 }
-button.n.ex {
-  width: 18px; min-width: 18px; height: 18px; padding: 0; margin: 0 6px 0 0; border-radius: 50%;
-  background: #EAB308; color: #1F1B08; font-size: 11px; font-weight: 800; box-shadow: none; vertical-align: 0.05em;
-}
 button.n.photo {
   width: 17px; min-width: 17px; height: 17px; padding: 0; margin: 0; border-radius: 50%;
   background: #3E4847; color: #FFFFFF; font-size: 10.5px; font-weight: 700;
@@ -271,8 +267,6 @@ button.n.photo {
 .draft-check .rtab-panel h3 { margin: 8px 0 0; font-size: 14px; }
 .draft-check .rtab-panel > .hint { margin: 0; font-size: 13px; color: #5C6B68; }
 .draft-check > .hint { margin: 4px 0 0; font-size: 12px; color: #7A8885; }
-.draft-check .place-list { gap: 10px; font-size: 13.5px; }
-.draft-check .place-list li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; }
 .draft-check .draft-left { padding: 0; list-style: none; font-size: 13px; display: grid; gap: 10px; }
 /* 초안 결과의 남은 일 칩(app.js·results.js의 묶음 칩): 리릭님 탭 모양을 입혀요. 고르면 초록이에요 */
 #draft-groups .group-chip { min-height: 42px; padding: 0 16px; border-color: #E0E5EC; font-size: 14px; white-space: nowrap; }

@@ -245,7 +245,7 @@ class Api(ServerCase):
         for r in bad:
             self.assertIn("error", r.json())
             self.assertNotIn(SECRET_DRAFT, r.text)
-        self.assertIn("counts_source", bad[2].json()["error"])        # 어디가 틀렸는지는 알려 줘요
+        self.assertEqual(bad[2].json()["error"], server.BROKEN)        # 칸 이름은 화면에 보내지 않고 기록에만 남겨요 (2026-12-13)
 
     def test_size_limits(self):
         request = load("packages/contracts", "check-request.example.json")
@@ -281,7 +281,7 @@ class Api(ServerCase):
             r = self.post("/api/extract", {"guide": ANY_GUIDE})
             first = self.post("/api/extract", {"guide": ANY_GUIDE, "ai": False})      # 코드로 읽는 1단계는 그대로 돼요
         self.assertEqual((r.status_code, r.json()), (503, {"error": server.AI_OFF}))
-        self.assertEqual(server.AI_OFF, "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요.")
+        self.assertEqual(server.AI_OFF, "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤에 다시 해 주세요.")
         self.assertNotIn("키", r.text.replace("키워드", ""))
         self.assertEqual(first.status_code, 200)
         self.assertEqual([(e["route"], e["code"]) for e in logs.events if e["event"] == "ai_error"], [("extract", ai_client.AI_NO_KEY)])
@@ -327,7 +327,7 @@ class Privacy(ServerCase):
         self.client.get("/")
 
     def test_judge_fills_only_qualitative_conditions(self):
-        """4단계: 정적 결과는 /api/check 그대로, 정성 조건에만 AI 참고가 붙어요. 상태는 늘 직접 볼 것이에요 (2026-12-01)."""
+        """4단계: 정적 결과는 /api/check 그대로, 정성 조건에만 AI가 본 까닭이 붙어요. 상태는 늘 직접 볼 것이에요 (2026-12-01)."""
         doc, request = load("packages/contracts", "conditions.example.json"), load("packages/contracts", "check-request.example.json")
         static = self.post("/api/check", {"conditions": doc, "request": request}).json()
         r = self.post("/api/judge", {"conditions": doc, "request": request})
@@ -338,7 +338,7 @@ class Privacy(ServerCase):
         for before, after in zip(static["results"], r.json()["results"]):
             if before["condition_id"] in asked:
                 self.assertEqual(after["status"], "hold")
-                self.assertEqual(after["note"], "AI 참고: 지킨 것 같아요. 가짜 판단이에요. 글을 보고 직접 확인해 주세요")
+                self.assertEqual(after["note"], "지킨 것 같아요. 가짜 판단이에요. 직접 확인해 주세요")
             else:
                 self.assertEqual(after, before)
         self.assertEqual(r.json()["principles"], static["principles"])
@@ -370,7 +370,7 @@ class Privacy(ServerCase):
         doc, request = load("packages/contracts", "conditions.example.json"), load("packages/contracts", "check-request.example.json")
         static = self.post("/api/check", {"conditions": doc, "request": request}).json()
         asked = {c["id"] for c in ai_judge.qualitative(doc)}
-        for status, start in (("kept", "AI 참고: 지킨 것 같아요. "), ("missing", "AI 참고: 빠진 것 같아요. "), ("hold", "AI 참고: 가짜 판단이에요")):
+        for status, start in (("kept", "지킨 것 같아요. "), ("missing", "빠진 것 같아요. "), ("hold", "가짜 판단이에요")):
             fake_judge.status = status
             with captured() as logs:
                 got = self.post("/api/judge", {"conditions": doc, "request": request}).json()
@@ -386,13 +386,13 @@ class Privacy(ServerCase):
 
     def test_reference_note_keeps_the_ai_lean_and_the_evidence(self):
         item = {"condition_id": "c1", "label": "분위기", "status": "missing", "expected": None, "actual": None, "unit": None,
-                "note": "AI 참고: 분위기 이야기가 없어요.", "draft_spans": [{"start": 3, "end": 9}]}
+                "note": "분위기 이야기가 없어요.", "draft_spans": [{"start": 3, "end": 9}]}
         got = server.as_reference(item)
         self.assertEqual((got["status"], got["note"], got["draft_spans"]),
-                         ("hold", "AI 참고: 빠진 것 같아요. 분위기 이야기가 없어요. 글을 보고 직접 확인해 주세요", [{"start": 3, "end": 9}]))
-        bare = server.as_reference({**item, "status": "kept", "note": "AI 참고"})
-        self.assertEqual(bare["note"], "AI 참고: 지킨 것 같아요. 글을 보고 직접 확인해 주세요")
-        unsure = {**item, "status": "hold", "note": "AI 참고: 근거 문장을 내 글에서 못 찾았어요. 글을 보고 직접 확인해 주세요"}
+                         ("hold", "빠진 것 같아요. 분위기 이야기가 없어요. 직접 확인해 주세요", [{"start": 3, "end": 9}]))
+        bare = server.as_reference({**item, "status": "kept", "note": server.LOOK_YOURSELF})
+        self.assertEqual(bare["note"], server.LOOK_YOURSELF)
+        unsure = {**item, "status": "hold", "note": ai_judge.NO_QUOTE}
         self.assertEqual(server.as_reference(unsure), unsure)                # AI의 판단을 붙이지 않아요
 
     def test_judge_failure_keeps_static_and_says_try_later(self):

@@ -18,15 +18,11 @@ const clone = v => JSON.parse(JSON.stringify(v));
 // 대가성 문구 예시: 고정 문구예요. AI가 만들지 않아요.
 const DISCLOSURE_EXAMPLE = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
 const MAX_GUIDE = 20000, MAX_DRAFT = 60000;          // be/server.py의 한도와 같아요. 보내기 전에 먼저 알려 줘요
-const FORMS = { reviewplace: '리뷰플레이스', revu: '레뷰', gangnam: '강남맛집', reviewnote: '리뷰노트' };
-// "바꾸기"에서 고를 수 있는 형식. 일반 가이드는 고정 칸을 읽지 않고 AI와 문장 규칙으로만 읽어요
-const FORM_CHOICES = [['revu', '레뷰'], ['gangnam', '강남맛집'], ['reviewplace', '리뷰플레이스'], ['reviewnote', '리뷰노트'], ['general', '일반']];
-const shownForm = form => (form && FORMS[form] ? form : null);
 const TYPE = {
   title_keyword: '제목 키워드', keyword_count: '본문 키워드', length: '글자 수', photo_count: '사진 수',
   video_count: '동영상', link: '링크', map: '지도', hashtag: '해시태그', exact_phrase: '이름 표기',
   banned_terms: '쓰면 안 되는 말', required_phrase: '꼭 넣을 문구', disclosure: '협찬 문구',
-  outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
+  outside_draft: '글 밖에서 확인', judgment: '직접 확인할 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
 // mineSet: "키워드 보기"의 다시 세기를 눌렀는지 (누르기 전에만 제품 이름을 채워 둬요)
@@ -46,10 +42,10 @@ const S = {
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
   guide: '', draft: '', base: null, pasted: null, scenario: null,
   pasteInfo: null, info: null,      // 붙여 넣은 서식에서 읽은 화면용 정보(Reader의 info), 점검한 원고의 것
-  doc: null, original: null, dropped: [], form: null, picking: false, removed: [], request: null, readGuide: null,
+  doc: null, original: null, dropped: [], request: null, readGuide: null,
   // 나눠 보여 주기: 코드가 읽은 결과를 먼저 보여 주고, 가이드의 나머지(AI가 읽는 조건)는 도착하면 이어 붙여요
   aiState: 'idle', aiMsg: '',                      // idle → reading → done | failed
-  edits: {}, gone: new Set(), formPick: null,       // 고친 조건 값, 뺀 조건(조건 표시로 기억), "바꾸기"로 고른 형식
+  edits: {},                        // 직접 고른 키워드 (조건 표시로 기억해요)
   res: null, error: null, busy: '',
   // 세부 항목 점검(AI 확인): "가이드 지켰는지 점검하기"를 고르면 뜨는 동의 창에서 골라요. 기본은 켬 (2026-12-04 카티 결정, 창은 2026-12-05).
   // 켰을 때만 원고 글이 AI 서비스로 가요. 서버가 "너무 자주"라고 답하면 끄고 까닭(aiOff)을 한 줄 보여 줘요.
@@ -99,8 +95,8 @@ const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
 const GUIDE_MAX = 20000;                             // 점검 요청에 같이 보내는 가이드 글의 한도 (be/server.py의 MAX_GUIDE와 같아요)
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
 // 글 방향 추천(#162)은 지금 가이드의 것을 받았을 때만 같이 둬요. 없으면 칸을 넣지 않아서 스위치가 꺼져 있으면 저장이 지금과 같아요
-const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
-  edits: clone(S.edits), gone: [...S.gone], last: S.last, product: productNow(),
+const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), full: S.aiState === 'done',
+  edits: clone(S.edits), last: S.last, product: productNow(),
   ...(S.reader && S.reader.guide === S.readGuide ? { reader: S.reader.result } : {}) });
 // 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
@@ -152,7 +148,7 @@ function onboard() {
     h('ol', { class: 'onboard-steps' },
       h('li', { text: `체험단 가이드를 붙여 넣고 "${WEBUI ? '보관함에 저장' : '보관함에 넣기'}"를 눌러요. 마감일과 주요 항목을 읽어 둬요.` }),
       h('li', { text: SOURCE ? '네이버 블로그 글쓰기 화면을 연 채로 "점검하기"를 눌러요.' : '블로그 글쓰기 화면에서 글을 모두 복사해 "내 글" 칸에 붙여 넣어요.' }),
-      h('li', { text: '고칠 것과 그 자리를 보고 고친 뒤 "다시 확인"을 눌러요.' })),
+      h('li', { text: '고칠 것과 그 자리를 보고 고친 뒤 "다시 점검"을 눌러요.' })),
     PHOTOS ? h('p', { class: 'hint', id: 'onboard-photo', text: PHOTO_NOTICE }) : null,
     button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
@@ -240,15 +236,15 @@ function campHead() {
 }
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c, toDraft) {
-  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
+  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null,
     draftStale: false, fromDraft: null });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
   if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
-  Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
-    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
+  Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], readGuide: c.guide,
+    aiState: c.full ? 'done' : 'failed', aiMsg: '',
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false,
     // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162). 지금 서버와 판이 다른 옛 추천은 버리고 다시 받아요 (2026-12-11)
     reader: c.reader && c.reader.version === READER_VERSION ? { guide: c.guide, result: c.reader } : null });
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
@@ -372,14 +368,13 @@ async function copyText(text, btn, done) {
 // 원고 칸 아래 한 줄: 무엇을 읽었는지
 function readLine() {
   if (!S.draft.trim()) return '';
-  if (S.base && S.draft !== S.pasted) return '붙여 넣은 글을 고쳐서 글자만으로 점검해요. 사진·링크·지도까지 세려면 에디터에서 다시 붙여 넣어 주세요.';
-  if (!S.base) return '직접 쓴 글로 점검해요. 사진 수가 필요하면 결과 화면에서 물어볼게요.';
+  if (S.base && S.draft !== S.pasted) return '글을 고쳤어요. 사진과 지도까지 점검하려면 에디터에서 다시 붙여 넣어 주세요.';
+  if (!S.base) return '';
   const b = S.base;
-  if (b.input_mode === 'text') return '글자만 읽었어요. 사진 수가 필요하면 결과 화면에서 물어볼게요.';
-  const banner = b.banner_count ? ` (체험단 배너 ${b.banner_count}개는 사진에서 뺐어요${b.banner_top ? ', 맨 위 배너는 대가성 표시로 봐요' : ''})` : '';
+  if (b.input_mode === 'text') return '글자만 읽었어요.';
   const cards = cardsLine(S.pasteInfo), gif = S.pasteInfo && S.pasteInfo.gifCount;
-  return `서식째 읽었어요. 사진 ${b.photo_count}장${gif ? `(GIF ${gif}개 포함)` : ''}${banner}, 동영상 ${b.video_count}개, `
-    + `지도 ${b.has_map ? '있음' : '없음'}.${cards ? ` ${cards}.` : ''}`;
+  return [`사진 ${b.photo_count}장${gif ? ` (GIF ${gif}개 포함)` : ''}`, b.banner_count ? `체험단 배너 ${b.banner_count}개` : '', `동영상 ${b.video_count}개`,
+    `지도 ${b.has_map ? '있음' : '없음'}`, cards].filter(Boolean).join(' · ');
 }
 
 // "링크 카드 N개 (도메인)": 링크 카드는 사진 수에 넣지 않고 따로 보여요
@@ -425,7 +420,6 @@ function viewInput() {
   guide.value = S.guide;
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
-    S.formPick = null;
     S.fromDraft = null;
     if (S.campaign) { S.campaign = null; $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
@@ -546,20 +540,20 @@ async function start() {
   const t0 = performance.now();                         // 걸린 시간: 누른 때부터 (숫자만 서버 기록으로)
   let got;
   try {
-    got = await Api.extract(guide, { ai: false, form: S.formPick || null });     // 1단계: 코드가 고정 칸에서 읽은 조건만
+    got = await Api.extract(guide, { ai: false });     // 1단계: 코드가 고정 칸에서 읽은 조건만
   } catch (why) {
     return fail(`${why.message}`);
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요.');
   if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
-  Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
-    scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
+  Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped,
+    scenario: got.scenario || S.scenario, extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
+    request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, tipsOpen: false });
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
 
-// 확장: 누른 지금, 편집 중인 글을 읽어요 (제목·아래 태그도 함께). 아래 막대의 두 단추와 결과의 "다시 확인"을 누를 때만 불러요.
+// 확장: 누른 지금, 편집 중인 글을 읽어요 (제목·아래 태그도 함께). 아래 막대의 두 단추와 결과의 "다시 점검"을 누를 때만 불러요.
 // 못 읽으면 까닭을 돌려주고, 지난번에 읽은 글은 비워요 (지금 쓰는 글만 써요)
 async function readPost() {
   const got = await SOURCE();
@@ -795,7 +789,7 @@ async function readRest(clock = null) {
   if (S.view === 'result') render();
   let got;
   try {
-    got = await Api.extract(guide, { ai: true, form: S.formPick || null });
+    got = await Api.extract(guide, { ai: true });
   } catch (why) {
     if (S.readGuide !== guide) return;                  // 그새 다른 가이드로 점검했으면 버려요
     S.aiState = 'failed';
@@ -807,7 +801,7 @@ async function readRest(clock = null) {
   }
   if (S.readGuide !== guide) return;
   if (got) {
-    Object.assign(S, { dropped: got.dropped, form: shownForm(got.form), original: clone(got.doc), doc: withEdits(got.doc) });
+    Object.assign(S, { dropped: got.dropped, original: clone(got.doc), doc: withEdits(got.doc) });
   }
   S.aiState = 'done';
   if (!S.doc.conditions.length) S.aiMsg = '가이드에서 지킬 항목을 찾지 못했어요. 체험단 가이드가 맞는지 확인해 주세요.';
@@ -816,25 +810,17 @@ async function readRest(clock = null) {
   if (clock) Api.timing({ first_ms: clock.first, full_ms: Math.round(performance.now() - clock.t0), ai: 'done' });
 }
 
-// 다시 받은 조건 목록에 블로거가 고친 값과 뺀 조건을 그대로 다시 적용해요
+// 다시 받은 조건 목록에 블로거가 적은 직접 고른 키워드를 다시 넣어요. 가이드 숫자 고치기와 항목 빼기는 없앴어요 (2026-12-13 카티 결정.
+// 기기에 남은 옛 캠페인의 고친 숫자와 뺀 항목도 쓰지 않아요. 가이드에서 읽은 그대로예요)
 function withEdits(doc) {
   const out = clone(doc);
-  out.conditions = out.conditions.filter(c => !(S.gone || new Set()).has(sig(c)));
   for (const c of out.conditions) {
     const edit = (S.edits || {})[sig(c)];
-    if (edit) { Object.assign(c.params, edit); delete c.params.needs_review; }
+    if (edit && edit.keywords && c.params.free === true) c.params.keywords = edit.keywords;
   }
   return out;
 }
 const sig = c => `${c.type}|${c.guide_quote.start}|${c.guide_quote.end}`;
-
-// 조건 빼기: 다시 점검하거나 가이드의 나머지를 읽어 와도 빠진 채로 남아요
-function removeCondition(c) {
-  const at = S.doc.conditions.findIndex(x => x.id === c.id);
-  if (at < 0) return;
-  S.removed.push(...S.doc.conditions.splice(at, 1));
-  S.gone.add(sig(c));
-}
 
 // 결과 화면에서 받은 값(제목, 사진 수 등)을 원고 요청에 더해요
 function finalRequest() {
@@ -1051,20 +1037,20 @@ function feedback(kind, id, label, status) {
   agree.addEventListener('change', () => { send.disabled = !agree.checked; });
   box.append(h('label', { class: 'opt', for: `agree-${kind}-${id}` }, agree,
     h('span', { text: '이 항목 이름과 결과만 보내는 데 동의해요. 내 글은 보내지 않아요.' })), send);
-  return [button('결과가 이상해요', 'link', () => { box.hidden = !box.hidden; }, { 'data-wrong': id }), box];
+  return [button('신고', 'link', () => { box.hidden = !box.hidden; }, { 'data-wrong': id }), box];
 }
 
+const PHOTO_UNSEEN = '사진에 찍혔는지 확인할 수 없어요';      // 점검기(packages/checker/engine.py)의 같은 이름 문장 앞부분
 function card(kind, r, opts = {}) {
   const id = kind === 'condition' ? r.condition_id : r.rule_id;
   const key = keyOf(kind, r);
   const cond = kind === 'condition' ? S.doc.conditions.find(c => c.id === r.condition_id) : null;
-  const quote = cond && !(cond.params || {}).unverified ? String((cond.guide_quote || {}).text || '').trim() : '';
-  return noteCard(kind, r, { ...opts, quote, tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
-    onPick: () => pick(key), foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null,
-    edited: !!(cond && S.edits[sig(cond)]),
-    // 글 AI가 본 항목이면, AI가 내 글에서 짚은 문장을 "자세히"에 보여 줘요 (상태는 늘 직접 볼 것이에요)
-    evidence: cond && qualitative({ conditions: [cond] }).length ? evidenceOf(r, S.res && S.res.request) : '',
-    // 세기 어려운 항목을 직접 볼 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
+  // 확장에서는 이 패널이 사진을 볼 수 있어서 "확장에서 확인해 주세요"가 맞지 않아요
+  const unseen = SOURCE && String(r.note || '').startsWith(PHOTO_UNSEEN);
+  return noteCard(kind, unseen ? { ...r, note: S.ai ? '사진을 보고 직접 확인해 주세요' : 'AI로 확인하기를 켜면 확인할 수 있어요' } : r, {
+    ...opts, quote: cond && cond.params.unverified ? cond.guide_quote.text : '', tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
+    onPick: () => pick(key), foot: feedback(kind, id, r.label, r.status),
+    // 세기 어려운 항목을 직접 확인할 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
     hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 확인하기를 켜면 같이 볼게요' : null });
 }
 
@@ -1317,64 +1303,6 @@ function openTip(i) {
   showTip(i);
 }
 
-// 조건 고치기 (가볍게): 그 조건의 값(횟수·장수·글자 수, 키워드·태그)만 고치거나 조건을 지워요.
-// 고친 값은 조건 표시(sig)로 기억해서, 원고를 다시 점검하거나 가이드의 나머지를 읽어 와도 남아요.
-const EDIT_NUMBERS = { min: { keyword_count: '횟수', photo_count: '장수', video_count: '개수', length: '글자 수', link: '개수', hashtag: '태그 수' },
-  max: { photo_count: '최대 장수' } };
-const EDIT_LISTS = { keywords: '키워드 (쉼표로 나눠요)', tags: '태그 (쉼표로 나눠요)' };
-
-function editor(c) {
-  const p = c.params;
-  const fields = [];
-  if (c.countable && !p.unverified) {
-    for (const [key, names] of Object.entries(EDIT_NUMBERS)) {
-      if (Number.isInteger(p[key]) && names[c.type]) fields.push([key, names[c.type], 'number']);
-    }
-    for (const [key, name] of Object.entries(EDIT_LISTS)) {
-      if (Array.isArray(p[key]) && (p[key].length || p.free)) fields.push([key, name, 'list']);
-    }
-  }
-  const err = h('p', { class: 'field-err', role: 'alert' });
-  const inputs = fields.map(([key, name, kind]) => {
-    const id = `edit-${c.id}-${key}`;
-    const input = h('input', { id, type: kind === 'number' ? 'number' : 'text', min: kind === 'number' ? 0 : null,
-      inputmode: kind === 'number' ? 'numeric' : null, autocomplete: 'off' });
-    input.value = kind === 'list' ? p[key].join(', ') : p[key];
-    return [key, kind, input, h('div', { class: 'need' }, h('label', { for: id, text: name }), input)];
-  });
-  const save = () => {
-    const patch = {};
-    for (const [key, kind, input] of inputs) {
-      if (kind === 'number') {
-        const n = Number(input.value);
-        if (input.value.trim() === '' || !Number.isInteger(n) || n < 0) { err.textContent = '0 이상의 숫자로 적어 주세요.'; return; }
-        patch[key] = n;
-      } else {
-        const items = input.value.split(',').map(s => s.trim()).filter(Boolean).map(s => key === 'tags' && !s.startsWith('#') ? '#' + s : s);
-        if (!items.length && !p.free) { err.textContent = '하나 이상 적어 주세요.'; return; }
-        patch[key] = items;
-      }
-    }
-    if (Number.isInteger(patch.max) && Number.isInteger(patch.min) && patch.max < patch.min) { err.textContent = '최대는 최소보다 작을 수 없어요.'; return; }
-    Object.assign(p, patch);
-    delete p.needs_review;
-    S.edits[sig(c)] = { ...(S.edits[sig(c)] || {}), ...patch };
-    check({ quiet: true });
-  };
-  const box = h('div', { class: 'edit-box', id: `edit-${c.id}`, hidden: true },
-    inputs.map(x => x[3]),
-    err,
-    h('div', { class: 'edit-actions' },
-      inputs.length ? button('고친 숫자로 다시 확인', 'quiet', save, { 'data-save': c.id }) : null,
-      button('이 항목 지우기', 'link', () => { removeCondition(c); check({ quiet: true }); }, { 'data-delete': c.id })));
-  const toggle = button('가이드 숫자 고치기', 'link', () => {
-    box.hidden = !box.hidden;
-    toggle.setAttribute('aria-expanded', String(!box.hidden));
-    if (!box.hidden && inputs[0]) inputs[0][2].focus();
-  }, { 'data-edit': c.id, 'aria-expanded': 'false', 'aria-controls': `edit-${c.id}` });
-  return [toggle, box];
-}
-
 function allItems() {
   const { doc } = S.res, result = shownResult();
   const outside = new Set(doc.conditions.filter(c => c.type === 'outside_draft').map(c => c.id));
@@ -1453,29 +1381,24 @@ function needs() {
     || ['title', 'title_and_body'].includes((c.params || {}).scope)));
   if (request.title == null && titleConds) {
     out.push(['need-title', '블로그 글 제목', h('input', { type: 'text', id: 'need-title', value: S.extra.title, autocomplete: 'off' }),
-      '제목을 알려 주시면 제목도 볼게요.']);
+      '제목을 적으면 제목도 확인해요.']);
   }
   const counts = [['photo', 'photo_count', '사진 수', '장'], ['video', 'video_count', '동영상 수', '개']];
   for (const [key, field, name, unit] of counts) {
     if (request[field] == null && has(field)) {
       out.push([`need-${key}`, name, h('span', { class: 'with-unit' },
         h('input', { type: 'number', id: `need-${key}`, min: 0, inputmode: 'numeric', value: S.extra[key] ?? '' }), h('span', { text: unit })),
-      '글만 붙여 넣어서 셀 수 없었어요.']);
+      `${name}를 적어 주세요.`]);
     }
   }
   if (request.has_map == null && has('map')) {
     const sel = h('select', { id: 'need-map' }, [['', '모름'], ['true', '있음'], ['false', '없음']].map(([v, t]) => h('option', { value: v, text: t })));
     sel.value = S.extra.map === null ? '' : String(S.extra.map);
-    out.push(['need-map', '지도', sel, '글만 붙여 넣어서 알 수 없었어요.']);
+    out.push(['need-map', '지도', sel, '지도를 넣었는지 골라 주세요.']);
   }
   for (const c of doc.conditions.filter(c => c.params && c.params.free === true)) {
-    out.push([`need-free-${c.id}`, '자율 키워드', h('input', { type: 'text', id: `need-free-${c.id}`, value: (c.params.keywords || []).join(', '),
-      autocomplete: 'off' }), '일부 체험단 플랫폼 가이드는 지정 키워드 말고 직접 고른 키워드도 3번 이상 써야 해요. 고른 키워드를 적어 주세요.']);
-  }
-  for (const c of doc.conditions.filter(c => c.params && c.params.needs_review === true && Number.isInteger(c.params.min))) {
-    out.push([`need-min-${c.id}`, `가이드 숫자: ${c.label}`, h('span', { class: 'with-unit' },
-      h('input', { type: 'number', id: `need-min-${c.id}`, min: 0, inputmode: 'numeric', value: c.params.min }), h('span', { text: UNIT[c.type] || '' })),
-    '가이드에서 이 숫자를 못 찾았어요. 가이드와 맞는지 봐 주세요.']);
+    out.push([`need-free-${c.id}`, '직접 고른 키워드', h('input', { type: 'text', id: `need-free-${c.id}`, value: (c.params.keywords || []).join(', '),
+      autocomplete: 'off' }), '직접 고른 키워드를 적어 주세요.']);
   }
   // 태그 칸까지 세는 키워드(제목 + 본문 + 태그 칸)가 모자란데 붙여 넣은 글에 태그 칸이 없을 때 (글쓰기 화면 복사에는 따라오지 않아요)
   const tagScope = doc.conditions.some(c => c.countable && c.type === 'keyword_count' && (c.params || {}).scope === 'title_body_tags'
@@ -1485,9 +1408,7 @@ function needs() {
   if (cut || askTagArea || doc.conditions.some(c => c.type === 'hashtag' && byId[c.id] && byId[c.id].status !== 'kept')) {    // 태그 칸을 몰라 태그 수를 판단 보류할 때도 물어요 (#83)
     out.push(['need-tags', cut || askTagArea ? '블로그 아래 태그 칸의 태그' : '에디터 태그 칸의 태그',
       h('input', { type: 'text', id: 'need-tags', value: S.extra.tags, placeholder: '#태그1, #태그2', autocomplete: 'off' }),
-      cut ? '하단 태그는 직접 붙여 넣어 주세요. 발행된 글에서 복사하면 아래 태그가 일부만 따라와요.'
-        : askTagArea ? '블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요. 일부 체험단 플랫폼은 태그 칸의 키워드도 횟수에 들어가요.'
-        : '태그 칸에 넣은 태그는 복사할 때 따라오지 않아요. 넣었다면 적어 주세요.']);
+      '태그 칸에 넣은 태그를 적어 주세요.']);
   }
   if (!out.length) return null;
   const err = h('p', { class: 'field-err', id: 'needs-err', role: 'alert' });
@@ -1501,17 +1422,10 @@ function needs() {
     if ($('need-map')) S.extra.map = $('need-map').value === '' ? null : $('need-map').value === 'true';
     if ($('need-tags')) S.extra.tags = $('need-tags').value;
     for (const c of S.doc.conditions) {
-      const free = $(`need-free-${c.id}`), min = $(`need-min-${c.id}`);
+      const free = $(`need-free-${c.id}`);
       if (free) {
         c.params.keywords = free.value.split(',').map(s => s.trim()).filter(Boolean);
-        S.edits[sig(c)] = { ...(S.edits[sig(c)] || {}), keywords: c.params.keywords };
-      }
-      if (min && min.value.trim() !== '') {
-        const n = Number(min.value);
-        if (!Number.isInteger(n) || n < 0) { err.textContent = '가이드 숫자는 0 이상의 숫자로 적어 주세요.'; return; }
-        c.params.min = n;
-        delete c.params.needs_review;                    // 숫자를 확인했으면 표시를 지워요
-        S.edits[sig(c)] = { ...(S.edits[sig(c)] || {}), min: n };
+        S.edits[sig(c)] = { keywords: c.params.keywords };
       }
     }
     check();
@@ -1521,51 +1435,23 @@ function needs() {
     h('div', { class: 'needs-fields' }, out.map(([id, name, input, help]) => h('div', { class: 'need' },
       h('label', { for: id, text: name }), input, h('p', { class: 'hint', text: help })))),
     err,
-    button('다시 확인', 'quiet', apply, { id: 'recheck' }));
+    button('다시 점검', 'quiet', apply, { id: 'recheck' }));
 }
 
-function conditionsList(formLine) {
-  const d = S.doc;                                       // 지금 조건 (예시 모드의 결과는 처음 조건으로 미리 계산한 값이라 S.res.doc과 다를 수 있어요)
-  // 가이드 형식 줄과 바꾸기는 여기에 있어요 (2026-12-06. 전에는 결과 머리). 바꾸기를 누르면 이 칸을 펼친 채로 다시 그려요
-  return h('details', { class: 'fold', id: 'conds-list', open: S.picking },
+function conditionsList() {
+  const d = S.doc;
+  return h('details', { class: 'fold', id: 'conds-list' },
     h('summary', { text: `가이드 항목 ${d.conditions.length}개` }),
-    formLine,
-    h('p', { class: 'hint', text: '항목이 아닌 줄은 빼고 다시 확인할 수 있어요.' }),
     h('ol', { class: 'conds' }, d.conditions.map(c => h('li', { class: 'cond', 'data-id': c.id },
-      h('span', { class: 'kind', text: c.params.unverified ? '자동 확인 어려움' : TYPE[c.type] || c.type }),
-      h('strong', { text: c.params.unverified ? `${c.label}. ${c.params.question}` : c.label }),
+      h('span', { class: 'kind', text: c.params.unverified ? '직접 확인할 것' : TYPE[c.type] || c.type }),
+      h('strong', { text: c.label }),
       c.guide_quote.text ? h('q', { class: 'quote', text: c.guide_quote.text }) : null,
-      (c.extra_quotes || []).map(x => h('q', { class: 'quote quote-more', text: x.text })),
-      button('이 항목 빼기', 'link', () => {
-        removeCondition(c);
-        check();
-      }, { 'data-remove': c.id })))),
-    S.removed.length ? h('p', { class: 'undo' }, `뺀 항목 ${S.removed.length}개. `,
-      button('되돌리기', 'link', () => {
-        const order = S.original.conditions.map(c => c.id);
-        for (const c of S.removed) S.gone.delete(sig(c));
-        S.doc.conditions.push(...S.removed.splice(0));
-        S.doc.conditions.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-        check();
-      }, { id: 'undo' })) : null);
-}
-
-// AI가 읽은 항목을 코드가 가이드에서 확인하지 못한 것(params.unverified)은 한 카드로 묶어요.
-// 결과가 아니라서 "결과가 이상해요"를 두지 않아요. 무엇을 볼지는 서버가 항목마다 준 설명 그대로예요 (2026-12-08. 전에는 고정 문구 하나였어요).
-// 하나면 카드의 한 줄이 그 설명이고, 여럿이면 자세히에 항목마다 설명과 가이드 문장(못 찾았으면 그렇다고)을 보여 줘요
-function unreadCard(items, doc) {
-  const quoteOf = r => String(((doc.conditions.find(c => c.id === r.condition_id) || {}).guide_quote || {}).text || '').trim();
-  const r = { condition_id: 'unread', status: 'hold', label: `가이드에서 읽지 못한 부분 ${items.length}개`,
-    note: items.length === 1 ? items[0][1].note : '자세히에 항목마다 볼 것을 적었어요.', draft_spans: [] };
-  return noteCard('condition', r, { cls: 'note-card look',
-    foot: h('ul', { class: 'unread-quotes', id: 'unread-quotes' }, items.map(([, x]) => h('li', {}, x.note,
-      ' ', quoteOf(x) ? h('q', { class: 'quote', text: quoteOf(x) }) : h('small', { text: '가이드에서 위치를 찾지 못했어요' })))) });
+      (c.extra_quotes || []).map(x => h('q', { class: 'quote quote-more', text: x.text }))))));
 }
 
 // 고칠 것: 같은 종류 카드가 2개 넘으면 한 카드로 묶어요 (예: 본문 키워드 2가지). 하나하나는 그 안에 작게.
-// 직접 볼 것 (2026-12-05): 같은 말(앞 문장)을 하는 카드끼리 묶어요. 그 말은 한 번만 쓰고, 항목 이름은 하나하나 그대로 둬요.
-// 카드는 모두 접혀 있어요: 항목 이름과 한 줄만 먼저 보이고 누르면 펼쳐져요
-const GROUP_NAME = { photo_count: '사진 내용', judgment: '직접 볼 내용', keyword_count: '본문 키워드', title_keyword: '제목 키워드',
+// 나머지 묶음: 같은 말을 하는 카드끼리 묶어요. 그 말은 한 번만 쓰고, 항목 이름은 하나하나 그대로 둬요
+const GROUP_NAME = { photo_count: '사진 내용', judgment: '글 내용', keyword_count: '본문 키워드', title_keyword: '제목 키워드',
   hashtag: '태그', required_phrase: '꼭 넣을 문구', banned_terms: '쓰면 안 되는 말', exact_phrase: '이름 표기', link: '링크' };
 function grouped(entries, section) {           // entries: [{ kind, r, n }]
   const typeOf = e => (e.kind === 'condition' ? (S.doc.conditions.find(c => c.id === e.r.condition_id) || {}).type : null);
@@ -1577,25 +1463,20 @@ function grouped(entries, section) {           // entries: [{ kind, r, n }]
     if (t) byType.set(t, list);
     lists.push(list);
   }
-  const cls = section === 'fix' ? 'note-card' : 'note-card look';
-  if (section === 'look') return sameNote(entries).map(list => {
-    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n, cls, fold: true });
-    const say = splitNote(list[0].r.note).head[0] || list[0].r.label;
-    const exact = list.every(e => (splitNote(e.r.note).head[0] || e.r.label) === say);
-    return h('li', { class: `${cls} group same-note hold` },
+  if (section !== 'fix') return sameNote(entries).map(list => {
+    if (list.length === 1) return card(list[0].kind, list[0].r, { cls: 'note-card look' });
+    return h('li', { class: 'note-card look group same-note hold' },
       h('div', { class: 'card-main' }, h('div', { class: 'card-text' },
-        h('span', { class: 'label', text: `${list.length}개 · ${list.map(e => e.r.label).join(', ')}` }), h('strong', { class: 'say', text: say }))),
-      h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card', fold: true, plain: exact }))));
+        h('span', { class: 'label', text: `${list.length}개` }), h('strong', { class: 'say', text: noteOf(list[0].r) }))),
+      h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { cls: 'sub-card', plain: true }))));
   });
   return lists.map(list => {
-    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n, whole: section === 'fix', cls, fold: true });
+    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n, whole: true });
     const type = typeOf(list[0]);
     const name = GROUP_NAME[type] || TYPE[type] || '항목';
-    const say = section === 'fix' ? `${name} ${list.length}개를 고쳐 주세요` : `${name} ${list.length}개는 직접 확인해 주세요`;
-    return h('li', { class: `${cls} group ${section === 'fix' ? 'missing' : 'hold'}`, 'data-group': type },
-      h('div', { class: 'card-main' }, h('div', { class: 'card-text' },
-        h('span', { class: 'label', text: `${name} ${list.length}개` }), h('strong', { class: 'say', text: say }))),
-      h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card', fold: true }))));
+    return h('li', { class: 'note-card group missing', 'data-group': type },
+      h('div', { class: 'card-main' }, h('div', { class: 'card-text' }, h('strong', { class: 'say', text: `${name} ${list.length}개를 고쳐 주세요` }))),
+      h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card' }))));
   });
 }
 
@@ -1603,47 +1484,25 @@ function viewResult() {
   const { exact, doc, request } = S.res;
   const { inside, outside } = allItems();
   const notes = fixNotes();
-  const holds = inside.filter(([, r]) => r.status === 'hold').sort((a, b) => (a[0] === 'principle') - (b[0] === 'principle'));
-  const unverified = new Set(doc.conditions.filter(c => (c.params || {}).unverified).map(c => c.id));
-  const unread = holds.filter(([kind, r]) => kind === 'condition' && unverified.has(r.condition_id));
-  // 네 묶음 (2026-12-08 카티 결정, results.js의 checkGroup): 사진 조건과 우리 기준 알림을 직접 확인할 것에서 따로 모아요. 서버 값은 그대로예요
-  const rest = holds.filter(x => !unread.includes(x));
-  const photoHolds = rest.filter(([, r]) => checkGroup(r, doc.conditions) === 'photo');
-  const polish = rest.filter(([, r]) => checkGroup(r, doc.conditions) === 'polish');
-  const look = rest.filter(x => !photoHolds.includes(x) && !polish.includes(x));
-  const lookCount = look.length + (unread.length ? 1 : 0);
+  // 묶음은 서버가 항목마다 준 값 그대로예요 (results.js의 groupOf). 가이드 항목이 기본 점검보다 먼저예요
+  const of = name => inside.filter(([, r]) => groupOf(r) === name).map(([kind, r]) => ({ kind, r }));
+  const photoHolds = of('photo'), look = of('look'), advised = of('advice');
   const pasted = pasteLine(S.info);
-  const kept = inside.filter(([, r]) => r.status === 'kept');
+  const kept = of('kept');
   const picked = S.selected && inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
-  const asked = qualitative(doc).length;
-  const formName = S.form ? FORMS[S.form] : '일반';
-  // 관련 항목 카드가 있는 팁은 그 카드 밑에. 없는 팁만 아래 "더 잘 쓰는 팁"으로
+  // 관련 항목 카드가 있는 팁은 그 카드 밑에. 없는 팁과 검색 조언은 "조언"에 같이 있어요 (2026-12-13)
   const shown = new Set(inside.filter(([kind]) => kind === 'condition').map(([, r]) => r.condition_id));
   const numbered = shownTips().map((t, i) => [t, i]);
-  const loose = numbered.filter(([t]) => !isAdvice(t) && (!t.condition_id || !shown.has(t.condition_id)));
-  const advice = numbered.filter(([t]) => isAdvice(t));
-  const pickForm = h('select', { id: 'form-pick', 'aria-label': '가이드 형식' },
-    FORM_CHOICES.map(([value, text]) => h('option', { value, text: `${text} 가이드` })));
-  pickForm.value = S.form || 'general';
-  const copyBtn = button('문구 복사', 'quiet', () => copyText(DISCLOSURE_EXAMPLE, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
-  // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
-  const formLine = [
-    h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
-      // 다시 그리면 위에서 펼쳐 둔 카드가 접혀서 자리가 밀려요. 누른 단추를 다시 보이게 하고 초점을 돌려줘요 (2026-12-06)
-      button('바꾸기', 'link', () => {
-        S.picking = !S.picking;
-        render();
-        const btn = document.getElementById('change-form');
-        if (btn) { btn.scrollIntoView({ block: 'center' }); btn.focus(); }
-      }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
-    S.picking ? h('div', { class: 'form-pick' }, pickForm,
-      button('이 형식으로 다시 읽기', 'quiet', () => {
-        S.formPick = pickForm.value;
-        S.readGuide = null;                            // 같은 가이드라도 고른 형식으로 다시 읽어요
-        start();
-      }, { id: 'reread' })) : null];
-  // 낚시성 제목·썸네일과 유행 키워드는 판정하지 않고 안내 한 줄만 (2026-12-02 밤). 직접 볼 것 칸의 마지막 줄이에요 (2026-12-06. 칸이 없으면 그 자리에)
-  const bait = h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' });
+  const titles = numbered.filter(([t]) => t.kind === 'title_pick');
+  const loose = numbered.filter(([t]) => t.kind !== 'title_pick' && (isAdvice(t) || !t.condition_id || !shown.has(t.condition_id)));
+  const adviceCount = advised.length + loose.length;
+  const guideCounts = S.doc.conditions.some(c => c.countable && c.type === 'keyword_count' && (c.params || {}).min > 0);
+  const phrase = shownResult().disclosure_example || DISCLOSURE_EXAMPLE;      // 가이드가 문구를 정했으면 그 문구 (서버가 골라요)
+  const copyBtn = button('문구 복사', 'quiet', () => copyText(phrase, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
+  // 낚시성 제목·썸네일은 판정하지 않고 항목 하나로만 알려요 (2026-12-02 밤)
+  const bait = h('li', { class: 'note-card look hold', id: 'bait-line' }, h('div', { class: 'card-main' }, h('span', { class: 'card-text' },
+    h('span', { class: 'label', text: '제목과 대표 사진' }), h('strong', { class: 'say', text: '글 내용과 맞는지 직접 확인해 주세요' }))));
+  const lookCount = look.length + 1;
   // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
   const again = async () => {
     S.error = null;
@@ -1652,13 +1511,13 @@ function viewResult() {
     return why ? fail(why, 'draft') : start();
   };
   const sums = [`고칠 것 ${notes.length}개`, photoHolds.length ? `사진에서 확인할 것 ${photoHolds.length}개` : null, `직접 확인할 것 ${lookCount}개`,
-    polish.length ? `더 다듬기 ${polish.length}개` : null, `잘 지킨 것 ${kept.length}개`].filter(Boolean);
-  // 요약 숫자가 칩이에요 (2026-12-07 카티 결정): 누르면 그 묶음만 보여요. 처음에는 고칠 것이에요. 글 아래에 있던 것은 "가이드·키워드"에 있어요
-  // 사진에서 확인할 것과 더 다듬기는 0이면 칩이 없어요 (2026-12-08. 확장 패널이 좁아요)
+    adviceCount ? `조언 ${adviceCount}개` : null, `잘 지킨 것 ${kept.length}개`].filter(Boolean);
+  // 요약 숫자가 칩이에요 (2026-12-07 카티 결정): 누르면 그 묶음만 보여요. 처음에는 고칠 것이에요. 글 아래에 있던 것은 "가이드"에 있어요
+  // 사진에서 확인할 것과 조언은 0이면 칩이 없어요 (2026-12-08. 확장 패널이 좁아요)
   const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
     photoHolds.length ? { id: 'photo-check', label: `사진에서 확인할 것 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
-    polish.length ? { id: 'polish', label: `더 다듬기 ${polish.length}` } : null,
-    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드·키워드' }].filter(Boolean);
+    adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null,
+    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
   const tabs = groupChips('result', '결과 묶음', chips);
 
   return [
@@ -1668,86 +1527,76 @@ function viewResult() {
       pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted })),
     banTop(),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
-      '예시 모드라서 미리 계산해 둔 결과예요. 붙여 넣은 글과 고친 숫자는 서버에 연결하면 반영돼요.' }),
+      '체험용 예시예요.' }),
     S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',
-      text: '가이드의 나머지를 읽고 있어요. 먼저 읽은 항목의 결과부터 보여 드려요.' }),
+      text: '가이드를 마저 읽고 있어요.' }),
     S.aiState === 'failed' && h('div', { class: 'banner', id: 'ai-failed', role: 'alert' },
-      h('p', { text: `가이드의 나머지를 읽지 못했어요. ${S.aiMsg} 먼저 읽은 결과는 그대로예요.` }),
+      h('p', { text: `가이드를 끝까지 읽지 못했어요. ${S.aiMsg}` }),
       button('다시 시도', 'quiet', () => readRest(), { id: 'retry-ai' })),
     S.aiState === 'done' && S.aiMsg && h('p', { class: 'banner', id: 'ai-msg', role: 'status', text: S.aiMsg }),
     // 결과 전체에 대한 서버의 안내 (점검 결과의 notices. 예: 줄바꿈과 사진 정보가 빠진 붙여넣기). 안내가 없으면 아무것도 안 보여요
     (shownResult().notices || []).map(n => h('p', { class: 'banner notice', 'data-notice': n.kind, role: 'status', text: n.note })),
     S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
-      text: `세기 어려운 항목 ${asked}개를 AI로 확인하는 중이에요. 지금은 자동으로 센 결과예요.` }),
-    S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 자동으로 센 결과는 그대로예요.` }),
-    S.photo.state === 'running' && h('p', { class: 'banner reading', id: 'photo-status', role: 'status', text: '사진 확인 중… 화면이 잠깐 움직여요' }),
+      text: '세부 항목을 확인하고 있어요.' }),
+    S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: S.judgeMsg }),
+    S.photo.state === 'running' && h('p', { class: 'banner reading', id: 'photo-status', role: 'status', text: '사진을 확인하고 있어요. 화면이 잠깐 움직여요.' }),
     S.photo.state === 'need-icon' && h('p', { class: 'banner', id: 'photo-hint', role: 'status', text: PHOTO_HINT }),
-    S.photo.state === 'failed' && h('p', { class: 'banner', id: 'photo-msg', role: 'status', text: '사진은 확인하지 못했어요' }),
+    S.photo.state === 'failed' && h('p', { class: 'banner', id: 'photo-msg', role: 'status', text: '사진을 확인하지 못했어요.' }),
     S.photo.state === 'done' && (S.photo.skipped || []).length ? h('p', { class: 'banner', id: 'photo-skipped', role: 'status',
-      text: `${S.photo.skipped.join('·')}번째 그림은 못 봤어요. 나머지 사진만 확인했어요.` }) : null,
+      text: `${S.photo.skipped.join('·')}번째 그림은 확인하지 못했어요.` }) : null,
     // 사진이 많으면 앞의 40장만 봐요 (extension/capture.js의 LIMITS.pictures). 빠진 사진이 있다고 알려요
     S.photo.state === 'done' && S.photo.cut ? h('p', { class: 'banner', id: 'photo-cut', role: 'status', text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` }) : null,
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
       // 오른쪽 칸 (2026-12-07 카티 결정): 칩 → 정확히 보려면 알려 주세요 → 고른 묶음 하나. PC에서는 긴 글을 내려도 따라와요(sticky).
       // 좁은 화면과 확장에서는 "알려 주세요"가 고른 묶음 아래예요: 칩 바로 밑에 고칠 것이 보이게요
-      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 더 다듬기 / 추천(글 방향, 검색 조언, 제목) / 잘 지킨 것 / 가이드·키워드(글 아래에 있던 것)
+      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 조언(우리 숫자로 본 알림, 검색 조언, 팁) / 추천 / 잘 지킨 것 / 가이드(글 아래에 있던 것)
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
         tabs,
         matchMedia(STACKED).matches ? null : needs(),
         groupPanel('result', 'fix', h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
-          notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
-            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 남은 묶음만 확인해 주세요.' }))),
+          notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
+            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요.' }))),
         photoHolds.length ? groupPanel('result', 'photo-check', h('section', { class: 'side-group', id: 'photo-check-list', 'aria-labelledby': 'photo-check-title' },
           h('h2', { id: 'photo-check-title', text: `사진에서 확인할 것 ${photoHolds.length}개` }),
-          h('p', { class: 'hint', text: '사진을 보고 가이드대로 찍었는지 확인해 주세요.' }),
-          h('ol', { class: 'notes', id: 'photo-check' }, grouped(photoHolds.map(([kind, r]) => ({ kind, r, n: null })), 'look')))) : null,
+          h('ol', { class: 'notes', id: 'photo-check' }, grouped(photoHolds, 'look')))) : null,
         groupPanel('result', 'look', h('section', { class: 'side-group look-fold', id: 'look-fold', 'aria-labelledby': 'look-title' },
           h('h2', { id: 'look-title', text: `직접 확인할 것 ${lookCount}개` }),
-          lookCount ? [h('p', { class: 'hint', text: '자동으로 판단하기 어려운 것이에요.' }),
-            h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
-              unread.length ? unreadCard(unread, doc) : null))] : null, bait)),
-        polish.length ? groupPanel('result', 'polish', h('section', { class: 'side-group', id: 'polish-list', 'aria-labelledby': 'polish-title' },
-          h('h2', { id: 'polish-title', text: `더 다듬기 ${polish.length}개` }),
-          h('p', { class: 'hint', text: '가이드 항목이 아니에요. 우리 기준으로 본 참고예요.' }),
-          h('ol', { class: 'notes', id: 'polish' }, grouped(polish.map(([kind, r]) => ({ kind, r, n: null })), 'look')))) : null,
+          h('ol', { class: 'notes', id: 'look' }, grouped(look, 'look'), bait))),
+        adviceCount ? groupPanel('result', 'advice', h('section', { class: 'side-group', id: 'advice-list', 'aria-labelledby': 'advice-list-title' },
+          h('h2', { id: 'advice-list-title', text: `조언 ${adviceCount}개` }),
+          advised.length ? h('ol', { class: 'notes', id: 'advice' }, grouped(advised, 'look')) : null,
+          loose.length ? h('ul', { class: 'tip-list', id: 'tips' }, loose.map(([t, i]) => tipItem(t, i, openTip, applySuggest))) : null)) : null,
         groupPanel('result', 'rec', (r => r && readerCard(r))(aiReader()),
-          h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
-            h('h2', { id: 'recommend-title', text: '추천' }),
-            adviceGroups(advice, openTip, applySuggest, aiTitle()))),
+          titles.length ? h('section', { class: 'side-group recommend', id: 'recommend' }, titleAdvice(titles, openTip, applySuggest, aiTitle())) : null),
         groupPanel('result', 'kept', h('section', { class: 'side-group', id: 'kept-list', 'aria-labelledby': 'kept-title' },
           h('h2', { id: 'kept-title', text: `잘 지킨 것 ${kept.length}개` }),
-          kept.length ? h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
-            list => list.map(e => card(e.kind, e.r, { cls: 'row' })))) : null)),
+          kept.length ? h('ol', { class: 'rows', id: 'kept' }, keptRows(kept, e => card(e.kind, e.r, { cls: 'row' }))) : null)),
         groupPanel('result', 'guide',
-          looseTips(loose, openTip),
-          keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
+          guideCounts ? null : keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
             !S.extra.mineSet && !guideHasWords() ? productNow().trim() : ''),
           outside.length ? h('details', { class: 'fold', id: 'outside-list' },
             h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
-            h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
             h('ul', { class: 'rows', id: 'outside' }, outside.map(r => h('li', { class: 'row plain' },
-              h('strong', { class: 'label', text: r.label }), h('span', { class: 'line', text: r.note }))))) : null,
-          conditionsList(formLine),
+              h('span', { class: 'line', text: r.note }))))) : null,
+          conditionsList(),
           h('details', { class: 'fold', id: 'disclosure' },
             h('summary', { text: '협찬 문구 예시' }),
-            h('p', { class: 'example-text', id: 'disclosure-example', text: DISCLOSURE_EXAMPLE }),
-            h('p', { class: 'hint', text: '정해진 예시 문구예요. 가이드가 문구를 따로 정했다면 가이드 문구를 쓰세요.' }),
-            copyBtn),
-          keywordLinks(doc)),
+            h('p', { class: 'example-text', id: 'disclosure-example', text: phrase }),
+            copyBtn)),
         matchMedia(STACKED).matches ? needs() : null)),
     pickBar(),
     // 아래 막대 (2026-12-07): 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
     h('div', { class: 'bar result-bar', id: 'result-bar' },
-      // 좁은 화면에서는 "다시 확인"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
-      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 확인'),
+      // 좁은 화면에서는 "다시 점검"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
+      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 점검'),
       // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
       h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),
-      button('새로 확인하기', 'quiet', () => {
+      button('새로 점검', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null, campaign: null, draftStale: false,
-          aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
+          aiState: 'idle', aiMsg: '', edits: {},
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
           photo: { state: 'idle' }, photoDone: null });
         show('input', 'page-title');

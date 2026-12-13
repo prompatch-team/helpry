@@ -3,7 +3,7 @@
 - 보내는 것: 정성 조건의 물음과, 원고 전체 또는 관련 문단만(PROMPATCH_JUDGE_SCOPE=full|related, 기본 full).
 - 받은 판단은 그대로 믿지 않아요. 보낸 조건 id만 받고, 근거 문장(quote)은 원고에 실제로 있는지 코드로 확인해요.
   근거가 원고에 없으면 판단 보류로 바꿔요.
-- 결과는 점검 결과(check-result 0.4)의 results 항목 모양이에요. note는 "AI 참고"으로 시작해요.
+- 결과는 점검 결과(check-result)의 results 항목 모양이에요. note는 AI가 본 까닭이에요.
 - 여기의 status는 AI가 본 판단 그대로예요. 화면에 나갈 때는 서버가 늘 직접 볼 것(hold)으로 바꾸고 AI의 판단은 설명에만 남겨요
   (apps/api/server.py의 as_reference. AI 답만으로 잘 지킨 것·고칠 것이 되지 않아요. 2026-12-01).
 - 사진을 봐야 아는 조건(params.about: "photo")은 묻지 않아요. 사진 확인(packages/extractor/photos.py)이 봐요.
@@ -15,6 +15,7 @@ import json
 import os
 import re
 
+from packages.checker import phrases
 from . import client
 from .extract import _flat, find_quote, is_penalty, model_name
 
@@ -22,7 +23,6 @@ SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
 MAX_REASON = 120
 RELATED_TOP = 3                                  # related: 조건마다 고르는 문단 수
-AI_NOTE = "AI 참고"
 
 SYSTEM_PROMPT = """너는 체험단 블로그 원고가 광고주 가이드의 "셀 수 없는 조건"을 지켰는지 살피는 검토자야.
 
@@ -59,7 +59,9 @@ OUTPUT_SCHEMA = {
 
 
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
-EXAMPLE_REASON = "근거가 [예시] 문장이에요. 내 경험으로 바꾼 뒤 다시 봐 주세요"
+CHECK_YOURSELF = "직접 확인해 주세요"
+NO_QUOTE = "내 글에서 이 내용을 못 찾았어요. 직접 확인해 주세요"
+EXAMPLE_REASON = "근거가 [예시] 문장이에요. 내 경험으로 바꾼 뒤 다시 점검해 주세요"
 
 
 def qualitative(conditions: dict) -> list[dict]:
@@ -68,7 +70,7 @@ def qualitative(conditions: dict) -> list[dict]:
     out = []
     for c in conditions.get("conditions") or []:
         params = c.get("params") or {}
-        if c.get("countable") or c.get("type") in NOT_FROM_DRAFT or params.get("unverified") or is_penalty(c):
+        if c.get("countable") or c.get("type") in NOT_FROM_DRAFT or params.get("unverified") or is_penalty(c) or phrases.conflicts(c):
             continue
         if c.get("type") == "photo_count" or params.get("about") == "photo":   # 사진에 무엇이 찍혔는지, 사진의 분위기는 글로 알 수 없어요
             continue
@@ -175,7 +177,7 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
         if quote:
             at = find_quote(draft_text, quote)
             if at is None:
-                status, reason = "hold", "근거 문장을 내 글에서 못 찾았어요. 글을 보고 직접 확인해 주세요"
+                status, reason = "hold", NO_QUOTE
                 info["unsupported"] += 1
             else:
                 spans = [{"start": at[0], "end": at[1]}]
@@ -184,6 +186,6 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                     # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32)
                     status, reason = "hold", EXAMPLE_REASON
         out[c["id"]] = {"condition_id": c["id"], "label": c["label"], "status": status, "expected": None,
-                        "actual": None, "unit": None, "note": f"{AI_NOTE}: {reason}" if reason else AI_NOTE,
+                        "actual": None, "unit": None, "note": reason or CHECK_YOURSELF,
                         "draft_spans": spans}
     return [out[c["id"]] for c in conds if c["id"] in out], info

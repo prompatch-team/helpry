@@ -1918,7 +1918,23 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     doc["campaign_type"] = check_campaign_type(guide, raw.get("campaign_type") if isinstance(raw, dict) else None)
     doc["ai_ban"] = ai_ban(guide, kept)    # 생성형 AI 금지: 가이드 문장과 AI가 뽑은 항목 가운데 하나라도 금지면 금지 (판단은 여기 한 곳)
     doc["conditions"] = kept
+    if not has_length(doc):
+        doc["suggested_chars"] = suggested(raw.get("suggested_chars") if isinstance(raw, dict) else None)
     return doc, dropped
+
+
+CHARS_LEAST, CHARS_MOST, CHARS_DEFAULT = 800, 3000, 1000      # 가이드에 글자 수가 없을 때 AI가 정한 길이의 범위와, 못 받았을 때의 길이 (우리 기준. 공백 빼고)
+
+
+def has_length(doc: dict) -> bool:
+    """가이드가 글자 수를 정했는지 (셀 수 있는 글자 수 항목에 min이나 max가 있는지)."""
+    return any(c.get("type") == "length" and c.get("countable") is not False and any(isinstance((c.get("params") or {}).get(k), int) for k in ("min", "max"))
+               for c in doc.get("conditions") or [])
+
+
+def suggested(n) -> int:
+    """AI가 정한 글 길이 (2026-12-13 카티 결정). 조건이 아니라서 점검은 보지 않아요. 코드는 범위만 봐요."""
+    return min(max(n, CHARS_LEAST), CHARS_MOST) if isinstance(n, int) and not isinstance(n, bool) and n > 0 else CHARS_DEFAULT
 
 
 def drop_counts(dropped: list[dict]) -> dict[str, int]:

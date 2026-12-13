@@ -124,6 +124,17 @@ class Assembly(unittest.TestCase):
             if kind == "기자단":
                 self.assertEqual(side(out, "shape")["side"], "criteria")
 
+    def test_food_and_cafe_visits_get_a_practical_info_part_before_the_location(self):
+        """#292 (2026-12-13 카티 결정): 가서 쓰는 음식점·카페 글 꼴에 가격·메뉴판·영업시간·주차 자리가 있어요. 위치·가는 길보다 앞이에요.
+        받아서 쓰는 글과 다른 업종에는 없어요."""
+        for product, time in itertools.product(("해오름 백반", "솔방울 베이커리 카페"), ("now", "save")):
+            parts = [b["part"] for b in decide(conds(1000, 10), product=product, ai={"time": time, "time_quote": "예약제로만 받아요"})["layout"]]
+            self.assertEqual(parts.count(pr.PRACTICAL), 1, (product, time))
+            where = next(p for p in ("위치", "가는 길") if p in parts)
+            self.assertLess(parts.index(pr.PRACTICAL), parts.index(where), (product, time))
+        for product, meet in (("해오름 백반", "ship"), ("바람결 건조대", "visit"), ("이슬결 수분크림", "visit")):
+            self.assertNotIn(pr.PRACTICAL, [b["part"] for b in decide(conds(1000, 10), product=product, meet=meet)["layout"]], (product, meet))
+
     def test_locked_order_gives_no_block_order(self):
         out = decide(conds(1200, 12), locked={"order": True, "cover": True})
         self.assertEqual(out["layout"], [])

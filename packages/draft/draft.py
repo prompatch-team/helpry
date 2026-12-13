@@ -428,7 +428,7 @@ def named(conditions: dict, product: str | None) -> dict:
 # 다른 문단의 "AirWave"와 섞였어요 (지어낸 가이드 4개로 다듬기 20번 가운데 9번. 지시문으로는 줄지 않았어요).
 # 메모에 있는 한글 말이 블로거가 확인한 영어 이름과 소리가 같으면 초안에서 그 말을 영어 이름으로 바꿔요.
 # 소리는 닿소리 무리로만 견줘요 ("듀이랩"과 "DEWY LAB"은 둘 다 T-L-P). 홀소리, 소리 안 나는 r·h·gh, 겹친 소리는 빼요.
-# ponytail: 거친 소리 견주기예요. 글자를 하나씩 읽는 이름("코스알엑스"), 소리가 넷보다 적은데 뒤에 제품 낱말이 없는 것("에어웨이브는", "올리브영에서")은 못 찾아요.
+# ponytail: 거친 소리 견주기예요. 글자를 하나씩 읽는 이름("엔브이엑스"), 소리가 넷보다 적은데 뒤에 제품 낱말이 없는 것("에어웨이브는", "민트에서")은 못 찾아요.
 # 메모에 있는 말만 봐서, 소리가 우연히 같은 보통 말("Sunset"과 "순서대로")은 그 말이 메모에 있을 때만 바뀌어요
 SOUND_INIT = "KKNTTLMPPSS_SSSKTP_"                  # ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ (ㅇ·ㅎ은 소리 없음)
 SOUND_W = {9, 10, 11, 14, 15, 16}                    # ㅘㅙㅚㅝㅞㅟ
@@ -473,7 +473,7 @@ NAME_SOUNDS = 4          # 소리가 이만큼 있는 이름은 그 말만으로
 
 
 def name_spellings(product: str | None, memo: str | None) -> dict[str, str]:
-    """메모에서 확인한 영어 이름을 한글로 적은 말 → 영어 이름. 온 낱말만 봐요 (끝 낱말은 조사를 떼고: "스타벅스에서").
+    """메모에서 확인한 영어 이름을 한글로 적은 말 → 영어 이름. 온 낱말만 봐요 (끝 낱말은 조사를 떼고: "문라이트에서").
     한글 낱말 수는 영어 낱말 수까지예요 ("Noeul Table"은 "노을 테이블"까지, "Moonlight"은 한 낱말)."""
     found: dict[str, str] = {}
     kinds = re.findall(r"[가-힣]{2,}", product or "")                       # "AirWave 무선 청소기"의 "무선", "청소기"
@@ -494,19 +494,46 @@ def name_spellings(product: str | None, memo: str | None) -> dict[str, str]:
     return found
 
 
-def same_name(draft: dict, product: str | None, memo: str | None) -> int:
-    """초안 본문에서 메모의 한글 표기를 확인한 영어 이름으로 바꿔요 (띄어쓰기만 다른 것도). 바꾼 수를 돌려줘요."""
+def guide_wording(conditions: dict | None) -> list[str]:
+    """가이드가 글자 그대로 쓰라고 한 말: 키워드, 꼭 넣을 문구, 정한 표기. 막은 말(금지어, 쓰면 안 되는 표기)은 넣지 않아요."""
+    out = []
+    for c in (conditions or {}).get("conditions") or []:
+        p, kind = c.get("params") or {}, c.get("type")
+        if kind in ("keyword_count", "title_keyword"):
+            out += p.get("keywords") or []
+        elif kind in ("required_phrase", "exact_phrase"):
+            out.append(p.get("phrase" if kind == "required_phrase" else "allowed"))
+    return [w for w in out if isinstance(w, str) and w.strip()]
+
+
+def swap_outside(pattern: re.Pattern, to, text: str, keep: list[str]) -> tuple[str, int]:
+    """keep(가이드가 정한 말)이 있는 자리는 두고 나머지만 바꿔요. (바꾼 글, 바꾼 수).
+    키워드 글자가 바뀌면 횟수가 줄어서, 다듬은 초안을 통째로 버렸어요 (키워드 "에어웨이브 청소기", 2026-12-14)."""
+    spots = [(s, s + len(w)) for w in keep for s in rules.find_all(text, w)]
+    changed = 0
+
+    def swap(m: re.Match) -> str:
+        nonlocal changed
+        new = m.group(0) if any(m.start() < b and a < m.end() for a, b in spots) else to(m)
+        changed += new != m.group(0)
+        return new
+    return pattern.sub(swap, text), changed
+
+
+def same_name(draft: dict, product: str | None, memo: str | None, conditions: dict | None = None) -> int:
+    """초안 본문에서 메모의 한글 표기를 확인한 영어 이름으로 바꿔요 (띄어쓰기만 다른 것도). 바꾼 수를 돌려줘요.
+    가이드가 정한 말 안의 한글 이름은 그대로 둬요."""
     spellings = name_spellings(product, memo)
     if not spellings:
         return 0
     pattern = re.compile("|".join(" ?".join(s.replace(" ", "")) for s in sorted(spellings, key=len, reverse=True)))      # 한글만이라 이스케이프가 필요 없어요
     to_name = {s.replace(" ", ""): n for s, n in spellings.items()}
-    changed = 0
+    keep, changed = guide_wording(conditions), 0
     for b in draft.get("blocks") or []:
         if b.get("kind") != "text" or b.get("fixed"):
             continue
         for p in b.get("parts") or []:
-            text, n = pattern.subn(lambda m: to_name[m.group(0).replace(" ", "")], p["text"])
+            text, n = swap_outside(pattern, lambda m: to_name[m.group(0).replace(" ", "")], p["text"], keep)
             if n:
                 p["text"], changed = text, changed + n
         b["text"] = " ".join(p["text"] for p in b["parts"]) if b.get("parts") else b["text"]
@@ -2706,7 +2733,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
     last_feelings = one_feeling(tidied, conditions, cut)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
-    last_names = same_name(tidied, product, memo)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
+    last_names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")

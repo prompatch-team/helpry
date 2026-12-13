@@ -111,7 +111,15 @@ const Draft = (() => {
 
   // 초안을 점검한 결과와, 고르거나 고친 제목을 다시 본 결과(title_left)를 한 목록으로 봐요.
   // 고칠 것은 이 화면에 두지 않아요. "이 초안으로 점검"에서 보여 줘요 (2026-12-13 카티 결정). 방금 고친 제목에서 걸린 것은 여기서만 알 수 있어서 직접 확인할 것에 둬요
-  const leftOf = d => [...((d && d.left) || []), ...((d && d.title_left) || []).map(x => ({ ...x, group: 'look' }))];
+  // 제목을 바꿨으면(title_left가 있으면) 처음 제목을 본 줄(about: title)은 빼고 다시 본 것을 보여 줘요 (2026-12-13 카티 결정: 글자 수가 처음 제목의 것으로 남았어요).
+  // 본문에 없는 낱말(words)이 바꾼 제목에도 남아 있으면 그 줄은 그대로 둬요. 표시가 없던 옛 초안은 이름으로 알아봐요
+  function leftOf(d) {
+    const left = (d && d.left) || [], now = d && d.title_left;
+    if (!now) return left;
+    const flat = s => s.replace(/\s/g, ''), title = flat(titleNow(d).text);
+    const old = x => (x.about === 'title' || x.label === '제목 길이') && !(x.words || []).some(w => title.includes(flat(w)));
+    return [...left.filter(x => !old(x)), ...now.map(x => ({ ...x, group: x.group || 'look' }))];
+  }
   // 서버에 보낼 초안 요청 (contracts/draft-request 0.9: 말투 카드와, 메모로 다듬을 때만 memo·previous)
   const requestOf = (card, more = {}) => ({ version: '0.9', style_card: card || null, ...more });
 
@@ -368,13 +376,14 @@ const Draft = (() => {
   }
 
   // 제목 다시 점검 (2026-12-06 밤 카티 결정): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 다시 봐요
-  // (메인 키워드, 막는 말, 가이드의 금지어). 서버의 코드가 보고 AI는 부르지 않아요. 걸린 것은 초안의 title_left에 두고 "직접 확인할 것"에 같이 보여 줘요.
+  // (메인 키워드, 막는 말, 가이드의 금지어, 길이·반복 조언). 서버의 코드가 보고 AI는 부르지 않아요. 걸린 것은 초안의 title_left에 두고 "직접 확인할 것"과 "조언"에 같이 보여 줘요.
+  // 못 받았으면 빈 목록으로 둬요: 처음 제목의 글자 수를 바꾼 제목의 것처럼 보여 주지 않아요 (2026-12-13)
   // 달라졌을 때만 다시 그려요 (쓰던 칸의 초점은 되돌려요). 못 받았거나 그 사이 제목이 또 바뀌었으면 그대로 둬요
   async function recheckTitle(tools, text) {
     if (!tools.checkTitle) return;
-    const items = await tools.checkTitle(text);
-    if (!items || !made || !made.draft || titleNow(made.draft).text !== text) return;
-    if (JSON.stringify(items) === JSON.stringify(made.draft.title_left || [])) return;
+    const items = (await tools.checkTitle(text)) || [];
+    if (!made || !made.draft || titleNow(made.draft).text !== text) return;
+    if (JSON.stringify(items) === JSON.stringify(made.draft.title_left)) return;
     made = { ...made, draft: { ...made.draft, title_left: items } };
     tools.keep(made.draft, memo);
     const at = document.activeElement, id = at && at.id;

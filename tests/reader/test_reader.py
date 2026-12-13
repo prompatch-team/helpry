@@ -61,7 +61,12 @@ class Fake:
         return (self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]), {"input_tokens": 1000, "output_tokens": 300}
 
 
+# 시험 답의 제목은 20자 안팎이라, 길이를 보지 않는 시험은 짧은 제목을 쓰는 블로거로 해요 (2026-12-13). 길이는 tests/reader/test_click.py의 TitleLength가 봐요
+SHORT_TITLES = {"title_length": {"min": 15, "max": 40}}
+
+
 def run(fake: Fake, guide: str = GUIDE, conditions: dict | None = None, **req) -> dict:
+    req = {**SHORT_TITLES, **req}
     with mock.patch.object(reader, "call_llm", fake):
         out = reader.make(conditions if conditions is not None else conds("시장 백반 맛집"), {"guide_text": guide, **req})
     errors = [e.message for e in RESULT.iter_errors(out)]

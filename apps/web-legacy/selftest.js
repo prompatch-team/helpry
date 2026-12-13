@@ -284,12 +284,12 @@
     at('reader-title-pick-1').click();
     ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => sent('/api/title-check') === 1)
       && !seen()
-      && at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched() && S.res === res && sent('/api/check') === checked);
+      && at('reader-title-text').value === '매장 외관부터 창가 쪽 좌석까지 천천히 둘러보기 좋은 전포동 카페의 오후 풍경' && untouched() && S.res === res && sent('/api/check') === checked);
     type(at('reader-title-text'), '모래알 좌석 후기');
     at('reader-title-text').dispatchEvent(new Event('change', { bubbles: true }));
     const left = () => q('#reader-title-seen [data-code="keyword"]');
     ok('추천 제목을 고쳐서 키워드가 빠지면 추천 카드 안에서만 알리고, 적은 제목과 내 글 점검 결과는 그대로임', await until(() => !!left())
-      && left().textContent.startsWith('제목 키워드: ') && sent('/api/title-check') === 2 && untouched() && S.res === res && sent('/api/check') === checked);
+      && left().textContent.startsWith('제목 키워드: ') && !seen().includes('제목이 짧아요') && sent('/api/title-check') === 2 && untouched() && S.res === res && sent('/api/check') === checked);
     render();
     ok('화면을 다시 그려도 고친 추천 제목과 다시 본 결과가 남음', at('reader-title-text').value === '모래알 좌석 후기' && !!left() && untouched());
     // 초안 → 점검 (2026-12-11 카티 결정): 초안에서 가져온 글을 내 글 칸에서 고치다 멈추면 서버의 코드 점검만 한 번 다시 불러 요약 한 줄을 바꿔요.
@@ -776,7 +776,13 @@
         // 제목 다시 점검 (2026-12-06 밤 카티 결정): 제목을 고치면 제목 쪽만 서버의 코드로 다시 봐요 (여기서는 가짜 답). 걸린 것은 "직접 확인할 것"에 붙고, 고치면 없어져요
         const realCheck = Api.titleCheck, before = $('draft-title-text').value, asked = [];
         const miss = { code: 'keyword', label: '제목 키워드', status: 'missing', note: "제목에 '지어낸 백반'이 없어요. 넣어 주세요." };
-        Api.titleCheck = async (doc, request) => { asked.push(request); return { version: '0.1', items: request.title.includes('백반') ? [] : [miss] }; };
+        const short = t => ({ code: 'length', label: '제목 길이', status: 'hold', group: 'advice', note: `제목이 짧아요 (지금 ${t.length}자). 20~30자로 늘려 보세요` });
+        Api.titleCheck = async (doc, request) => { asked.push(request); return { version: '0.2', items: [...(request.title.includes('백반') ? [] : [miss]), ...(request.title.length < 20 ? [short(request.title)] : [])] }; };
+        // 길이 조언 (2026-12-13): 처음 제목의 글자 수가 남지 않고, 바꾼 제목의 것으로 바뀌어요
+        const tips = () => all('#draft-advice-list .draft-left > li').map(li => li.textContent).filter(t => t.includes('제목 길이')).join('|'), first = Draft.current().left;
+        Draft.current().left = [...first, { label: '제목 길이', status: 'hold', group: 'advice', note: '제목이 짧아요 (지금 3자). 20~30자로 늘려 보세요', about: 'title' }];
+        render();
+        const tip0 = tips();
         const type = async text => { const box = $('draft-title-text'); box.focus(); box.value = text; box.dispatchEvent(new Event('change')); await settle(); };
         const fixes = () => all('#draft-look .draft-left > li').map(li => li.textContent);
         const was = fixes().length;
@@ -785,10 +791,20 @@
           && $('draft-look-title').textContent === `직접 확인할 것 ${was + 1}개` && document.activeElement === $('draft-title-text') && $('draft-title-text').value === '점심이 짧은 날 다녀온 곳';
         await type('점심이 짧은 날의 백반');
         const cleared = fixes().length === was && !fixes().some(t => t.includes('제목 키워드'));
+        const tip1 = tips();
+        await type('점심이 짧은 날에 천천히 다녀온 지어낸 골목 백반');
+        const tip2 = tips();
+        Api.titleCheck = async () => { throw new Error('지어낸 실패'); };
+        await type('짧은 백반');
+        const tip3 = tips();
         await type(before);
         Api.titleCheck = realCheck;
+        Draft.current().left = first;
+        render();
+        ok('제목 길이 조언: 제목을 바꾸면 처음 제목의 글자 수가 남지 않고 바꾼 제목의 것으로 바뀜. 범위에 들면 없어지고, 다시 보지 못하면 처음 숫자를 보여 주지 않음',
+          tip0.includes('지금 3자') && tip1.includes('지금 12자') && !tip1.includes('지금 3자') && tip2 === '' && tip3 === '');
         ok('제목 다시 점검: 제목을 고치면 제목 쪽만 다시 보고 걸린 것이 "직접 확인할 것"에 붙음. 고치면 없어짐. 제목만 보내고 쓰던 칸의 초점은 그대로',
-          flagged && cleared && asked.length === 3 && asked.every(r => r.version === '0.1' && !('text' in r) && !('blocks' in r)) && $('draft-title-text').value === before);
+          flagged && cleared && asked.length === 3 && asked.every(r => r.version === '0.2' && !('text' in r) && !('blocks' in r)) && $('draft-title-text').value === before);
       }
       // 초안 지문 (2026-12-05): 만든 초안은 지문(숫자)만 그 캠페인에 두고, 그 초안을 거의 그대로 넣은 글로는 말투 카드를 쌓지 않아요
       const camp = S.campaign && PromPatchVault.get(S.campaign), cards = PromPatchVoice.list().length;
@@ -1149,7 +1165,7 @@
     const orderLocked = lone.querySelector('#reader-order-line').textContent === '가이드가 정한 차례예요.';
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
     ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 글 설계 묶음 맨 위에 생기며(받는 동안 한 줄), 접는 칸 없이 할 말만 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
-      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.6' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
       const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;

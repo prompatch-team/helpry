@@ -270,7 +270,7 @@ class Tidy(unittest.TestCase):
             (EX + "스스로 표시를 붙인 문장이에요.", True),         # 표시는 한 번만
             (EX + "어디서 왔는지 안 적은 문장이에요.", True)])
         self.assertTrue(all(p["from"] == ["example"] for b in got["blocks"] for p in b["parts"] if p["example"]))
-        self.assertEqual((got["examples"], got["version"]), (8, "0.8"))
+        self.assertEqual((got["examples"], got["version"]), (8, "0.9"))
         self.assertNotIn("○○", json.dumps(got, ensure_ascii=False))
 
     def test_memo_sentences_are_decided_by_the_code_not_the_ai(self):
@@ -679,7 +679,7 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual({(x["label"], x["status"]) for x in got},
                          {("남은 예시 문장", "missing"), ("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("키워드 반복", "hold"), ("제목 길이", "hold")})
         self.assertEqual(got[0]["rule_id"], "p9")
-        self.assertTrue(all(set(x) - {"rule_id"} == {"label", "note", "status", "group"} and x["note"] for x in got))
+        self.assertTrue(all(set(x) - {"rule_id", "about", "words"} == {"label", "note", "status", "group"} and x["note"] for x in got))
         self.assertEqual({x["label"]: x.get("rule_id") for x in got}["키워드 반복"], "p3")      # 원칙 점검에서 온 항목은 번호를 달아요
         self.assertIn("키워드 반복", [f["label"] for f in draft.fixable(result)])      # 직접 볼 것이어도 "더 다듬기"에서는 고쳐 달라고 해요 (2026-12-02)
         self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
@@ -1309,6 +1309,8 @@ class EnginesAgree(unittest.TestCase):
         self.assertEqual(draft.title_length_range(card, None)[2], "보통")              # 70자를 넘는 범위는 문단을 잰 것이에요 (우리 기준)
         card["title"]["length"] = {"min": 20, "median": 24, "max": 30}
         self.assertEqual(draft.title_length_range(card, None), (20, 30, "내 제목"))
+        card["title"]["length"] = {"min": 8, "median": 8, "max": 8}                      # "모래알 카페 후기"만 쓴 카드: 추천 제목을 3~13자로 만들게 했어요 (2026-12-13)
+        self.assertEqual(draft.title_length_range(card, None)[2], "보통")
 
 
 class NameSlotsAndLockedTitle(unittest.TestCase):

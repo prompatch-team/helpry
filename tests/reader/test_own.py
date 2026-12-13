@@ -9,7 +9,7 @@ from unittest import mock
 
 from packages.reader import reader
 from packages.reader.subengines.usp import own
-from tests.reader.test_reader import GUIDE, RESULT, Fake, answer, conds, run
+from tests.reader.test_reader import GUIDE, RESULT, SHORT_TITLES, Fake, answer, conds, run
 
 PLAIN = """물빛정원 브런치 체험단 (지어낸 가이드)
 [제공 내역]
@@ -24,7 +24,7 @@ OTHERS = ("click", "promreader", "read_to_end", "search", "to_check")
 
 def again(fake, old, guide=GUIDE, **facts):
     with mock.patch.object(reader, "call_llm", fake):
-        out = reader.again(conds("시장 백반 맛집"), {"guide_text": guide, **facts}, old)
+        out = reader.again(conds("시장 백반 맛집"), {"guide_text": guide, **SHORT_TITLES, **facts}, old)
     assert not [e.message for e in RESULT.iter_errors(out)]
     return out
 

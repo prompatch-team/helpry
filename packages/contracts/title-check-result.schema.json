@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "제목 다시 점검 결과 (연결 ⑦, 0.1)",
-  "description": "서버 → 화면. 제목 하나를 코드로 다시 본 결과예요: 메인 키워드, 막는 말, 가이드의 금지어. 걸린 것이 없으면 items가 비어 있어요. 잘 지킨 것은 싣지 않아요 (2026-12-06 밤)",
+  "title": "제목 다시 점검 결과 (연결 ⑦, 0.2)",
+  "description": "서버 → 화면. 제목 하나를 코드로 다시 본 결과예요: 메인 키워드, 막는 말, 가이드의 금지어, 제목의 조언(0.2, 2026-12-13). 걸린 것이 없으면 items가 비어 있어요. 잘 지킨 것은 싣지 않아요 (2026-12-06 밤)",
   "type": "object",
   "required": [
     "version",
@@ -10,7 +10,7 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": "0.1"
+      "enum": ["0.1", "0.2"]
     },
     "items": {
       "type": "array",
@@ -34,9 +34,11 @@
               "body",
               "bait",
               "benefit",
-              "banned"
+              "banned",
+              "length",
+              "shape"
             ],
-            "description": "keyword: 메인 키워드(가이드의 제목 키워드)가 없음, denial: 대가를 받지 않았다는 말, efficacy: 효능 단정, disease: 병·치료, body: 몸이 바뀐다는 말·약과 견주는 말, bait: 과장해 보이는 말, benefit: 가이드에 없는 혜택, banned: 가이드의 금지어·쓰면 안 되는 표기"
+            "description": "keyword: 메인 키워드(가이드의 제목 키워드)가 없음, denial: 대가를 받지 않았다는 말, efficacy: 효능 단정, disease: 병·치료, body: 몸이 바뀐다는 말·약과 견주는 말, bait: 과장해 보이는 말, benefit: 가이드에 없는 혜택, banned: 가이드의 금지어·쓰면 안 되는 표기, length: 제목 길이 조언, shape: 같은 낱말 반복·나란히 붙은 키워드 (length와 shape는 0.2부터)"
           },
           "label": {
             "type": "string",
@@ -54,6 +56,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300
+          },
+          "group": {
+            "enum": ["advice"],
+            "description": "없어도 돼요 (0.2). advice면 초안 화면의 \"조언\" 묶음이에요. 없으면 \"직접 확인할 것\"이에요"
           }
         }
       }

@@ -682,9 +682,10 @@ async def api_draft(request: Request):
 @app.post("/api/title-check")
 @quiet
 async def api_title_check(request: Request):
-    """제목 다시 점검 (2026-12-06 밤 카티 결정). 가이드 항목 + 제목 다시 점검 요청(title-check-request 0.1) → 결과(title-check-result 0.1).
+    """제목 다시 점검 (2026-12-06 밤 카티 결정). 가이드 항목 + 제목 다시 점검 요청(title-check-request 0.2) → 결과(title-check-result 0.2).
 
     - 블로거가 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나만 코드로 다시 봐요: 메인 키워드, 막는 말, 가이드의 금지어.
+    - 0.2 (2026-12-13): 제목의 조언(길이, 반복 낱말, 붙은 키워드)도 같이 줘요. 0.1로 물으면(열어 둔 옛 화면) 전과 같은 답이에요.
     - AI를 부르지 않아요. 받은 제목과 가이드 글은 저장하지 않고, 기록에는 걸린 개수만 남겨요. 점검과 같은 한도를 써요.
     """
     data = await body(request)
@@ -695,7 +696,8 @@ async def api_title_check(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-check-request", req, "제목 점검 요청")
     require_small(conditions)
-    out = {"version": "0.1", "items": click_checks.recheck(req["title"], ai_reader.Ctx(conditions, req))}
+    ctx = ai_reader.Ctx(conditions, req)
+    out = {"version": req["version"], "items": click_checks.recheck(req["title"], ctx) + (click_checks.recheck_advice(req["title"], ctx) if req["version"] != "0.1" else [])}
     log_event("title_check", items=len(out["items"]))
     require_shape("title-check-result", out, "제목 점검 결과")
     return out

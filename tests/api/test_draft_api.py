@@ -99,6 +99,12 @@ class DraftApi(ServerCase):
         self.draft()
         self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])
 
+    def test_a_full_part_order_is_accepted(self):
+        """엔진 5가 글 꼴의 칸을 모두 차례로 내서 글 차례가 여덟 칸을 넘어요 (#292. 실제 AI로 9~16칸). 초안 요청이 받아야 해요."""
+        reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": [f"칸{n}" for n in range(16)]}
+        self.assertNotEqual(self.draft(reader=reader).status_code, 422)
+        self.assertEqual(self.draft(reader={**reader, "order": reader["order"] + ["칸16"]}).status_code, 422)
+
     def test_returns_the_draft_contract_with_marks_and_a_progress_line(self):
         with captured() as logs:
             r = self.draft()

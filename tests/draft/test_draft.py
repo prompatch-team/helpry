@@ -1896,6 +1896,65 @@ class Quality1210q(unittest.TestCase):
         numbered = lambda d: sum(1 for b in texts(d) if any(p["example"] for p in b["parts"]))
         self.assertEqual((numbered(whole), numbered(split)), (1, 2))                 # 바꿀 곳 문단이 나뉜 만큼
 
+    def test_a_long_example_paragraph_is_split_without_a_card(self):
+        """말투 카드에 문단 길이가 없어도 [예시] 여덟 문장이 한 문단에 남지 않아요 (#292 사용자 테스트). 카드가 길게 잡아도 다섯 문장까지예요."""
+        eight = [f"자리 {i}번이 넓었어요." for i in range(8)]
+        lengths = lambda card: [len(b["parts"]) for b in self._split(eight, card)]
+        self.assertEqual(lengths(None), [3, 3, 2])                                       # 끝에 한 문장만 남을 때만 앞에 붙여요
+        self.assertEqual(lengths({"paragraph": {"sentences_median": 9}}), [5, 3])
+        self.assertEqual(lengths({"paragraph": {"sentences_median": 4}}), [4, 4])
+
+    def _split(self, sentences, card):
+        d = {"blocks": [{"kind": "text", "text": " ".join(sentences), "parts": [{"text": s, "from": ["example"], "example": True} for s in sentences]}]}
+        draft.split_paragraphs(d, card)
+        return d["blocks"]
+
+    def test_paragraphs_follow_the_layout_order(self):
+        """문단 차례는 글 꼴(layout) 차례예요 (#292: 입구 문단이 주문 문단보다 뒤에 왔어요). AI가 블록마다 적은 칸 이름으로 묶어서 옮기고,
+        사진 자리와 이름 없는 블록은 앞 문단과 같이 다녀요. 첫 칸 앞의 인사와 마지막 칸 뒤의 맺음은 자리를 지켜요. 칸 이름은 결과에 남지 않아요."""
+        reader = {"layout": [{"part": "협찬 문구"}, {"part": "가는 길"}, {"part": "입구"}, {"part": "주문"}, {"part": "마무리 · 태그"}]}
+        text = lambda s, label=None: {"kind": "text", "text": s, "parts": [{"text": s}], **({"part": label} if label else {})}
+        photo = {"kind": "photo", "text": "[사진 1]", "parts": [], "part": "주문"}
+        d = {"blocks": [text("안녕하세요."), text("주문은 키오스크로 해요.", "주문"), photo, text("메뉴가 많아요."),
+                        text("입구는 골목 안쪽이에요.", "입구"), text("역에서 5분이에요.", "가는 길"), text("또 올게요.")]}
+        self.assertEqual(draft.follow_layout(d, reader), 2)                             # 주문과 가는 길이 자리를 바꿨어요 (입구는 그대로)
+        self.assertEqual([b["text"] for b in d["blocks"]],
+                         ["안녕하세요.", "역에서 5분이에요.", "입구는 골목 안쪽이에요.", "주문은 키오스크로 해요.", "[사진 1]", "메뉴가 많아요.", "또 올게요."])
+        self.assertFalse(any("part" in b for b in d["blocks"]))
+        same = {"blocks": [text("입구는 골목 안쪽이에요.", "입구 표"), text("주문은 키오스크로 해요.", "주문")]}
+        self.assertEqual(draft.follow_layout(same, reader), 0)                          # 이미 차례대로 (끝의 " 표"는 떼고 견줘요)
+        loose = {"blocks": [text("주문은 키오스크로 해요.", "모르는 칸"), text("입구는 골목 안쪽이에요.", "입구")]}
+        self.assertEqual(draft.follow_layout(loose, None), 0)                           # 글 꼴이 없으면 그대로
+        self.assertFalse(any("part" in b for b in loose["blocks"]))
+
+    def test_the_draft_asks_for_the_layout_part_and_keeps_it_out_of_the_result(self):
+        """초안 AI는 블록마다 글 꼴 칸 이름(part)을 적고, 코드가 그 차례로 문단을 놓은 뒤 이름은 결과에서 지워요 (#292)."""
+        self.assertIn("part", draft.OUTPUT_SCHEMA["properties"]["blocks"]["items"]["properties"])
+        self.assertIn("part에", draft.PROMREADER_RULE)
+        doc = {"version": "0.4", "conditions": []}
+        reader = {"who": "처음 가는 사람", "layout": [{"part": "입구"}, {"part": "주문"}]}
+        back = {"title": "달빛역 국밥", "blocks": [{**block("text", part("주문은 키오스크로 해요.", "example")), "part": "주문"},
+                                                {**block("text", part("입구는 골목 안쪽이에요.", "example")), "part": "입구"}]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            made = draft.make(doc, CARD, reader=reader)
+        body = " ".join(b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
+        self.assertLess(body.index("입구는 골목 안쪽이에요."), body.index("주문은 키오스크로 해요."))
+        self.assertEqual(draft.last_moved, 2)
+        self.assertFalse(any("part" in b for b in made["blocks"]))
+
+    def test_refining_keeps_the_paragraph_order(self):
+        """메모로 다듬을 때는 문단을 옮기지 않아요: 다듬는 요청에는 글 꼴을 싣지 않아서, AI가 적은 칸 이름을 믿지 않아요. 칸 이름은 결과에서 지워요."""
+        doc = {"version": "0.4", "conditions": []}
+        reader = {"who": "처음 가는 사람", "layout": [{"part": "입구"}, {"part": "주문"}]}
+        texts = ["주문은 키오스크로 했어요.", "입구는 골목 안쪽이었어요."]
+        previous = {"title": "달빛역 국밥", "blocks": [{"kind": "text", "text": f"[예시] {t}", "parts": [{"text": f"[예시] {t}", "from": ["example"], "example": True}]} for t in texts]}
+        back = {"title": "달빛역 국밥", "blocks": [{**block("text", part(t, "example")), "part": p} for t, p in zip(texts, ("주문", "입구"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            made = draft.make(doc, None, previous=previous, memo="국물이 진했음", reader=reader)
+        body = " ".join(b["text"] for b in made["blocks"])
+        self.assertLess(body.index(texts[0]), body.index(texts[1]))
+        self.assertFalse(any("part" in b for b in made["blocks"]))
+
     def test_the_goal_is_ten_percent_over_the_guide_without_spaces(self):
         """초안 목표는 가이드 글자 수(공백 빼고)보다 10% 넉넉하게예요 (2026-12-11 카티 결정). 가이드에 글자 수가 없을 때만 AI가 정한 길이를 써요."""
         self.assertEqual(draft.goal_chars(DOC), 330)                                       # 가이드 300자

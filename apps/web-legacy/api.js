@@ -94,7 +94,7 @@ const Api = (() => {
     // AI 말투 초안: 가이드 항목 + 초안 요청(말투 카드. "메모로 다듬기"일 때만 경험 메모와 지난 초안. 0.6) → 초안 결과. 블로거가 "초안 만들기"를 고르고 확인 창을 지났을 때만 불러요.
     // 가이드 항목과 말투 카드(적었으면 메모도)가 AI 서비스로 가요. 내 글과 본인 글 원문은 보내지 않아요. 예시 모드에는 AI가 없어요
     async draft(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 AI 초안을 만들 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 초안을 만들 수 없어요.');
       return post('draft', { conditions: doc, request }, 60000);
     },
 
@@ -122,7 +122,7 @@ const Api = (() => {
       } catch { /* 모르는 채로 둬요 (전과 같아요) */ }
     },
     async reader(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 글 설계를 받을 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 글 설계를 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);
     },
 
@@ -138,7 +138,7 @@ const Api = (() => {
 
     // 단계별 확인 시험 (2026-12-05): 참가 열쇠로 동의한 블로거와 관리자 열쇠만. 단계·한 일만 보내요 (글은 보내지 않아요. 참가 번호는 서버가 열쇠로 알아요)
     async step(payload) {
-      if (!live) throw new Error('예시 모드에서는 보낼 수 없어요.');
+      if (!live) throw new Error('체험용 예시에서는 보낼 수 없어요.');
       return post('reader-step', payload, 15000);
     },
 

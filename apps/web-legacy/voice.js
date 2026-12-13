@@ -104,7 +104,7 @@ const PromPatchVoice = (() => {
   // 글 하나로 카드 한 장을 쌓아요. text·title은 여기서만 쓰고 버려요. guide: 같은 가이드면 그 카드를 바꿔요. 쌓았으면 true
   async function stack(text, title = '', guide = '') {
     const body = bodyOnly(text);
-    if (fromOurDraft(body)) { note = '우리가 만든 초안과 거의 같아서 말투 카드로 쌓지 않았어요.'; redraw(); return false; }
+    if (fromOurDraft(body)) { note = '저희가 만든 초안과 거의 같아서 말투 카드로 쌓지 않았어요.'; redraw(); return false; }
     const card = Style.card([body], [String(title || '').trim()]);
     if (!card) { note = '글에서 문장을 찾지 못했어요.'; redraw(); return false; }
     const id = print(body), g = guide ? print(guide) : '';
@@ -159,7 +159,7 @@ const PromPatchVoice = (() => {
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
   function titleChips(card) {
     const t = card.title;
-    if (!t) return ['제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요'];
+    if (!t) return ['제목이 있는 글을 넣으면 찾아 드려요'];
     const often = v => (v || 0) >= 0.5;
     const got = [t.length ? `길이 ${t.length.min}~${t.length.max}자` : '',
       often(t.bracket) ? `대괄호 [ ]로 시작${(t.bracket_kinds || []).length ? ` (${t.bracket_kinds.join('·')})` : ''}` : '',
@@ -168,14 +168,13 @@ const PromPatchVoice = (() => {
       often(t.paren_end) ? '끝에 괄호' : '', often(t.exclaim) ? '느낌표' : '', often(t.question) ? '물음표' : '',
       ...t.separators.map(s => `구분 기호 ${s}`),
       ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : ''].filter(Boolean);
-    return [...(got.length ? got : ['눈에 띄는 습관 없음']), `제목 ${t.made_from}개에서`];      // 모은 습관이 없을 때 숫자만 덩그러니 두지 않아요
+    return got.length ? got : ['눈에 띄는 습관 없음'];
   }
   // 태그 습관 칩 (2026-12-02 밤). 초안 태그 줄은 이 수를 쓰지 않고 가이드 필수 태그만 넣어요 (2026-12-08)
   function tagChips(card) {
     const t = card.tags;
-    if (!t) return ['태그 습관을 찾지 못했어요'];
-    return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀',
-      `태그 있는 글 ${t.made_from}개에서`];
+    if (!t) return ['태그가 있는 글을 넣으면 찾아 드려요'];
+    return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀'];
   }
   const cardView = card => h('section', { class: 'voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
     h('h3', { id: 'voice-card-title', text: '초안에 쓰는 말투' }),
@@ -197,13 +196,8 @@ const PromPatchVoice = (() => {
         : h('p', { class: 'hint', id: 'voice-empty', text: '아직 쌓인 카드가 없어요.' }),
       merged ? cardView(merged) : null,
       h('details', { class: 'voice-more' }, h('summary', { text: '자세히' }),
-        h('p', { class: 'hint', text: `글에서 말투만 세고 글은 바로 버려요. 최근 ${MAX}장까지 둬요.` }),
-        h('p', { class: 'hint', text: '카드는 이 기기 안에만 있고 서버로 가지 않아요.' }),
-        h('p', { class: 'hint', text: '초안은 쌓인 카드를 합친 말투로 써요.' }),
-        TABS ? h('p', { class: 'hint', text: '내 블로그 글을 연 탭에서 "내 말투로 등록"을 눌러도 한 장 쌓여요.' }) : null,
-        h('p', { class: 'hint', text: '우리가 만든 초안과 거의 같은 글은 쌓지 않아요.' }),
-        // 웹은 파일로 내보내기를 가려서 이 줄이 없어요 (2026-12-04)
-        Store.web ? null : h('p', { class: 'hint', text: '보관함 파일로 내보내기에 합친 카드도 들어가요.' })));
+        h('p', { class: 'hint', text: '글은 저장하지 않고 말투만 이 기기에 보관합니다.' }),
+        h('p', { class: 'hint', text: `최근 ${MAX}장까지 보관하고, 초안은 이 말투로 씁니다.` })));
   }
 
   // 다른 탭으로 가거나 주소가 바뀌면 버튼을 다시 켜고 꺼요. 탭의 주소만 봐요 (페이지는 누를 때만 읽어요)

@@ -50,15 +50,15 @@ def manifest(server: str) -> dict:
     _, origin = server_parts(server)
     return {
         "manifest_version": 3,
-        "name": "PromPatch 체험단 글 점검 (시험용)",
+        "name": "Helpry 체험단 글 점검",
         "version": VERSION,
-        "description": "네이버 블로그 글쓰기 화면 옆에서, 지금 쓰는 글이 체험단 가이드와 맞는지 점검해요. 경험은 대신 쓰지 않아요.",
+        "description": "블로그 글쓰기 화면 옆에서, 지금 쓰는 글이 체험단 가이드와 맞는지 점검해요. 초안의 예시 문장은 본인 경험으로 바꿔 써요.",
         "minimum_chrome_version": "116",
         # 권한은 이 여섯뿐이에요: 아이콘을 누른 탭의 화면 찍기(activeTab, 사진 확인), 옆 패널, 누를 때 읽기,
         # 확장 안 저장(캠페인 보관함), 네이버 블로그, 점검 서버. content_scripts(늘 넣어 두는 코드)와 <all_urls>는 없어요
         "permissions": ["activeTab", "sidePanel", "scripting", "storage"],
         "host_permissions": [NAVER, origin + "/*"],
-        "action": {"default_title": "PromPatch 열기"},
+        "action": {"default_title": "Helpry 열기"},
         "side_panel": {"default_path": "panel.html"},
         "background": {"service_worker": "background.js"},
         "icons": {"16": "favicon-16.png", "32": "favicon-32.png", "48": "icon-48.png", "128": "icon-128.png"},   # tools/make_logo.py --png

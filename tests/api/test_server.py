@@ -640,7 +640,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(fake_reader.calls, 2)
         self.assertIn("추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌", dom)
         # 2026-12-04: 점검하기를 누르면 먼저 묻고 기본은 켬 ("예시로 해 보기"는 뺐어요). 2026-12-05: 고르는 창에서 점검을 고르면 가운데 동의 창이 떠요
-        self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', dom)
+        self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "AI로 확인하기"가 기본으로 켜져 있음', dom)
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
 
 

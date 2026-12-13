@@ -151,8 +151,8 @@ class DraftApi(ServerCase):
         self.assertEqual(self.draft(memo="가" * 1001).status_code, 422)                           # 메모는 1000자까지
 
     def test_draft_is_checked_for_copied_guide_sentences_too(self):
-        """2026-12-01 조사 기준: 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
-        label = "가이드 문장을 그대로 옮긴 곳"
+        """2026-12-01 조사 기준: 초안도 "가이드와 같은 문장"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
+        label = "가이드와 같은 문장"
         self.assertNotIn(label, [f["label"] for f in self.draft().json()["fix"]])
         line = "사진은 매장 입구와 창가 자리가 잘 보이게 밝은 낮에 찍어 주세요"       # 지어낸 가이드 문장
         doc = json.loads(json.dumps(DOC))
@@ -230,10 +230,10 @@ class DraftApi(ServerCase):
         for not_yet in (REQUEST, {**REQUEST, "ban_ack": False}):
             with captured() as logs:
                 r = self.post("/api/draft", {"conditions": banned, "request": not_yet})
-            self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.", "ai_ban": banned["ai_ban"]}))
+            self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용을 막고 있어요. 가이드를 확인하고 다시 눌러 주세요.", "ai_ban": banned["ai_ban"]}))
             self.assertEqual(self.calls, [])
             self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
-        self.assertIn("'이 캠페인은 가이드가 AI 사용을 막고 있어요.'", (ROOT / "apps/web-legacy" / "draft.js").read_text(encoding="utf-8"))      # 화면의 경고와 같은 문장
+        self.assertIn("'이 캠페인은 AI 사용을 막고 있어요.'", (ROOT / "apps/web-legacy" / "draft.js").read_text(encoding="utf-8"))      # 화면의 경고와 같은 문장
         with captured() as logs:
             r = self.post("/api/draft", {"conditions": banned, "request": {**REQUEST, "ban_ack": True}})
         self.assertEqual((r.status_code, len(self.calls)), (200, 1), r.text)          # 확인했으면 보통 캠페인과 똑같이 만들어요
@@ -322,7 +322,7 @@ class DraftApi(ServerCase):
             raise ai_client.AIError(ai_client.AI_TIMEOUT, "시간 초과") from ValueError(SECRET_MEMO)
         with mock.patch.object(ai_draft, "call_llm", broken), captured() as logs:
             r = self.draft(style_card={**REQUEST["style_card"], "opening": SECRET_MEMO})
-        self.assertEqual((r.status_code, r.json()), (502, {"error": "AI 초안은 잠시 뒤 다시 해 주세요."}))
+        self.assertEqual((r.status_code, r.json()), (502, {"error": "초안을 만들지 못했어요. 잠시 뒤에 다시 해 주세요."}))
         self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
         with mock.patch.object(server.recorded, "active", lambda ready: True):
             self.assertEqual(self.draft().status_code, 503)                            # 저장된 응답 모드에는 AI가 없어요

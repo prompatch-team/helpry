@@ -123,3 +123,11 @@ def payback(text) -> bool:
         if not none and not DEPOSIT.search(text[max(0, m.start() - DEPOSIT_NEAR):m.start()]):
             return True
     return False
+
+
+# 가이드 안에서 말이 다른 곳 (조건 뽑기가 붙이는 이름의 앞말). 내 글이 아니라 가이드를 볼 일이라 AI에게 묻지 않아요
+CONFLICT = "가이드 안에서 말이 달라요"
+
+
+def conflicts(cond: dict) -> bool:
+    return cond.get("type") == "judgment" and str(cond.get("label") or "").startswith(CONFLICT)

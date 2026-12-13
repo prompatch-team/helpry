@@ -40,7 +40,7 @@ from packages.extractor import client, extract, facts
 DEFAULT_MODEL = "claude-sonnet-5-5"     # .env의 PROMPATCH_DRAFT_MODEL로 바꿔요
 FALLBACK_MODEL = "claude-haiku-5-5"     # 초안 요청을 거절하면 이 모델로 한 번 더 불러요
 MODEL_ENV = "PROMPATCH_DRAFT_MODEL"
-VERSION = "0.7"
+VERSION = "0.8"
 EXAMPLE_MARK = "[예시] "                 # 예시 문장의 맨 앞 (packages/checker/engine.py의 p9가 이 글자를 세요)
 BLANK = "○○(직접 적어 주세요)"           # 가이드 뼈대(apps/web-legacy/draft.js)의 빈칸. AI 초안에서는 쓰지 않아요
 BLANK_MARK = "○○"                      # 지어내면 안 되는 자리의 빈칸: AI는 제품 사실 자리에만 쓰고, 코드가 지어낸 지역 이름과 숫자를 비울 때 써요 (blank_regions, blank_facts)
@@ -1303,7 +1303,7 @@ def long_sentences(draft: dict, card: dict | None) -> list[dict]:
     now = lens[len(lens) // 2]
     if now <= want * 1.5:
         return []
-    return [{"label": "말투 카드보다 긴 문장", "note": f"문장이 말투 카드보다 길어요 (지금 보통 {now}자 · 카드 {round(want)}자). 짧게 나눠 보세요 (우리 기준)"}]
+    return [{"label": "말투 카드보다 긴 문장", "note": f"문장이 말투 카드보다 길어요 (지금 보통 {now}자 · 카드 {round(want)}자). 짧게 나눠 보세요", "group": "advice"}]
 
 
 def title_is_example(title: str, rest: str, memo_text: str, known: set) -> bool:
@@ -1992,12 +1992,12 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
                 said = f"(지금 {have}번 · 가이드 {need}번 이상). {cap}번까지로 줄여 주세요" if need else \
                     f"(지금 {have}번 · 가이드에 횟수 없음). {KEYWORD_LOOSE_MAX}번까지만 넣어 주세요"
                 out.append({"label": c.get("label") or "키워드 횟수",
-                            "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}. 이 횟수는 우리 기준이에요'})
+                            "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}', "group": "advice"})
     return out
 
 
 def crowded(draft: dict, conditions: dict) -> list[dict]:
-    """한 문장에 가이드 키워드가 둘 이상 몰린 곳 (2026-12-10 카티 결정: "○○나 △△를 찾는 분들께" 같은 문장). "더 다듬기"에 알려요.
+    """한 문장에 가이드 키워드가 둘 이상 몰린 곳 (2026-12-10 카티 결정: "○○나 △△를 찾는 분들께" 같은 문장). "조언"으로 알려요.
     긴 키워드부터 찾아서, 겹친 키워드("달빛역 국밥" 안의 "달빛역")는 하나로 세요."""
     words = sorted({w for c in conditions.get("conditions") or [] if c.get("type") == "keyword_count"
                     for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)}, key=len, reverse=True)
@@ -2010,7 +2010,7 @@ def crowded(draft: dict, conditions: dict) -> list[dict]:
                 found += 1
                 text = text.replace(w, " ")
         n += found >= 2
-    return [{"label": "키워드가 몰린 문장", "note": f"한 문장에 키워드가 몰린 곳이 {n}곳 있어요. 문장마다 하나씩 나눠 주세요 (우리 기준)"}] if n else []
+    return [{"label": "키워드가 몰린 문장", "note": f"한 문장에 키워드가 몰린 곳이 {n}곳 있어요. 문장마다 하나씩 나눠 주세요", "group": "advice"}] if n else []
 
 
 # ── 태그 (2026-12-08 카티 결정) ──
@@ -2042,10 +2042,10 @@ def tag_notes(draft: dict, conditions: dict | None) -> list[dict]:
                 for t in (c.get("params") or {}).get("tags") or [] if isinstance(t, str)}
     tags = list(dict.fromkeys(TAG.findall(text_of(draft))))
     out = [{"label": "대가를 숨기는 태그", "note": f"{t} 태그는 대가를 숨기는 말이라 지워 주세요"} for t in tags if denial_tag(t)]
-    out += [{"label": "대가를 숨기는 가이드 태그", "note": f"가이드 태그 {t}는 대가를 숨기는 말이라 넣지 않았어요. 담당자에게 직접 물어봐 주세요"}
+    out += [{"label": "대가를 숨기는 가이드 태그", "note": f"가이드 태그 {t}는 대가를 숨기는 말이라 넣지 않았어요. 담당자에게 물어봐 주세요"}
             for t in sorted(required) if denial_tag(t)]
     free = [t for t in tags if t not in required and not denial_tag(t)]
-    out += [{"label": "비슷한 태그 반복", "note": f"{a} · {b} 태그가 거의 같아요. 하나만 남겨 주세요"}
+    out += [{"label": "비슷한 태그 반복", "note": f"{a} · {b} 태그가 거의 같아요. 하나만 남겨 주세요", "group": "advice"}
             for i, a in enumerate(free) for b in free[i + 1:] if near_same(a, b)][:2]
     return out
 
@@ -2077,14 +2077,12 @@ def repeated_words(title: str, names: list[str] | tuple = ()) -> list[str]:
     return twice + [w for n in dict.fromkeys(used) if used.count(n) > 1 for w in title_words(n) if w not in twice]
 
 
-def title_repeats(draft: dict, names: list[str] | tuple = (), ours: bool = False) -> list[dict]:
-    """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 초안 점검 목록에 넣고 화면이 "더 다듬기"로 모아요.
+def title_repeats(draft: dict, names: list[str] | tuple = ()) -> list[dict]:
+    """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 초안 점검 목록에 넣고 화면이 "조언"으로 모아요.
     두 글자 이상 낱말을 뒤의 조사를 떼고 비교해요. names(title_names)를 주면 정한 말끼리 나눈 낱말은 빼요.
-    ours: 초안 점검 목록에 넣을 때 "(우리 기준)"을 붙여요 (2026-12-08 카티 결정: 화면이 "더 다듬기"로 모아요). 추천 제목 받기의 안내는 그대로예요.
     ponytail: 뜻이 같은 다른 낱말("카페"와 "커피집")은 못 봐요"""
     twice = repeated_words(draft.get("title") or "", names)
-    basis = "(우리 기준)" if ours else ""
-    return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요{basis}. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'} for w in twice]
+    return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요', "group": "advice"} for w in twice]
 
 
 def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
@@ -2113,11 +2111,11 @@ PROMPT_LEAK = re.compile(r"소제목|가이드|지시|예시 ?문장|말투 ?카
 
 def prompt_leaks(draft: dict) -> list[dict]:
     n = sum(1 for b in draft.get("blocks") or [] for p in b.get("parts") or [] if p.get("example") and PROMPT_LEAK.search(unmark(p["text"])))
-    return [{"label": "지시문이 섞인 예시 문장", "note": f"글에 맞지 않는 말이 섞인 예시 문장이 {n}곳 있어요. 글 문장으로 고쳐 주세요"}] if n else []
+    return [{"label": "어색한 예시 문장", "note": f"글에 맞지 않는 말이 섞인 예시 문장이 {n}곳 있어요. 글 문장으로 고쳐 주세요"}] if n else []
 
 
 # ── 제목 (2026-12-02 밤 카티 결정: 후보 셋 대신 내 제목 습관 그대로 하나) ─────────────────
-COVER = "대표로 보여 줄 사진(가장 눈에 띄는 한 장)"
+COVER = "대표로 쓸 사진"
 LEAD_BRACKET = re.compile(r"\s*[\[【]")
 # 낚시성·자극적인 말 (우리 기준. 네이버는 내용과 무관한 자극적인 제목을 쓰지 말라고 안내해요)
 BAIT = re.compile(r"역대급|충격|경악|미쳤|대박|레전드|무조건|100\s*%|인생\s*(템|맛집|카페|크림)|실화|난리|필수템|끝판왕|최고의|1위|꼭\s*사야|절대")
@@ -2216,10 +2214,10 @@ def title_notes(draft: dict, conditions: dict | None, card: dict | None = None, 
         out.append({"label": "제목의 효능 표현", "note": f'제목의 "{claim.group()}"{rules.josa(claim.group(), "ga")} 효능처럼 보여요. 써 본 느낌으로 바꿔 주세요'})
     gaps = promise_gaps(t, draft, conditions)
     if gaps:
-        out.append({"label": "제목이 말한 내용", "note": f'제목의 {", ".join(chr(34) + g + chr(34) for g in gaps[:3])}이 본문에 없어요. 본문에 쓰거나 제목에서 빼 주세요'})
-    lo, hi, whose = title_length_range(card, conditions)
+        out.append({"label": "제목이 말한 내용", "note": f'제목의 {", ".join(chr(34) + g + chr(34) for g in gaps[:3])}{rules.josa(gaps[:3][-1], "ga")} 본문에 없어요. 본문에 쓰거나 제목에서 빼 주세요'})
+    lo, hi, _ = title_length_range(card, conditions)
     if not title_fixed_by_guide(conditions, guide_text) and not lo - LENGTH_SLACK <= len(t) <= hi + LENGTH_SLACK:
-        out.append({"label": "제목 길이", "note": f"제목이 {whose} 길이와 달라요 (지금 {len(t)}자 · {whose} {lo}~{hi}자). 이 숫자는 우리 기준이에요"})
+        out.append({"label": "제목 길이", "note": f"제목이 {'길어요' if len(t) > hi else '짧아요'} (지금 {len(t)}자). {lo}~{hi}자로 {'줄여' if len(t) > hi else '늘려'} 보세요", "group": "advice"})
     return out
 
 
@@ -2235,20 +2233,21 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
              if (r["status"] == "missing" and r.get("rule_id") != "p9")
              or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
-    return found + (extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else [])
+    more = extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else []
+    return found + [{"label": f["label"], "note": f["note"]} for f in more]
 
 
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
          product: str | None = None, guide_text: str | None = None) -> list[dict]:
     """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
-    키워드를 정한 횟수보다 많이 쓴 것(too_many)은 우리 기준이라 "직접 볼 것"(hold)으로 붙여요. 남은 예시 문장(p9)은 맨 앞에 둬요."""
-    out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
+    group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요."""
+    out = [{"label": r["label"], "status": r["status"], "group": r["group"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
     more = (extra_notes(draft, conditions, memo, card, product, guide_text) + memo_cons_notes(draft, conditions, memo, guide_text)
             + memo_guide_notes(memo, guide_text)) if draft and conditions else []
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in more]
+    return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"]} for f in more]
 
 
 def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text: str | None = None) -> list[dict]:
@@ -2297,14 +2296,14 @@ def memo_guide_notes(memo: str | None, guide_text: str | None = None) -> list[di
 
 def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None, product: str | None = None,
                 guide_text: str | None = None) -> list[dict]:
-    """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그.
+    """점검기 밖에서 코드가 찾는 "조언"·"직접 확인할 것" 거리 (group이 없으면 직접 확인할 것): 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그.
     product(블로거가 확인한 제품 이름)를 주면 초안을 만들 때처럼 정한 말로 봐요: 제목 키워드와 낱말을 나눠도 반복이 아니에요 (2026-12-10)."""
     # 가이드가 제목을 정했으면 제목 낱말 반복(우리 기준)은 알리지 않아요 (2026-12-10: 가이드가 먼저)
     names = title_names(conditions)
     if isinstance(product, str) and product.strip() and product.strip() not in names:
         names = sorted([*names, product.strip()], key=len, reverse=True)
     locked = title_fixed_by_guide(conditions, guide_text)
-    repeats = [] if locked else title_repeats(draft, names, ours=True)
+    repeats = [] if locked else title_repeats(draft, names)
     if conditions.get("campaign_type") == "기자단":
         said = [p["text"] for b in draft.get("blocks") or [] if b.get("kind") == "text" for p in b.get("parts") or []
                 if p.get("from") != ["guide"] and PRESS_EXPERIENCE.search(unmark(p["text"]))]
@@ -2313,7 +2312,7 @@ def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | No
         if said:
             repeats.append({"label": "써 본 글처럼 읽히는 곳", "note": f"기자단 글인데 다녀오거나 써 본 글처럼 읽히는 곳이 {len(said)}곳 있어요. 소개하는 말로 고쳐 주세요"})
     if not locked and stuck_keywords(draft.get("title"), [*names, *(w for g in title_needs(conditions, product) for w in g)]):
-        repeats.append({"label": "키워드가 붙은 제목", "note": "제목에 키워드가 나란히 붙어 있어요. 한 문장으로 읽히게 고쳐 주세요 (우리 기준)"})
+        repeats.append({"label": "키워드가 붙은 제목", "note": "제목에 키워드가 나란히 붙어 있어요. 한 문장으로 읽히게 고쳐 주세요", "group": "advice"})
     return (too_many(draft, conditions) + crowded(draft, conditions) + long_sentences(draft, card) + repeats + title_notes(draft, conditions, card, guide_text)
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(named(conditions, product)))
 
@@ -2321,7 +2320,7 @@ def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | No
 def advice(result: dict) -> list[dict]:
     """초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드(검색에 잘 뜨게·더 많이 눌리게)를 그대로 옮겨요. 새 규칙을 따로 만들지 않아요.
     가이드와 부딪히는 카드는 점검기가 이미 내지 않아요."""
-    keep = ("kind", "group", "grade", "label", "note", "suggest")
+    keep = ("kind", "group", "label", "note", "suggest")
     # 제목 추천 틀은 빼요: 초안 제목은 이미 습관을 따랐고, 초안 화면에서 누르면 제목이 ○○ 틀로 바뀌어요 (2026-12-02 밤)
     return [{k: t[k] for k in keep if k in t} for t in result.get("tips") or []
             if t.get("group") in ("search", "click") and t.get("kind") != "title_pick"]

@@ -117,8 +117,8 @@ class Disclosure(PhotoCase):
         got = self.read([picture(1, "sticker", True, "sticker-disclosure.jpg")], [{"n": 1, "text": "협찬 제공받았어요", "legible": "clear"}])
         (p1,) = got["principles"]
         self.assertEqual((p1["rule_id"], p1["status"]), ("p1", "hold"))
-        self.assertTrue(p1["note"].startswith("AI 참고: 1번째 그림에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"))
-        self.assertEqual({k: p1[k] for k in ("label", "basis")}, {k: p1_of(static)[k] for k in ("label", "basis")})
+        self.assertTrue(p1["note"].startswith("1번째 그림에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"))
+        self.assertEqual({k: p1[k] for k in ("label",)}, {"label": p1_of(static)["label"]})
 
     def test_spacing_in_the_read_text_does_not_matter(self):
         got = self.read([picture(2, "photo", True)], [{"n": 2, "text": "제 공 받 아 작성", "legible": "clear"}])
@@ -132,10 +132,10 @@ class Disclosure(PhotoCase):
         for legible in ("faint", "unreadable"):
             p1 = p1_of(self.read(banner, [{"n": 1, "text": "", "legible": legible}], req=req))
             self.assertEqual(p1["status"], "hold", legible)
-            self.assertTrue(p1["note"].startswith("AI 참고: 1번째 그림의 협찬 글자가 흐려 보여요. 직접 확인해 주세요"), p1["note"])
+            self.assertTrue(p1["note"].startswith("1번째 그림의 협찬 글자가 흐려 보여요. 직접 확인해 주세요"), p1["note"])
         clear = p1_of(self.read(banner, [{"n": 1, "text": DISCLOSURE, "legible": "clear"}], req=req))
         self.assertEqual(clear["status"], "kept")                         # 코드가 이미 잘 지킨 것으로 본 것이라 그대로예요
-        self.assertTrue(clear["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)의 글자가 또렷해 보여요"))
+        self.assertTrue(clear["note"].startswith("맨 위 배너(1번째 그림)에 협찬 표시가 있어요"))
 
     def test_banner_without_a_clear_disclosure_turns_kept_into_look_yourself(self):
         """주소로 알아본 맨 위 배너라도, 읽은 글자에 분명한 협찬 표현이 없으면 직접 볼 것이에요 (글자 협찬 문구와 같은 목록).
@@ -145,14 +145,13 @@ class Disclosure(PhotoCase):
         banner = [picture(1, "banner", True, "banner-clear.jpg")]
         only = p1_of(self.read(banner, [{"n": 1, "text": "체험단 리뷰", "legible": "clear"}], req=req))
         self.assertEqual(only["status"], "hold")
-        self.assertTrue(only["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)에서 분명한 협찬 표현을 못 찾았어요. 직접 확인해 주세요. "
-                                                "'체험단'만으로는 협찬인지 알기 어려워요"), only["note"])
+        self.assertTrue(only["note"].startswith("맨 위 배너(1번째 그림)에서 분명한 협찬 문구를 못 찾았어요. 직접 확인해 주세요"), only["note"])
         other = p1_of(self.read(banner, [{"n": 1, "text": "시험카페 가을 행사", "legible": "clear"}], req=req))
         self.assertEqual(other["status"], "hold")
-        self.assertIn("읽은 글자에 '제공받아' 같은 협찬 표현이 없었어요", other["note"])
+        self.assertEqual(other["note"], only["note"])
         blank = p1_of(self.read(banner, [{"n": 1, "text": "", "legible": "none"}], req=req))
         self.assertEqual(blank["status"], "hold")
-        self.assertTrue(blank["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)에서 글자를 읽지 못했어요. 직접 확인해 주세요"))
+        self.assertTrue(blank["note"].startswith("맨 위 배너(1번째 그림)의 글자를 읽지 못했어요. 직접 확인해 주세요"))
         # 분명한 표현이 함께 있으면('체험단으로 제품을 제공받아') 잘 지킨 것 그대로예요
         both = p1_of(self.read(banner, [{"n": 1, "text": "체험단으로 제품을 제공받아 썼어요", "legible": "clear"}], req=req))
         self.assertEqual(both["status"], "kept")
@@ -165,7 +164,7 @@ class Disclosure(PhotoCase):
         got = self.read([picture(7, name="photo-tall.jpg")], [{"n": 7, "text": "소정의 원고료를 지원받았어요", "legible": "clear"}])
         p1 = p1_of(got)
         self.assertEqual(p1["status"], "missing")
-        self.assertTrue(p1["note"].startswith("AI 참고: 7번째 그림에 협찬 표시가 있어요. 글 맨 위로 옮겨 주세요"))
+        self.assertTrue(p1["note"].startswith("7번째 그림에 협찬 표시가 있어요. 글 맨 위로 옮겨 주세요"))
 
     def test_nothing_changes_without_a_clear_disclosure(self):
         """읽은 글자가 협찬 문구가 아니거나('체험단'만, 간판), 흐리거나, 글자가 없으면 아무것도 바꾸지 않아요."""
@@ -190,7 +189,7 @@ class Disclosure(PhotoCase):
         self.assertEqual(static, {"d1": "missing", "d2": "missing"})
         got = self.read([picture(1, "sticker", True)], [{"n": 1, "text": DISCLOSURE, "legible": "clear"}], conditions=conditions)
         self.assertEqual([(r["condition_id"], r["status"]) for r in got["results"]], [("d1", "hold")])     # 문구를 정한 d2는 그대로
-        self.assertTrue(got["results"][0]["note"].startswith("AI 참고: 1번째 그림에 협찬 표시가 보여요"))
+        self.assertTrue(got["results"][0]["note"].startswith("1번째 그림에 협찬 표시가 보여요"))
         # 가이드가 정한 문구를 사진에서 읽은 것도 협찬 문구로 봐요 (p1)
         seen = self.read([picture(1, "sticker", True)], [{"n": 1, "text": "시험 협찬 문구입니다", "legible": "clear"}], conditions=conditions)
         self.assertEqual(p1_of(seen)["status"], "hold")
@@ -228,13 +227,12 @@ class Subjects(PhotoCase):
     def test_code_counts_the_numbers_the_ai_picked(self):
         enough = self.show([{"id": "c1", "pictures": [2, 4]}])["results"]
         self.assertEqual([(r["condition_id"], r["status"]) for r in enough], [("c1", "hold")])     # 장수가 맞아도 직접 볼 것까지예요
-        self.assertTrue(enough[0]["note"].startswith(
-            "AI 참고: 가이드가 말한 사진으로 보이는 것이 2장 있어요 (2·4번째 그림). 맞는지 사진을 보고 직접 확인해 주세요. 가이드 2장 이상"))
+        self.assertEqual(enough[0]["note"], "가이드 사진으로 보이는 것이 2장이에요 (2·4번째 그림 · 가이드 2장 이상). 직접 확인해 주세요")
         short = self.show([{"id": "c1", "pictures": [3, 9]}])["results"][0]          # 9번은 보낸 적 없는 번호라 버려요
         self.assertEqual(short["status"], "hold")                                    # 모자라도 고칠 것이 아니라 직접 볼 것
-        self.assertIn("1장이에요 (3번째 그림). 가이드 2장 이상. 사진을 보고 직접 확인해 주세요", short["note"])
+        self.assertIn("1장이에요 (3번째 그림 · 가이드 2장 이상). 직접 확인해 주세요", short["note"])
         none = self.show([{"id": "c1", "pictures": []}])["results"][0]
-        self.assertEqual((none["status"], "0장이에요. 가이드 2장 이상" in none["note"]), ("hold", True))
+        self.assertEqual((none["status"], "0장이에요 (가이드 2장 이상)" in none["note"]), ("hold", True))
 
     def test_judgment_about_photos_gets_picture_numbers_and_no_count(self):
         """사진을 봐야 아는 조건(about: photo): 늘 직접 볼 것, 그렇게 보이는 그림 번호만. 가이드에 없는 장수를 지어내지 않아요."""
@@ -243,15 +241,15 @@ class Subjects(PhotoCase):
         got = {r["condition_id"]: r for r in self.show([{"id": "c1", "pictures": [2, 4]}, {"id": "c3", "pictures": [3, 4]}], conditions)["results"]}
         self.assertEqual(sorted(got), ["c1", "c3"])
         self.assertEqual((got["c3"]["status"], got["c3"]["note"]),
-                         ("hold", "AI 참고: 가이드가 말한 사진으로 보이는 것이 있어요 (3·4번째 그림). 맞는지 사진을 보고 직접 확인해 주세요"))
+                         ("hold", "가이드 사진으로 보이는 것이 있어요 (3·4번째 그림). 직접 확인해 주세요"))
         none = self.show([{"id": "c3", "pictures": []}], conditions)["results"][0]
         self.assertEqual((none["status"], none["note"]),
-                         ("hold", "AI 참고: 가이드가 말한 사진으로 보이는 것을 못 찾았어요. 사진을 보고 직접 확인해 주세요"))
+                         ("hold", "가이드 사진으로 보이는 것을 못 찾았어요. 직접 확인해 주세요"))
         for note in (got["c3"]["note"], none["note"]):
             self.assertNotIn("장 이상", note)
         # 코드로 센 결과에서는 "사진을 보고" 직접 확인하라고 알려요 (글 AI에도 묻지 않아요)
         static = engine.check(conditions, request())["results"][2]
-        self.assertEqual((static["status"], static["note"]), ("hold", "사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요"))
+        self.assertEqual((static["status"], static["note"]), ("hold", engine.PHOTO_UNSEEN))
 
     def test_banner_item_follows_the_same_reading_as_the_principle(self):
         """체험단 배너 항목(params.banner)은 p1과 같은 배너를 보는 것이라, 사진 확인에서도 같이 바뀌어요 (2026-12-01)."""
@@ -331,7 +329,7 @@ class Privacy(PhotoCase):
         for error, status in ((ai_client.AIError(ai_client.AI_TIMEOUT, SECRET_TEXT), 502), (ai_client.AIError(ai_client.AI_NO_KEY, "키"), 503)):
             self.answers["find"] = error
             r = self.ask("find", [picture(1)])
-            self.assertEqual((r.status_code, r.json()), (status, {"error": "사진은 확인하지 못했어요."}))
+            self.assertEqual((r.status_code, r.json()), (status, {"error": "사진을 확인하지 못했어요."}))
 
     def test_no_key_stops_before_any_call(self):
         """키가 없으면 AI를 부르지 않고 멈춰요 (진짜 호출 함수로 끝까지)."""
@@ -339,7 +337,7 @@ class Privacy(PhotoCase):
             for name in ai_client.KEY_ENVS:
                 env.pop(name, None)
             r = self.ask("find", [picture(1)])
-        self.assertEqual((r.status_code, r.json()["error"]), (503, "사진은 확인하지 못했어요."))
+        self.assertEqual((r.status_code, r.json()["error"]), (503, "사진을 확인하지 못했어요."))
 
     def test_recorded_mode_has_no_photo_check(self):
         with mock.patch.dict("os.environ", {"PROMPATCH_AI_MODE": "recorded"}):
@@ -358,7 +356,7 @@ class Privacy(PhotoCase):
         notes += [r["note"] for found in ([1, 2], [1], []) for r in photos.subject_patch(asked, {"c1": found})]
         self.assertEqual(len(notes), 12)
         for note in notes:
-            self.assertTrue(note.startswith("AI 참고: "), note)
+            self.assertNotIn("AI 참고", note)
             self.assertEqual([w for w in BANNED if w in note], [], note)
             self.assertNotIn("AI가", note)
             for sentence in note.split(". ")[:2]:                         # 카드에 보이는 앞 문장은 짧게

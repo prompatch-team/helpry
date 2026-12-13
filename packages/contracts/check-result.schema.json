@@ -11,7 +11,8 @@
   ],
   "properties": {
     "version": {
-      "const": "0.4"
+      "const": "0.5",
+      "description": "0.5 (2026-12-13): 항목마다 묶음 값 group을 더하고, 근거 글자 basis와 조언의 근거 급 grade를 뺐어요"
     },
     "reader": {
       "const": true,
@@ -50,7 +51,8 @@
           "label",
           "status",
           "note",
-          "draft_spans"
+          "draft_spans",
+          "group"
         ],
         "properties": {
           "condition_id": {
@@ -114,6 +116,16 @@
               "string",
               "null"
             ]
+          },
+          "group": {
+            "enum": [
+              "fix",
+              "photo",
+              "look",
+              "advice",
+              "kept"
+            ],
+            "description": "화면의 묶음 (2026-12-13). 고칠 것 fix, 사진에서 확인할 것 photo, 직접 확인할 것 look, 조언 advice, 잘 지킨 것 kept. 화면은 이 값만 보고 나눠요"
           }
         },
         "additionalProperties": false
@@ -121,16 +133,16 @@
     },
     "principles": {
       "type": "array",
-      "description": "네이버·공정위 원칙 점검. missing = 불리한 패턴을 찾음",
+      "description": "기본 점검. missing = 고칠 것을 찾음. 근거는 docs의 근거 문서에만 있고 화면과 응답에는 싣지 않아요",
       "items": {
         "type": "object",
         "required": [
           "rule_id",
           "label",
           "status",
-          "basis",
           "note",
-          "draft_spans"
+          "draft_spans",
+          "group"
         ],
         "properties": {
           "rule_id": {
@@ -177,9 +189,15 @@
               "additionalProperties": false
             }
           },
-          "basis": {
-            "type": "string",
-            "description": "근거 원문 이름과 날짜"
+          "group": {
+            "enum": [
+              "fix",
+              "photo",
+              "look",
+              "advice",
+              "kept"
+            ],
+            "description": "화면의 묶음 (2026-12-13). 고칠 것 fix, 사진에서 확인할 것 photo, 직접 확인할 것 look, 조언 advice, 잘 지킨 것 kept. 화면은 이 값만 보고 나눠요"
           }
         },
         "additionalProperties": false
@@ -214,7 +232,7 @@
           },
           "note": {
             "type": "string",
-            "description": "권하는 말로 씀. 공식 숫자가 없는 기준은 우리 기준이라고 적음"
+            "description": "권하는 말로 씀"
           },
           "templates": {
             "type": "array",
@@ -258,13 +276,6 @@
               "click"
             ],
             "description": "없으면 guide(가이드 점검 묶음의 팁). search = 검색에 잘 뜨게, click = 더 많이 눌리게 (업계 조언, 효과 확인 안 됨)"
-          },
-          "grade": {
-            "enum": [
-              "A",
-              "C"
-            ],
-            "description": "조언의 근거 급. A = 네이버 공식 안내, C = 업계 글(강사·업체). 화면에 작게 보여요"
           },
           "suggest": {
             "type": "object",
@@ -324,10 +335,9 @@
     },
     "keyword_view": {
       "type": "object",
-      "description": "없어도 됨. 키워드 보기: 가이드 키워드와 블로거가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지 (바깥 데이터 없이 세기만 해요)",
+      "description": "없어도 됨. 키워드 보기: 가이드 키워드와 블로거가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지 (바깥 데이터 없이 세기만 해요). 가이드가 키워드 횟수를 정했으면 조건 결과가 말해 줘서 없어요 (2026-12-13)",
       "required": [
-        "rows",
-        "unused"
+        "rows"
       ],
       "additionalProperties": false,
       "properties": {
@@ -373,15 +383,12 @@
               }
             }
           }
-        },
-        "unused": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "가이드에 있는 말(키워드·이름 표기) 가운데 소제목과 태그에 아직 없는 것. 사실만 알려요"
         }
       }
+    },
+    "disclosure_example": {
+      "type": "string",
+      "description": "없어도 됨. 가이드가 정한 협찬 문구 (2026-12-13). 없으면 화면이 고정 문구를 보여 줘요"
     }
   },
   "additionalProperties": false

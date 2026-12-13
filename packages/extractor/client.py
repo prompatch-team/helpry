@@ -97,7 +97,7 @@ def call(request: dict) -> tuple[dict, dict | None]:
     except anthropic.NotFoundError as e:
         raise AIError(AI_4XX, f"모델 이름을 찾지 못했어요: {request.get('model')}", 404) from e
     except anthropic.RateLimitError as e:
-        raise AIError(AI_4XX, "요청이 많아서 잠시 막혔어요. 조금 뒤에 다시 해 주세요", 429) from e
+        raise AIError(AI_4XX, "요청이 많아요. 잠시 뒤에 다시 해 주세요", 429) from e
     except anthropic.APIStatusError as e:
         code = AI_5XX if e.status_code >= 500 else AI_4XX
         # API가 돌려준 오류 설명(형식 문제 등)을 그대로 보여 줘요. 가이드·원고 글은 들어 있지 않아요.

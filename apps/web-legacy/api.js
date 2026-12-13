@@ -37,7 +37,7 @@ const Api = (() => {
     // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
     // status: 화면이 "너무 자주"(429)를 알아보려고 실어요 (세부 항목 점검을 끌 때. 2026-12-04)
     if (res.status === 403 && data.key === true && path !== 'key' && locked) locked();
-    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
+    if (!res.ok) throw Object.assign(new Error(data.error || '문제가 생겼어요. 새로 고친 뒤 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 

@@ -233,6 +233,12 @@ BODY_CHANGE = re.compile(r"(?:몸|어깨|다리|목)[이가]? ?(?:한결 ?|훨�
 # 메모·가이드 문장과 빈칸이 든 문장은 그대로 둬요. ponytail: 낱말 무늬라서 돌려 말한 것("들어서자마자 마음이 놓였어요")은 못 잡아요
 STORE_WHO = re.compile(r"직원|사장님|점원|스태프|알바|응대|서비스|분위기|인테리어|매장|가게 ?안|실내|내부|음악|조명")
 STORE_SAY = re.compile(r"친절|상냥|다정|세심|꼼꼼|센스|살갑|불친절|무뚝뚝|아늑|편안|포근|조용|시끄|차분|따뜻|감성|예쁘|예뻤|아기자기|깔끔|깨끗|넓|좁|은은|잔잔|힙하|좋았|좋아요|좋더|좋은")
+# 누구·어디 말에 붙는 말 ("직원분들이", "매장 안은", "사장님께서"): 이 뒤부터 평가 말을 찾아요
+STORE_TAIL = re.compile(r"(?:분들|분|님|들)*(?: ?(?:안|내부|분위기|곳곳))?(?:께서|이|가|은|는|도|의|에는|엔)?")
+# 평가 말 앞에 다른 임자가 나오면 ("매장에서 산 크림인데 향이 은은했어요", "사장님이 추천한 메뉴가 좋았어요") 가게 평가가 아니에요 (2026-12-13 카티가 찾은 잘못 뺌).
+# 임자처럼 보이는 꾸밈말("많이", "있는")은 임자로 보지 않아요
+OTHER_SUBJECT = re.compile(r"[가-힣]+(?:이|가|은|는) ")
+NOT_SUBJECT = ("많이", "같이", "깊이", "높이", "굳이", "일찍이", "있는", "없는", "하는", "되는", "주는")
 # 사진 장면에 쓰지 않는 것 (2026-12-02 카티 결정): 얼굴, 피부 상태, 사용 전후 비교. 가이드가 그 장면을 직접 요구했을 때만 써요
 # ponytail: 낱말 무늬라서 돌려 말한 장면은 놓칠 수 있어요. 걸리면 장면 없이 "[사진 N]" 자리만 둬요
 PRIVATE_SCENE = re.compile(r"얼굴|민낯|생얼|셀카|피부 ?(상태|결|톤|변화|사진)|모공|잡티|각질|전후|사용 ?전|바르기 ?전|쓰기 ?전|비포|애프터|before|after", re.I)
@@ -247,8 +253,15 @@ DENIAL = re.compile(r"내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주�
 
 
 def store_look(text: str) -> bool:
-    """직원 태도나 매장 분위기를 평가하는 문장인지 (#292). 누구·어디 말 뒤 20자 안에 평가 말이 있어야 해요 ("음식이 따뜻했어요"는 아니에요)."""
-    return any(STORE_SAY.search(text[m.end():m.end() + 20]) for m in STORE_WHO.finditer(text))
+    """직원 태도나 매장 분위기를 평가하는 문장인지 (#292). 누구·어디 말 뒤 20자 안에 평가 말이 있고,
+    그 사이에 다른 임자가 없어야 해요 ("음식이 따뜻했어요", "매장에서 산 크림인데 향이 은은했어요"는 아니에요)."""
+    for m in STORE_WHO.finditer(text):
+        rest = text[m.end():m.end() + 20]
+        rest = rest[STORE_TAIL.match(rest).end():]
+        say = STORE_SAY.search(rest)
+        if say and all(w.group(0).rstrip().endswith(NOT_SUBJECT) for w in OTHER_SUBJECT.finditer(rest[:say.start()])):
+            return True
+    return False
 
 
 def without_denial(memo: str | None) -> str | None:

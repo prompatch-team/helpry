@@ -1953,6 +1953,15 @@ class Quality1210q(unittest.TestCase):
         self.assertIn("한 문단에 한 번만", draft.SYSTEM_PROMPT)
         self.assertIn("매장 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
 
+    def test_store_words_before_another_subject_are_not_store_looks(self):
+        """가게 말 뒤에 다른 임자가 나오면 그 임자를 평가한 말이라 빼지 않아요 (#292: "매장에서 산 크림인데 향이 은은했어요"가 빠졌어요)."""
+        for s in ["매장에서 산 크림인데 향이 은은했어요.", "사장님께서 추천해 주신 메뉴가 좋았어요.", "서비스로 받은 음료가 좋았어요.",
+                  "직원이 추천해 준 크림은 촉촉하고 좋았어요.", "가게에서 먹은 빵이 따뜻했어요."]:
+            self.assertFalse(draft.store_look(s), s)
+        for s in ["직원분이 메뉴를 친절하게 설명해 주셨어요.", "직원분들이 정말 많이 친절했어요.", "매장 안이 조용해서 좋았어요.", "매장 분위기가 아늑했어요.",
+                  "인테리어가 감성적이에요.", "사장님이 친절하셨어요.", "매장은 넓고 깨끗했어요.", "가게 안은 조명이 은은했어요."]:
+            self.assertTrue(draft.store_look(s), s)
+
     def test_store_words_stay_in_headings_and_in_keyword_sentences_when_rewriting(self):
         """가게 평가 말이 든 소제목은 빼지 않아요. 메모로 다듬을 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄었다고 다듬기를 버려요 (#292)."""
         doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")]}

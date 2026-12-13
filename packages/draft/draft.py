@@ -364,6 +364,7 @@ last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 last_feelings = 0       # 마지막 초안에서 같은 느낌 말을 되풀이해서 뺀 [예시] 문장 수 (#292. 잴 때만 봐요)
+last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
 
 
 def model_name(model: str | None = None) -> str:
@@ -408,6 +409,95 @@ def named(conditions: dict, product: str | None) -> dict:
             p["keywords"] = [fill(w) for w in p["keywords"]]
         out.append({**c, "params": p})
     return {**conditions, "conditions": out}
+
+
+# 이름 표기 맞추기 (#292): 메모에 영어 이름을 한글로 적으면("에어웨이브 청소기 가벼웠음") 다듬은 문장이 그 표기를 옮겨서
+# 다른 문단의 "AirWave"와 섞였어요 (지어낸 가이드 4개로 다듬기 20번 가운데 9번. 지시문으로는 줄지 않았어요).
+# 메모에 있는 한글 말이 블로거가 확인한 영어 이름과 소리가 같으면 초안에서 그 말을 영어 이름으로 바꿔요.
+# 소리는 닿소리 무리로만 견줘요 ("듀이랩"과 "DEWY LAB"은 둘 다 T-L-P). 홀소리, 소리 안 나는 r·h·gh, 겹친 소리는 빼요.
+# ponytail: 거친 소리 견주기예요. 글자를 하나씩 읽는 이름("코스알엑스"), 소리가 넷보다 적은데 뒤에 제품 낱말이 없는 것("에어웨이브는", "올리브영에서")은 못 찾아요.
+# 메모에 있는 말만 봐서, 소리가 우연히 같은 보통 말("Sunset"과 "순서대로")은 그 말이 메모에 있을 때만 바뀌어요
+SOUND_INIT = "KKNTTLMPPSS_SSSKTP_"                  # ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ (ㅇ·ㅎ은 소리 없음)
+SOUND_W = {9, 10, 11, 14, 15, 16}                    # ㅘㅙㅚㅝㅞㅟ
+SOUND_FINAL = ["", "K", "K", "K", "N", "N", "N", "T", "L", "L", "L", "L", "L", "L", "L", "L", "M", "P", "P", "T", "T", "N", "T", "T", "K", "T", "P", "T"]
+SOUND_LATIN = {**dict.fromkeys("bpfv", "P"), **dict.fromkeys("dt", "T"), **dict.fromkeys("gkcq", "K"), **dict.fromkeys("jzs", "S"),
+               "x": "KS", "l": "L", "r": "L", "m": "M", "n": "N", "w": "W"}
+LATIN_NAME = re.compile(r"[A-Za-z][A-Za-z0-9&'.\- ]*[A-Za-z0-9]")
+
+
+def hangul_sound(text: str) -> str:
+    out = []
+    for ch in text:
+        c = ord(ch) - 0xAC00
+        if 0 <= c < 11172:
+            first, middle, last = c // 588, c % 588 // 28, c % 28
+            out += [s for s in (SOUND_INIT[first].strip("_"), "W" if middle in SOUND_W else "", SOUND_FINAL[last]) if s]
+    return re.sub(r"(.)\1+", r"\1", "".join(out))
+
+
+def latin_sound(text: str) -> str:
+    s = re.sub(r"(.)\1", r"\1", re.sub(r"[^a-z]", "", text.lower()))
+    for a, b in (("ph", "f"), ("ck", "k"), ("ch", "s"), ("sh", "s"), ("th", "s"), ("ng", "n"), ("qu", "kw"), ("gh", "")):
+        s = s.replace(a, b)
+    s = re.sub(r"(?<=[aeiou])w", "", s)                 # dew, saw: 홀소리예요
+    s = re.sub(r"r(?![aeiouy])", "", s)                 # air, card: 한글로는 소리 내지 않아요
+    s = re.sub(r"c(?=[eiy])", "s", s)
+    return re.sub(r"(.)\1+", r"\1", "".join(SOUND_LATIN.get(ch, "") for ch in s))
+
+
+def sounds_like(latin: str, hangul: str) -> bool:
+    """한글로 적은 말이 영어 이름과 소리가 같은지 (우리 기준). W(ㅘ·ㅝ 같은 소리)는 한쪽에만 있어도 돼요: 그때는 소리가 셋 이상이어야 해요."""
+    a, b = latin_sound(latin), hangul_sound(hangul)
+    if len(a) >= 2 and a == b:
+        return True
+    a, b = a.replace("W", ""), b.replace("W", "")
+    return len(a) >= 3 and a == b
+
+
+NAME_PARTICLE = re.compile(r"(?:이에요|예요|이랑|에서|으로|까지|부터|처럼|보다|에게|한테|은|는|이|가|을|를|의|도|에|와|과|로|랑|만|께)$")
+NAME_SOUNDS = 4          # 소리가 이만큼 있는 이름은 그 말만으로 찾아요. 더 짧은 이름("Mint" M-N-T)은 보통 말과 겹쳐서 ("많았어요")
+                         # 바로 뒤에 제품 이름의 한글 낱말이 와야 해요 ("민트 카페"). 우리 기준: 지어낸 글 3,645문장 × 이름 20개로 맞췄어요
+
+
+def name_spellings(product: str | None, memo: str | None) -> dict[str, str]:
+    """메모에서 확인한 영어 이름을 한글로 적은 말 → 영어 이름. 온 낱말만 봐요 (끝 낱말은 조사를 떼고: "스타벅스에서").
+    한글 낱말 수는 영어 낱말 수까지예요 ("Noeul Table"은 "노을 테이블"까지, "Moonlight"은 한 낱말)."""
+    found: dict[str, str] = {}
+    kinds = re.findall(r"[가-힣]{2,}", product or "")                       # "AirWave 무선 청소기"의 "무선", "청소기"
+    for name in LATIN_NAME.findall(product or ""):
+        long = len(latin_sound(name).replace("W", "")) >= NAME_SOUNDS
+        for run in re.findall(r"[가-힣]+(?: [가-힣]+)*", memo or ""):
+            words = run.split()
+            for i in range(len(words)):
+                for j in range(i, min(i + len(name.split()), len(words))):
+                    bare = NAME_PARTICLE.sub("", words[j])
+                    after = words[j + 1] if j + 1 < len(words) else ""
+                    kind = bool(after) and any(k in after or NAME_PARTICLE.sub("", after) in k for k in kinds)
+                    for stem in ([bare, words[j]] if len(bare) >= 2 and bare != words[j] else [words[j]]):
+                        said = " ".join(words[i:j] + [stem])
+                        if len(said.replace(" ", "")) >= 2 and sounds_like(name, said) and (long or (kind and stem == words[j])):
+                            found[said] = name
+                            break                                       # 조사를 뗀 말이 맞으면 조사가 붙은 말은 보지 않아요
+    return found
+
+
+def same_name(draft: dict, product: str | None, memo: str | None) -> int:
+    """초안 본문에서 메모의 한글 표기를 확인한 영어 이름으로 바꿔요 (띄어쓰기만 다른 것도). 바꾼 수를 돌려줘요."""
+    spellings = name_spellings(product, memo)
+    if not spellings:
+        return 0
+    pattern = re.compile("|".join(" ?".join(s.replace(" ", "")) for s in sorted(spellings, key=len, reverse=True)))      # 한글만이라 이스케이프가 필요 없어요
+    to_name = {s.replace(" ", ""): n for s, n in spellings.items()}
+    changed = 0
+    for b in draft.get("blocks") or []:
+        if b.get("kind") != "text" or b.get("fixed"):
+            continue
+        for p in b.get("parts") or []:
+            text, n = pattern.subn(lambda m: to_name[m.group(0).replace(" ", "")], p["text"])
+            if n:
+                p["text"], changed = text, changed + n
+        b["text"] = " ".join(p["text"] for p in b["parts"]) if b.get("parts") else b["text"]
+    return changed
 
 
 def blank_notes(conditions: dict | None) -> list[dict]:
@@ -2565,7 +2655,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_feelings
+    global last_usage, last_model, last_moved, last_feelings, last_names
     conditions = named(conditions, product)
     memo = without_denial(memo)
     name = model_name(model)
@@ -2603,6 +2693,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
     last_feelings = one_feeling(tidied, conditions, cut)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
+    last_names = same_name(tidied, product, memo)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")

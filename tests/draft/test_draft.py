@@ -1953,6 +1953,35 @@ class Quality1210q(unittest.TestCase):
         self.assertIn("한 문단에 한 번만", draft.SYSTEM_PROMPT)
         self.assertIn("매장 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
 
+    def test_names_spelled_in_korean_in_the_memo_are_found_by_sound(self):
+        """메모가 영어 이름을 한글로 적은 말을 소리로 찾아요 (#292). 지어낸 이름이에요."""
+        find = draft.name_spellings
+        self.assertEqual(find("DEWY LAB 수분크림", "듀이랩 크림 바르고 자면 촉촉했음"), {"듀이랩": "DEWY LAB"})
+        self.assertEqual(find("Noeul Table", "노을 테이블 반찬이 정갈했음"), {"노을 테이블": "Noeul Table"})
+        self.assertEqual(find("Pinecone Bakery Cafe", "파인콘 베이커리 카페 소금빵 바삭했음"), {"파인콘 베이커리 카페": "Pinecone Bakery Cafe"})
+        self.assertEqual(find("Moonlight", "문라이트에서 마심"), {"문라이트": "Moonlight"})                  # 조사를 떼고
+        self.assertEqual(find("AirWave 무선 청소기", "에어웨이브 청소기 가벼웠음"), {"에어웨이브": "AirWave"})    # 짧은 이름은 제품 낱말이 뒤에 올 때만
+        self.assertEqual(find("AirWave 무선 청소기", "에어웨이브는 가벼웠음"), {})
+        self.assertEqual(find("Mint 카페", "메뉴가 많았어요. 민트 카페 조용했음"), {"민트": "Mint"})           # "많았어요"는 아니에요
+        self.assertEqual(find("Moonlight", "면이 얇았어요"), {})                                              # 한글 낱말 수는 영어 낱말 수까지
+        self.assertEqual(find("노을빛 백반", "노을빛 백반 맛있었음"), {})                                       # 영어 이름이 없으면 안 봐요
+        self.assertEqual(find("DEWY LAB", None), {})
+
+    def test_the_memo_spelling_of_a_name_becomes_the_confirmed_name(self):
+        """메모로 다듬을 때 메모의 한글 표기("에어웨이브")가 확인한 이름("AirWave")과 섞이지 않게 바꿔요 (#292: 지어낸 가이드로 다듬기 20번 가운데 9번 섞였어요)."""
+        doc = {"version": "0.4", "conditions": []}
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        first, second = "AirWave 무선 청소기를 한 달 써 봤어요.", "충전은 두 시간쯤 걸렸어요."
+        previous = {"title": "AirWave 무선 청소기 후기", "blocks": [{"kind": "text", "text": EX + s, "parts": [ex(s)]} for s in (first, second)]}
+        back = {"title": "AirWave 무선 청소기 후기", "blocks": [block("text", part(first, "example")),
+                                                         block("text", part(second, "example"), part("에어웨이브 청소기는 생각보다 가벼웠어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            got = draft.make(doc, None, None, previous, memo="에어웨이브 청소기 생각보다 가벼웠음", product="AirWave 무선 청소기")
+        body = " ".join(b["text"] for b in got["blocks"] if b["kind"] == "text")
+        self.assertIn("AirWave 청소기는 생각보다 가벼웠어요.", body)
+        self.assertNotIn("에어웨이브", body)
+        self.assertEqual(draft.last_names, 1)
+
     def test_store_words_stay_in_headings_and_in_keyword_sentences_when_rewriting(self):
         """가게 평가 말이 든 소제목은 빼지 않아요. 메모로 다듬을 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄었다고 다듬기를 버려요 (#292)."""
         doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")]}

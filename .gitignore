@@ -31,6 +31,9 @@ CLAUDE.local.md
 real-data/
 *.private.*
 
+# 서버 기록 파일 (신고 기록 같은 것)이 실수로 올라가지 않게
+apps/api/data/
+
 # 폴더를 옮기기 전(2026-12-08)의 자리에 남아 있을 수 있는 것. 새 자리로 옮기기 전에 실수로 올리지 않게 막아 둬요
 /ai/cache/
 /be/data/

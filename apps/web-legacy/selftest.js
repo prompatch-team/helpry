@@ -957,27 +957,11 @@
   ok('예시 모드에서는 "크롬 확장 프로그램 설치"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext') && !$('side-ext'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
   {
-    // 시험 기간 이용 열쇠 (2026-12-05): 서버가 열쇠를 거절하면 열쇠 칸만 보이고, 맞는 열쇠를 넣으면 이 기기에 두고 원래 화면으로 돌아와요
-    const realUse = Api.useKey;
-    Api.useKey = async k => { if (k !== 'Ab3dEf7h') throw Object.assign(new Error('x'), { status: 403, key: true }); return { need: true, role: 'tester' }; };
-    Object.assign(S, { locked: true, keyMsg: '' });
-    render();
-    // 가운데 뜨는 창이에요 (2026-12-05). 취소 단추가 없고 Esc로도 닫히지 않아요 (열쇠 없이는 서버가 요청을 받지 않아서요)
-    const esc = new Event('cancel', { cancelable: true });
-    if ($('key-gate')) $('key-gate').dispatchEvent(esc);
-    const gate = !!$('key-gate') && $('key-gate').tagName === 'DIALOG' && $('key-gate').open && !$('key-gate-cancel') && esc.defaultPrevented
-      && $('key-gate-title').textContent === '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.' && document.activeElement === $('access-key');
-    $('access-key').value = 'zzzzzzzz';
-    $('key-go').click();
-    const wrong = await until(() => $('access-key-err').textContent.includes('맞지 않아요')) && !!$('key-gate');
-    $('access-key').value = 'Ab3dEf7h';
-    $('key-go').click();
-    const opened = await until(() => !$('key-gate') && !!$('guide')) && S.role === 'tester' && localStorage.getItem('pp.accessKey') === '"Ab3dEf7h"';
-    ok('시험 기간 열쇠: 거절되면 가운데 열쇠 창이 뜨고(취소·Esc 없음), 틀리면 창 안에 알리고, 맞으면 기기에 두고 창이 닫힘', gate && wrong && opened);
-    Api.useKey = realUse;
-    Object.assign(S, { role: null, locked: false });
-    await Store.set({ 'pp.accessKey': null });
-    render();
+    // 시험 기간이 끝났어요 (2026-12-12): 열쇠를 묻지 않고, 기기에 남은 열쇠와 동의는 화면을 열 때 지워요
+    await Store.set({ 'pp.accessKey': 'Ab3dEf7h', 'pp.testerOk': true });
+    await Store.set(GONE_KEYS);
+    ok('열쇠 창이 없고, 기기에 남은 시험 기간 열쇠와 동의 값은 지워짐', !$('key-gate') && !document.body.textContent.includes('이용 열쇠')
+      && localStorage.getItem('pp.accessKey') === null && localStorage.getItem('pp.testerOk') === null);
   }
   // 여기부터는 말투 카드를 쌓지 않아요: 쌓으면 점검 요청에 제목 습관(title_habit)이 실려서 미리 계산한 예시 결과와 달라져요. 쌓기는 위에서 봤어요
   await Store.set({ 'pp.voices': null, 'pp.style': null });
@@ -1235,7 +1219,7 @@
       let sent = [], next = null;
       Api.reader = async (doc, request) => { sent.push(request); return next; };
       const run = memo => draftTools().again(memo), show_ = async () => { render(); await settle(); };
-      S.reader = { guide: readerGuide(), result: thin, liked: { who: true, why: true, click: true }, card: 'card000000000001' };
+      S.reader = { guide: readerGuide(), result: thin };
       Draft.restore({ result: { title: '지어낸 제목', blocks: [{ kind: 'text', text: '초안에 있던 문장이에요.', parts: [{ text: '초안에 있던 문장이에요.', from: ['c1'] }] }], examples: 1,
         progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, memo: MEMO });
       next = again('끓으면서 나오는 뚝배기', 'memo');
@@ -1282,8 +1266,7 @@
       Api.reader = okReader;
       ok('메모로 글 설계 다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 초안 요청에 실림. 더할 것이 없거나 실패하면 원래 추천 그대로이고, 같은 메모는 다시 보지 않음',
         added && once && nothing && failed && !$('reader-own'));
-      ok('다시 보기에는 메모만 가고, 좋아요를 눌렀어도 보태고 그 둘의 좋아요는 지움',
-        b.memo === MEMO && !('post' in b) && !('said' in b) && b.card === 'card000000000001' && JSON.stringify(S.reader.liked) === '{"who":false,"why":false,"click":true}');
+      ok('다시 보기에는 메모와 지난 추천만 감', b.memo === MEMO && Object.keys(b).sort().join() === 'keep,memo');
       // 초안 화면에서: 다시 보기가 먼저, 다듬기가 나중. 다시 보기가 실패해도 다듬어요
       {
         const realDraft = Api.draft, realAsk = Draft.confirm, order = [];
@@ -1372,7 +1355,7 @@
         kwFilled && kwCleared);
       // 읽을 사람이 모자라면 나온 만큼만 보여 줘요 (2026-12-13 카티 결정). 고르는 칸은 없어요
       const fewEl = document.createElement('div');
-      fewEl.append(...tidy(readerResult({ ...fake, readers: fake.readers.slice(0, 2) }, copyText, null, true)));
+      fewEl.append(...tidy(readerResult({ ...fake, readers: fake.readers.slice(0, 2) }, copyText, true)));
       ok('읽을 사람: 나온 만큼만 보이고 고르는 칸이 없음',
         [...fewEl.querySelectorAll('#reader-who li')].map(li => li.textContent).join('|') === '가장 많이 읽을 사람: 점심시간이 짧은 근처 직장인|함께 읽을 사람: 시장 구경 온 손님'
         && !fewEl.querySelector('#reader-who input, #reader-who button'));
@@ -1448,7 +1431,7 @@
       const parts = ['reader-type', 'reader-who', 'reader-why', 'reader-order-line'];
       ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 설계(유형·읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음. 초안에 이미 있는 첫 화면과 찍을 사진은 없고, 비워 둔 것은 직접 확인할 것에',
         S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
-        && !$('reader-click') && !$('reader-shots') && !q('#reader-card details') && !q('#reader-card [data-step]') && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
+        && !$('reader-click') && !$('reader-shots') && !q('#reader-card details') && !q('#reader-card .step-box') && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
       Api.draft = realDraft;
       await toInput();
     }
@@ -1456,232 +1439,10 @@
       reopened && fresh && hiddenOff);
     ok('같은 가이드로 새 캠페인을 넣어도 보관함의 옛 판 추천(제목 잠금)은 쓰지 않고 다시 받아서 제목이 잠기지 않음 (2026-12-11)', oldShown);
     {
-      // 단계별 확인 시험 (2026-12-05): 열쇠가 없거나 참여하지 않기로 했으면 카드가 바이트까지 같고 시험 요청도 없어요.
-      // 참가 열쇠면 동의를 한 번 묻고, 동의한 뒤에만 카드 묶음마다 좋아요·다시 만들기가 생겨요 (들어오는 길은 좋아요만)
       Api.readerOn = () => true;
-      const stepCalls = [], realStep = Api.step;
-      let redoAsked = null;
-      Api.step = async p => { stepCalls.push(p); return { saved: true }; };
-      Api.reader = async (doc, request) => {
-        redoAsked = request;
-        const next = JSON.parse(JSON.stringify(fake));
-        next.click.cover_photo = slot('새로 받은 대표 사진 장면');
-        return next;
-      };
-      Object.assign(S, { role: null, testerOk: null });
-      openSaved(saved);
-      await check();
-      await settle();
-      const plain = new XMLSerializer().serializeToString($('reader-card'));
-      Object.assign(S, { role: 'tester', testerOk: false });
-      render();
-      await settle();
-      const declined = new XMLSerializer().serializeToString($('reader-card'));
-      const quiet = plain === declined && !q('#reader-card [data-step]') && !$('step-consent') && stepCalls.length === 0 && redoAsked === null;
-      S.testerOk = null;
-      render();
-      await settle();
-      const asking = !!$('step-consent') && !q('#reader-card [data-step]')
-        && $('reader-card').firstElementChild === $('step-consent');      // 동의 묻기는 카드 맨 위
-      $('step-join').click();
-      await until(() => !!q('#reader-card [data-step]'));
-      const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')
-        && all('#reader-card [data-step]').length === 5 && !q('[data-step="path"]') && S.testerOk === true;
-      const tap = sel => { const b = q(sel); if (b) b.click(); };          // 단추가 없으면 멈추지 않고 아래 확인이 실패해요
-      // 단계마다 네모 칸, 머리에 엔진 번호·이름, 단추는 칸 맨 아래예요. 검색어는 칸도 단추도 없어요 (2026-12-11 카티 결정)
-      const boxes = all('#reader-card section.step-box');
-      const boxed = boxes.map(b => `${b.dataset.box}:${b.firstElementChild.textContent}`).join('|')
-          === 'type:엔진 2 · 독자 유형|who:엔진 3 · 읽을 사람|why:엔진 4 · 고를 이유|click:엔진 1 · 첫 화면|order:엔진 5 · 끝까지 읽히는 글 차례'
-        && boxes.every(b => b.lastElementChild.matches('.step-bar') && b.lastElementChild.dataset.step === b.dataset.box)
-        && all('#reader-card .step-bar').every(bar => bar.parentElement.matches('section.step-box')) && !q('[data-like="path"]')
-        && !q('#reader-card section.step-box #reader-words') && !plain.includes('step-box');
-      tap('[data-like="who"]');
-      await settle();
-      const liked = boxed && (stepCalls[1] || {}).action === 'like' && stepCalls[1].stage === 'who' && /^[0-9a-f]{16}$/.test(stepCalls[1].card || '');      // 카드 값도 같이 가요 (2026-12-11)
-      // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
-      const condsKept = S.doc.conditions;
-      S.doc.conditions = condsKept.filter(c => !['title_keyword', 'keyword_count'].includes(c.type));
-      S.reader = { ...S.reader, result: { ...S.reader.result, search: { words: [{ word: '지어낸 골목 백반', source: 'blogger' }, { word: '지어낸 가이드 낱말', source: 'guide' }], note: null } } };
-      const productKept = S.product;
-      setProduct('지어낸 백반집', false);
-      tap('[data-redo="click"]');
-      // 까닭은 단계마다 3~4개이고 마지막은 "딱 맞는 까닭이 없어요"예요 (2026-12-11 감자님: 많아서 산만했어요)
-      const reasonsOf = stage => all(`[data-step="${stage}"] [data-reason]`).map(b => `${b.dataset.reason}:${b.textContent}`).join('|');
-      const fewReasons = reasonsOf('click') === 'title:제목이 아쉬워요|preview:미리보기가 아쉬워요|guide:가이드와 달라요|other:딱 맞는 까닭이 없어요'
-        && ['why', 'order', 'type'].every(s => { const n = all(`[data-step="${s}"] [data-reason]`).length; return n >= 3 && n <= 4; })      // 읽을 사람은 좋아요를 눌러 단추가 없어요
-        && ['why', 'order', 'type'].every(s => reasonsOf(s).endsWith('|other:딱 맞는 까닭이 없어요')) && !reasonsOf('click').includes('plain');
-      tap('[data-step="click"] [data-reason="title"]');
-      await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
-      S.doc.conditions = condsKept;
-      S.product = productKept;
-      const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
-      const r = redoAsked && redoAsked.redo;
-      const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'title' && fewReasons && !('participant' in r)
-        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === READER_VERSION && !('text' in r) && S.reader.redos.click === 1
-        && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)'
-        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
-      // 다시 만든 뒤 지난번과 달라진 것에만 "새로"가 붙고, 화면을 다시 그려도 남아요 (2026-12-11 감자님)
-      const freshOnce = all('#reader-card .tag.new').length === 1 && !!q('#reader-click [data-slot="cover_photo"] .tag.new')
-        && q('#reader-card .tag.new').textContent === '새로';
-      render();
-      await settle();
-      ok('단계별 확인: 다시 만든 뒤 지난번과 달라진 항목(여기서는 대표 사진)에만 "새로"가 붙고, 다시 그려도 남음',
-        freshOnce && all('#reader-card .tag.new').length === 1 && !!q('#reader-click [data-slot="cover_photo"] .tag.new'));
-      S.reader.redos = { ...S.reader.redos, click: 5 };
-      render();
-      await settle();
-      const capped = !!q('[data-redo="click"]') && q('[data-redo="click"]').disabled && !q('[data-redo="why"]').disabled;          // 읽을 사람은 위에서 좋아요를 눌러 다시 만들기가 없어요 (2026-12-11)
-      Object.assign(S, { role: 'admin', testerOk: null });                // 관리자 열쇠: 동의를 묻지 않고, 횟수 없이 다시 만들기
-      render();
-      await settle();
-      const admin = !$('step-consent') && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기' && !q('[data-redo="click"]').disabled;
-      // 초안 결과 화면에서도 단계 여섯 곳에 단추가 생겨요 (2026-12-10: 서버가 0.3을 내서 단추가 안 보였어요)
-      let draftSteps = false;
-      Object.assign(S, { role: 'tester', testerOk: true });              // 초안 결과 화면은 동의한 참가 열쇠로 봐요 (블로거가 겪은 길)
-      {
-        const realDraft = Api.draft;
-        Api.draft = async () => { throw new Error('지어낸 실패'); };
-        $('draft-go-result').click();
-        for (let i = 0; i < 4 && S.view !== 'draft'; i++) {
-          await until(() => S.view === 'draft' || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
-          if ($('product-ok')) $('product-ok').click();
-          else if ($('ban-warn-ok')) $('ban-warn-ok').click();
-          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
-          else if ($('ai-notice-ok')) $('ai-notice-ok').click();
-          await settle();
-        }
-        await until(() => !!$('draft-fail'));
-        const stages = all('#reader-card [data-step]').map(b => b.dataset.step);
-        draftSteps = S.view === 'draft' && stages.join() === 'type,who,why,order' && all('#reader-card [data-like]').length === 3
-          && all('#reader-card [data-redo]').length === 3 && all('#reader-card section.step-box').length === 4 && q('[data-step="who"]').textContent === '좋아요를 눌렀어요';
-        Api.draft = realDraft;
-        await toInput();
-      }
-      // 2026-12-11 감자님: 초안 결과에서 한 단계만 다시 만들었는데 왼쪽 초안의 제목이 바뀌고 번호표가 ①부터 다시 붙었어요.
-      // 다시 만들기는 오른쪽 카드의 그 단계만 바꿔요. 고른 제목과 초안, 노란 표시는 그대로예요
-      let draftKept = false;
-      {
-        const realDraft = Api.draft, realReader = Api.reader, keptReader = S.reader;
-        const titled = JSON.parse(JSON.stringify(fake));
-        titled.click.title = slot('[예시] 지어낸 백반, 두 번 가 본 점심');
-        titled.click.titles = [{ text: '지어낸 백반, 두 번 가 본 점심', marks: [{ start: 8, end: 11 }] },
-          { text: '세 번 가 본 지어낸 백반 점심', marks: [{ start: 0, end: 3 }] }, { text: '지어낸 백반은 왜 점심에 붐빌까?', marks: [] }];
-        openSaved({ ...saved, id: 'ctitle1', reader: titled });
-        await check();
-        await settle();
-        const a = '[예시] 반찬이 맛있었어요.', b = '[예시] 다시 가고 싶어요.';
-        let release = null;
-        const gate = new Promise(r => { release = r; });
-        Api.draft = async () => { await gate; return { version: '0.6', model: 'claude-sonnet-5-5', title: titled.click.titles[0].text, examples: 2,
-          blocks: [{ kind: 'text', text: a, parts: [{ text: a, from: ['example'], example: true }] },
-            { kind: 'text', text: b, parts: [{ text: b, from: ['example'], example: true }] }],
-          progress: { items: 1, kept: 1, examples: 2, chars_short: 0, photos: 0 }, left: [] }; };
-        let round = 0;
-        Api.reader = async () => {
-          round += 1;
-          const next = JSON.parse(JSON.stringify(titled));
-          next.click.title = slot(`새로 받은 제목 ${round}-1`);
-          next.click.titles = [1, 2, 3].map(i => ({ text: `새로 받은 제목 ${round}-${i}`, marks: [] }));
-          next.reasons[0].text = `새로 받은 이유 ${round}`;
-          return next;
-        };
-        $('draft-go-result').click();
-        for (let i = 0; i < 4 && S.view !== 'draft'; i++) {
-          await until(() => S.view === 'draft' || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
-          if ($('product-ok')) $('product-ok').click();
-          else if ($('ban-warn-ok')) $('ban-warn-ok').click();
-          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
-          else if ($('ai-notice-ok')) $('ai-notice-ok').click();
-          await settle();
-        }
-        // 초안을 쓰는 동안 고를 이유를 다시 만들어요 (초안 결과 화면에는 그동안에도 카드가 있어요)
-        await until(() => !!q('[data-redo="why"]'));
-        tap('[data-redo="why"]');
-        tap('[data-step="why"] [data-reason="other"]');
-        await until(() => $('reader-card').textContent.includes('새로 받은 이유 1'));
-        release();
-        await until(() => !!$('draft-title-pick-1'));
-        const look = () => JSON.stringify([$('draft-title-text') && $('draft-title-text').value, all('#draft-text .draft-block.place').length, all('#draft-title-picks input').map(x => x.checked), all('#draft-title-picks label').map(x => x.textContent)]);
-        const oldTitles = titled.click.titles.map(t => t.text);
-        const whileMaking = look() === JSON.stringify([oldTitles[0], 2, [true, false, false], oldTitles]);
-        // 초안을 받은 뒤 둘째 제목을 고르고 다시 만들어요. 다시 그려도 고른 제목과 추천 셋, 번호표가 그대로예요
-        const pick = $('draft-title-pick-1');
-        if (pick) { pick.checked = true; pick.dispatchEvent(new Event('change')); }
-        await settle();
-        const before = look();
-        tap('[data-redo="why"]');
-        tap('[data-step="why"] [data-reason="other"]');
-        await until(() => $('reader-card').textContent.includes('새로 받은 이유 2'));
-        render();
-        await settle();
-        draftKept = whileMaking && before === JSON.stringify([oldTitles[1], 2, [false, true, false], oldTitles]) && look() === before;
-        Api.draft = realDraft;
-        Api.reader = realReader;
-        S.reader = keptReader;
-        await toInput();
-      }
-      ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
-        quiet && asking && joined && liked && redone && capped && admin);
-      ok('단계별 확인: 초안 결과 화면에서도 단계 네 곳(유형·읽을 사람·고를 이유·글 차례)이 네모 칸이고 단추가 보임', draftSteps);
-      ok('단계별 확인: 초안 결과에서 고를 이유를 다시 만들어도 오른쪽 카드만 바뀌고, 고른 제목·제목 칸의 추천 셋·노란 표시는 그대로', draftKept);
-      // 다시 만들기를 누르면 그 칸만 바뀌어요 (2026-12-11 카티 결정). 단계마다 새 캠페인을 열고 그 단계의 칸만 다르게 돌려줘요
-      const changes = {
-        click: ['새로 받은 대표 사진 장면', (x, s) => { x.click.cover_photo = slot(s); }], type: ['새로 받은 유형 이름', (x, s) => { x.promreader.name = s; }],
-        who: ['새로 받은 읽을 사람', (x, s) => { x.readers[0].who = s; }], why: ['새로 받은 고를 이유', (x, s) => { x.reasons[0].text = s; }],
-        order: ['새로 받은 차례', (x, s) => { x.read_to_end.order[0].part = s; }] };
-      const onlyBox = [];
-      Object.assign(S, { role: 'tester', testerOk: true });
-      for (const [stage, [said, change]] of Object.entries(changes)) {
-        Api.reader = async () => { const next = JSON.parse(JSON.stringify(fake)); change(next, said); return next; };
-        openSaved({ ...saved, id: `cbox-${stage}`, reader: JSON.parse(JSON.stringify(fake)) });
-        await check();
-        await settle();
-        const look = () => {
-          const card = $('reader-card').cloneNode(true);
-          const inBox = Object.fromEntries([...card.querySelectorAll('section.step-box')].map(b => [b.dataset.box, b.textContent]));
-          card.querySelectorAll('section.step-box').forEach(b => b.remove());
-          return { inBox, rest: card.textContent };
-        };
-        const was = look();
-        tap(`[data-redo="${stage}"]`);
-        tap(`[data-step="${stage}"] [data-reason="other"]`);
-        await until(() => !!q(`[data-box="${stage}"]`) && q(`[data-box="${stage}"]`).textContent.includes(said));
-        const now = look();
-        const moved = Object.keys(was.inBox).filter(k => was.inBox[k] !== now.inBox[k]);
-        onlyBox.push(`${stage}:${moved.join('+')}:${was.rest === now.rest}`);
-      }
-      ok('단계별 확인: 다시 만들기를 누르면 그 단계의 네모 칸만 바뀌고 다른 칸과 칸 밖은 그대로 (2026-12-11)',
-        onlyBox.join('|') === 'click:click:true|type:type:true|who:who:true|why:why:true|order:order:true');
-      // 아래 두 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 6초)을 넘겨 결과가 안 나와요
+      // 아래 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 6초)을 넘겨 결과가 안 나와요
       const soon = async test => { for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
-      // 좋아요를 누른 단계는 다시 만들 수 없어요 (2026-12-11 카티 결정). 단추 자리에 "좋아요를 눌렀어요"가 보이고 다시 그려도 그대로예요.
-      // 좋아요에는 카드 값이 같이 가요 (서버가 같은 카드의 그 단계 다시 만들기를 막아요). 다시 만든 단계의 새 결과에는 좋아요를 누를 수 있어요
-      {
-        Api.reader = async () => { const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '좋아요 시험의 새 고를 이유'; return next; };
-        Object.assign(S, { role: 'tester', testerOk: true });
-        openSaved({ ...saved, id: 'clike1', reader: JSON.parse(JSON.stringify(fake)) });
-        await check();
-        await settle();
-        const before = stepCalls.length;
-        tap('[data-like="who"]');
-        await soon(() => !!q('[data-step="who"]') && ((q('[data-step="who"]') || {}).textContent || '').includes('좋아요를 눌렀어요'));
-        const sent = stepCalls[before] || {};
-        const blocked = !q('[data-redo="who"]') && !q('[data-like="who"]') && ((q('[data-step="who"]') || {}).textContent || '').trim() === '좋아요를 눌렀어요'
-          && sent.action === 'like' && sent.stage === 'who' && /^[0-9a-f]{16}$/.test(sent.card || '') && !!q('[data-redo="why"]') && !!q('[data-like="why"]');
-        render();
-        await settle();
-        const kept = !q('[data-redo="who"]') && ((q('[data-step="who"]') || {}).textContent || '').trim() === '좋아요를 눌렀어요';
-        tap('[data-redo="why"]');
-        tap('[data-step="why"] [data-reason="other"]');
-        await soon(() => (($('reader-card') || {}).textContent || '').includes('좋아요 시험의 새 고를 이유'));
-        const again = !!q('[data-like="why"]') && !q('[data-like="why"]').disabled && !q('[data-redo="who"]')
-          && (S.reader || {}).card === sent.card;
-        tap('[data-like="why"]');
-        await soon(() => ((q('[data-step="why"]') || {}).textContent || '').includes('좋아요를 눌렀어요'));
-        ok('단계별 확인: 좋아요를 누르면 그 단계의 다시 만들기가 막히고 "좋아요를 눌렀어요"가 보이며, 다시 만든 단계의 새 결과에는 좋아요를 누를 수 있음',
-          blocked && kept && again && !q('[data-redo="why"]') && (stepCalls[stepCalls.length - 1] || {}).card === sent.card);
-      }
-      // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 다시 만들기를 누르면 경고 없이 가서 서버가 막았어요.
+      // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 메모로 다듬으면 경고 없이 가서 서버가 막았어요.
       // 경고를 이 캠페인에서 확인했으면 AI 요청마다 확인 표시(ban_ack)가 가고, 확인하지 않았으면 경고 창이 먼저 떠요
       {
         const BAN = { banned: true, quotes: [{ text: '- 지어낸 금지 줄: 생성형 AI 쓰지 않기', start: 0, end: 20 }] };
@@ -1695,11 +1456,10 @@
         const drafted = () => ({ version: '0.7', ai_banned: true, model: 'claude-sonnet-5-5', title: '지어낸 금지 캠페인 제목', examples: 1,
           blocks: [{ kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
         Api.draft = async (doc, req) => { gate(req.memo ? 'memo' : 'draft', req); return drafted(); };
-        Api.reader = async (doc, req) => { gate(req.redo ? 'redo' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '금지 캠페인의 새 고를 이유'; return next; };
-        Object.assign(S, { role: 'admin', testerOk: null });
+        Api.reader = async (doc, req) => { gate(req.again ? 'again' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '금지 캠페인의 새 고를 이유'; return next; };
         // 가이드 글을 달리해서 보관함에 따로 들어가요 (다른 시험의 캠페인에 초안이 남지 않게. 끝에 지워요)
         openSaved({ ...saved, id: 'cban11', guide: `${saved.guide}\n- 지어낸 금지 줄: 생성형 AI 쓰지 않기`, doc: { ...JSON.parse(JSON.stringify(saved.doc)), ai_ban: BAN },
-          reader: JSON.parse(JSON.stringify(fake)) });
+          reader: { ...JSON.parse(JSON.stringify(fake)), reasons_thin: true } });
         await check();
         await settle();
         let warns = 0;
@@ -1737,15 +1497,12 @@
         const back = PromPatchVault.get(S.campaign);
         if (back) openSaved(back, true);
         await settle();
-        tap('[data-redo="why"]');
-        tap('[data-step="why"] [data-reason="other"]');
-        await pass(() => (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 고를 이유') || (q('[data-step="why"] .step-msg') || {}).textContent === '이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.');
-        const redone = (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 고를 이유') && warns === 2;
         if ($('draft-memo-text')) { type($('draft-memo-text'), '지어낸 메모 한 줄'); $('draft-memo-go').click(); }
         await pass(() => sentAi.some(x => x.startsWith('memo:')));
         await settle();
-        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 다시 만들기 → 메모로 다듬기가 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
-          !!back && firstWarn && redone && warns === 2 && sentAi.every(x => x.endsWith(':true')) && ['draft', 'redo', 'memo'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
+        const redone = (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 고를 이유') && warns === 2;
+        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 메모로 다듬기(글 설계 다시 보기부터)가 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
+          !!back && firstWarn && redone && warns === 2 && sentAi.every(x => x.endsWith(':true')) && ['draft', 'again', 'memo'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
         Api.draft = realDraft;
         Draft.forget();
         if (back) forgetSaved(back.id);
@@ -1754,8 +1511,6 @@
         await check();
         await settle();
       }
-      Api.step = realStep;
-      Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;
     }
     delete VAULT.get(saved.id).reader;                                         // 다른 시험에 남지 않게 지워요

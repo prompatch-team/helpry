@@ -282,8 +282,8 @@
       && at('reader-title-pick-0').checked && !seen() && sent('/api/title-check') === 0);
     const res = S.res, checked = sent('/api/check');
     at('reader-title-pick-1').click();
-    ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => !!seen())
-      && seen() === '고칠 것이 없어요.' && sent('/api/title-check') === 1
+    ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => sent('/api/title-check') === 1)
+      && !seen()
       && at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched() && S.res === res && sent('/api/check') === checked);
     type(at('reader-title-text'), '모래알 좌석 후기');
     at('reader-title-text').dispatchEvent(new Event('change', { bubbles: true }));

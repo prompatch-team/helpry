@@ -1312,6 +1312,16 @@ class EnginesAgree(unittest.TestCase):
         card["title"]["length"] = {"min": 8, "median": 8, "max": 8}                      # "모래알 카페 후기"만 쓴 카드: 추천 제목을 3~13자로 만들게 했어요 (2026-12-13)
         self.assertEqual(draft.title_length_range(card, None)[2], "보통")
 
+    def test_lesson_titles_use_the_same_length_as_the_rest(self):
+        """교육 업종의 제목은 40~55자예요 (2026-12-13 카티 결정). 초안 지시문의 숫자도 업종마다 조언과 같아요. 지어낸 가이드예요."""
+        lesson = {"version": "0.4", "conditions": [{"id": "c1", "type": "required_phrase", "label": "꼭 넣을 말", "countable": True,
+                  "params": {"phrases": ["물레 수업"]}, "guide_quote": {"text": "물레 수업", "start": 0, "end": 5}}]}
+        self.assertEqual(draft.title_goal(None, lesson, "원데이 물레 수업 안내"), (40, 55))
+        sizes = {name: size for name, _, size in draft.FIELDS}
+        for line, size in (("교육: [분야]", sizes["교육"]), ("제품: [분야]", sizes["뷰티"]), ("그 밖: [분야]", draft.OTHER_LENGTH)):
+            said = draft.SYSTEM_PROMPT.split(line)[1].split("\n")[0]
+            self.assertTrue(said.endswith(f"{size[0]}~{size[1]}자."), said)
+
 
 class NameSlotsAndLockedTitle(unittest.TestCase):
     """2026-12-10: 가이드의 이름 자리("[매장명] 방문 후기", 제목 키워드 "제품명")가 글자 그대로 쓰였어요. 가이드는 지어낸 것이에요.

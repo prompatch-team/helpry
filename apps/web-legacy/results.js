@@ -382,10 +382,8 @@ function titlePicker(id, titles, now, at) {
 // 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 다시 보기를 하면 새 추천의 첫째로 옮겨요: app.js의 keepTitle)
 const TITLE_NOW = new WeakMap();
 // 고르거나 고친 추천 제목을 코드로 다시 본 결과 (2026-12-07 카티 결정): 제목 칸 아래에만 보여 줘요.
-// 블로거가 적은 제목과 내 글 점검 결과("고칠 것" 개수)는 바꾸지 않아요. left가 없으면(아직 고르지 않았거나 못 받았으면) 아무 줄도 없어요
-const titleSeen = left => (!left ? [] : !left.length ? [h('p', { class: 'hint', text: '고칠 것이 없어요.' })]
-  : [h('p', { class: 'hint', text: '이 제목으로 보면:' }),
-    ...left.map(i => h('p', { class: 'hint title-left', 'data-code': i.code, text: `${i.label}: ${i.note}` }))]);
+// 블로거가 적은 제목과 내 글 점검 결과("고칠 것" 개수)는 바꾸지 않아요. 걸린 것이 없거나 아직 고르지 않았거나 못 받았으면 아무 줄도 없어요
+const titleSeen = left => (left || []).map(i => h('p', { class: 'hint title-left', 'data-code': i.code, text: `${i.label}: ${i.note}` }));
 // PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
 // 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
 // 서버가 설명 한 줄을 따로 주지 않아서 한 줄은 받은 축 이름으로만 만들어요 (새 낱말을 짓지 않아요)

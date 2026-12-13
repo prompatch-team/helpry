@@ -1,5 +1,6 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "title": "노을빛백반에서 반찬 여섯 가지 점심",
-  "product_name": "노을빛백반"
+  "product_name": "노을빛백반",
+  "title_length": {"min": 30, "max": 42}
 }

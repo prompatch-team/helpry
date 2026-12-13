@@ -195,6 +195,50 @@ def check_tacked(data: dict, ctx: common.Ctx) -> list[str]:
             "키워드마다 문장의 다른 자리에 넣어 한 문장으로 써 주세요"]
 
 
+# 추천 제목의 길이 (2026-12-13 카티 결정: 추천 제목이 우리 제목 길이 조언에 걸렸어요). 범위와 셈은 초안의 조언과 같은 함수예요 (draft.title_goal, title_fits)
+LENGTH = "제목 글자 수"
+WORD_CHARS = 3.8                         # 제목의 낱말 하나에 드는 글자 수 (뒤의 띄어쓰기까지. 지어낸 가이드로 받은 제목에서 잰 어림값. 우리 기준)
+TITLES_LEAST = 2                         # 범위에 든 제목이 둘은 있어야 벗어난 제목을 빼요. 모자라면 빼지 않고 뒤로 보내요 (우리 기준)
+
+
+def length_ask(ctx: common.Ctx) -> str:
+    """지시문에 넣을 제목 길이. 카드의 제목이 하나뿐이면 최소와 최대가 같아서 조언이 봐주는 만큼 넓혀요."""
+    if not ctx.title_goal:
+        return "제목 글자 수는 가이드가 정했어. <guide>에 적힌 글자 수를 따라."
+    lo, hi = ctx.title_goal
+    if hi - lo < 2 * draft.LENGTH_SLACK:
+        lo, hi = max(1, lo - draft.LENGTH_SLACK), hi + draft.LENGTH_SLACK
+    # AI는 글자보다 낱말 수를 잘 맞춰요 (2026-12-13 실제 AI: 글자 수만 주면 짧게 썼어요)
+    return f"{lo}~{hi}자 (띄어쓰기 포함). {(lo + hi) // 2}자쯤, 띄어쓰기로 나눈 낱말로 {round((lo + hi) / 2 / WORD_CHARS)}개쯤을 겨냥해."
+
+
+def check_length(data: dict, ctx: common.Ctx) -> list[str]:
+    """보여 줄 추천 제목이 조언의 길이를 벗어났거나, 벗어난 것을 빼서 셋이 안 될 때만 다시 불러요. 못 넘은 기준으로 세지 않아요 (reader.build)."""
+    if ctx.locked["title"] or not ctx.title_goal:
+        return []
+    off = [t for t in titles_of(data) if not draft.title_fits(t, ctx.title_goal)]
+    shown_ = recommended(data, ctx)
+    if not off or (len(shown_) >= TITLES_MAX and all(draft.title_fits(t["text"], ctx.title_goal) for t in shown_)):
+        return []
+    said = ", ".join(f"'{common.cut(t, 80)}' {len(t.strip())}자" for t in off)
+    return [f"{LENGTH}가 벗어난 title이 있어요 ({said}). 네 제목 모두 {length_ask(ctx)} 짧은 제목은 가이드의 사실이나 고를 이유를 더 담아 늘리고, 긴 제목은 덜 중요한 말을 빼요"]
+
+
+def pooled(data: dict, other: dict | None, ctx: common.Ctx) -> dict:
+    """다시 받은 답에도 길이가 벗어난 제목이 있으면 다른 답의 제목을 뒤에 이어 같이 골라요."""
+    if not other or not check_length(data, ctx):
+        return data
+    titles = titles_of(data) + titles_of(other)
+    return {**data, "title": titles[0], "more_titles": sorted(titles[1:], key=lambda t: not draft.title_fits(t, ctx.title_goal)),
+            **{k: [*(data.get(k) or []), *(other.get(k) or [])] for k in ("guesses", "sub_keywords")}} if titles else data
+
+
+def fitting(titles: list[dict], ctx: common.Ctx) -> list[dict]:
+    """길이가 맞는 제목만. 둘이 안 되면 벗어난 제목도 뒤에 남겨요."""
+    good = [t for t in titles if draft.title_fits(t["text"], ctx.title_goal)]
+    return good if len(good) >= TITLES_LEAST else good + [t for t in titles if t not in good]
+
+
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
@@ -210,7 +254,7 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
     # 키워드를 끝에 이어 붙이거나 나란히 붙인 제목은 빼요. 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
     clean = [t for t in out if not tacked(t["text"], ctx) and not stuck(t["text"], ctx)]
-    return shown(clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean])
+    return shown(fitting(clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean], ctx))
 
 
 def shown(out: list[dict]) -> list[dict]:
@@ -256,6 +300,14 @@ RECHECK_SAY = {
     "bait": ("제목의 과장해 보이는 말", "hold", "제목에 과장해 보일 수 있는 말이 있어요."),
     "benefit": ("제목의 가이드에 없는 혜택", "hold", "제목에 가이드에 없는 혜택 말이 있어요. 맞는지 봐 주세요."),
 }
+
+
+def recheck_advice(title: str, ctx: common.Ctx) -> list[dict]:
+    """고르거나 고친 제목의 조언 (2026-12-13 카티 결정): 길이, 반복 낱말, 나란히 붙은 키워드. 초안을 만들 때의 조언과 같은 함수예요."""
+    return [{"code": "shape", "label": n["label"], "status": "hold", "note": n["note"], "group": n["group"]}
+            for n in draft.title_shape_notes(title, ctx.conditions, ctx.product, ctx.guide)] + [
+            {"code": "length", "label": n["label"], "status": "hold", "note": n["note"], "group": n["group"]}
+            for n in draft.title_length_notes(title, ctx.title_goal)]
 
 
 def recheck(title: str, ctx: common.Ctx) -> list[dict]:

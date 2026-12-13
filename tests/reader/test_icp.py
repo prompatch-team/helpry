@@ -131,17 +131,6 @@ class ThreeReaders(unittest.TestCase):
         out = run(fake)
         self.assertEqual((self.names(out), len(fake.calls), out["failed"]), (["근처 직장인"], 2, None))    # 화면이 "더 찾지 못했어요"로 알려요
 
-    def test_redo_of_this_stage_also_gets_three(self):
-        old = run(Fake(answer()))
-        fake = Fake(answer(readers=[self.SIDE]), answer(readers=[self.LAST, self.MAIN]))
-        with mock.patch.object(reader, "call_llm", fake):
-            out = reader.redo(conds("시장 백반 맛집"), {"guide_text": GUIDE}, old, "who", "fit")
-        self.assertEqual((sorted(self.names(out)), len(fake.calls)), (sorted(self.NAMES), 2))
-        once = Fake(answer(readers=[self.SIDE]))
-        with mock.patch.object(reader, "call_llm", once):
-            out = reader.redo(conds("시장 백반 맛집"), {"guide_text": GUIDE}, old, "order", "awkward")
-        self.assertEqual((len(once.calls), out["readers"]), (1, old["readers"]))      # 다른 단계를 다시 받을 때는 사람 수를 보지 않아요
-
 
 if __name__ == "__main__":
     unittest.main()

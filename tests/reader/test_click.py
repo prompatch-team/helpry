@@ -356,6 +356,71 @@ class StuckAndTailKeyword1211b(unittest.TestCase):
         self.assertEqual([t["text"] for t in still["click"]["titles"]], [good[0], bad, ask])     # 셋 밑이면 빼지 않고 뒤로 (첫째가 초안 제목)
 
 
+class TitleLength(unittest.TestCase):
+    """2026-12-13 카티 결정: 추천 제목이 우리 제목 길이 조언에 걸렸어요. 추천, 처음 초안의 조언, 제목 다시 점검이 같은 범위를 써요. 지어낸 가이드예요."""
+
+    good = ["점심시간이 짧은 직장인도 반찬 여섯 가지를 든든히 먹고 오는 시장 백반 맛집", "매일 아침 새로 무친 반찬 여섯 가지가 한 상에 나오는 시장 백반 맛집 점심",
+            "혼자 가도 편하게 앉아서 반찬까지 골고루 먹고 나올 수 있는 시장 백반 맛집", "시장 백반 맛집의 반찬 여섯 가지는 정말 매일 아침 새로 무쳐서 나오는 걸까요?"]
+    short = ["시장 백반 맛집 반찬 여섯 가지", "시장 백반 맛집에서 먹은 점심", "점심시간에 가는 시장 백반 맛집", "시장 백반 맛집 반찬은 여섯 가지일까요?"]
+
+    def make(self, *lists, **req):
+        fake = Fake(*(answer(title=x[0], more_titles=list(x[1:])) for x in lists))
+        out = run(fake, **{"title_length": None, **req})
+        return fake, [t["text"] for t in out["click"]["titles"]], out
+
+    def asked(self, call):
+        return call["messages"][0]["content"].split("<title_length>\n")[1].split("\n</title_length>")[0]
+
+    def test_the_range_is_asked_and_short_titles_are_asked_again(self):
+        goal = draft.title_goal(None, conds("시장 백반 맛집"), GUIDE)
+        self.assertTrue(all(draft.title_fits(t, goal) for t in self.good) and not any(draft.title_fits(t, goal) for t in self.short))
+        fake, titles, out = self.make(self.short, self.good)
+        self.assertIn(f"{goal[0]}~{goal[1]}자", self.asked(fake.calls[0]))
+        self.assertIn(f"'{self.short[0]}' {len(self.short[0])}자", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+        self.assertEqual((len(fake.calls), len(titles), out["failed"]), (2, 3, None))
+        self.assertTrue(all(t in self.good for t in titles))
+        self.assertEqual(len(self.make(self.good)[0].calls), 1)                        # 범위 안이면 다시 부르지 않아요
+        self.assertEqual(len(self.make([*self.good[:2], self.short[1], self.good[3]])[0].calls), 1)   # 넷 가운데 셋이 맞으면 그 셋만 써요
+
+    def test_titles_of_both_answers_are_put_together_and_never_run_out(self):
+        fake, titles, out = self.make([self.good[0], *self.short[1:]], [self.good[1], *self.short[:3]])
+        self.assertEqual((len(fake.calls), sorted(titles)), (2, sorted(self.good[:2])))      # 맞는 제목이 둘이면 벗어난 제목은 빼요
+        fake, titles, out = self.make(self.short, self.short)
+        self.assertEqual((len(titles), out["failed"]), (3, None))                      # 모두 벗어나도 추천이 비지 않아요
+
+    def test_the_style_card_length_comes_first(self):
+        fake, titles, _ = self.make(self.short, title_length={"min": 15, "max": 30})
+        self.assertIn("15~30자", self.asked(fake.calls[0]))
+        self.assertEqual((len(fake.calls), len(titles)), (1, 3))
+        self.assertIn("17~27자", self.asked(self.make(self.short, title_length={"min": 22, "max": 22})[0].calls[0]))      # 제목이 하나뿐인 카드는 봐주는 만큼 넓혀요
+
+    def test_no_length_when_the_guide_decides_the_title_or_its_length(self):
+        for line in ("\n제목은 30자 이내로 써 주세요", "\n- 제목: 25~35자"):
+            fake, titles, _ = self.make(self.short, guide=GUIDE + line)
+            self.assertIn("가이드가 정했어", self.asked(fake.calls[0]), line)
+            self.assertEqual(len(fake.calls), 1, line)
+            self.assertEqual(checks.recheck_advice("짧은 제목", reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE + line})), [], line)
+        self.assertIsNotNone(draft.title_goal(None, None, "본문은 1,000자 이상\n제목에 키워드 2개, 본문 80자"))      # 본문 글자 수는 제목 길이가 아니에요
+        fixed = GUIDE + "\n제목 형식: [지역] 가게 이름 후기"
+        fake = Fake(answer(title="", more_titles=[]))
+        run(fake, guide=fixed, title_length=None)
+        self.assertNotIn("<title_length>", fake.calls[0]["messages"][0]["content"])
+        self.assertEqual(checks.recheck_advice("짧은 제목", reader.Ctx(conds(), {"guide_text": fixed})), [])
+
+    def test_the_recheck_says_the_same_as_the_first_draft(self):
+        """처음 초안의 조언과 다시 점검한 조언은 글자까지 같아요. 바꾼 제목이 범위 안이면 조언이 없어요."""
+        doc = conds("시장 백반 맛집")
+        for size in (None, {"min": 30, "max": 34}):
+            for title in (self.short[0], self.good[0], "가" * 75):
+                ctx = reader.Ctx(doc, {"guide_text": GUIDE, "title_length": size})
+                first = [n["note"] for n in draft.title_notes({"title": title, "blocks": []}, doc, {"title": {"length": size}} if size else None, GUIDE) if n["label"] == "제목 길이"]
+                again = [n["note"] for n in checks.recheck_advice(title, ctx) if n["code"] == "length"]
+                self.assertEqual(first, again, (size, title))
+                self.assertEqual(bool(again), not draft.title_fits(title, ctx.title_goal), (size, title))
+        ctx = reader.Ctx(doc, {"guide_text": GUIDE})
+        self.assertIn(f"(지금 {len(self.short[1])}자)", checks.recheck_advice(self.short[1], ctx)[0]["note"])
+
+
 class TackedKeyword1211(unittest.TestCase):
     """2026-12-11: 추천 제목 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 덩그러니 붙인 꼴이 나왔어요.
     까닭을 붙여 한 번 다시 부르고, 그래도 그러면 그 제목을 빼요. 빼서 셋 밑으로 줄면 그대로 둬요. 지어낸 가이드예요."""

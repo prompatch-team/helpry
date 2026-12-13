@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "제목 다시 점검 요청 (연결 ⑦, 0.1)",
-  "description": "화면 → 서버. 블로거가 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로 다시 봐 달라고 해요 (2026-12-06 밤 카티 결정). AI로 가지 않아요. 가이드 항목(conditions)은 따로 실어요. 서버는 저장하지 않고 기록에는 걸린 개수만 남겨요",
+  "title": "제목 다시 점검 요청 (연결 ⑦, 0.2)",
+  "description": "화면 → 서버. 블로거가 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로 다시 봐 달라고 해요 (2026-12-06 밤 카티 결정). AI로 가지 않아요. 가이드 항목(conditions)은 따로 실어요. 서버는 저장하지 않고 기록에는 걸린 개수만 남겨요. 0.2 (2026-12-13): 말투 카드의 제목 글자 수(title_length)를 더했고, 결과에 제목의 조언도 와요",
   "type": "object",
   "required": [
     "version",
@@ -10,7 +10,7 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": "0.1"
+      "enum": ["0.1", "0.2"]
     },
     "title": {
       "type": "string",
@@ -37,6 +37,13 @@
         "maxLength": 40
       },
       "description": "없어도 돼요. 블로거가 적은 키워드. 가이드에 키워드 항목이 없을 때 첫째가 메인 키워드예요"
+    },
+    "title_length": {
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "description": "없어도 돼요 (0.2). 말투 카드의 제목 글자 수 (숫자 둘뿐이에요). 제목 길이 조언을 초안을 만들 때와 같은 범위로 봐요. 저장하지 않아요",
+      "properties": {"min": {"type": "integer", "minimum": 1, "maximum": 70}, "max": {"type": "integer", "minimum": 1, "maximum": 70}}
     }
   }
 }

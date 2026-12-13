@@ -270,7 +270,7 @@ class Tidy(unittest.TestCase):
             (EX + "스스로 표시를 붙인 문장이에요.", True),         # 표시는 한 번만
             (EX + "어디서 왔는지 안 적은 문장이에요.", True)])
         self.assertTrue(all(p["from"] == ["example"] for b in got["blocks"] for p in b["parts"] if p["example"]))
-        self.assertEqual((got["examples"], got["version"]), (8, "0.8"))
+        self.assertEqual((got["examples"], got["version"]), (8, "0.9"))
         self.assertNotIn("○○", json.dumps(got, ensure_ascii=False))
 
     def test_memo_sentences_are_decided_by_the_code_not_the_ai(self):
@@ -681,7 +681,7 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual({(x["label"], x["status"]) for x in got},
                          {("남은 예시 문장", "missing"), ("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("키워드 반복", "hold"), ("제목 길이", "hold")})
         self.assertEqual(got[0]["rule_id"], "p9")
-        self.assertTrue(all(set(x) - {"rule_id"} == {"label", "note", "status", "group"} and x["note"] for x in got))
+        self.assertTrue(all(set(x) - {"rule_id", "about", "words"} == {"label", "note", "status", "group"} and x["note"] for x in got))
         self.assertEqual({x["label"]: x.get("rule_id") for x in got}["키워드 반복"], "p3")      # 원칙 점검에서 온 항목은 번호를 달아요
         self.assertIn("키워드 반복", [f["label"] for f in draft.fixable(result)])      # 직접 볼 것이어도 "더 다듬기"에서는 고쳐 달라고 해요 (2026-12-02)
         self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
@@ -693,9 +693,9 @@ class ResearchRules(unittest.TestCase):
     def test_same_emoji_never_runs_more_than_three_times(self):
         """2026-12-01 카티 결정: 같은 이모지는 말투 카드에 있어도 연달아 세 번 넘게 쓰지 않아요. 넘는 이모지만 빼고 말은 그대로 둬요."""
         doc, made = self.made([], [block("text", part("안녕하세요 모카예요 😊", "style")), block("text", part("라떼가 고소했어요 😊", "example"), part("창이 컸어요 😊😊", "example")),
-                                   block("text", part("케이크는 조금 달았어요 👍", "example"), part("😊", "example"), part("라떼가 고소했어요 ❤️❤️❤️❤️", "example"))])
+                                   block("text", part("케이크는 조금 달았어요 👍", "example"), part("😊", "example"), part("우유 거품도 부드러웠어요 ❤️❤️❤️❤️", "example"))])
         texts = [draft.unmark(p["text"]) for b in made["blocks"] for p in b["parts"]][1:]       # 맨 앞은 코드가 넣은 협찬 문구
-        self.assertEqual(texts, ["안녕하세요 모카예요 😊", "라떼가 고소했어요 😊", "창이 컸어요 😊", "케이크는 조금 달았어요 👍", "😊", "라떼가 고소했어요 ❤️❤️❤️"])
+        self.assertEqual(texts, ["안녕하세요 모카예요 😊", "라떼가 고소했어요 😊", "창이 컸어요 😊", "케이크는 조금 달았어요 👍", "😊", "우유 거품도 부드러웠어요 ❤️❤️❤️"])
         self.assertEqual(made["blocks"][2]["text"], f"{EX}라떼가 고소했어요 😊 {EX}창이 컸어요 😊")
         self.assertEqual(draft.EMOJI_RUN, 3)
 
@@ -1311,6 +1311,18 @@ class EnginesAgree(unittest.TestCase):
         self.assertEqual(draft.title_length_range(card, None)[2], "보통")              # 70자를 넘는 범위는 문단을 잰 것이에요 (우리 기준)
         card["title"]["length"] = {"min": 20, "median": 24, "max": 30}
         self.assertEqual(draft.title_length_range(card, None), (20, 30, "내 제목"))
+        card["title"]["length"] = {"min": 8, "median": 8, "max": 8}                      # "모래알 카페 후기"만 쓴 카드: 추천 제목을 3~13자로 만들게 했어요 (2026-12-13)
+        self.assertEqual(draft.title_length_range(card, None)[2], "보통")
+
+    def test_lesson_titles_use_the_same_length_as_the_rest(self):
+        """교육 업종의 제목은 40~55자예요 (2026-12-13 카티 결정). 초안 지시문의 숫자도 업종마다 조언과 같아요. 지어낸 가이드예요."""
+        lesson = {"version": "0.4", "conditions": [{"id": "c1", "type": "required_phrase", "label": "꼭 넣을 말", "countable": True,
+                  "params": {"phrases": ["물레 수업"]}, "guide_quote": {"text": "물레 수업", "start": 0, "end": 5}}]}
+        self.assertEqual(draft.title_goal(None, lesson, "원데이 물레 수업 안내"), (40, 55))
+        sizes = {name: size for name, _, size in draft.FIELDS}
+        for line, size in (("교육: [분야]", sizes["교육"]), ("제품: [분야]", sizes["뷰티"]), ("그 밖: [분야]", draft.OTHER_LENGTH)):
+            said = draft.SYSTEM_PROMPT.split(line)[1].split("\n")[0]
+            self.assertTrue(said.endswith(f"{size[0]}~{size[1]}자."), said)
 
 
 class NameSlotsAndLockedTitle(unittest.TestCase):
@@ -2458,6 +2470,43 @@ class Quality1210q(unittest.TestCase):
         self.assertTrue(draft.stuck_keywords("솔잎차 추천, 이슬결 허브티 후기", ["솔잎차 추천", "이슬결 허브티"]))
         self.assertTrue(draft.stuck_keywords("솔잎차 추천 이슬결 허브티로 챙긴 후기", ["솔잎차 추천", "이슬결 허브티"]))
 
+    def test_a_guide_sentence_is_not_written_twice(self):
+        """셀 수 없는 항목의 가이드 문장이 초안에 그대로 두 번 들어가지 않아요 (2026-12-13 카티 결정). 처음 것만 남기고, 혼자 있던 문단은 지워요."""
+        fact = "완성한 컵은 4주 뒤 택배로 받아요"
+        doc = {"version": "0.4", "conditions": [
+            {"id": "c1", "type": "judgment", "label": "완성품 받는 법", "params": {}, "countable": False, "guide_quote": {"text": fact, "start": 0, "end": len(fact)}}]}
+        back = {"title": "달빛 공방", "blocks": [block("text", part("흙을 만지니 차분해졌어요.", "example"), part(fact, "guide")),
+                                              block("text", part(fact + " 😊", "guide"), part("기다리는 시간도 설레요.", "example")),
+                                              block("text", part(fact + ".", "guide")),
+                                              block("text", part("비 오는 날에 가도 좋아요.", "example")), block("text", part("비 오는 날에 가도 좋아요!", "example")),
+                                              block("text", part("좋았어요.", "example")), block("text", part("좋았어요.", "example"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(back)), None)):
+            made = draft.make(doc, None)
+        texts = [draft.unmark(p["text"]) for b in made["blocks"] if not b.get("fixed") for p in b["parts"]]
+        self.assertEqual(sum(t.startswith(fact) for t in texts), 1)
+        self.assertEqual(sum(t.startswith("비 오는 날에") for t in texts), 1)
+        self.assertEqual(texts.count("좋았어요."), 2)                              # 짧은 말은 두 번 써도 둬요
+        self.assertIn("기다리는 시간도 설레요.", texts)                             # 같은 문단의 다른 문장은 그대로
+        self.assertFalse(any(b["kind"] == "text" and not b["parts"] and not b.get("fixed") for b in made["blocks"]))
+        # 이어 쓴 문단도 문장 부호만 다른 같은 문장은 넣지 않아요
+        again = {"paragraphs": [{"parts": [part(fact + ".", "guide"), part("물레 소리가 듣기 좋았어요.", "example")]}]}
+        with mock.patch.object(draft, "call_llm", lambda request: (again, None)), mock.patch.object(draft, "goal_chars", return_value=3000):
+            grown = draft.grow(doc, None, made)
+        texts = [p["text"] for b in grown["blocks"] for p in b["parts"]]
+        self.assertEqual(sum(draft.unmark(t).startswith(fact) for t in texts), 1)
+        self.assertTrue(any("물레 소리가" in t for t in texts))
+
+    def test_refining_an_old_draft_with_a_repeated_keyword_sentence_still_works(self):
+        """이 규칙이 생기기 전에 만든 초안: 되풀이된 문장에 키워드가 들었으면 다듬을 때 빼지 않아요 (빼면 키워드가 줄어 다듬기가 버려져요)."""
+        doc = {"version": "0.4", "conditions": [
+            {"id": "c1", "type": "keyword_count", "label": "키워드", "params": {"keywords": ["달빛 공방"], "min": 2}, "countable": True, "guide_quote": {"text": "달빛 공방 2회", "start": 0, "end": 8}}]}
+        text = "달빛 공방은 골목 안쪽에 있었어요."
+        previous = {"title": "달빛 공방 후기", "blocks": [{"kind": "text", "text": f"[예시] {text}", "parts": [{"text": f"[예시] {text}", "from": ["example"], "example": True}]} for _ in range(2)]}
+        back = {"title": "달빛 공방 후기", "blocks": [block("text", part(text, "example")), block("text", part(text, "example"), part("흙이 부드러웠어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            made = draft.make(doc, None, previous=previous, memo="흙이 부드러웠음")
+        self.assertEqual(sum(b["text"].count("달빛 공방은") for b in made["blocks"]), 2)
+
     def test_same_fact_is_not_written_twice(self):
         """같은 사실 문장을 두 번 쓰면 뒤의 것을 빼요 (2026-12-10 2회차 #11)."""
         doc = {"version": "0.4", "conditions": []}
@@ -2466,7 +2515,7 @@ class Quality1210q(unittest.TestCase):
                                                          part("유약 색을 고르는 시간이 즐거웠어요.", "example"))]}, doc, None)
         body = draft.text_of(made)
         self.assertEqual(body.count("물레 체험은"), 1)
-        self.assertEqual(body.count("물레가"), 2)                           # 쉼표 없는 문장은 그대로예요
+        self.assertEqual(body.count("물레가"), 1)                           # 쉼표 없는 문장도 글자가 같으면 하나만 (2026-12-13 카티 결정)
         self.assertIn("유약 색을", body)
         again = draft.text_of(draft.tidy({"title": "", "blocks": [block("text", part("솔직히 말하면, 물레가 어려웠어요.", "example"), part("솔직히 말하면, 가마 구경이 재밌었어요.", "example"))]}, doc, None))
         self.assertIn("가마 구경", again)                                     # 빈칸·숫자 없는 첫 구절은 사실이 아니에요

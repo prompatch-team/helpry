@@ -60,9 +60,6 @@ const S = {
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
   fromDraft: null,                  // 내 글 칸의 글이 "이 초안으로 점검"으로 온 캠페인 (그 글만 고칠 때마다 캠페인에 둬요. 붙여 넣으면 풀려요)
-  // 시험 기간 이용 열쇠 (2026-12-05): role은 서버가 알려 준 열쇠 종류(admin·tester, 시험 기간이 아니면 null), locked면 열쇠 창이 떠요.
-  // testerOk는 참가 열쇠의 단계별 확인 시험 동의(참·거짓, 아직이면 null). 열쇠와 동의는 이 기기 안에만 둬요
-  role: null, locked: false, keyMsg: '', testerOk: null,
   reader: null,                     // 글 설계 (독자 엔진, #155): { guide, result }. 보관함 캠페인과 같이 이 기기 안에 둬요 (#162). 서버에는 두지 않아요
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
@@ -128,7 +125,7 @@ const nameNow = () => (VAULT && VAULT.typed && VAULT.typed()) || Calendar.nameOf
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
 const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
-const ACCESS_KEY = 'pp.accessKey', TESTER_OK_KEY = 'pp.testerOk';    // 시험 기간 이용 열쇠와 단계별 확인 시험 동의 (2026-12-05)
+const GONE_KEYS = { 'pp.accessKey': null, 'pp.testerOk': null };      // 없앤 시험 기간 열쇠와 동의 (2026-12-12). 기기에 남은 값은 열 때 지워요
 const AI_NOTICE_KEY = 'pp.aiNotice';            // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (AI 기본법 사전 안내. 참·거짓 하나만)
 const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
 const PHOTO_NOTICE = '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.';
@@ -198,7 +195,7 @@ function toggleShelf() {
   if ($('side-vault')) $('side-vault').focus({ preventScroll: true });
 }
 // 머리의 단추 (2026-12-07 카티 결정: 위쪽 탭과 왼쪽 메뉴를 없앴어요): 보관함 N개 · 내 말투 카드 N장 · 크롬 확장 프로그램(웹에서만. 예시 모드에는 받을 확장이 없어요).
-// 좁은 화면에서는 짧은 이름만 보여요 (style.css의 .long). 열쇠 창이 떠 있을 때는 비워요
+// 좁은 화면에서는 짧은 이름만 보여요 (style.css의 .long).
 function topButtons() {
   const nav = $('tabs');
   if (!nav) return;
@@ -212,7 +209,7 @@ function topButtons() {
   };
   const long = text => h('span', { class: 'long', text });
   const cards = VOICE ? VOICE.list().length : 0;
-  nav.replaceChildren(...tidy(S.locked ? [] : [
+  nav.replaceChildren(...tidy([
     VAULT ? h('button', { type: 'button', class: 'top-btn', id: 'side-vault', 'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },
       `보관함 ${VAULT.all().length}개`) : null,
     VOICE ? h('button', { type: 'button', class: 'top-btn', id: 'top-voice', onclick: openVoice }, long('내 '), '말투', long(' 카드'), cards ? ` ${cards}장` : null) : null,
@@ -282,59 +279,13 @@ function render() {
   mode.textContent = '체험용 예시예요.';
   topButtons();
   const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];
-  // 늦게 온 응답(열쇠 확인, 보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
+  // 늦게 온 응답(보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
   const had = document.activeElement && $('main').contains(document.activeElement) ? document.activeElement.id : '';
   $('main').replaceChildren(...tidy(view()));
   if (had && document.activeElement === document.body && $(had)) $(had).focus({ preventScroll: true });
   document.body.dataset.view = S.view;
   watchBar();
-  if (S.locked && !$('key-gate')) askKey();
 }
-
-// 시험 기간 이용 열쇠 (2026-12-05): 서버가 시험 기간이라고 하면 처음에 열쇠를 물어요. 맞으면 이 기기(store.js)에 두고 다시 묻지 않아요.
-// 서버가 점검·AI 요청마다 다시 봐요. 화면에서만 막지 않아요. 열쇠가 꺼지면 어느 요청에서든 이 창으로 돌아와요. 예시 모드에는 없어요
-// 가운데 뜨는 창이에요 (2026-12-05). 취소 단추와 Esc가 없어요: 열쇠 없이는 점검·AI 요청을 서버가 받지 않아서요
-const KEY_LOCKED = '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.';
-function askKey() {
-  const input = h('input', { type: 'text', id: 'access-key', class: 'title-input', autocomplete: 'off', spellcheck: 'false', maxlength: '20',
-    'aria-describedby': 'access-key-help access-key-err' });
-  const err = h('p', { class: 'field-err', id: 'access-key-err', role: 'alert', text: S.keyMsg });
-  const go = async () => {
-    const key = input.value.trim();
-    if (!key) { err.textContent = '받은 이용 열쇠를 적어 주세요.'; input.focus(); return false; }
-    try {
-      const got = await Api.useKey(key);
-      await unlock(key, got);
-      return true;
-    } catch (why) {
-      err.textContent = why.key ? '열쇠가 맞지 않아요. 받은 열쇠를 다시 확인해 주세요.' : why.message;
-      input.focus();
-      return false;
-    }
-  };
-  return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',
-    body: [h('label', { for: 'access-key', text: '이용 열쇠' }), input,
-      h('p', { class: 'hint', id: 'access-key-help', text: '받은 열쇠를 넣어 주세요. 맞으면 이 기기에 두고 다시 묻지 않아요.' }), err],
-    ok: { label: '열쇠 넣기', id: 'key-go', onOk: go } });
-}
-async function unlock(key, got) {
-  const stored = await Store.get([ACCESS_KEY]);
-  const fresh = stored[ACCESS_KEY] !== key;                       // 새 열쇠면 단계별 확인 시험 동의를 다시 물어요
-  S.role = got.need ? got.role : null;
-  S.locked = false;
-  S.keyMsg = '';
-  if (fresh) S.testerOk = null;
-  await Store.set({ [ACCESS_KEY]: got.need ? key : null, ...(fresh ? { [TESTER_OK_KEY]: null } : {}) });
-  if (S.view === 'busy') S.view = 'input';
-  render();
-}
-Api.onLocked(() => {
-  S.locked = true;
-  S.role = null;
-  S.keyMsg = '이용 열쇠가 더는 맞지 않아요. 받은 열쇠를 다시 넣어 주세요.';
-  if (typeof Store === 'object') Store.set({ [ACCESS_KEY]: null });
-  render();
-});
 
 function show(view, focusId) {
   S.view = view;
@@ -603,7 +554,12 @@ const backButton = () => button('입력으로 돌아가기', 'link back-input', 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
 // 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
-const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요.';
+const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요. 말투 카드가 있으면 내 제목의 글자 수도 가요.';
+// 말투 카드의 제목 글자 수 (최소·최대 숫자 둘뿐이에요. 2026-12-13): 추천 제목과 제목 길이 조언이 같은 범위를 쓰게 두 요청에 실어요. 너무 긴 것은 문단을 잰 옛 카드라 빼요
+const titleLength = () => {
+  const size = (((VOICE && VOICE.get()) || {}).title || {}).length;
+  return size && size.min >= 1 && size.max >= size.min && size.max <= Style.TITLE_LONG ? { title_length: { min: size.min, max: size.max } } : {};
+};
 async function askCheck() {
   if (!Api.mock) {
     const useAi = h('input', { type: 'checkbox', id: 'use-ai' });
@@ -655,7 +611,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   // checkTitle: 고르거나 고친 제목을 코드로만 다시 봐요 (2026-12-06 밤. AI로 가지 않아요). 걸린 것 목록을 주고, 못 받으면 null이에요
   checkTitle: title => {
     const g = readerGuide(), w = readerKeywords();
-    return Api.titleCheck(S.doc, { version: '0.1', title: title.slice(0, 100), ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}),
+    return Api.titleCheck(S.doc, { version: '0.2', title: title.slice(0, 100), ...titleLength(), ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}),
       ...(g.trim() && g.length <= GUIDE_MAX ? { guide_text: g } : {}) }).then(r => (r && Array.isArray(r.items) ? r.items : null), () => null);
   },
   // prepare: 초안을 쓰기 전에 독자 엔진을 먼저 돌려요 (2026-12-06 밤. 받아 둔 것이 있으면 바로 지나가요). readerNote: 추천 없이 만든 까닭 한 줄
@@ -1116,7 +1072,7 @@ function autoReader(making = false) {
   const work = async () => {
     try {
       const w = readerKeywords();
-      const request = { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
+      const request = { version: '0.6', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength() };
       let got = null;
       for (let i = 0; i < 2 && !got; i++) {
         if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);
@@ -1144,66 +1100,27 @@ function aiReader(held = false) {
   if (!S.doc || typeof Draft !== 'object') return null;
   const guide = readerGuide();
   if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
-  return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, () => readerBase(guide)),
+  return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
-    checkTitle: title => draftTools().checkTitle(title) };
+    // 조언(길이·반복)은 초안 화면에서만 보여 줘요
+    checkTitle: title => draftTools().checkTitle(title).then(left => left && left.filter(x => x.group !== 'advice')) };
 }
-// 다시 만들기와 다시 보기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
+// 다시 보기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
 function readerBase(guide) {
   const sent = S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null;
   const w = sent || readerKeywords();
-  return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
-}
-// 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
-// 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
-// 열쇠가 없거나 참여하지 않기로 했으면 null이라 카드와 요청이 전과 같아요. 참가 열쇠의 다시 만들기는 카드 하나의 단계마다 다섯 번까지예요 (서버도 세요)
-// ponytail: 남은 횟수와 카드 값은 화면 메모리에만 둬요. 보관함에서 다시 열면 새 카드로 세요
-const REDO_MAX = 5;
-const newCard = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
-function readerSteps(guide, base) {
-  const admin = S.role === 'admin';
-  if (!S.role || (!admin && S.testerOk === false)) return null;
-  const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
-  return {
-    on: () => admin || S.testerOk === true,
-    asking: () => !admin && S.testerOk !== true,
-    left: stage => (admin ? null : REDO_MAX - (((cur() || {}).redos || {})[stage] || 0)),      // 관리자는 null (횟수 없음)
-    // 좋아요를 누른 단계는 다시 만들 수 없어요 (2026-12-11 카티 결정). 카드 값을 같이 보내서 서버도 같은 카드의 그 단계 다시 만들기를 막아요.
-    // 다시 만든 단계는 새 결과라서 좋아요를 다시 누를 수 있어요
-    liked: stage => !!((cur() || {}).liked || {})[stage],
-    like: async stage => {
-      const c = cur();
-      const card = c.card || newCard();
-      const got = await Api.step({ action: 'like', stage, card });
-      if (cur() === c) S.reader = { ...c, card, liked: { ...c.liked, [stage]: true } };
-      return got;
-    },
-    join: async () => {
-      await Api.step({ action: 'join' });
-      S.testerOk = true;
-      await Store.set({ [TESTER_OK_KEY]: true });
-    },
-    decline: async () => { S.testerOk = false; await Store.set({ [TESTER_OK_KEY]: false }); },
-    redo: async (stage, reason) => {
-      const c = cur();
-      const card = c.card || newCard();
-      const got = await askAi(Api.reader, { ...base(), version: '0.3', redo: { stage, reason, card, keep: c.result } });
-      S.reader = { ...c, result: got, card, redos: { ...c.redos, [stage]: ((c.redos || {})[stage] || 0) + 1 }, liked: { ...c.liked, [stage]: false } };
-      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
-      return got;
-    } };
+  return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength() };
 }
 // "메모로 다듬기"의 앞 단계 (2026-12-13 카티 결정. 전에는 "메모 반영해서 다시 보기" 단추): 메모에서 나온 것만 읽을 사람과 고를 이유에 보태고,
 // 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요. 다듬기가 새 이유를 실어 가요 (readerForDraft).
 // 추천이 없거나 같은 메모를 이미 봤으면 부르지 않아요. 못 받으면 false이고 지난 추천 그대로예요 (다듬기는 이어 가요).
-// 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요
 async function reviewMemo(memo) {
   const guide = readerGuide(), c = S.reader;
   if (!c || c.guide !== guide || c.seenMemo === memo || c.result.version !== READER_VERSION || !Api.readerOn()) return true;
   let got;
-  try { got = await askAi(Api.reader, { ...readerBase(guide), version: '0.4', again: { keep: c.result, memo, ...(c.card ? { card: c.card } : {}) } }); } catch { return false; }
+  try { got = await askAi(Api.reader, { ...readerBase(guide), version: '0.6', again: { keep: c.result, memo } }); } catch { return false; }
   if (S.reader !== c) return false;                     // 그 사이 다른 가이드로 갔거나 추천이 바뀌었어요
   const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
   // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)
@@ -1211,7 +1128,7 @@ async function reviewMemo(memo) {
   const picked = TITLE_NOW.get(c.result.click), mine = picked && picked.text ? picked : Draft.titleKept();
   const next = titled ? keepTitle(got, mine) : got;
   if (picked) TITLE_NOW.set(next.click, picked);
-  S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, seenMemo: memo };
+  S.reader = { ...c, result: next, seenMemo: memo };
   // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
   REDONE.set(next, titled && mine ? { ...c.result, click: { ...c.result.click, titles: [...c.result.click.titles, { text: mine.text, marks: [] }] } } : c.result);
   if (titled) Draft.retitle(draftTools(), kept => titlesOf(keepTitle(got, kept)));
@@ -1557,16 +1474,9 @@ const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위�
 askSwitch();
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
 if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그리고, 머리의 장수도 맞춰요)
-if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY, ACCESS_KEY, TESTER_OK_KEY]).then(got => {
+if (typeof Store === 'object') Store.set(GONE_KEYS).catch(() => {});
+if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY]).then(got => {
   S.aiNotice = !!got[AI_NOTICE_KEY];
-  S.testerOk = typeof got[TESTER_OK_KEY] === 'boolean' ? got[TESTER_OK_KEY] : null;
-  // 시험 기간인지, 둔 열쇠가 아직 맞는지 서버에 물어요. 열쇠가 필요한데 없거나 틀리면 열쇠 칸만 보여요. 서버에 닿지 못하면 그대로 두고 요청 때 알려요
-  Api.useKey(got[ACCESS_KEY] || '').then(r => { S.role = r.need ? r.role : null; render(); }).catch(why => {
-    if (!why.key) return;
-    S.locked = true;
-    if (got[ACCESS_KEY]) { S.keyMsg = '이용 열쇠가 더는 맞지 않아요. 받은 열쇠를 다시 넣어 주세요.'; Store.set({ [ACCESS_KEY]: null }); }
-    render();
-  });
   if (got[SHELF_KEY] === false && !matchMedia(NARROW).matches) shelfOpen = false;
   S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);
   render();

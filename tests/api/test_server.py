@@ -57,11 +57,6 @@ def needs_screen(test):
 needs_server = unittest.skipIf(server is None, "서버 패키지가 없어요 (pip install -r apps/api/requirements.txt)")
 
 
-def keys_off():
-    """시험 기간 열쇠 스위치를 끈 채로 (기본도 꺼짐이지만 내 PC의 환경 값과 상관없게). 서버를 띄우는 시험이 이것을 써요. 열쇠는 tests/api/test_reader_steps.py가 따로 봐요."""
-    return mock.patch.dict(os.environ, {"PROMPATCH_TEST_KEYS": "0"})
-
-
 @contextlib.contextmanager
 def captured():
     """서버 기록(apps/api/events.py, 표준 출력 JSON 한 줄씩)을 모아요. output은 줄 목록이에요."""
@@ -118,8 +113,9 @@ def fake_reader(request: dict):
     cafe = "모래알 카페" in request["messages"][0]["content"]
     who, line, photo, reason, quote, title, more = (
         ("산책하다 쉬어 가는 사람", "좌석이 넉넉해서 오래 앉아 있기 좋았어요.", "매장 외관이 보이는 장면", "오래 앉기 편한 좌석",
-         "매장 분위기와 좌석에 대한 솔직한 느낌을 적어 주세요.", "전포동 카페 좌석과 분위기 살펴보기",
-         ["전포동 카페 매장 외관부터 좌석까지", "전포동 카페 고를 때 볼 좌석과 지도", "전포동 카페 매장 외관은 어떤 모습일까요?"]) if cafe else
+         "매장 분위기와 좌석에 대한 솔직한 느낌을 적어 주세요.", "좌석이 넉넉해서 산책하다 오래 앉아 쉬어 가기 좋은 전포동 카페 분위기 살펴보기",
+         ["매장 외관부터 창가 쪽 좌석까지 천천히 둘러보기 좋은 전포동 카페의 오후 풍경",
+          "전포동 카페 고를 때 미리 봐 두면 좋은 좌석 배치와 매장 분위기, 찾아가는 지도", "산책길에 오래 앉아 쉬고 싶은 날, 전포동 카페 매장 외관은 어떤 모습일까요?"]) if cafe else
         ("자리에서 차를 마시는 직장인", "사무실 책상에서 바로 타 마시기 좋은 차예요.", "사무실 책상 위에 놓인 제품", "책상에서 바로 타는 차",
          "사무실 책상 위에서 찍은 제품 사진을 1장 이상 넣어주세요.", "", []))
     return {
@@ -176,9 +172,6 @@ class ServerCase(unittest.TestCase):
             patcher = mock.patch.object(target, *value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        keys = keys_off()
-        keys.start()
-        self.addCleanup(keys.stop)
         self.addCleanup(self.tmp.cleanup)
         self.client = TestClient(server.app, raise_server_exceptions=False)
 
@@ -609,7 +602,7 @@ class Browser(unittest.TestCase):
                 mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "FEEDBACK_FILE", Path(tmp) / "feedback.jsonl"), \
                 mock.patch.object(server, "limiters", server.new_limiters()), reader_faked(), \
-                keys_off(), mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
+                mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]

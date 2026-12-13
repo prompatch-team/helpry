@@ -1,6 +1,6 @@
 """서버: 화면(apps/web-legacy/)을 내보내고, 조건 뽑기와 점검을 이어 줘요.
 
-실행 (저장소 맨 위 폴더에서): python -m uvicorn apps.api.server:app --port 8000
+실행 (저장소 맨 위 폴더에서): python -m uvicorn apps.api.server:app --port 8000 --no-access-log
 API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. ai/ 코드가 없으면 늘 이 모드예요. apps/api/recorded.py)
 
 주소
@@ -10,9 +10,6 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(packages/contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
-- POST /api/reader-step  {"action": "join"|"like", "stage"} → {"saved": true}  (단계별 확인 시험, 참가 열쇠일 때만)
-- POST /api/key     {} → {"need": 거짓} (시험 기간이 아닐 때) 또는 {"need": 참, "role": "admin"|"tester"} (맞는 열쇠일 때)
-  시험 기간(PROMPATCH_TEST_KEYS=1일 때만, 기본 꺼짐)에는 점검·AI 주소가 모두 X-PromPatch-Key 머리글의 열쇠를 봐요 (apps/api/testers.py)
 - GET  /api/health  {"ok": true} (독자 엔진 스위치가 켜져 있으면 "reader": true를 더해요. 화면이 처음 열 때 한 번 물어요)
 - GET  /extension.zip  크롬 확장 zip (apps/extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
@@ -44,7 +41,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
 from packages.checker import engine, photo_rules as photos
-from apps.api import recorded, testers
+from apps.api import recorded
 from .events import alarm, log_event, ms
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -161,7 +158,7 @@ def reader_on() -> bool:
 def with_reader(got: dict) -> dict:
     """가이드 읽기·점검·health 답에 독자 엔진 스위치가 켜졌다는 표시를 붙여요 (#155). 화면은 이 표시가 있을 때만 추천 카드를 보여 줘요.
     꺼져 있으면 답이 지금과 바이트까지 같아요. 다시 연 캠페인은 가이드를 다시 읽지 않아서, 화면이 처음 열 때 health로 한 번 물어요
-    (전에는 따로 묻는 요청을 두지 않았어요. 2026-12-05 카티 결정으로 바꿈. 새 주소를 만들지 않고 AI도 열쇠도 쓰지 않아요)."""
+    (전에는 따로 묻는 요청을 두지 않았어요. 2026-12-05 카티 결정으로 바꿈. 새 주소를 만들지 않고 AI도 쓰지 않아요)."""
     return {**got, "reader": True} if reader_on() else got
 
 
@@ -275,16 +272,11 @@ def new_limiters() -> dict[str, Limiter]:
         "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),         # AI 말투 초안 (가장 비싸요)
         "event": Limiter(120, 50_000),                                         # 화면 일의 개수만 기록해요
         "reader": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),        # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더). 초안·추천 제목과 같은 한도
-        "key": Limiter(20, 50_000),                                            # 처음 보는 열쇠를 느린 셈으로 확인하는 횟수 (마구 대 보지 못하게)
     }
 
 
 limiters = new_limiters()
 app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None)
-# 열쇠를 켰는데 확인 파일이 없거나 깨졌으면 시작할 때 크게 알려요. 서버는 켜지지만 점검·AI 요청은 모두 거절돼요
-if (_key_problem := testers.startup_problem()):
-    alarm(_key_problem)
-
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
@@ -368,31 +360,8 @@ def client_ip(request: Request) -> str:
     return hops[-PROXY_HOPS][:64] if len(hops) >= PROXY_HOPS else peer
 
 
-# 시험 기간 이용 열쇠 (2026-12-05): 열쇠는 머리글로만 받아요 (주소와 기록에는 넣지 않아요)
-KEY_HEADER = "x-prompatch-key"
-KEY_NEEDED = "지금은 시험 기간이라 초대받은 분만 쓸 수 있어요. 받은 이용 열쇠를 넣어 주세요."
-
-
-async def key_of(request: Request) -> dict | None:
-    """점검·AI 주소의 맨 앞에서 불러요. 시험 기간이 아니면 None, 맞는 열쇠면 {"role", "n"}, 아니면 403.
-
-    없는 열쇠·틀린 열쇠·끈 열쇠는 같은 말로 거절해요. 처음 보는 열쇠는 느린 셈을 하기 전에 IP 한도를 세요."""
-    if not testers.keys_on():
-        return None
-    key = request.headers.get(KEY_HEADER, "")
-    got = testers.known(key)
-    if got is testers.MISS:
-        if not limiters["key"].allow(client_ip(request)):
-            raise Problem(429, "열쇠를 너무 자주 넣었어요. 잠시 뒤에 다시 해 주세요.")
-        got = await _in_thread(testers.who, key)
-    if got is None:
-        raise Problem(403, KEY_NEEDED, {"key": True})
-    return got
-
-
-def allow(name: str, request: Request, me: dict | None) -> bool:
-    """한도를 세요. 관리자 열쇠는 세지 않아요 (팀원 시험용, 2026-12-05)."""
-    return bool(me and me["role"] == "admin") or limiters[name].allow(client_ip(request))
+def allow(name: str, request: Request) -> bool:
+    return limiters[name].allow(client_ip(request))
 
 
 def tokens(usage) -> dict:
@@ -477,7 +446,6 @@ def health():
 @app.post("/api/extract")
 @quiet
 async def api_extract(request: Request):
-    me = await key_of(request)
     data = await body(request)
     guide = data.get("guide")
     if not isinstance(guide, str) or not guide.strip():
@@ -485,7 +453,7 @@ async def api_extract(request: Request):
     if len(guide) > MAX_GUIDE:                       # 길이 한도는 AI를 부르기 전에 확인해요
         raise Problem(413, f"가이드가 너무 길어요. {MAX_GUIDE:,}자까지 돼요.")
     if recorded.active(AI_READY):
-        return recorded_extract(request, guide, me)
+        return recorded_extract(request, guide)
     no = ai_client.refuse(guide, AI_MAX_GUIDE)
     if no:
         log_event("ai_skipped", what="guide", code=no[0])
@@ -494,7 +462,7 @@ async def api_extract(request: Request):
     form = data.get("form") if data.get("form") in (*ai_extract.FORM_READERS, ai_extract.GENERAL) else None
     if data.get("ai") is False:
         # 나눠 보여 주기 1단계: AI 없이 코드가 고정 칸에서 읽은 조건만 바로 돌려줘요 (AI를 부르지 않아서 점검 한도로 세요)
-        if not allow("check", request, me):
+        if not allow("check", request):
             log_event("limited", route="rules")
             raise Problem(429, BUSY)
         started = time.perf_counter()
@@ -502,7 +470,7 @@ async def api_extract(request: Request):
         log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
         require_shape("conditions", doc, "조건 목록")
         return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
-    if not allow("extract", request, me):
+    if not allow("extract", request):
         log_event("limited", route="extract")
         raise Problem(429, BUSY)
     started = time.perf_counter()
@@ -522,9 +490,9 @@ async def api_extract(request: Request):
     return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
 
 
-def recorded_extract(request: Request, guide: str, me: dict | None) -> dict:
+def recorded_extract(request: Request, guide: str) -> dict:
     """저장된 응답 모드: 예시 가이드의 조건 목록을 그대로 돌려줘요. AI를 부르지 않아서 점검 한도로 세요."""
-    if not allow("check", request, me):
+    if not allow("check", request):
         log_event("limited", route="recorded")
         raise Problem(429, BUSY)
     doc = recorded.conditions(guide)
@@ -546,9 +514,8 @@ def shown_form(form: str | None, guide: str) -> str | None:
 @app.post("/api/check")
 @quiet
 async def api_check(request: Request):
-    me = await key_of(request)
     data = await body(request)
-    if not allow("check", request, me):
+    if not allow("check", request):
         log_event("limited", route="check")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
@@ -569,9 +536,8 @@ async def api_judge(request: Request):
 
     AI가 실패하면 502와 "AI 확인은 잠시 뒤 다시 해 주세요"를 돌려줘요. 화면은 정적 결과를 그대로 둬요.
     """
-    me = await key_of(request)
     data = await body(request)
-    if not allow("check", request, me):      # 정적 분석도 서버 일이라 /api/check와 같은 한도를 먼저 세요
+    if not allow("check", request):      # 정적 분석도 서버 일이라 /api/check와 같은 한도를 먼저 세요
         log_event("limited", route="judge")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
@@ -591,7 +557,7 @@ async def api_judge(request: Request):
     if no:
         log_event("ai_skipped", what="draft", code=no[0])
         raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
-    if not allow("judge", request, me):
+    if not allow("judge", request):
         log_event("limited", route="judge_ai")
         raise Problem(429, BUSY)
     started = time.perf_counter()
@@ -661,9 +627,8 @@ async def api_draft(request: Request):
     - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban). 화면도 버튼을 꺼 두지만 서버가 가이드 글로 다시 판단해서 막아요.
     - 받은 말투 카드·메모와 만든 초안은 저장하지 않아요. 메모는 없어도 돼요 (2026-12-02 저녁). 기록에는 메모 글자 수만 남겨요. 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
-    - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요. 시험 기간에는 열쇠도 봐요.
+    - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
     """
-    me = await key_of(request)
     data = await body(request)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
@@ -682,7 +647,7 @@ async def api_draft(request: Request):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
     rewriting = bool(not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
-    if not allow("draft", request, me):
+    if not allow("draft", request):
         log_event("limited", route="draft")
         raise Problem(429, BUSY)
     started = time.perf_counter()
@@ -717,21 +682,22 @@ async def api_draft(request: Request):
 @app.post("/api/title-check")
 @quiet
 async def api_title_check(request: Request):
-    """제목 다시 점검 (2026-12-06 밤 카티 결정). 가이드 항목 + 제목 다시 점검 요청(title-check-request 0.1) → 결과(title-check-result 0.1).
+    """제목 다시 점검 (2026-12-06 밤 카티 결정). 가이드 항목 + 제목 다시 점검 요청(title-check-request 0.2) → 결과(title-check-result 0.2).
 
     - 블로거가 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나만 코드로 다시 봐요: 메인 키워드, 막는 말, 가이드의 금지어.
+    - 0.2 (2026-12-13): 제목의 조언(길이, 반복 낱말, 붙은 키워드)도 같이 줘요. 0.1로 물으면(열어 둔 옛 화면) 전과 같은 답이에요.
     - AI를 부르지 않아요. 받은 제목과 가이드 글은 저장하지 않고, 기록에는 걸린 개수만 남겨요. 점검과 같은 한도를 써요.
     """
-    me = await key_of(request)
     data = await body(request)
-    if not allow("check", request, me):
+    if not allow("check", request):
         log_event("limited", route="title_check")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-check-request", req, "제목 점검 요청")
     require_small(conditions)
-    out = {"version": "0.1", "items": click_checks.recheck(req["title"], ai_reader.Ctx(conditions, req))}
+    ctx = ai_reader.Ctx(conditions, req)
+    out = {"version": req["version"], "items": click_checks.recheck(req["title"], ctx) + (click_checks.recheck_advice(req["title"], ctx) if req["version"] != "0.1" else [])}
     log_event("title_check", items=len(out["items"]))
     require_shape("title-check-result", out, "제목 점검 결과")
     return out
@@ -748,7 +714,6 @@ async def api_reader(request: Request):
     """
     if not reader_on():
         raise Problem(404, "없는 주소예요.")
-    me = await key_of(request)
     data = await body(request)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
@@ -761,21 +726,14 @@ async def api_reader(request: Request):
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
-    redo, again = req.pop("redo", None), again_job(req.pop("again", None), me)
-    if redo and again:
-        raise Problem(422, BROKEN)
-    if not allow("reader", request, me):
+    again = again_job(req.pop("again", None))
+    if not allow("reader", request):
         log_event("limited", route="reader")
         raise Problem(429, BUSY)
-    job = redo_job(redo, me)
     started = time.perf_counter()
     try:
-        if job:
-            made = await _in_thread(ai_reader.redo, conditions, {**req, "guide_text": guide_text}, job["keep"], job["stage"], job["reason"])
-        elif again:
+        if again:
             made = await _in_thread(ai_reader.again, conditions, {**req, "guide_text": guide_text, **again["facts"]}, again["keep"])
-            with _redo_lock:
-                _liked.difference_update(again["liked"])          # 새 결과라서 지난 좋아요는 지워요 (다시 만들기도 돼요)
         else:
             made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
     except ai_client.AIError as why:
@@ -784,28 +742,14 @@ async def api_reader(request: Request):
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]), **({"redo": job["stage"]} if job else {}),
+              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]),
               **({"again": True, **{f"{k}_chars": len(v) for k, v in again["facts"].items()}} if again else {}))      # 적은 글은 글자 수만 (2026-12-12)
     require_shape("reader-result", made, "독자 엔진 결과")
-    if job and job["n"] is not None:                 # 관리자 열쇠는 세지도 기록하지도 않아요
-        with _redo_lock:
-            _redos[job["key"]] = _redos.get(job["key"], 0) + 1
-        testers.write(job["n"], job["stage"], "regen", job["reason"])
     return made
 
 
-# 단계 다시 만들기 (2026-12-05, 단계별 확인 시험): 열쇠가 있을 때만. 참가 열쇠는 카드 하나의 단계마다 다섯 번까지, 관리자 열쇠는 제한이 없어요
-# ponytail: 횟수는 서버 메모리에만 세요. 서버를 다시 켜면 0부터예요 (시험 기간에는 충분해요). 오래 쓰려면 기록 파일로 세요
-_redos: dict[tuple, int] = {}
-_redo_lock = threading.Lock()
-# 좋아요를 누른 (참가 번호, 단계, 카드): 그 단계는 다시 만들지 않아요 (2026-12-11 카티 결정). 카드 값은 화면이 만든 임의 값이에요 (기록하지 않아요).
-# ponytail: 횟수처럼 서버 메모리에만 둬요. 서버를 다시 켜면 비어요
-_liked: set[tuple] = set()
-CARD = re.compile(r"[0-9a-z]{8,32}")                 # reader-request의 redo.card와 같은 꼴
-
-
-def again_job(again, me: dict | None) -> dict | None:
-    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요 (좋아요를 눌렀어도). 시험 열쇠가 없어도 되고, 다시 만들기 횟수와 기록에는 들어가지 않아요."""
+def again_job(again) -> dict | None:
+    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요."""
     if again is None:
         return None
     require_shape("reader-result", again["keep"], "앞 추천")
@@ -814,65 +758,7 @@ def again_job(again, me: dict | None) -> dict | None:
     facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
     if not any(ai_reader.usp_own.lines(v) for v in facts.values()):      # 대가를 부정하는 줄, 예시 문장, 빈칸뿐이에요
         raise Problem(422, "글 설계에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
-    n = me["n"] if me and me["role"] == "tester" else None
-    return {"keep": again["keep"], "facts": facts, "liked": {(n, s, again.get("card")) for s in ("who", "why")}}
-
-
-def redo_job(redo, me: dict | None) -> dict | None:
-    if redo is None:
-        return None
-    if me is None:
-        raise Problem(403, "단계별 확인 시험 기간에만 다시 만들 수 있어요.")
-    n = me["n"] if me["role"] == "tester" else None
-    if redo["stage"] not in ai_reader.STAGES:
-        raise Problem(422, "이 단계는 다시 만들 수 없어요.")
-    # 표에 있는 까닭 코드면 단계에 안 맞아도 받아요 (2026-12-11: 배포 직전에 열어 둔 옛 화면이 첫 화면에 plain을 보내도 막지 않게). 모르는 코드만 422
-    if redo["reason"] not in testers.REASONS:
-        raise Problem(422, "모르는 까닭이에요.")
-    require_shape("reader-result", redo["keep"], "앞 추천")
-    if redo["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
-    key = (n, redo["stage"], redo["card"])
-    with _redo_lock:
-        if key in _liked:
-            raise Problem(409, "좋아요를 누른 단계는 다시 만들 수 없어요.")
-        if n is not None and _redos.get(key, 0) >= ai_reader.REDO_MAX:
-            raise Problem(429, f"이 단계는 {ai_reader.REDO_MAX}번까지 다시 만들 수 있어요.")
-    return {"n": n, "key": key, "stage": redo["stage"], "reason": redo["reason"], "keep": redo["keep"]}
-
-
-@app.post("/api/key")
-@quiet
-async def api_key(request: Request):
-    """화면이 처음에 불러요: 시험 기간인지, 넣은 열쇠가 맞는지. 맞으면 종류만 알려 줘요 (번호는 알려 주지 않아요)."""
-    me = await key_of(request)
-    return {"need": False} if me is None else {"need": True, "role": me["role"]}
-
-
-@app.post("/api/reader-step")
-@quiet
-async def api_reader_step(request: Request):
-    """단계별 확인 시험의 기록: 동의(join)와 좋아요(like). 참가 번호·단계·한 일만 남겨요. 글·열쇠·IP는 남기지 않아요.
-    관리자 열쇠는 받기만 하고 남기지 않아요 ({"saved": false})."""
-    me = await key_of(request)
-    data = await body(request)
-    if set(data) - {"action", "stage", "card"} or data.get("action") not in ("join", "like") \
-            or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and ("stage" in data or "card" in data)) \
-            or ("card" in data and not (isinstance(data["card"], str) and CARD.fullmatch(data["card"]))):
-        raise Problem(422, BROKEN)
-    if me is None:
-        raise Problem(403, "단계별 확인 시험 기간이 아니에요.")
-    if data["action"] == "like" and "card" in data:            # 같은 카드의 이 단계는 이제 다시 만들지 않아요 (redo_job이 봐요)
-        with _redo_lock:
-            _liked.add((me["n"] if me["role"] == "tester" else None, data["stage"], data["card"]))
-    if me["role"] == "admin":
-        return {"saved": False}
-    if not limiters["feedback"].allow(client_ip(request)):
-        raise Problem(429, BUSY)
-    if not testers.write(me["n"], data.get("stage"), data["action"]):
-        log_event("error", kind="STEPS_FULL", path="/api/reader-step")
-        raise Problem(503, "지금은 받을 수 없어요. 잠시 뒤에 다시 해 주세요.")
-    return {"saved": True}
+    return {"keep": again["keep"], "facts": facts}
 
 
 @app.post("/api/event")
@@ -899,9 +785,8 @@ async def api_photos(request: Request):
     받은 사진과 AI가 읽은 글자는 저장하지도 기록하지도 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
     실패하면 "사진을 확인하지 못했어요"만 돌려줘요. 화면은 코드로 센 결과를 그대로 둬요.
     """
-    me = await key_of(request)
     data = await body(request, MAX_PHOTO_BODY)
-    if not allow("check", request, me):
+    if not allow("check", request):
         raise photo_refused(data.get("stage"), None, "LIMITED", 429)
     require_shape("photo-request", data, "사진 확인 요청")
     stage, pictures = data["stage"], data["pictures"]
@@ -919,7 +804,7 @@ async def api_photos(request: Request):
     out = {"version": engine.VERSION, "stage": stage, "flagged": [], "principles": [], "results": [], "tips": []}
     if stage == "show" and not asked:
         return out                                                  # 물을 사진 내용 항목이 없으면 AI를 부르지 않아요
-    if not allow("photos", request, me):
+    if not allow("photos", request):
         raise photo_refused(stage, count, "LIMITED", 429)
     started = time.perf_counter()
     try:

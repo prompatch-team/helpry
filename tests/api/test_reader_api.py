@@ -35,7 +35,7 @@ class ReaderApi(ServerCase):
             self.addCleanup(patcher.stop)
 
     def ask(self, conditions=None, **more):
-        return self.post("/api/reader", {"conditions": conditions or DOC, "request": {**REQUEST, **more}})
+        return self.post("/api/reader", {"conditions": conditions or DOC, "request": {**REQUEST, "title_length": {"min": 15, "max": 40}, **more}})      # 가짜 답의 제목이 20자 안팎이에요
 
     def test_on_by_default_and_off_with_zero(self):
         with mock.patch.dict("os.environ", {server.READER_ENV: "0"}), mock.patch.object(server, "reader_on", REAL_SWITCH):
@@ -112,6 +112,11 @@ class TitleCheckApi(ServerCase):
         self.assertEqual([(e["event"], e["items"]) for e in logs.events if e["event"] == "title_check"], [("title_check", 0), ("title_check", 2)])
         for secret in (SECRET, "노을빛백반", "내돈내산"):                               # 제목·이름은 기록에 남지 않아요
             self.assertNotIn(secret, "\n".join(logs.output))
+        # 0.2 (2026-12-13): 바꾼 제목의 길이 조언도 같이 와요. 판을 0.1로 물으면(열어 둔 옛 화면) 전과 같은 답이에요
+        new = ask("시장 백반 맛집 점심", version="0.2", guide_text=REQUEST["guide_text"], title_length={"min": 30, "max": 40}).json()
+        self.assertEqual((new["version"], [(x["code"], x["group"], x["note"]) for x in new["items"]]),
+                         ("0.2", [("length", "advice", "제목이 짧아요 (지금 11자). 30~40자로 늘려 보세요")]))
+        self.assertEqual(ask("시장 백반 맛집에서 반찬 여섯 가지 먹은 점심", version="0.2", title_length={"min": 20, "max": 30}).json()["items"], [])
         self.assertEqual(ask("").status_code, 422)                                       # 빈 제목과 주소 칸 같은 모르는 칸은 받지 않아요
         self.assertEqual(ask("점심", url="x").status_code, 422)
 

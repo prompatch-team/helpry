@@ -1,6 +1,6 @@
 // 이 기기 안의 저장소 한 곳. 크롬 확장에서는 확장 저장소(chrome.storage.local), 웹에서는 이 브라우저(localStorage)예요. 모양은 같아요.
 //
-// - 보관함(vault.js), 말투 카드(voice.js), 첫 사용 안내와 생성형 AI 안내를 봤는지, 시험 기간 이용 열쇠와 단계별 확인 시험 동의(app.js), 웹의 보관함 칸 열림·닫힘(app.js)은 이 파일로만 저장해요. 다른 파일은 저장소를 직접 만지지 않아요.
+// - 보관함(vault.js), 말투 카드(voice.js), 첫 사용 안내와 생성형 AI 안내를 봤는지(app.js), 웹의 보관함 칸 열림·닫힘(app.js)은 이 파일로만 저장해요. 다른 파일은 저장소를 직접 만지지 않아요.
 // - 서버로 보내는 코드가 없어요. 둘 다 이 기기 밖으로 나가지 않아요.
 // - 웹의 저장소와 확장의 저장소는 서로 달라요. 같은 사람이어도 웹과 확장의 보관함이 따로 있어요 (옮기려면 내보내기·가져오기).
 'use strict';
@@ -20,7 +20,10 @@ const Store = (() => {
   }
   // { 이름: 값 } → 저장. 값이 null이면 지워요
   async function set(values) {
-    if (ext) return ext.set(values);
+    if (ext) {                                  // 확장 저장소에 null을 넣으면 이름이 남아서, 지우는 것은 따로 해요
+      await ext.remove(Object.keys(values).filter(k => values[k] === null || values[k] === undefined));
+      return ext.set(Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== undefined)));
+    }
     for (const [k, v] of Object.entries(values)) {
       if (v === null || v === undefined) localStorage.removeItem(k);
       else localStorage.setItem(k, JSON.stringify(v));

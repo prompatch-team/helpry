@@ -1174,6 +1174,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             cut["chars"] += len(sentence) + 1
 
     said: list[str] = []                              # 앞에서 쓴 문장 (같은 사실을 두 번 쓴 문장을 빼요)
+    counted = [w for words, _, _ in keyword_items(conditions) for w in words]
     no_cons = bans_cons(conditions, guide or "")
     asked_cons = asks_cons(conditions, guide or "")
     # 메모의 아쉬운 줄과 이어진 문장은 블로거의 말이에요 (넓게 봐요: 잘못 남아도 [예시]로 남을 뿐이에요)
@@ -1232,6 +1233,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not is_head(sentence) and not {"guide", "style"} & set(source) and any(same_fact(sentence, s) for s in said):
                 gone(sentence)
                 continue                              # 같은 사실 문장을 두 번 썼어요: 뒤의 것을 빼요 (2026-12-10 2회차 #11)
+            # 같은 문장을 두 번 썼어요: 가이드 문장도 뒤의 것을 빼요 (2026-12-13 카티 결정: 셀 수 없는 항목의 가이드 문장이 두 문단에 그대로 나왔어요).
+            # 다듬을 때 키워드가 든 문장은 둬요: 빼면 지난 초안보다 키워드가 줄어 다듬기가 버려져요 (처음 초안은 이어 쓰기가 채워요)
+            if sentence_core(sentence) and sentence_core(sentence) in map(sentence_core, said) and not (old_examples and any(w in sentence for w in counted)):
+                gone(sentence)
+                continue
             said.append(sentence)
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
@@ -1358,9 +1364,19 @@ def title_is_example(title: str, rest: str, memo_text: str, known: set) -> bool:
                             or any(n not in known for n in NUMBER.findall(title)))
 
 
+REPEAT_MIN = 8           # 같은 문장 되풀이로 보는 가장 짧은 길이 (공백·문장 부호 빼고. 우리 기준: "좋았어요" 같은 짧은 말은 두 번 써도 둬요)
+
+
+def sentence_core(s: str) -> str:
+    """견주기용: [예시] 표시, 공백, 문장 부호, 이모지를 뺀 글자. REPEAT_MIN보다 짧으면 빈 글자예요.
+    ponytail: 글자가 같은 문장만 봐요. 끝말을 바꿔 다시 쓴 문장("받아요"와 "받습니다")은 못 찾아요"""
+    core = re.sub(r"[^가-힣A-Za-z0-9]", "", unmark(s))
+    return core if len(core) >= REPEAT_MIN else ""
+
+
 def same_fact(a: str, b: str) -> bool:
     """같은 사실을 두 번 쓴 문장인지 (우리 기준): 첫 쉼표 앞 구절(여섯 글자 이상, 빈칸이나 숫자가 든 사실)이 같아요 ("체험은 ○○분 걸리고, …" 두 번).
-    ponytail: 글자 모양만 봐요. 말을 바꿔 같은 사실을 쓴 것과 쉼표 없는 같은 문장은 못 찾아요 (같은 문장 되풀이는 키워드 셈이 따로 봐요)"""
+    ponytail: 글자 모양만 봐요. 말을 바꿔 같은 사실을 쓴 것은 못 찾아요 (글자가 같은 문장은 sentence_core로 봐요)"""
     core = lambda s: re.sub(r"[^가-힣A-Za-z0-9]", "", unmark(s))
     head = lambda s: core(s.split(",")[0]) if "," in s and re.search(r"○|\d", s.split(",")[0]) else ""
     return len(head(a)) >= 6 and head(a) == head(b)
@@ -2674,11 +2690,11 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     name = model_name(model)
     data, usage = call_llm(grow_request(conditions, card, draft, short, memo, product, guide_text, name, need))
     last_usage, last_model = usage, name
-    said = {" ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}
+    said = {sentence_core(p.get("text") or "") or " ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}
     new = []
     for para in (data or {}).get("paragraphs") or [] if isinstance(data, dict) else []:
         parts = [{"text": str(p.get("text") or ""), "from": [str(x) for x in p.get("from") or []]} for p in para.get("parts") or [] if isinstance(p, dict)]
-        parts = [p for p in parts if p["text"].strip() and " ".join(p["text"].split()) not in said]      # 이미 쓴 문장을 되풀이하면 빼요
+        parts = [p for p in parts if p["text"].strip() and (sentence_core(p["text"]) or " ".join(p["text"].split())) not in said]      # 이미 쓴 문장을 되풀이하면 빼요
         if parts:
             new.append({"kind": "text", "parts": parts})
     if not new:

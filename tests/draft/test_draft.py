@@ -1944,7 +1944,7 @@ class Quality1210q(unittest.TestCase):
         AI가 ○○로 비운 문장, 메모 낱말이 든 문장, 음식·제품을 말한 문장은 그대로예요."""
         doc = {"version": "0.4", "conditions": []}
         texts = lambda ss, memo=None: [draft.unmark(p["text"]) for b in draft.tidy({"title": "", "blocks": [block("text", *[part(s, "example") for s in ss])]}, doc, None, memo)["blocks"] for p in b["parts"]]
-        made_up = ["직원분들이 정말 친절했어요.", "매장 분위기가 아늑했어요.", "사장님이 메뉴를 꼼꼼하게 설명해 주셨어요.", "음악이 잔잔하게 흘러서 차분했어요."]
+        made_up = ["직원분들이 정말 친절했어요.", "홀 분위기가 포근했어요.", "사장님이 메뉴를 꼼꼼하게 설명해 주셨어요.", "음악이 잔잔하게 흘러서 차분했어요."]
         kept = ["매장 분위기는 ○○했어요.", "음식이 따뜻하게 나왔어요.", "라떼가 고소했어요."]
         self.assertEqual(texts(made_up + kept), kept)
         self.assertEqual(texts(["직원분들이 정말 친절했어요."], "직원 친절"), ["직원분들이 정말 친절했어요."])
@@ -1952,6 +1952,23 @@ class Quality1210q(unittest.TestCase):
         self.assertIn("매장 분위기", draft.SYSTEM_PROMPT)
         self.assertIn("한 문단에 한 번만", draft.SYSTEM_PROMPT)
         self.assertIn("매장 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
+
+    def test_store_words_stay_in_headings_and_in_keyword_sentences_when_rewriting(self):
+        """가게 평가 말이 든 소제목은 빼지 않아요. 메모로 다듬을 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄었다고 다듬기를 버려요 (#292)."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")]}
+        heads = draft.tidy({"title": "", "blocks": [block("text", part("직원 응대가 좋은 곳", "example")), block("text", part("라떼가 고소했어요.", "example"))]}, doc, None)
+        self.assertEqual([b["text"] for b in heads["blocks"]], ["직원 응대가 좋은 곳", EX + "라떼가 고소했어요."])
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        first, second = "하늘계단 카페 매장이 넓었어요.", "하늘계단 카페 쿠키가 바삭했어요."
+        previous = {"title": "하늘계단 카페 후기", "blocks": [{"kind": "text", "text": EX + s, "parts": [ex(s)]} for s in (first, second)]}
+        back = {"title": "하늘계단 카페 후기", "blocks": [block("text", part(first, "example"), part("직원이 친절했어요.", "example")),
+                                                       block("text", part(second, "example"), part("창가 자리가 조용했어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            got = draft.make(doc, None, None, previous, memo="창가 자리 조용함")
+        said = [draft.unmark(p["text"]) for b in got["blocks"] for p in b["parts"]]
+        self.assertIn(first, said)
+        self.assertIn("창가 자리가 조용했어요.", said)
+        self.assertNotIn("직원이 친절했어요.", said)                                  # 키워드가 없는 지어낸 가게 모습은 다듬을 때도 빼요
 
     def test_paragraphs_follow_the_layout_order(self):
         """문단 차례는 글 꼴(layout) 차례예요 (#292: 입구 문단이 주문 문단보다 뒤에 왔어요). AI가 블록마다 적은 칸 이름으로 묶어서 옮기고,

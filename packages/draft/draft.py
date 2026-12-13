@@ -1240,7 +1240,9 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
                 gone(sentence)
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
-            if store_look(without_terms(sentence)) and not blanked and not {"guide", "style"} & set(source) and not touches_memo(sentence):
+            # 소제목은 둬요. 다듬을 때 키워드가 든 문장도 둬요: 빼면 지난 초안보다 키워드가 줄어 다듬기가 버려져요 (아래 같은 문장 빼기와 같아요)
+            if (store_look(without_terms(sentence)) and not blanked and not is_head(sentence) and not {"guide", "style"} & set(source)
+                    and not touches_memo(sentence) and not (old_examples and any(w in sentence for w in counted))):
                 gone(sentence)
                 continue                              # 지어낸 직원 태도·매장 분위기 (#292. AI는 ○○로 비워 써요). 메모 낱말이 든 문장은 메모의 경험을 잃지 않게 [예시]로 둬요
             if no_cons and not {"guide", "style"} & set(source) and (leaning(sentence) == "down" or carries_down(sentence)):

@@ -69,7 +69,7 @@ def ties(result: dict, guide: str) -> list[dict]:
         r = readers[best] if best is not None else {}
         by = None if best is None else "guide" if r.get("source") == "guide" and common.in_guide(r.get("quote") or "", guide) else "guess"
         cue = by_word and bool(promreader.rules.REGION.search(w["word"]) or promreader.MEAL.search(w["word"]))
-        time_from = "guide" if axis.get("by") == "ai" else "word" if cue else "card"
+        time_from = "guide" if axis.get("quote") else "word" if cue else "card"
         out.append({"word": w["word"], "source": w["source"], "reader": best, "reader_by": by,
                     "shared": shared[best] if best is not None else [],
                     "time": axis.get("side"), "time_from": time_from, "time_quote": axis.get("quote") if time_from == "guide" else None})

@@ -55,14 +55,11 @@ class InnerWords(unittest.TestCase):
     def test_reason_lines_of_every_type_use_plain_words(self):
         """코드가 쓰는 까닭 한 줄: 모든 갈래에 안쪽 말이 없어요."""
         said = set()
-        length = lambda n: [{"id": "c9", "type": "length", "label": "글자 수", "countable": True, "params": {"min": n}}] if n else []
-        for kind, meet, n, guide, words, reason, press, ai in itertools.product(
-                ("음식점", "숙박·여행", "생활용품"), ("visit", "ship"), (None, 300, 900, 2000), ("가이드", "자세히 써 주세요"), (["달빛역 맛집"], ["모임"]),
-                ("", "창가 분위기", "넓은 주차장"), (False, True), ({}, {"shape": "story"}, {"shape": "criteria"}, {"shape": "criteria", "shape_quote": "q"},
-                                                          {"time": "save", "time_quote": "q"}, {"time": "now", "time_quote": "q"})):
-            doc = {"conditions": length(n), **({"campaign_type": "기자단"} if press else {})}
-            said |= {a["say"] for a in promreader.axes({"kind": kind, "meet": meet}, doc, guide, words, reason, ai)}
-        self.assertGreaterEqual(len(said), 16)                      # 갈래를 거의 다 지났어요
+        for kind, press, quote, ai in itertools.product(("음식점", "생활용품"), (False, True), (None, "q"),
+                                                        ({}, *(dict(zip(promreader.SIDES, pick)) for pick in itertools.product(*promreader.SIDES.values())))):
+            doc = {"conditions": [], **({"campaign_type": "기자단"} if press else {})}
+            said |= {a["say"] for a in promreader.axes({"kind": kind}, doc, {**ai, **({f"{k}_quote": quote for k in ai} if quote else {})})}
+        self.assertEqual(len(said), 5)                              # 갈래를 모두 지났어요
         for line in said:
             self.assertIsNone(reader.find_inner(line), line)
             self.assertTrue(reader.haeyo(line) and len(line) <= 60, line)

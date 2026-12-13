@@ -80,9 +80,9 @@
     "read_to_end": {
       "type": "object", "required": ["order", "locked", "note"], "additionalProperties": false,
       "properties": {
-        "order": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["part", "why"], "additionalProperties": false,
+        "order": {"type": "array", "maxItems": 16, "items": {"type": "object", "required": ["part", "why"], "additionalProperties": false,
                                                           "properties": {"part": {"type": "string", "maxLength": 60}, "why": {"type": "string", "maxLength": 80}}},
-                  "description": "글 차례 추천. 맨 앞은 늘 협찬 표시예요. 잠겼으면 빈 목록"},
+                  "description": "글 차례. 글 꼴(promreader.layout)의 칸을 엔진 5 차례로 둔 것이라 layout과 같은 차례예요 (#292). 맨 앞은 늘 협찬 표시예요. 잠겼으면 빈 목록"},
         "locked": {"type": "boolean"},
         "note": {"type": ["string", "null"], "maxLength": 120}
       }

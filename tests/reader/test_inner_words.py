@@ -16,9 +16,9 @@ LABELS = {"code", "name", "title", "label", "axis", "side", "by", "kind", "meet"
 def shown(node, key=""):
     """결과에서 화면에 문장으로 나가는 글 (이름표와 안쪽 값, 블록 이름 칸은 빼요)."""
     if isinstance(node, dict):
-        # 글 차례의 part는 AI가 쓴 글이라 보고, promreader의 블록 이름(layout·shots의 part)은 정해 둔 이름이라 빼요
+        # promreader의 블록 이름(layout·shots의 part)은 정해 둔 이름이라 빼요. 글 차례의 part도 이제 글 꼴 블록 이름 그대로라 빼요 (#292)
         for k, v in node.items():
-            if (k in LABELS and not isinstance(v, dict)) or (k == "part" and "why" not in node) or k == "links":
+            if (k in LABELS and not isinstance(v, dict)) or k == "part" or k == "links":
                 continue
             yield from shown(v, k)
     elif isinstance(node, list):
@@ -81,7 +81,8 @@ class InnerWords(unittest.TestCase):
     def test_what_is_left_after_the_second_call_becomes_plain_text(self):
         """다시 불러도 남으면 코드가 쉬운 말 틀로 바꿔요. "못 넘은 기준"으로는 보이지 않아요."""
         person = {"who": "실속 쪽을 보는 사람", "situation": "끼니 말을 찾는", "when": "찾는 때에", "wants": "글 꼴이 맞는지", "alternative": "훑기 좋은 곳", "quote": ""}
-        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
+        # 칸 이름은 글 꼴의 칸이어야 남아요 (#292). "대표 메뉴"는 음식점 칸이에요
+        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "대표 메뉴", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
         bad = answer(readers=[person], reasons=[{"text": "쓰임 쪽이 좋은 반찬", "quote": ""}], order=order, title="시장 백반 맛집 훑기",
                      more_titles=["시장 백반 맛집 글 꼴 정하기", "시장 백반 맛집은 훑기 쪽일까요?"], first_lines=["읽는 법을 정리했어요."],
                      cover_photo="위치 한 줄이 보이는 장면", to_check=["shape 정하기", "백반 가격"])

@@ -554,7 +554,7 @@
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
       ok('처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음. 한 번 지난 확인 창은 다시 묻지 않음',
-        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.8' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.9' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && !('size' in sent) && !$('draft-size') && !$('draft-grow')      // 글 길이는 가이드를 읽을 때 정해요 (2026-12-13)
         && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-memo'));
       await toInput();

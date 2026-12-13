@@ -1223,13 +1223,65 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("통과", read("draft.js"))
         self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]
-        self.assertEqual(request, {"version": "0.8", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
+        self.assertEqual(request, {"version": "0.9", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
         try:
             from jsonschema import Draft202012Validator
         except ImportError:
             self.skipTest("jsonschema가 없어요")
         schema = json.loads((ROOT / "packages/contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
+
+    def test_the_biggest_reader_result_fits_the_draft_request(self):
+        """화면은 추천 결과(reader-result)를 초안 요청(draft-request의 reader)에 그대로 실어요. 두 형식의 크기 제한이 어긋나면 서버가 초안을 거절해요
+        (2026-12-13: 글 차례가 한쪽만 16칸이 돼서 초안이 늘 실패했어요). 제한까지 꽉 찬 추천을 진짜 화면 코드에 넣어 보고, 칸마다 제한이 같은지도 봐요."""
+        try:
+            from jsonschema import Draft202012Validator
+        except ImportError:
+            self.skipTest("jsonschema가 없어요")
+        load = lambda name: json.loads((ROOT / "packages/contracts" / f"{name}.schema.json").read_text(encoding="utf-8"))
+        result, request = load("reader-result"), load("draft-request")
+        real = lambda s: result["$defs"][s["$ref"].split("/")[-1]] if "$ref" in s else s
+
+        def full(s):                                    # 형식이 허락하는 가장 큰 값
+            s = real(s)
+            kind = s["type"][0] if isinstance(s.get("type"), list) else s.get("type")
+            if "enum" in s:
+                return s["enum"][-1]
+            if kind == "object":
+                return {k: full(v) for k, v in s["properties"].items()}
+            if kind == "array":
+                return [full(s["items"]) for _ in range(s["maxItems"])]
+            return {"integer": s.get("maximum", 1), "boolean": False}.get(kind, "ABCD" if "pattern" in s else "가" * s.get("maxLength", 5))
+        big = full(result)
+        self.assertEqual(list(Draft202012Validator(result).iter_errors(big)), [])
+        app = read("app.js")
+        source = app[app.index("function readerForDraft() {"):app.index('// "자리 보기"')]
+        sent = run_js(["analyze.js", "results.js"], "(() => { const S = { reader: { guide: 'g', result: " + json.dumps(big, ensure_ascii=False)
+                      + " } }, readerGuide = () => 'g', Api = { readerNames: () => null };\n" + source + "\nreturn readerForDraft(); })()")
+        told = request["properties"]["reader"]
+        self.assertEqual(set(sent), set(told["properties"]))                   # 모든 칸이 실렸어요 (새 칸을 더하면 아래 표에도 더해요)
+        errors = Draft202012Validator(request).iter_errors({"version": "0.9", "style_card": None, "reader": sent})
+        self.assertEqual(["/".join(map(str, e.path)) for e in errors], [])
+
+        r = result["properties"]
+        person, read_as, click = r["readers"]["items"]["properties"], r["promreader"]["properties"], r["click"]["properties"]
+        same = {"who": person["who"], "situation": person["situation"], "reasons": (r["reasons"], "text"), "order": (r["read_to_end"]["properties"]["order"], "part"),
+                "title": real(click["title"])["properties"]["text"], "first_lines": (click["first_lines"]["properties"]["lines"], "text"),
+                "type": {"properties": read_as}, "layout": read_as["layout"], "photos": read_as["size"]["properties"]["photos"], "shots": read_as["shots"]}
+        self.assertEqual(set(same), set(told["properties"]))
+
+        def limits(s):
+            return {k: s.get(k) for k in ("maxItems", "maxLength", "minimum", "maximum", "pattern")}
+
+        def compare(ours, theirs, where):
+            theirs, pick = theirs if isinstance(theirs, tuple) else (theirs, None)      # pick: 목록의 물건에서 글자 하나만 실어요
+            self.assertEqual(limits(ours), limits(theirs), where)
+            if "items" in ours:
+                compare(ours["items"], theirs["items"]["properties"][pick] if pick else theirs["items"], where + "[]")
+            for k, v in ours.get("properties", {}).items():
+                compare(v, theirs["properties"][k], f"{where}.{k}")
+        for k, v in told["properties"].items():
+            compare(v, same[k], k)
 
     def test_promreader_strip_names_and_faces(self):
         """PromReader 띠 (2026-12-06 카티 결정): 저장된 옛 추천에는 서버가 준 이름표로 글자·이름을 다시 붙여요 (AI를 부르지 않아요).

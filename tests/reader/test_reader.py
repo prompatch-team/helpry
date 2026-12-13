@@ -246,13 +246,13 @@ class MeetFixedEverywhere(unittest.TestCase):
     VISIT_PARTS = [{"part": p, "why": "처음 가는 사람이 궁금해해요"} for p in ("들어가는 길", "자리", "주문", "대표 메뉴", "계산")]
 
     def test_corrected_meet_reaches_the_order(self):
-        for shape in ("story", "criteria", None):              # 한쪽은 글 꼴이 어긋나서 업종 차례(by_shape)로 바뀌어요
+        for shape in ("story", "criteria", None):              # 글 꼴마다 칸 목록이 달라요 (겪은 차례에는 대표 메뉴, 기준별에는 맛)
             out = run(Fake(answer(meet="visit", order=self.VISIT_PARTS, shape=shape)), guide=self.DELIVERY, conditions=conds())
             self.assertEqual(out["promreader"]["industry"]["meet"], "ship")
             parts = [o["part"] for o in out["read_to_end"]["order"]]
             for gone in ("들어가는 길", "자리", "계산"):
                 self.assertNotIn(gone, parts, (shape, parts))
-            self.assertIn("대표 메뉴", parts)
+            self.assertTrue({"대표 메뉴", "맛"} & set(parts), (shape, parts))
 
 
 class GuideFacts1211(unittest.TestCase):

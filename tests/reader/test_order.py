@@ -2,76 +2,119 @@
 
 AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이드와 가게·제품 이름은 전부 지어낸 것이에요 (samples/reader/).
 2026-12-05에 tests/reader/test_reader.py에서 옮겼어요. 가짜 답과 돌리는 함수는 그 파일 것을 같이 써요.
+2026-12-13 (#292): 글 차례는 하나예요. 글 꼴이 칸 목록을, 엔진 5가 그 칸의 차례를 정하고, 코드가 검사해서 통과하면 그 차례를 초안과 화면에 같이 써요.
 """
 import json
 import unittest
 
-from packages.reader import reader
-from packages.reader.subengines.order import checks, prompt
-from tests.reader.test_reader import GUIDE, ROOT, Fake, answer, run
+from packages.draft import draft
+from packages.reader import promreader, reader
+from packages.reader.subengines.order import checks
+from tests.reader.test_reader import GUIDE, LOCKED, ROOT, Fake, answer, conds, run
 
 CONDS = ROOT / "samples" / "reader" / "conditions"
 FOOD = json.loads((CONDS / "01-visit-food.json").read_text(encoding="utf-8"))        # 1,200자 · 사진 12장 · 지도는 글 하단
-CLASS = json.loads((CONDS / "04-online-class.json").read_text(encoding="utf-8"))     # 800자 · 수강 화면 캡처와 완성한 그림 사진
+
+
+def layout(out):
+    return [b["part"] for b in out["promreader"]["layout"]]
+
+
+def middle(parts):
+    """앞뒤 고정 칸을 뺀 가운데 칸 (엔진 5가 차례를 정하는 칸)."""
+    return [p for p in parts if p not in promreader.HEAD_FIXED and p not in promreader.TAIL_FIXED]
+
+
+def ask(names, **more):
+    return answer(shape="story", order=[{"part": n, "why": "읽는 사람이 먼저 궁금해해요"} for n in names], **more)
 
 
 class Order(unittest.TestCase):
-    def test_shown_sentences_are_haeyo(self):
-        """화면에 보이는 문장은 해요체예요 (2026-12-04 카티 결정). 가설 문장은 코드 틀이 해요체이고, 해요체가 아닌 까닭은 비워요."""
-        self.assertIn("해요체", reader.SYSTEM)
-        for ok in ("처음 가는 사람이 먼저 궁금해해요", "고를 이유를 보여 줘요.", "볼 거예요. 고를 거예요."):
-            self.assertTrue(reader.haeyo(ok), ok)
-        for bad in ("위치를 먼저 짚어야 한다", "제형을 보여 줌", "먼저 알려요. 그다음 보여 준다.", "", "핵심 차별점"):
-            self.assertFalse(reader.haeyo(bad), bad)
-        order = [{"part": "가게 찾아가는 길", "why": "처음 가는 사람이 헤매지 않게 위치를 먼저 짚는다"},
-                 {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}]
-        out = run(Fake(answer(order=order)))
-        self.assertEqual([(o["part"], o["why"]) for o in out["read_to_end"]["order"][1:]],
-                         [("가게 찾아가는 길", ""), ("반찬과 백반", "고를 이유를 보여 줘요")])
+    def setUp(self):
+        self.base = layout(run(Fake(ask([])), conditions=FOOD))       # 엔진 5가 차례를 안 냈을 때의 글 꼴 기본 차례
+
+    def test_engine_five_order_is_used_when_every_part_is_there_and_the_lived_order_stays(self):
+        """빠진 칸이 없고 겪은 차례 칸끼리 차례가 그대로면 엔진 5 차례예요. 초안이 받는 글 꼴(layout)과 화면의 글 차례가 같은 차례예요."""
+        mid = middle(self.base)
+        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        other = [p for p in mid if p not in lived]
+        self.assertIn(promreader.PRACTICAL, other)
+        wanted = other[::-1] + lived                                     # 다른 칸을 앞으로 (겪은 차례 칸끼리는 그대로)
+        out = run(Fake(ask(wanted)), conditions=FOOD)
+        self.assertEqual(middle(layout(out)), wanted)
+        self.assertEqual(layout(out)[:3], self.base[:3])                 # 앞 고정 칸 그대로
+        self.assertEqual(layout(out)[-2:], self.base[-2:])               # 지도(글 하단)와 마무리 그대로
+        shown = [o["part"] for o in out["read_to_end"]["order"]]
+        self.assertEqual(shown, ["협찬 표시", *layout(out)[1:]])          # 화면 차례 = 글 꼴 차례
+        self.assertEqual(out["read_to_end"]["order"][-1]["why"], "")     # 엔진 5가 내지 않은 칸은 까닭이 비어요
+        self.assertTrue(all(o["why"] == "읽는 사람이 먼저 궁금해해요" for o in out["read_to_end"]["order"] if o["part"] in wanted))
+
+    def test_a_missing_part_is_put_back_after_its_part_in_the_layout_order(self):
+        """엔진 5가 빠뜨린 칸은 코드가 기본 차례의 바로 앞 칸 뒤에 끼워 넣어요 (2026-12-13 카티 결정). 엔진 5가 낸 칸의 차례는 그대로예요."""
+        mid = middle(self.base)
+        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        other = [p for p in mid if p not in lived]
+        names = [p for p in other[::-1] + lived if p != promreader.PRACTICAL]
+        before = mid[mid.index(promreader.PRACTICAL) - 1]
+        got = middle(layout(run(Fake(ask(names)), conditions=FOOD)))
+        self.assertEqual([p for p in got if p != promreader.PRACTICAL], names)
+        self.assertEqual(got.index(promreader.PRACTICAL), got.index(before) + 1)
+        measured = checks.measure(ask(names), reader.Ctx(FOOD, {"guide_text": GUIDE}))
+        self.assertEqual((measured["problems"], measured["inserted"], measured["changed"]), ([], 1, True))
+        first = middle(layout(run(Fake(ask(mid[1:])), conditions=FOOD)))
+        self.assertEqual(first, mid)                                      # 맨 앞 칸이 빠지면 맨 앞에 넣어요
+
+    def test_a_broken_lived_order_falls_back_to_the_layout_order(self):
+        """겪은 차례 칸끼리 차례가 바뀌면 글 꼴 기본 차례예요."""
+        mid = middle(self.base)
+        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        names = [*lived[::-1], *[p for p in mid if p not in lived]]
+        self.assertEqual(layout(run(Fake(ask(names)), conditions=FOOD)), self.base)
+        self.assertEqual(checks.misfits(ask(names), reader.Ctx(FOOD, {"guide_text": GUIDE})), ["겪은 차례가 바뀜"])
+        same = checks.measure(ask(mid), reader.Ctx(FOOD, {"guide_text": GUIDE}))
+        self.assertEqual((same["problems"], same["inserted"], same["changed"]), ([], 0, False))
+
+    def test_names_outside_the_list_are_dropped_and_fixed_parts_cannot_move(self):
+        """목록에 없는 이름과 고정 칸 이름은 버려요. 가운데 칸이 다 있으면 그 차례예요."""
+        mid = middle(self.base)
+        out = run(Fake(ask(["마무리 · 태그", "반찬과 백반", *mid, "총평"])), conditions=FOOD)
+        self.assertEqual(layout(out), self.base)
+
+    def test_shown_why_is_haeyo_and_plain(self):
+        """화면에 보이는 문장은 해요체예요 (2026-12-04 카티 결정). 해요체가 아니거나 안쪽 말이 든 까닭은 비워요. 칸 이름은 코드가 준 이름이에요."""
+        mid = middle(self.base)
+        whys = {mid[0]: "처음 가는 사람이 헤매지 않게 위치를 먼저 짚는다", mid[1]: "글 꼴에 맞춰요", mid[2]: "고를 이유를 보여 줘요"}
+        out = run(Fake(answer(shape="story", order=[{"part": p, "why": whys.get(p, "")} for p in mid])), conditions=FOOD)
+        got = {o["part"]: o["why"] for o in out["read_to_end"]["order"]}
+        self.assertEqual((got[mid[0]], got[mid[1]], got[mid[2]]), ("", "", "고를 이유를 보여 줘요"))
         sentence = out["hypothesis"]["sentence"]
         self.assertTrue(reader.haeyo(sentence), sentence)
-        self.assertNotIn("것이다", sentence)
-        self.assertNotIn("것이고", sentence)
 
-    def test_no_downside_place_unless_the_guide_asks(self):
-        """아쉬운 점 자리는 가이드가 적어 달라고 했을 때만 둬요 (2026-12-12 카티 결정). 좋은 점과 같이 적은 자리는 좋았던 점으로 남겨요."""
-        order = [{"part": p, "why": "골라 읽기 쉬워요"} for p in ("자리", "좋았던 점과 아쉬운 점", "아쉬운 점", "마무리")]
-        parts = lambda guide: [o["part"] for o in run(Fake(answer(order=order, shape="story")), guide=guide)["read_to_end"]["order"]]
-        self.assertFalse([p for p in parts(GUIDE) if "아쉬운" in p])
-        self.assertIn("좋았던 점", parts(GUIDE))
+    def test_no_downside_part_unless_the_guide_asks(self):
+        """아쉬운 점 칸은 가이드가 적어 달라고 했을 때만 둬요 (2026-12-12 카티 결정). 엔진 5가 내도 글 꼴에 없으면 버려요."""
+        parts = lambda guide: [o["part"] for o in run(Fake(ask(["아쉬운 점"])), guide=guide)["read_to_end"]["order"]]
+        self.assertNotIn("아쉬운 점", parts(GUIDE))
         self.assertIn("아쉬운 점", parts(GUIDE + "\n- 아쉬운 점도 적어 주세요."))
 
-    def test_order_follows_guide_size_and_puts_map_last(self):
-        """차례 수는 가이드 글자 수·사진 장수의 상한까지예요 (우리 기준). 마지막 자리는 남기고, 글 하단을 정한 지도는 맨 끝이에요 (#179)."""
-        names = ["가게 앞", "자리", "지도 안내", "대표 메뉴", "반찬", "먹는 장면", "마무리"]
-        out = run(Fake(answer(shape="story", order=[{"part": n, "why": "고를 이유를 보여 줘요"} for n in names])), conditions=FOOD)
-        self.assertEqual([o["part"] for o in out["read_to_end"]["order"]], ["협찬 표시", "가게 앞", "자리", "대표 메뉴", "마무리", "지도 안내"])
-        self.assertIn(f"{checks.CAP_BY_LENGTH[0][0]:,}자 미만", prompt.RULE)      # 지시와 코드가 같은 숫자예요
+    def test_the_guide_order_comes_first(self):
+        """가이드가 글 차례를 정했으면 칸 목록을 보내지 않고 차례도 비워요 (가이드대로)."""
+        fake = Fake(ask(["자리"]))
+        out = run(fake, guide=LOCKED)
+        self.assertEqual((out["read_to_end"]["order"], out["read_to_end"]["locked"], out["promreader"]["layout"]), ([], True, []))
+        self.assertNotIn("<parts>", fake.calls[0]["messages"][0]["content"])
 
-    def test_order_off_the_fixed_shape_becomes_the_industry_order(self):
-        """AI가 고른 꼴은 문장이 없어도 그대로예요 (2026-12-13). 꼴이 정해진 기자단에서 다른 꼴로 쓴 차례만 업종 차례로 바꾸고 빠진 지도를 더해요."""
-        out = run(Fake(answer(shape="criteria", shape_quote="가이드에 없는 문장이에요", order=[{"part": "맛", "why": "고를 이유를 보여 줘요"}])), conditions=FOOD)
-        shape = next(a for a in out["promreader"]["axes"] if a["axis"] == "shape")
-        self.assertEqual((shape["side"], shape["by"], shape["quote"]), ("criteria", "ai", None))      # 가이드에 없는 인용만 버려요
-        self.assertIn("맛", [o["part"] for o in out["read_to_end"]["order"]])
-        press = {**FOOD, "campaign_type": "기자단"}
-        out = run(Fake(answer(shape="story", order=[{"part": "들어간 날", "why": "고를 이유를 보여 줘요"}])), conditions=press)
-        self.assertNotIn("들어간 날", [o["part"] for o in out["read_to_end"]["order"]])
-        self.assertEqual(out["read_to_end"]["order"][-1]["why"], "가이드가 글 하단에 지도를 넣으라고 했어요")
-        self.assertEqual(checks.misfits({"shape": "story", "meet": "visit", "order": [{"part": "맛"}]}, reader.Ctx(press, {"guide_text": GUIDE})),
-                         ["글 꼴과 어긋남", "분량과 안 맞는 개수", "가이드 자리 빠짐: 지도"])
-
-    def test_closing_part_stays_when_the_map_is_already_last(self):
-        """AI가 지도를 맨 끝에 두고 상한을 넘겨도, 지도를 떼어 두고 개수를 맞춰서 정리 자리가 남아요."""
-        names = ["가게 앞", "자리", "대표 메뉴", "반찬", "먹는 장면", "정리", "지도 (글 하단)"]
-        parts = [{"part": n, "why": ""} for n in names]
-        self.assertEqual([o["part"] for o in checks.fit(parts, FOOD)], ["가게 앞", "자리", "대표 메뉴", "정리", "지도 (글 하단)"])
-
-    def test_guide_photo_spots_are_added_before_the_last_part(self):
-        """가이드가 넣으라고 한 사진 자리가 차례에 없으면 정리 자리 앞에 더해요. 이미 있으면 그대로예요."""
-        parts = [{"part": "수강 화면 캡처와 첫 수업", "why": ""}, {"part": "준비물", "why": ""}, {"part": "전체 정리", "why": ""}]
-        self.assertEqual([o["part"] for o in checks.fit(parts, CLASS)], ["수강 화면 캡처와 첫 수업", "준비물", "완성한 그림 사진", "전체 정리"])
-
+    def test_the_ai_gets_the_part_names_and_writes_the_order_after_shape_and_time(self):
+        """엔진 5는 칸 이름 후보를 받고, 글 꼴·찾는 때를 낸 뒤에 차례를 내요 (#292)."""
+        fake = Fake(ask([]))
+        run(fake, conditions=FOOD)
+        sent = fake.calls[0]["messages"][0]["content"]
+        story = " → ".join(n for n, _ in promreader.INDUSTRY["음식점"][2] if n not in promreader.OPTIONAL)
+        self.assertIn(f"겪은 차례 칸 (이 차례 그대로): 받은 모습 → {story}", sent)
+        self.assertIn(promreader.PRACTICAL, sent)
+        required = reader.AI_SCHEMA["required"]
+        self.assertGreater(required.index("order"), required.index("time"))
+        self.assertGreater(required.index("order"), required.index("shape"))
+        self.assertIn("order는 글 차례야: 문단을 그 차례대로 써", draft.READER_RULE)       # 초안은 그 차례를 그대로 따라요
 
 
 

@@ -81,6 +81,11 @@ OPTIONAL = {"포장": r"포장|테이크\s*아웃|싸\s*(?:가|갈)", "아침": 
 # 위치 앞에 둬요. 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
 PRACTICAL = "가격·메뉴판·영업시간·주차"
 PRACTICAL_KINDS = ("음식점", "카페·디저트")
+# 차례 하나 (#292, 2026-12-13 카티 결정): 글 꼴은 칸 목록만 정하고 엔진 5(order)가 칸의 차례를 정해요. 코드가 검사해서 통과하면 그 차례를
+# 초안과 화면에 같이 쓰고, 안 되면 글 꼴 기본 차례예요. 앞뒤 고정 칸은 코드가 두고 엔진 5는 그 사이 칸만 옮겨요 (arrange)
+HEAD_FIXED = ("협찬 문구", "가이드가 정한 첫 문단", "총평", "대표 사진")
+TAIL_FIXED = ("지도", "링크", "마무리 · 태그")
+COMMON_PARTS = ("위치 한 줄", "한눈에 정리", "아쉬운 점", "정리", PRACTICAL, "위치", "가는 길", "구하는 길")
 NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
 SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
@@ -301,6 +306,62 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     return {"layout": layout, "order_locked": bool(locked.get("order")), "shots": shots[:20], "notes": notes[:4],
             "size": {"chars": total, "photos": photos, "chars_from": "guide" if guide_chars else "ours",
                      "photos_from": "guide" if guide_photos else "ours"}}
+
+
+def candidates(conditions: dict, guide: str, product: str, words: list[str]) -> dict[str, list[str]]:
+    """엔진 5에 미리 주는 칸 이름 후보 (#292). AI를 부르기 전이라 업종은 가이드로만 정해요 (만나는 방식은 아직 몰라서 받은 모습도 넣어요).
+    겪은 차례 칸은 업종 사전의 차례 그대로예요. 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
+    kind = industry(guide, product, words, None)["kind"]
+    _, _, story, criteria = INDUSTRY.get(kind) or OTHER
+    keep = lambda rows: [n for n, _ in rows if n not in OPTIONAL or offered(n, guide)]
+    common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS)]
+    lived = [GOT[0], *keep(story)] if GOT[0] not in dict(story) else keep(story)
+    return {"story": lived, "criteria": [n for n in keep(criteria) if n not in lived], "common": common}       # 두 줄에 같은 칸이 있으면 겪은 차례 쪽에만
+
+
+def part_key(part: str) -> str:
+    """칸 이름을 견줄 때 쓰는 꼴 (띄어쓰기를 하나로, 끝의 " 표"는 떼요)."""
+    return re.sub(r"\s*표$", "", " ".join(str(part or "").split()))
+
+
+def arrange(typed: dict, names: list[str]) -> dict:
+    """엔진 5가 낸 칸 차례(names)로 typed["layout"]의 가운데 칸 차례를 정해요. 돌려주는 것: {"problems": 걸린 까닭, "inserted": 끼워 넣은 칸 수, "changed": 기본 차례와 다른지}.
+    - 고정 칸: 앞의 HEAD_FIXED와 뒤의 TAIL_FIXED는 그 자리 그대로예요 (가이드가 정한 첫 문단·지도·링크 자리도 여기예요).
+    - 칸 찾기: 가운데 칸마다 엔진 5가 낸 그 이름(또는 "·"로 합친 칸이면 그 조각)의 첫 자리예요. 목록에 없는 이름은 버려요.
+    - 빠진 칸 (2026-12-13 카티 결정): 엔진 5가 낸 칸의 차례는 그대로 두고, 빠진 칸만 기본 차례에서 바로 앞에 있던 칸 뒤에 끼워 넣어요 (맨 앞 칸이면 맨 앞).
+    - 겪은 차례: 글 꼴이 겪은 차례(story)면 업종 사전의 겪은 차례 칸끼리는 차례가 그대로여야 해요 (도착부터 나올 때까지). 걸리면 기본 차례예요.
+    가이드가 글 차례를 정했으면 layout이 비어 있어서 아무것도 하지 않아요."""
+    layout = typed.get("layout") or []
+    if not layout:
+        return {"problems": [], "inserted": 0, "changed": False}
+    head = 0
+    while head < len(layout) and layout[head]["part"] in HEAD_FIXED:
+        head += 1
+    tail = len(layout)
+    while tail > head and layout[tail - 1]["part"] in TAIL_FIXED:
+        tail -= 1
+    middle = layout[head:tail]
+    said = [part_key(n) for n in names if isinstance(n, str) and n.strip()]
+    at = {}
+    for b in middle:
+        keys = {part_key(b["part"]), *(part_key(k) for k in b["part"].split("·"))}
+        at[b["part"]] = next((i for i, n in enumerate(said) if n in keys), None)
+    moved = sorted((b for b in middle if at[b["part"]] is not None), key=lambda b: at[b["part"]])
+    inserted = 0
+    for i, b in enumerate(middle):
+        if at[b["part"]] is None:
+            before = middle[i - 1] if i else None
+            moved.insert(moved.index(before) + 1 if before else 0, b)
+            inserted += 1
+    shape = next((a["side"] for a in typed.get("axes") or [] if a["axis"] == "shape"), None)
+    if shape == "story":
+        _, _, story, _ = INDUSTRY.get((typed.get("industry") or {}).get("kind")) or OTHER
+        lived = {GOT[0], *dict(story)}
+        is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
+        if [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:
+            return {"problems": ["겪은 차례가 바뀜"], "inserted": inserted, "changed": False}
+    typed["layout"] = layout[:head] + moved + layout[tail:]
+    return {"problems": [], "inserted": inserted, "changed": moved != middle}
 
 
 def decide(conditions: dict, guide: str, product: str, words: list[str], locked: dict, meet: str,

@@ -20,7 +20,7 @@
     "link": {"enum": ["ok", "broken", "unknown"]}
   },
   "properties": {
-    "version": {"enum": ["0.2", "0.3", "0.4", "0.5"], "description": "서버는 0.5로 내요 (2026-12-12 까닭 문장에서 엔진 안쪽 말을 뺀 뒤). 기기에 둔 0.5보다 옛 추천은 화면이 버리고 다시 받아요"},
+    "version": {"enum": ["0.2", "0.3", "0.4", "0.5", "0.6"], "description": "서버는 0.6으로 내요 (2026-12-13 글 차례가 글 꼴과 같은 차례이고 16칸까지, #292). 기기에 둔 0.6보다 옛 추천은 화면이 버리고 다시 받아요"},
     "readers": {
       "type": "array", "maxItems": 3, "description": "읽을 사람 후보 셋. 맨 앞이 주 독자, 나머지가 곁 독자예요 (2026-12-12). 가이드가 정해 준 사람이 있으면 맨 앞. 다시 불러도 모자라면 셋보다 적어요",
       "items": {"type": "object", "required": ["who", "situation", "when", "wants", "alternative", "source", "quote"], "additionalProperties": false,
@@ -80,9 +80,9 @@
     "read_to_end": {
       "type": "object", "required": ["order", "locked", "note"], "additionalProperties": false,
       "properties": {
-        "order": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["part", "why"], "additionalProperties": false,
+        "order": {"type": "array", "maxItems": 16, "items": {"type": "object", "required": ["part", "why"], "additionalProperties": false,
                                                           "properties": {"part": {"type": "string", "maxLength": 60}, "why": {"type": "string", "maxLength": 80}}},
-                  "description": "글 차례 추천. 맨 앞은 늘 협찬 표시예요. 잠겼으면 빈 목록"},
+                  "description": "글 차례. 글 꼴(promreader.layout)의 칸을 엔진 5 차례로 둔 것이라 layout과 같은 차례예요 (#292). 맨 앞은 늘 협찬 표시예요. 잠겼으면 빈 목록"},
         "locked": {"type": "boolean"},
         "note": {"type": ["string", "null"], "maxLength": 120}
       }

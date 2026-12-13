@@ -5,7 +5,7 @@
 //   이 파일을 그대로 쓸 수 있어요.
 
 // 서버가 내는 글 설계의 판 (packages/reader VERSION과 같이 올려요). 기기에 둔 다른 판 추천은 쓰지 않고 다시 받아요 (app.js openSaved. 2026-12-11: 옛 추천의 제목 잠금이 남았어요)
-const READER_VERSION = '0.5';
+const READER_VERSION = '0.6';
 // - 글은 글자(textContent)로만 넣어요. 서식(HTML)으로 넣지 않고, 사진을 불러오지 않아요.
 'use strict';
 

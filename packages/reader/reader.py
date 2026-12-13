@@ -44,13 +44,15 @@ from .subengines.path.checks import NO_WORDS, search_words  # noqa: F401
 
 DEFAULT_MODEL = "claude-haiku-5-5"      # 셀 수 없는 판단은 작은 모델부터 (CLAUDE.md). .env의 PROMPATCH_READER_MODEL로 바꿔요
 MODEL_ENV = "PROMPATCH_READER_MODEL"
-VERSION = "0.5"                         # 0.5 (2026-12-12): 까닭 문장에서 엔진 안쪽 말을 뺀 뒤예요. 기기에 둔 옛 추천은 화면이 버리고 다시 받아요 (apps/web-legacy/api.js READER_VERSION과 같이)
+VERSION = "0.6"                         # 0.6 (2026-12-13, #292): 글 차례가 글 꼴과 같은 차례이고 16칸까지예요. 기기에 둔 옛 추천은 화면이 버리고 다시 받아요 (apps/web-legacy/results.js READER_VERSION과 같이)
 BLANK = draft.BLANK_MARK
 EXAMPLE = draft.EXAMPLE_MARK
 QUOTE_MIN = 6                           # 이보다 짧은 인용은 가이드 문장으로 보지 않아요 (우리 기준)
 
 # 독자 유형 네 축의 칸: 가이드 문장과 그 문장을 보고 고른 값 (문장을 먼저 내게 해야 값이 덜 흔들려요)
 AXIS_KEYS = tuple(x for k in promreader.SIDES for x in (f"{k}_quote", k))
+
+_KIND = lambda shape: ", ".join(k for k, v in promreader.INDUSTRY.items() if v[1] == shape)      # 그 글 꼴이 흔한 업종
 
 # AI 답의 형식. 단계의 칸은 그 서브 엔진의 prompt.py에 있고, 여기서 이어 붙여요 (칸 차례는 required의 차례예요)
 _FIELDS = {
@@ -61,8 +63,9 @@ _FIELDS = {
 }
 AI_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["meet", "readers", "reasons", "title", "more_titles", "sub_keywords", "guesses", "first_lines", "cover_photo", "order",
-                 "problem_ok", "problem_why", "versus_ok", "versus_why", "to_check", *AXIS_KEYS],
+    # 글 차례(order)는 네 축 뒤에 내요: 엔진 5가 글 꼴·찾는 때를 보고 차례를 짜요 (#292, 2026-12-13)
+    "required": ["meet", "readers", "reasons", "title", "more_titles", "sub_keywords", "guesses", "first_lines", "cover_photo",
+                 "problem_ok", "problem_why", "versus_ok", "versus_why", "to_check", *AXIS_KEYS, "order"],
 }
 AI_SCHEMA["properties"] = {k: _FIELDS[k] for k in AI_SCHEMA["required"]}
 
@@ -79,7 +82,8 @@ SYSTEM = "\n\n".join((
     order_prompt.RULE,
     f"[고리] {icp_prompt.LINK} {usp_prompt.LINK}",
     """[만나는 방식] meet은 visit(가서 씀), ship(받아서 씀), online(화면으로 씀) 가운데 하나야.""",
-    """[글 꼴] shape는 이 독자에게 맞는 글 꼴이야: story(가본 듯이, 겪은 차례대로) 또는 criteria(기준별로, 기준마다 한 줄 평). 가이드가 장단점 정리, 비교, 상세 정보를 말하면 criteria, 방문 후기, 분위기, 감성을 말하면 story야.""",
+    """[글 꼴] shape는 이 독자에게 맞는 글 꼴이야: story(가본 듯이, 겪은 차례대로) 또는 criteria(기준별로, 기준마다 한 줄 평). 가이드가 장단점 정리, 비교, 상세 정보를 말하면 criteria, 방문 후기, 분위기, 감성을 말하면 story야. 업종에서 흔한 꼴은 """
+    + f"""{_KIND("criteria")}이 criteria이고, {_KIND("story")}과 그 밖의 업종은 story야. 이 독자에게 다른 꼴이 더 맞으면 그 꼴을 골라도 돼.""",
     """[찾는 때] time은 읽을 사람이 지금 갈 곳·지금 살 것을 찾는지(now), 저장해 두고 나중에 쓸지(save)야. 예약제 코스나 기념일 상차림처럼 미리 알아보는 것은 save야.""",
     """[읽는 법] read는 읽을 사람이 이 글을 어떻게 읽을지야: skim(필요한 것만 빠르게 훑음) 또는 full(끝까지 천천히 읽음). 바로 정하려는 사람이거나 가이드가 짧은 글을 바라면 skim, 비교하고 알아보는 사람이거나 가이드가 긴 글(1,500자쯤부터)이나 자세한 설명을 바라면 full이야.""",
     """[고르는 기준] value는 읽을 사람이 무엇을 보고 고르는지야: worth(값, 양, 편함, 쓸모처럼 실제로 얻는 것) 또는 aura(분위기, 풍경, 감성, 특별한 날). reasons의 첫째와 이어지게 골라.""",
@@ -291,8 +295,8 @@ def texts(data: dict, ctx: Ctx) -> list[tuple[str, str]]:
     out += [(k, data.get(k) or "") for k, lock in SLOT_LOCK.items() if not ctx.locked[lock]]
     out += [("more_titles", t) for t in click_checks.titles_of(data)[1:] if not ctx.locked["title"]]      # 추천 제목 둘째·셋째 (2026-12-06 밤)
     out += [("first_lines", x) for x in ai_lines(data, ctx)]
-    if not ctx.locked["order"]:
-        out += [("order", f"{o.get('part') or ''} {o.get('why') or ''}") for o in data.get("order") or [] if isinstance(o, dict)]
+    if not ctx.locked["order"]:      # 칸 이름(part)은 코드가 준 이름이라 why만 봐요 (#292. 칸 이름에 "한눈에 정리" 같은 안쪽 말이 있어요)
+        out += [("order", o.get("why") or "") for o in data.get("order") or [] if isinstance(o, dict)]
     return [(k, v) for k, v in out if isinstance(v, str)]
 
 
@@ -394,6 +398,11 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
                 "받은 자료로 소개하는 글이야.\n</press>"] if ctx.conditions.get("campaign_type") == click_checks.PRESS else []),
              "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     parts += [f"<{k}>\n" + as_data("\n".join(rows)) + f"\n</{k}>" for k, rows in ctx.given.items() if rows]
+    # 엔진 5가 차례를 정할 칸 이름 (#292). 코드가 만든 목록이에요. 차례를 새로 받지 않는 다시 보기·단계 다시 만들기에는 싣지 않아요
+    if not ctx.locked["order"] and not ctx.own and (not redo or redo["stage"] == "order"):
+        cand = promreader.candidates(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words])
+        parts.append("<parts>\n" + as_data(f"겪은 차례 칸 (이 차례 그대로): {' → '.join(cand['story'])}\n기준 칸: {', '.join(cand['criteria'])}\n"
+                                           f"같이 쓰는 칸: {', '.join(cand['common'])}") + "\n</parts>")
     if redo:
         parts.append("<keep>\n" + as_data(json.dumps(kept(redo["old"], redo["stage"]), ensure_ascii=False)) + "\n</keep>")
         parts.append("<redo>\n" + as_data(f"단계: {STAGE_NAMES[redo['stage']]}\n블로거가 고른 까닭: {STAGE_REASONS[redo['stage']].get(redo['reason']) or REASON_SAID[redo['reason']]}\n앞 답: "
@@ -440,12 +449,11 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
             and click_checks.TACKED not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
+    parts = order_checks.given(data, ctx)          # 안쪽 말을 빼기 전에 읽어요 (칸 이름은 코드가 준 이름이에요, #292)
     data = inner_words.without(data, lambda text: find_inner(text, ctx.known))
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
     click = click_checks.build(data, ctx)
-    read_to_end = order_checks.build(data, ctx)
-    order = read_to_end["order"]
 
     links = {"problem": "ok" if readers and data.get("problem_ok") is True else "broken",
              "versus": "ok" if reasons and readers and data.get("versus_ok") is True else "broken",
@@ -453,9 +461,11 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
              "facts": "broken" if any(p.startswith(FACT) for p in left) else "ok"}
     hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx, click_checks.click_text(click))
 
+    typed = typed_for(ctx, data.get("meet"), readers, reasons, click, axes_of(data, ctx))
+    read_to_end = order_checks.build(ctx, typed, parts)      # 글 꼴의 칸을 엔진 5 차례로 (검사를 통과하면) 두고 그 차례를 옮겨요 (#292)
+
     asked = [unseen(t, ctx) for t in data.get("to_check") or [] if isinstance(t, str)]      # 가이드의 가게 정보에 있는 것은 빼요 (2026-12-11)
     to_check = [ctx.blank(cut(t, 80)) for t in asked if t and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
-    typed = typed_for(ctx, data.get("meet"), readers, reasons, click, axes_of(data, ctx))
     return {"version": VERSION, "readers": readers, "reasons": reasons, "reasons_thin": usp_own.thin(reasons, ctx), "promreader": typed,
             "search": path_checks.build(ctx),
             "click": click, "read_to_end": read_to_end,
@@ -636,8 +646,6 @@ def redo(conditions: dict, req: dict, old: dict, stage: str, reason: str, model:
         out["reasons"], out["reasons_thin"] = fresh["reasons"], fresh["reasons_thin"]
     elif stage == "click":
         out["click"] = {**old["click"], **{k: fresh["click"][k] for k in fields}} if fields else fresh["click"]
-    elif stage == "order":
-        out["read_to_end"] = fresh["read_to_end"]
     links["problem"] = "ok" if out["readers"] and (data.get("problem_ok") if stage == "who" else links["problem"] == "ok") is True else "broken"
     links["versus"] = "ok" if out["readers"] and out["reasons"] and (data.get("versus_ok") if stage == "why" else links["versus"] == "ok") is True else "broken"
     if left and fresh["hypothesis"]["links"]["facts"] == "broken":
@@ -645,6 +653,9 @@ def redo(conditions: dict, req: dict, old: dict, stage: str, reason: str, model:
     out["hypothesis"] = hypo(out["readers"], out["reasons"], links, meet, ctx, click_checks.click_text(out["click"]))
     ai = axes_of(data, ctx) if stage == "type" else old_ai(old)
     out["promreader"] = typed_for(ctx, meet, out["readers"], out["reasons"], out["click"], ai)
+    # 글 차례는 새 글 꼴에 다시 맞춰요 (#292): 차례 단계를 다시 받았으면 새 엔진 5 차례, 아니면 앞 결과의 차례로요. 걸리면 글 꼴 기본 차례예요
+    parts = order_checks.given(data, ctx) if stage == "order" else [{"part": o["part"], "why": o["why"]} for o in old["read_to_end"]["order"]]
+    out["read_to_end"] = order_checks.build(ctx, out["promreader"], parts)
     out["failed"] = fresh["failed"] if left else old.get("failed")
     out["model"] = name
     out["version"] = VERSION

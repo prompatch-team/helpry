@@ -234,8 +234,8 @@ class Click(unittest.TestCase):
         shown = run(Fake(answer(first_lines=lines)))["click"]["first_lines"]["lines"]   # 협찬 줄 다음 남은 줄은 하나예요
         self.assertEqual([x["text"] for x in shown if x["from"] == "guess"], ["반찬 여섯 가지를 매일 새로 무쳐서 나와요."])
 
-    def test_preview_without_the_reason_is_asked_again_then_only_noted(self):
-        """#180 (2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 고를 이유 낱말이 없으면 한 번 다시 불러요. 그래도 없으면 받은 줄을 쓰고 알려요."""
+    def test_preview_without_the_reason_is_asked_again_then_kept(self):
+        """#180 (2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 고를 이유 낱말이 없으면 한 번 다시 불러요. 그래도 없으면 받은 줄을 써요 (안내 문장으로 채우지 않아요, 2026-12-13)."""
         bare = answer(first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."])
         fake = Fake(bare)
         out = run(fake)
@@ -243,7 +243,7 @@ class Click(unittest.TestCase):
         self.assertIn(checks.PREVIEW_REASON, fake.calls[1]["messages"][0]["content"])
         self.assertIn("매일 새로 무친 반찬", fake.calls[1]["messages"][0]["content"])
         lines = out["click"]["first_lines"]
-        self.assertEqual((lines["lines"][1]["text"], lines["note"]), (reader.EXAMPLE + "점심시간이 짧아도 든든히 먹을 수 있어요.", checks.PREVIEW_REASON_NOTE))
+        self.assertEqual((lines["lines"][1]["text"], lines["note"]), (reader.EXAMPLE + "점심시간이 짧아도 든든히 먹을 수 있어요.", None))
         self.assertIsNone(out["failed"])                                   # 못 넘은 기준으로 세지 않아요
         fixed = run(Fake(bare, answer()))                                   # 다시 받은 줄에 이유가 있으면 알리지 않아요
         self.assertEqual(fixed["click"]["first_lines"]["note"], None)
@@ -275,7 +275,7 @@ class Click(unittest.TestCase):
         from packages.reader.subengines.click.eval import bind
         last = bind.measure(SAMPLES / "answers")[-1]
         self.assertTrue(last.startswith("click 묶기: 사례 5개"), last)
-        for zero in ("독자 어긋남 0/", "이유 어긋남 0/", "끊긴 문장 0/", "어긋났는데 성립 0/", "알리지 않음 0/"):
+        for zero in ("독자 어긋남 0/", "이유 어긋남 0/", "끊긴 문장 0/", "어긋났는데 성립 0/"):
             self.assertIn(zero, last)
 
     def test_measure_counts_on_the_saved_answers(self):

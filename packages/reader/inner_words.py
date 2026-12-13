@@ -1,7 +1,8 @@
 """엔진 안에서만 쓰는 말 목록과 막기 (2026-12-12, 테스터 의견). 화면에 나가는 엔진 글에 이 말이 있으면 안 돼요.
 
 블로거는 "쓰임 쪽", "끼니 말", "글 꼴"이 무엇인지 몰라요. 코드와 지시문에서 부르는 이름이 문장으로 새어 나간 것이에요.
-- AI가 쓴 글에 있으면 reader.problems가 까닭을 붙여 한 번 다시 불러요. 그래도 남으면 plain이 그 문장을 쉬운 말 틀로 바꿔요.
+- AI가 쓴 글에 있으면 reader.problems가 까닭을 붙여 한 번 다시 불러요. 그래도 남으면 without이 그 항목을 빼요.
+  뻔한 말로 채우지 않아요 (2026-12-13 카티 결정: 결과가 없는 칸은 빼요).
 - 코드가 쓰는 문장(promreader의 까닭 한 줄)은 처음부터 이 말 없이 써요 (tests/reader/test_inner_words.py가 모든 갈래를 봐요).
 - 가이드·제품 이름·키워드에 있는 말은 막지 않아요 ("스토리 카페"의 story처럼 가이드가 쓴 말이에요).
 
@@ -52,24 +53,19 @@ def finder(schema: dict, system: str):
     return find
 
 
-MARK = "블로거가 모르는 안쪽 말"            # 다시 부르는 까닭의 표시. 다시 불러도 남으면 코드가 바꾸므로 "못 넘은 기준"으로 세지 않아요 (reader.build)
-
-# 쉬운 말 틀: 칸마다 (가서 쓸 때, 받아서 쓰거나 화면으로 쓸 때)
-PLAIN = {"who": ("처음 가 보는 사람", "처음 사 보는 사람"), "situation": ("어디로 갈지 고민하는", "무엇을 살지 고민하는"), "when": ("가기 전에", "사기 전에"),
-         "wants": ("나에게 맞는 곳인지", "나에게 맞는 제품인지"), "alternative": ("비슷한 다른 곳", "비슷한 다른 제품"),
-         "reason": ("가이드가 소개한 이곳의 특징", "가이드가 소개한 제품의 특징"), "cover_photo": ("가게의 대표 메뉴나 자리가 잘 보이는 장면", "제품 전체가 잘 보이는 장면"),
-         "line": ("가기 전에 볼 점을 정리했어요.", "사기 전에 볼 점을 정리했어요."), "title": ("가기 전에 볼 점", "사기 전에 볼 점"),
-         "part": ("이어서 소개할 내용",) * 2, "why": ("읽는 사람이 이 자리에서 궁금해할 내용이에요",) * 2}
+MARK = "블로거가 모르는 안쪽 말"            # 다시 부르는 까닭의 표시. 다시 불러도 남으면 코드가 빼므로 "못 넘은 기준"으로 세지 않아요 (reader.build)
 
 
-def plain(data: dict, hit, title: str = "") -> dict:
-    """AI 답에서 안쪽 말이 남은 글만 쉬운 말 틀로 바꾼 사본. hit(글)은 걸린 말 또는 None, title은 제목 틀 앞에 붙일 메인 키워드예요."""
-    i = 0 if data.get("meet") not in ("ship", "online") else 1
-    fix = lambda text, key: PLAIN[key][i] if isinstance(text, str) and hit(text) else text
-    rows = lambda key, fields: [{**r, **{k: fix(r.get(k), name) for k, name in fields.items() if k in r}} if isinstance(r, dict) else r for r in data.get(key) or []]
-    heads = lambda text: f"{title} {PLAIN['title'][i]}".strip() if isinstance(text, str) and hit(text) else text
-    return {**data, "readers": rows("readers", {k: k for k in ("who", "situation", "when", "wants", "alternative")}),
-            "reasons": rows("reasons", {"text": "reason"}), "order": rows("order", {"part": "part", "why": "why"}),
-            "title": heads(data.get("title")), "more_titles": [heads(t) for t in data.get("more_titles") or []],
-            "first_lines": [fix(x, "line") for x in data.get("first_lines") or []], "cover_photo": fix(data.get("cover_photo"), "cover_photo"),
-            "to_check": [x for x in data.get("to_check") or [] if not (isinstance(x, str) and hit(x))]}
+def without(data: dict, hit) -> dict:
+    """AI 답에서 안쪽 말이 남은 항목만 뺀 사본. hit(글)은 걸린 말 또는 None이에요. 읽을 사람의 때·궁금한 것과 글 차례의 까닭은 그 칸만 비워요."""
+    bad = lambda text: isinstance(text, str) and bool(hit(text))
+
+    def rows(key: str, must: tuple, maybe: tuple = ()) -> list:
+        return [{**r, **{k: "" for k in maybe if bad(r.get(k))}} if isinstance(r, dict) else r for r in data.get(key) or []
+                if not (isinstance(r, dict) and any(bad(r.get(k)) for k in must))]
+
+    keep = lambda key: [x for x in data.get(key) or [] if not bad(x)]
+    one = lambda key: "" if bad(data.get(key)) else data.get(key)
+    return {**data, "readers": rows("readers", ("who", "alternative"), ("situation", "when", "wants")), "reasons": rows("reasons", ("text",)),
+            "order": rows("order", ("part",), ("why",)), "title": one("title"), "more_titles": keep("more_titles"),
+            "first_lines": keep("first_lines"), "cover_photo": one("cover_photo"), "to_check": keep("to_check")}

@@ -1646,6 +1646,24 @@ class Quality1210q(unittest.TestCase):
             again = draft.make(doc, None, None, made, None, "국물 진했음")
         self.assertEqual([b["text"] for b in again["blocks"] if b["kind"] == "photo"], photos)
 
+    def test_photos_of_one_subject_are_not_the_whole_count(self):
+        """2026-12-13: "간판 사진 1장"을 전체 장수로 봐서 글 설계는 다섯 장인데 초안은 한 장이었어요. 대상이 붙은 장수는 따로 세고, 전체 장수가 없으면 글 꼴의 장수를 따라요."""
+        one = lambda **p: cond("p", "photo_count", **p)
+        plan = [{"part": "총평", "chars": 80, "photos": 1}, {"part": "들어가는 길", "chars": 80, "photos": 2}, {"part": "자리", "chars": 80, "photos": 2}]
+        for rows, layout, want in (([one(min=1, subject="간판")], plan, (5, 8)), ([one(min=1, subject="간판"), one(min=2, subject="음료")], None, (3, 8)), ([], plan, (5, 8)), ([], None, (0, 8)),
+                                   ([one(min=12), one(min=1, subject="간판")], plan, (12, 12)), ([one(min=2), one(min=3, subject="간판")], plan, (3, 3)), ([one(max=3)], plan, (3, 3)),
+                                   ([one(min=10, subject="전시품")], plan, (10, 10))):
+            self.assertEqual(draft.photo_range({"conditions": rows}, layout), want, (rows, bool(layout)))
+        t = lambda s: block("text", part(s, "example"))
+        answer = {"title": "물결 찻집 후기", "blocks": [t("문을 열자 물소리가 났어요."), block("photo", part("간판", "guide")), t("창가에 앉았어요."), t("차가 따뜻했어요."), t("과자도 나왔어요.")]}
+        doc = {"version": "0.4", "conditions": [one(min=1, subject="간판")]}
+        reader = {"who": "조용한 자리를 찾는 사람", "situation": "", "reasons": [], "layout": plan, "shots": [{"scene": "찻잔", "count": 1}, {"scene": "창가 자리", "count": 1}]}
+        count = lambda d: sum(b["kind"] == "photo" for b in d["blocks"])
+        with mock.patch.object(draft, "call_llm", lambda request: (answer, None)):
+            made = draft.make(doc, None, reader=reader)
+            again = draft.make(doc, None, None, made, None, "물소리가 좋았음", None, reader)
+        self.assertEqual((count(made), count(again)), (5, 5))
+
     def test_name_slots_in_the_disclosure_get_the_name_or_a_blank(self):
         """가이드 협찬 문구의 자리 표시("[매장명]으로부터")를 그대로 두지 않아요: 확인한 이름으로, 없으면 ○○으로. 조사는 받침에 맞춰요.
         이름으로 채우면 점검은 지킴, ○○을 남기면 블로거가 채울 몫이라 "[매장명]"과 같은 직접 확인이에요 (점검 쪽 #255, 2026-12-10)."""

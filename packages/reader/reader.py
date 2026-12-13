@@ -422,20 +422,20 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
         return {"text": None, "locked": True, "source": "guide", "note": lock}
     text = ctx.blank(cut(text, 180))
     if not text or bad_words(text, ctx) or who_guess(text, ctx) or (title and too_many(text)):
-        return {"text": None, "locked": False, "source": "guess", "note": "알맞은 추천을 만들지 못했어요. 직접 써 주세요"}
+        return {"text": None, "locked": False, "source": "guess", "note": None}      # 못 만든 칸은 화면이 빼요 (2026-12-13)
     # 평가·경험 말은 제품 이름과 키워드 밖에서만 봐요 ("무선 청소기 추천" 키워드의 "추천"은 평가가 아니에요)
     return {"text": (EXAMPLE if mark and is_example(ctx.without_names(text)) else "") + text, "locked": False, "source": "guess", "note": note}
 
 
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
-    # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요. 미리보기는 칸 아래에 알려요, #180)
+    # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
             and click_checks.TACKED not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
-    data = inner_words.plain(data, lambda text: find_inner(text, ctx.known), ", ".join(g[0] for g in click_checks.title_musts(ctx) if g))
+    data = inner_words.without(data, lambda text: find_inner(text, ctx.known))
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
-    click = click_checks.build(data, ctx, reasons)
+    click = click_checks.build(data, ctx)
     read_to_end = order_checks.build(data, ctx)
     order = read_to_end["order"]
 

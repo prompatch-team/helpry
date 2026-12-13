@@ -8,7 +8,6 @@ AI를 부르지 않아요. 저장한 AI 답을 독자 엔진 전체에 다시 �
 - 제목·미리보기 어긋남: 추천 제목과 미리보기 AI 줄 모두에 가설의 고를 이유 낱말이 없는 사례
 - 끊긴 문장: 가설 문장이 "…을 검색창에"처럼 끊기거나 해요체로 끝나지 않는 사례
 - 어긋났는데 성립: 위의 어긋남(이유 없음, 제목·미리보기 어긋남, 끊긴 문장)이 있는데 가설 등급이 "성립(holds)"인 사례 (0이어야 해요)
-- 알리지 않음: 미리보기에 이유가 없는데 미리보기 칸 아래에 알리지 않은 사례 (0이어야 해요)
 저장한 답은 다시 불러도 같은 답이라 어긋남 자체는 줄지 않아요. 코드가 낮추고 알리는지를 아래 두 값으로 봐요.
 맨 끝 한 줄이 합계예요.
 """
@@ -40,13 +39,11 @@ def score(out: dict, ctx: common.Ctx) -> dict:
             "why": None if not (sentence and chosen) else reason is not chosen and (reason or {}).get("text") != chosen["text"],
             "click": None if not (reason and (title or line)) else not (has(title) or has(line)),
             "broken": None if not sentence else bool(common.BROKEN.search(sentence)) or not common.haeyo(sentence),
-            "grade": out["hypothesis"]["grade"],
-            "note": (out["click"].get("first_lines") or {}).get("note")}
+            "grade": out["hypothesis"]["grade"]}
 
 
 KEYS = (("no_reason", "이유 없음"), ("who", "독자 어긋남"), ("why", "이유 어긋남"), ("click", "제목·미리보기 어긋남"), ("broken", "끊긴 문장"),
-        ("holds_anyway", "어긋났는데 성립"), ("silent", "알리지 않음"))
-NOTE = "고를 이유가 안 보여요"            # 미리보기 칸 아래 안내 (checks.PREVIEW_REASON_NOTE)
+        ("holds_anyway", "어긋났는데 성립"))
 
 
 def measure(answers: Path) -> list[str]:
@@ -55,7 +52,6 @@ def measure(answers: Path) -> list[str]:
         s = score(replay(conditions, guide, data), common.Ctx(conditions, {"guide_text": guide}))
         off = any(s[k] is True for k in ("no_reason", "click", "broken"))
         s["holds_anyway"] = off and s["grade"] == "holds"
-        s["silent"] = None if s["no_reason"] is None else bool(s["no_reason"] and NOTE not in (s["note"] or ""))
         rows.append(s)
         lines.append(f"{stem}: " + " · ".join(f"{name} {s[k]}" for k, name in KEYS) + f" · 등급 {s['grade']}")
     if not rows:

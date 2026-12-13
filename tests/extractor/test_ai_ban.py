@@ -186,13 +186,12 @@ class AiBan(unittest.TestCase):
         real = draft.call_llm
         draft.call_llm = lambda request: (sent.append(request["messages"][0]["content"]), ({"title": "사진 12장 후기", "blocks": []}, None))[1]
         try:
-            draft.suggest_title(doc, {"version": "0.1", "title": "", "text": "사진 12장 후기"})
             draft.call_llm = lambda request: (sent.append(request["messages"][0]["content"]), ({"title": "제목", "blocks": [
                 {"kind": "text", "parts": [{"text": "지어낸 문장이에요.", "from": ["example"]}]}]}, None))[1]
             draft.make(doc, None)
         finally:
             draft.call_llm = real
-        self.assertEqual(len(sent), 2)                                   # 추천 제목 한 번, 초안 한 번
+        self.assertEqual(len(sent), 1)
         for content in sent:
             self.assertIn("사진 12장 이상", content)
             for word in ("AI로 작성한", "챗GPT", "생성형 AI 사용 금지"):

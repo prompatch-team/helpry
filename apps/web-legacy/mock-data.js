@@ -319,21 +319,7 @@ const MOCK = {
        "group": "kept"
       }
      ],
-     "tips": [
-      {
-       "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] ○○ ○○ 좋았던 후기"
-       }
-      }
-     ]
+     "tips": []
     }
    },
    "result": {
@@ -524,19 +510,6 @@ const MOCK = {
         "end": 339
        }
       ]
-     },
-     {
-      "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 전포동 카페 ○○ ○○ 좋았던 후기"
-      }
      }
     ],
     "disclosure_example": "업체로부터 음료를 제공받아 작성한 글입니다"
@@ -1217,21 +1190,7 @@ const MOCK = {
        "group": "kept"
       }
      ],
-     "tips": [
-      {
-       "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 후기"
-       }
-      }
-     ]
+     "tips": []
     }
    },
    "result": {
@@ -1522,21 +1481,7 @@ const MOCK = {
       "group": "kept"
      }
     ],
-    "tips": [
-     {
-      "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 바다숲 녹차 후기"
-      }
-     }
-    ]
+    "tips": []
    }
   },
   {
@@ -2173,19 +2118,6 @@ const MOCK = {
      "tips": [
       {
        "tip_id": "a1",
-       "kind": "title_pick",
-       "group": "click",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 ○○ 후기"
-       }
-      },
-      {
-       "tip_id": "a2",
        "kind": "heads",
        "group": "search",
        "label": "소제목으로 나누기",
@@ -2438,19 +2370,6 @@ const MOCK = {
     "tips": [
      {
       "tip_id": "a1",
-      "kind": "title_pick",
-      "group": "click",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 이슬결 수분크림 후기"
-      }
-     },
-     {
-      "tip_id": "a2",
       "kind": "heads",
       "group": "search",
       "label": "소제목으로 나누기",
@@ -3180,27 +3099,10 @@ const MOCK = {
          "end": 18,
          "field": "title"
         }
-       ],
-       "suggest": {
-        "field": "title",
-        "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
-       }
+       ]
       },
       {
        "tip_id": "a2",
-       "kind": "title_pick",
-       "group": "click",
-       "label": "제목 추천",
-       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-       "templates": [],
-       "draft_spans": [],
-       "suggest": {
-        "field": "title",
-        "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
-       }
-      },
-      {
-       "tip_id": "a3",
        "kind": "heads",
        "group": "search",
        "label": "소제목으로 나누기",
@@ -3509,27 +3411,10 @@ const MOCK = {
         "end": 18,
         "field": "title"
        }
-      ],
-      "suggest": {
-       "field": "title",
-       "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
-      }
+      ]
      },
      {
       "tip_id": "a2",
-      "kind": "title_pick",
-      "group": "click",
-      "label": "제목 추천",
-      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
-      "templates": [],
-      "draft_spans": [],
-      "suggest": {
-       "field": "title",
-       "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
-      }
-     },
-     {
-      "tip_id": "a3",
       "kind": "heads",
       "group": "search",
       "label": "소제목으로 나누기",

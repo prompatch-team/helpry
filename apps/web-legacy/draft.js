@@ -457,8 +457,7 @@ const Draft = (() => {
     const cards = (d.advice || []).filter(a => a.group === 'search');
     const tips = cards.length ? h('ul', { class: 'tip-list', id: 'draft-advice' }, cards.map(a => h('li', { class: 'tip', 'data-advice': a.kind }, a.note,
       suggestBox(a, (t, btn) => {
-        if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text, title_marks: [] } }; tools.keep(made.draft, memo); redraw(); recheckTitle(tools, t.suggest.text); }
-        else tools.copy(t.suggest.text, btn, '복사했어요');
+        tools.copy(t.suggest.text, btn, '복사했어요');
       })))) : null;
     const part = (id, label, ...kids) => [id, label, h('section', { id: `draft-${id}`, 'aria-labelledby': `draft-${id}-title` }, h('h3', { id: `draft-${id}-title`, text: label }), kids)];
     const groups = [

@@ -188,21 +188,6 @@ class Request(unittest.TestCase):
         self.assertNotIn('"example": true', body)
         self.assertNotIn("제공받아 작성한 글입니다", body)            # 코드가 넣은 협찬 문구는 다시 보내지 않아요
 
-    def test_title_reader_goes_only_when_given_without_the_order(self):
-        """추천 제목에도 글 방향 추천 (#162): 받았을 때만 <reader>로 가고, 글 차례는 보내지 않아요."""
-        sent = []
-        req = {"version": "0.1", "title": None, "text": "전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요."}
-        reader = {"who": "주말에 쉬고 싶은 사람", "situation": "조용한 자리를 찾는", "reasons": ["넓은 창가 자리"], "order": ["글차례만의말"]}
-        with mock.patch.object(draft, "call_llm", lambda r: (sent.append(r), ({"title": "하늘계단 창가 자리 넓은 카페"}, {}))[1]):
-            draft.suggest_title(DOC, req)
-            draft.suggest_title(DOC, {**req, "reader": reader})
-        plain, told = (s["messages"][0]["content"] for s in sent)
-        self.assertNotIn("<reader>", plain)
-        self.assertIn(draft.TITLE_READER_RULE, told)
-        self.assertIn("주말에 쉬고 싶은 사람", told)
-        self.assertNotIn("글차례만의말", told)
-        self.assertEqual(plain, told.replace(draft.reader_part(reader, draft.TITLE_READER_RULE, ("who", "situation", "reasons")) + "\n\n", ""))
-
     def test_reader_goes_only_when_given_and_as_data(self):
         """글 방향 추천 (#155): 받았을 때만 <reader>로 가요. 없으면 요청이 지금과 같아요."""
         self.assertEqual(draft.build_request(DOC, CARD), draft.build_request(DOC, CARD, reader=None))
@@ -1103,7 +1088,7 @@ class DraftTags(unittest.TestCase):
 
 
 class AdviceUnderDraft(unittest.TestCase):
-    """초안 아래 조언 (2026-12-02 밤): 습관대로 키워드를 뒤에 둔 제목은 그대로 두고, 키워드를 앞에 둔 제목은 조언의 제안으로만 나와요 (지어낸 제목)."""
+    """초안 아래 조언 (2026-12-02 밤): 습관대로 키워드를 뒤에 둔 제목은 그대로 두고, 앞에 두라는 말은 조언으로만 나와요 (지어낸 제목)."""
 
     def test_keyword_front_title_is_only_a_suggestion(self):
         from packages.checker import engine
@@ -1112,8 +1097,7 @@ class AdviceUnderDraft(unittest.TestCase):
         self.assertEqual(draft.unmark(made["title"]), "[리뷰] 한 달 동안 마셔 본 녹차 후기")          # 초안 제목은 습관 그대로
         got = draft.advice(engine.check(doc, draft.to_request(made, conditions=doc)))
         front = next(a for a in got if a["kind"] == "title_front")
-        self.assertEqual((front["group"], front["suggest"]["text"]), ("search", "[리뷰] 녹차 한 달 동안 마셔 본 후기"))
-        self.assertNotIn("title_pick", [a["kind"] for a in got])      # 제목 추천 틀은 초안 아래에 넣지 않아요 (눌러도 초안 제목이 틀로 바뀌지 않게)
+        self.assertEqual((front["group"], "suggest" in front), ("search", False))      # 코드가 낱말만 옮긴 제목은 읽히지 않아서 주지 않아요 (2026-12-13)
 
 
 class MadeUpRegions(unittest.TestCase):
@@ -1205,24 +1189,11 @@ class MadeUpRegions(unittest.TestCase):
             self.assertIn("전포동 카페", made["title"])
             self.assertFalse(re.search("부산|광안리", made["title"]), made["title"])
 
-    def test_prompt_and_the_suggested_title(self):
+    def test_prompt_keeps_made_up_regions_out(self):
         for rule in ("지역 이름은 <conditions>와 <memo>에 있는 것만 써.", "[업종. 지역 이름은 <conditions>나 <memo>에 있을 때만]",
                      "없으면 대괄호에도 지역을 넣지 마.", '<previous>에 이미 있는 "○○"는 비워 둔 자리야'):
             self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
         self.assertFalse(draft.REGION_LISTED.search(draft.SYSTEM_PROMPT[draft.SYSTEM_PROMPT.index("지어낸 예시야"):]))     # 지어낸 예시 제목에도 지역이 없어요
-        self.assertIn("지역 이름(동네, 역, 도시)은 <conditions>나 <post>에 있을 때만 써.", draft.TITLE_SYSTEM)            # 추천 제목 지시문에서는 내 글
-        # 추천 제목: 가이드 항목과 내 글에 없는 지역은 빈칸으로 바꾸고 [예시]를 붙여서 줘요. 내 글에 있는 지역은 그대로예요
-        post = "하늘계단에서 라떼를 마셨어요."
-        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 라떼 후기"}, None)):
-            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
-            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": "성수동 " + post})["title"], "[성수동 카페] 하늘계단 라떼 후기")
-            self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
-        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "부산에서 마신 하늘계단 라떼 후기"}, None)):
-            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": post})["title"], EX + "○○에서 마신 하늘계단 라떼 후기")     # 대괄호 밖의 지역도 (빈칸 때문에 "내 글에 없는 말"로 걸리지 않아요)
-        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[전포동 카페] 하늘계단 라떼 후기"}, None)):
-            self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], "[전포동 카페] 하늘계단 라떼 후기")       # 가이드 키워드의 지역
-        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 내돈내산 후기"}, None)):
-            self.assertIsNone(draft.suggest_title({"conditions": []}, {"text": post})["title"])                              # 다른 검사는 그대로: 걸리면 주지 않아요
 
 
 class ProductName(unittest.TestCase):
@@ -1260,18 +1231,6 @@ class ProductName(unittest.TestCase):
         made = draft.fill_fixed(draft.tidy({"title": "성수동 베이커리 다녀온 날", "blocks": self.BODY}, self.DOC, None, None, "성수동 베이커리"),
                                 self.DOC, None, None, "성수동 베이커리")
         self.assertIn("성수동 베이커리", made["title"])                # 확인한 이름 속 지역은 지어낸 지역이 아니에요
-
-    def test_suggested_title_uses_the_name_even_if_the_post_does_not(self):
-        calls = []
-
-        def fake(request):
-            calls.append(request)
-            return {"title": "솔빛 베이커리 소금빵 후기"}, None
-
-        with mock.patch.object(draft, "call_llm", fake):
-            got = draft.suggest_title({"conditions": []}, {"text": "소금빵을 먹었어요. 바삭했어요.", "product_name": "솔빛 베이커리"})
-        self.assertEqual(got["title"], "솔빛 베이커리 소금빵 후기")
-        self.assertIn("<product>\n솔빛 베이커리\n</product>", calls[0]["messages"][0]["content"])
 
 
 class EnginesAgree(unittest.TestCase):
@@ -1368,13 +1327,6 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         self.assertNotIn("제품명", unnamed)
         self.assertNotIn("매장명", draft.text_of(made))
 
-    def test_the_suggested_title_is_given_when_the_slot_is_the_name(self):
-        req = {"version": "0.1", "title": None, "text": "붉은솥 훠궈에 다녀왔어요. 국물이 진했어요.", "product_name": "붉은솥 훠궈"}
-        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "붉은솥 훠궈 방문 후기"}, {})):
-            self.assertEqual(draft.suggest_title(self.SLOT, req)["title"], "붉은솥 훠궈 방문 후기")
-        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "붉은솥 훠궈 방문 후기"}, {})):
-            self.assertEqual(draft.suggest_title(self.SLOT, {**req, "product_name": None})["title"], "붉은솥 훠궈 방문 후기")
-
     def test_no_title_repeat_notice_when_the_guide_fixed_the_title(self):
         fixed = {"version": "0.4", "conditions": [cond("r", "required_phrase", phrase="붉은솥 방문 후기", scope="title")]}
         title = {"title": "붉은솥 방문 후기 붉은솥 훠궈", "blocks": []}
@@ -1383,11 +1335,6 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         self.assertTrue([n for n in draft.extra_notes(title, fixed, None, None) if n["label"] == "제목 낱말 반복"])
         guide = f"제목: {title['title']}"
         self.assertFalse([n for n in draft.extra_notes(title, fixed, None, None, guide_text=guide) if n["label"] == "제목 낱말 반복"])
-        req = {"version": "0.1", "title": None, "text": "붉은솥 훠궈에 다녀왔어요. 붉은솥 방문 후기예요."}
-        with mock.patch.object(draft, "call_llm", lambda r: ({"title": title["title"]}, {})):
-            got = draft.suggest_title(fixed, req, guide_text=guide)
-        self.assertEqual(got["title"], title["title"])
-        self.assertNotIn("note", got)
 
     def test_only_phrases_and_keywords_get_the_name(self):
         """협찬 문구의 이름 자리는 확인한 이름으로 조사까지 맞춰 채워요 (2026-12-10 품질 점검 #3. 전에는 그대로 뒀어요)."""
@@ -1429,9 +1376,6 @@ class Followups1210(unittest.TestCase):
         self.assertEqual(draft.unmark(title), "달빛동 고깃집 붉은솥 다녀온 후기")
         title = self.made(doc, None, "붉은솥 훠궈", {"title": "붉은솥 다녀온 후기", "blocks": self.ANSWER["blocks"]})["title"]
         self.assertEqual(sum(w in title for w in words), 1, title)
-        req = {"version": "0.1", "title": None, "text": "붉은솥에 다녀왔어요. 달빛동 고깃집이에요."}
-        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "달빛동 고깃집 붉은솥 후기"}, {})):
-            self.assertEqual(draft.suggest_title(doc, req)["title"], "달빛동 고깃집 붉은솥 후기")
         # 모두 넣으라고 한 키워드(each)는 그대로 모두예요
         each = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=words[:2], pick="each")]}
         self.assertEqual(draft.title_musts(each), [[words[0]], [words[1]]])

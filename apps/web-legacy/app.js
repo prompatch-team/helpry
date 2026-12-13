@@ -665,7 +665,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },
   ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
-// 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 설계가 같이 써요
+// 확인 창 묶음 (Draft.confirm)
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
@@ -838,9 +838,6 @@ function finalRequest() {
   // 내가 더 넣고 싶은 키워드: 키워드 보기에서 세기만 해요. 저장하지 않아요 (2026-12-02 밤)
   const mine = [...new Set(e.mine.split(',').map(k => k.trim().slice(0, 40)).filter(Boolean))].slice(0, MY_KEYWORDS_MAX);
   if (mine.length) req.my_keywords = mine;
-  // 말투 카드의 제목 습관: 점검 결과의 제목 추천 틀을 내 짜임으로 만들어요 (2026-12-02 밤). 숫자와 정해 둔 종류뿐이에요
-  const card = VOICE && VOICE.get();
-  if (card && card.title) req.title_habit = card.title;
   // 가이드 글도 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳을 찾는 데만 써요. AI로 가지 않고, 서버에 남지 않아요.
   // 예시 모드에는 서버가 없어서 넣지 않아요. 너무 긴 가이드(서버 한도 20,000자)도 넣지 않아요
   const guide = S.readGuide || currentGuide();
@@ -1063,14 +1060,12 @@ function cardTips(id) {
 // 확장에서는 네이버 글쓰기 화면을 고치지 않아서 복사만 해요. 서식째 붙여 넣은 글은 서식을 지키려고 첫 줄도 복사만 해요
 function applySuggest(t, btn) {
   const s = t.suggest;
-  if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');      // 제목 추천은 어디서나 복사만 (2026-12-02 밤)
   const plain = !S.base && S.res && S.draft === S.res.request.draft_text;
-  if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');
-  if (s.field === 'title') S.extra.title = s.text;
-  else S.draft = S.draft.slice(0, s.at) + '\n' + s.text + S.draft.slice(s.at);
+  if (SOURCE || !plain) return copyText(s.text, btn, '복사했어요');
+  S.draft = S.draft.slice(0, s.at) + '\n' + s.text + S.draft.slice(s.at);
   start();
 }
-// AI 초안·추천 제목을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
+// AI 초안을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
 // AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요.
 // 금지 캠페인에서 블로거가 경고를 보고 "알겠습니다"를 눌렀으면 그것도 같이 보내요 (ban_ack. 2026-12-04 밤). 저장하지 않아요
 // 금지 캠페인은 AI 요청마다 경고를 거쳐요 (2026-12-11 급한 버그: 다시 만들기는 경고를 거치지 않아서, 보관함에서 다시 연 뒤에는 확인 표시 없이 가서 막혔어요).
@@ -1086,19 +1081,6 @@ async function askAi(send, request) {
     if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;
     throw why;
   }
-}
-// "추천 제목 받기" (2026-12-02 밤): 예시 모드에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요.
-// AI 금지 캠페인에도 단추가 있고, 누르면 먼저 경고해요 (2026-12-04 밤 카티 결정. 전에는 단추가 없었어요)
-function aiTitle() {
-  if (Api.mock || !S.doc || !S.res) return null;
-  const ask = () => {
-    const req = finalRequest();
-    return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
-      ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}),
-      ...readerForTitle() });      // 받은 글 설계도 같이 실어요 (#162)
-  };
-  // 누르면 초안과 같은 확인 창이 하나씩 떠요 (제품 이름 → 금지 경고 또는 가이드 확인). 이 캠페인에서 한 번 지났으면 다시 묻지 않아요
-  return typeof Draft === 'object' ? Object.assign(ask, { confirm: () => confirmAi() }) : ask;
 }
 // 글 설계 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
 // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정. 아래 autoReader). 금지 캠페인에서는 먼저 경고해요. 적은 키워드("키워드 보기")도 같이 보내요.
@@ -1269,7 +1251,7 @@ document.addEventListener('change', e => {
   const box = e.target.id === 'draft-memo-text' ? $('reader-own-again') : null, reader = box && aiReader(true);
   if (reader) box.hidden = !reader.own.ready();
 });
-// 초안·추천 제목 요청에 싣는 글 설계 (draft-request·title-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
+// 초안 요청에 싣는 글 설계 (draft-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
 function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
   const who = r && r.readers[0];
@@ -1285,14 +1267,6 @@ function readerForDraft() {
     ...(title ? { title } : {}), ...(lines.length ? { first_lines: lines } : {}),
     ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),
       shots: t.shots.map(s => ({ scene: s.scene, count: s.count })) } : {}) };
-}
-// 제목 요청에 싣는 것: 초안 요청과 같되 추천 제목과 미리보기 줄은 빼요 (title-request의 reader에는 그 칸이 없어서 넣으면 서버가 받지 않아요.
-// 제목에는 읽을 사람·상황·고를 이유만 써요. 2026-12-06 밤)
-function readerForTitle() {
-  const r = readerForDraft();
-  if (!r) return {};
-  const { title, first_lines, ...rest } = r;
-  return { reader: rest };
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {
@@ -1315,11 +1289,11 @@ function allItems() {
 }
 
 // 도움이 될 팁: 늘 보여 줘요. 지금 조건에서 나온 것만 보여 주고, 판정(allItems, fixNotes)에는 넣지 않아요
-// "더 많이 눌리게" 카드는 숨겨서(results.js의 ADVICE_HIDDEN, 2026-12-05) 여기서 빼요. 그래야 원고에 카드 없는 자리 표시가 남지 않아요. 제목 추천은 남겨요
+// "더 많이 눌리게" 카드는 숨겨서(results.js의 ADVICE_HIDDEN, 2026-12-05) 여기서 빼요. 그래야 원고에 카드 없는 자리 표시가 남지 않아요.
 function shownTips() {
   const now = new Set(S.doc.conditions.map(c => c.id));
   return (shownResult().tips || []).filter(t => (!t.condition_id || now.has(t.condition_id))
-    && !(ADVICE_HIDDEN.includes(t.group) && t.kind !== 'title_pick'));
+    && !ADVICE_HIDDEN.includes(t.group));
 }
 const openTips = () => (S.tipsOpen ? shownTips() : []);      // 펼쳐 둔 동안만 원고에 표시해요
 
@@ -1491,8 +1465,7 @@ function viewResult() {
   // 관련 항목 카드가 있는 팁은 그 카드 밑에. 없는 팁과 검색 조언은 "조언"에 같이 있어요 (2026-12-13)
   const shown = new Set(inside.filter(([kind]) => kind === 'condition').map(([, r]) => r.condition_id));
   const numbered = shownTips().map((t, i) => [t, i]);
-  const titles = numbered.filter(([t]) => t.kind === 'title_pick');
-  const loose = numbered.filter(([t]) => t.kind !== 'title_pick' && (isAdvice(t) || !t.condition_id || !shown.has(t.condition_id)));
+  const loose = numbered.filter(([t]) => isAdvice(t) || !t.condition_id || !shown.has(t.condition_id));
   const adviceCount = advised.length + loose.length;
   const guideCounts = S.doc.conditions.some(c => c.countable && c.type === 'keyword_count' && (c.params || {}).min > 0);
   const phrase = shownResult().disclosure_example || DISCLOSURE_EXAMPLE;      // 가이드가 문구를 정했으면 그 문구 (서버가 골라요)
@@ -1568,8 +1541,7 @@ function viewResult() {
           h('h2', { id: 'advice-list-title', text: `조언 ${adviceCount}개` }),
           advised.length ? h('ol', { class: 'notes', id: 'advice' }, grouped(advised, 'look')) : null,
           loose.length ? h('ul', { class: 'tip-list', id: 'tips' }, loose.map(([t, i]) => tipItem(t, i, openTip, applySuggest))) : null)) : null,
-        groupPanel('result', 'rec', got && readerCard(got),
-          titles.length ? h('section', { class: 'side-group recommend', id: 'recommend' }, titleAdvice(titles, openTip, applySuggest, aiTitle())) : null),
+        groupPanel('result', 'rec', got && readerCard(got)),
         groupPanel('result', 'kept', h('section', { class: 'side-group', id: 'kept-list', 'aria-labelledby': 'kept-title' },
           h('h2', { id: 'kept-title', text: `잘 지킨 것 ${kept.length}개` }),
           kept.length ? h('ol', { class: 'rows', id: 'kept' }, keptRows(kept, e => card(e.kind, e.r, { cls: 'row' }))) : null)),

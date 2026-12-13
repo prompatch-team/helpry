@@ -930,7 +930,7 @@ class GuideTextInTheRequest(unittest.TestCase):
         page = read("privacy.html")
         self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 써요", page)
         self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
-        self.assertIn("AI 말투 초안이나 추천 제목을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
+        self.assertIn("AI 말투 초안을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
         self.assertNotIn("초안을 만들 때만 우리 서버의 코드가 가이드에서 찾은 가게 정보 줄", page)      # PRIVACY.md에 맞춰 뺐어요 (2026-12-11 카티 결정)
 
     def test_schema_allows_it_and_keeps_it_optional(self):
@@ -1112,8 +1112,7 @@ class DraftBox(unittest.TestCase):
         for gone in ("withBan", "LEGACY_AI_BAN", "tools.guide"):
             self.assertNotIn(gone, draft_js + app_js, gone)
         self.assertIn("const d = await askAi(Api.draft, request);", app_js)
-        self.assertIn("return askAi(Api.title, {", app_js)
-        ask = app_js[app_js.index("async function askAi("):app_js.index('// "추천 제목 받기"')]
+        ask = app_js[app_js.index("async function askAi("):app_js.index('// 글 설계 (독자 엔진 첫 판')]
         self.assertIn("{ ...asked, guide_text: guide }", ask)
         # 금지 캠페인에서 "알겠습니다"를 눌렀을 때만 확인 칸(ban_ack)을 같이 보내요 (2026-12-04 밤)
         self.assertIn("const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;", ask)
@@ -1170,9 +1169,7 @@ class DraftBox(unittest.TestCase):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
-        # 추천 제목·글 방향 추천도 같은 확인 창을 써요. 창을 다 지나야 AI를 불러요
         self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
-        self.assertEqual(app.count("confirm: () => confirmAi()"), 1)      # 추천 제목만이에요. 글 방향 추천은 단추 없이 자동으로 받아요 (2026-12-06 밤)
         auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
         # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
@@ -1186,8 +1183,6 @@ class DraftBox(unittest.TestCase):
         self.assertIn(ban, auto)
         self.assertLess(auto.index(ban), auto.index("askAi(Api.reader, request)"))
         self.assertNotIn("READER_BAN_MORE", app)
-        self.assertIn("if (onTitle.confirm && !await onTitle.confirm()) return;", results)
-        self.assertLess(results.index("if (onTitle.confirm && !await onTitle.confirm()) return;"), results.index("const got = await onTitle();"))
         for gone in ("onReader.confirm", "await onReader()", "reader-ask", "reader-keywords"):      # 받기 단추와 키워드 칸은 없어요 (2026-12-06 밤 카티 결정)
             self.assertNotIn(gone, results + app, gone)
 
@@ -1447,8 +1442,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("    withCheckButton(Draft.memoBar(), !!box),", read("app.js"))                                           # 2026-12-07 카티 결정: 메모는 초안 화면의 아래 막대에서만
         self.assertIn("return h('section', { class: 'bar draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title', 'data-open': memoOpen },", code)
         self.assertIn("const reader = readerPart(tools);", code)
-        app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
-        self.assertIn("...readerForTitle() });", app)
+        app = read("app.js")
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
@@ -1790,19 +1784,14 @@ class AdviceScreen(unittest.TestCase):
     def test_suggestions_never_touch_the_naver_screen(self):
         app = read("app.js")
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
-        self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
+        self.assertIn("if (SOURCE || !plain) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("groupPanel('result', 'rec', got && readerCard(got),", app)          # 글 설계는 그 묶음의 맨 위예요
-        self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
-        ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
-        self.assertIn("Api.mock", ai)
-        self.assertNotIn("Draft.banned(S.doc)) ||", ai)                       # AI 금지 캠페인에도 단추가 있어요 (누르면 먼저 경고. 2026-12-04 밤)
-        results = read("results.js")
-        self.assertIn("'추천 제목 받기'", results)
-        self.assertNotIn("'이 제목으로 바꾸기'", results[results.index("if (t.kind === 'title_pick') {"):results.index("return h('div', { class: 'suggest', 'data-suggest': s.field }")])
+        self.assertIn("groupPanel('result', 'rec', got && readerCard(got)),", app)          # 글 설계는 그 묶음의 맨 위예요
+        for gone in ("추천 제목 받기", "이 제목으로 바꾸기", "title_pick"):      # 추천 제목은 글 설계의 셋뿐이에요 (2026-12-13 카티 결정)
+            self.assertNotIn(gone, app + read("results.js") + read("api.js"), gone)
         draft = read("draft.js")
         self.assertIn("id: 'draft-advice'", draft)
-        self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)
+        self.assertIn("tools.copy(t.suggest.text, btn, '복사했어요');", draft)
 
 
 class TitleHabitLength(unittest.TestCase):

@@ -497,30 +497,6 @@
       ok('안내 창을 취소하면 AI를 부르지 않고 안내를 본 것으로 기억하지 않음', called === 0 && !$('ai-notice') && !localStorage.getItem('pp.aiNotice') && !$('draft-box'));
       Draft.forget();
       ok('"알겠습니다"는 저장하지 않아서 다른 캠페인으로 갔다 오면 다시 물음', !Draft.banAck());
-      // 추천 제목도 같은 확인 창을 써요: 경고가 먼저 뜨고, "알겠습니다"를 눌러야 AI를 불러요
-      let asked = 0;
-      const onTitle = Object.assign(async () => { asked += 1; return { title: '지어낸 추천 제목' }; }, { confirm: () => confirmAi() });
-      const box = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null, onTitle);
-      $('main').append(box);
-      box.querySelector('#title-pick-ask').click();
-      await until(() => !!$('product-ok'));
-      $('product-ok').click();
-      await settle();
-      const titleWarned = asked === 0 && !!$('ban-warn') && $('ban-warn').textContent.includes('가이드 문장: "- 생성형 AI 이용 불가"');
-      $('ban-warn-ok').click();
-      await until(() => asked === 1);
-      ok('AI 금지 캠페인에서 추천 제목 받기를 누르면 같은 창으로 경고가 먼저 뜨고, "알겠습니다"를 누른 뒤에만 제목을 받음',
-        titleWarned && asked === 1 && Draft.banAck() && !$('ban-warn') && box.querySelector('#title-pick-text').textContent === '지어낸 추천 제목');
-      box.remove();
-      // 낱말 반복이 있어도 제목은 그대로 보여 주고 "직접 볼 것" 한 줄을 붙여요 (2026-12-06 밤 카티 결정. 전에는 제목을 주지 않았어요)
-      const twice = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null,
-        async () => ({ title: '지어낸 카페에서 쉰 카페 후기', note: '제목에 "카페"가 두 번 나와요' }));
-      $('main').append(twice);
-      twice.querySelector('#title-pick-ask').click();
-      await until(() => !twice.querySelector('#title-pick-ask'));
-      ok('추천 제목에 낱말 반복이 있어도 제목을 그대로 주고 "직접 볼 것" 한 줄을 붙임', twice.querySelector('#title-pick-text').textContent === '지어낸 카페에서 쉰 카페 후기'
-        && twice.querySelector('#title-pick-hint').textContent === '추천 제목 · 직접 확인할 것: 제목에 "카페"가 두 번 나와요');
-      twice.remove();
       Api.draft = realDraft;
       if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
       Draft.forget();
@@ -599,8 +575,6 @@
       Api.draft = realDraft;
       ok('받은 글 설계는 초안 요청에 실림 (#155)', !!sent
         && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'], title: '지어낸 제목' }));      // 추천 제목은 표시([예시])를 떼고 실어요 (2026-12-06 밤)
-      ok('추천 제목 요청에는 추천 제목·미리보기 줄을 싣지 않음 (제목 요청 형식에 없는 칸이라 서버가 받지 않아요)',
-        JSON.stringify(readerForTitle()) === JSON.stringify({ reader: { who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] } }));
       // 초안 결과 오른쪽 칸 (2026-12-05 카티 결정): 가이드만 넣고 만든 초안도, 받아 둔 추천을 점검 결과와 같은 카드로 보여 줘요.
       // 다시 연 캠페인으로 점검 없이 초안을 만들면 스위치 표시가 오지 않아요. 그래도 받아 둔 것은 보이고, AI를 다시 부르지 않아요
       {
@@ -1770,7 +1744,7 @@
       // 경고를 이 캠페인에서 확인했으면 AI 요청마다 확인 표시(ban_ack)가 가고, 확인하지 않았으면 경고 창이 먼저 떠요
       {
         const BAN = { banned: true, quotes: [{ text: '- 지어낸 금지 줄: 생성형 AI 쓰지 않기', start: 0, end: 20 }] };
-        const realDraft = Api.draft, realTitle = Api.title;
+        const realDraft = Api.draft;
         const sentAi = [];
         const gate = (kind, req) => {
           sentAi.push(`${kind}:${req.ban_ack === true}`);
@@ -1781,7 +1755,6 @@
           blocks: [{ kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
         Api.draft = async (doc, req) => { gate(req.memo ? 'memo' : 'draft', req); return drafted(); };
         Api.reader = async (doc, req) => { gate(req.redo ? 'redo' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '금지 캠페인의 새 고를 이유'; return next; };
-        Api.title = async (doc, req) => { gate('title', req); return { title: '지어낸 금지 캠페인 추천 제목' }; };
         Object.assign(S, { role: 'admin', testerOk: null });
         // 가이드 글을 달리해서 보관함에 따로 들어가요 (다른 시험의 캠페인에 초안이 남지 않게. 끝에 지워요)
         openSaved({ ...saved, id: 'cban11', guide: `${saved.guide}\n- 지어낸 금지 줄: 생성형 AI 쓰지 않기`, doc: { ...JSON.parse(JSON.stringify(saved.doc)), ai_ban: BAN },
@@ -1830,15 +1803,9 @@
         if ($('draft-memo-text')) { type($('draft-memo-text'), '지어낸 메모 한 줄'); $('draft-memo-go').click(); }
         await pass(() => sentAi.some(x => x.startsWith('memo:')));
         await settle();
-        // 추천 제목 받기는 점검 결과에서 aiTitle()이 만드는 것과 같은 길이에요: 확인 창(confirmAi) 다음에 askAi로 가요
-        const titleAsk = Object.assign(() => askAi(Api.title, { version: '0.1', title: null, text: '지어낸 내 글 한 줄' }), { confirm: () => confirmAi() });
-        const titleOk = await titleAsk.confirm();
-        const titleGot = titleOk ? await titleAsk().catch(e => ({ title: e.message })) : null;
-        await settle();
-        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 다시 만들기 → 메모로 다듬기 → 추천 제목이 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
-          !!back && firstWarn && redone && warns === 2 && !!titleGot && titleGot.title === '지어낸 금지 캠페인 추천 제목' && sentAi.every(x => x.endsWith(':true')) && ['draft', 'redo', 'memo', 'title'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
+        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 다시 만들기 → 메모로 다듬기가 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
+          !!back && firstWarn && redone && warns === 2 && sentAi.every(x => x.endsWith(':true')) && ['draft', 'redo', 'memo'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
         Api.draft = realDraft;
-        Api.title = realTitle;
         Draft.forget();
         if (back) forgetSaved(back.id);
         await toInput();
@@ -1876,28 +1843,27 @@
       && $('look').lastElementChild === $('bait-line') && !$('edit-side') && [...$('result-bar').children].map(e => e.id).join() === 'edit,draft-go-result,reset'
       && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
       && chip('look').textContent === `직접 확인할 것 ${lookN}` && $('look-title').textContent === `직접 확인할 것 ${lookN}개`
-      && all('#recommend > details.advice').length === 1 && !!$('advice-title') && !$('advice-title').open;
+      && !$('recommend');
     chip('look').click();
     const picked = groupsShown() === 'look' && chip('look').getAttribute('aria-pressed') === 'true' && chip('fix').getAttribute('aria-pressed') === 'false'
       && chip('look').getAttribute('aria-controls') === 'group-look' && await until(() => clearOfBar($('look-title')));
     render();
     const stays = groupsShown() === 'look';                     // 다시 그려도(가이드의 나머지가 올 때처럼) 고른 묶음이 남아요
     chip('fix').click();
-    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 추천 → 잘 지킨 것 → 가이드. 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
+    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 글 설계 → 잘 지킨 것 → 가이드. 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
       order && picked && stays && groupsShown() === 'fix');
-    // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요. 제목 추천(추천 제목 받기)만 따로 보여요
-    // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드 둘(첫 두세 줄, 제목 추천)을 잠깐 넣어 봐요
+    // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요.
+    // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드(첫 두세 줄)를 잠깐 넣어 봐요
     {
       const res = shownResult(), keptTips = res.tips;
       res.tips = [...(keptTips || []),
-        { tip_id: 'a91', kind: 'first_lines', group: 'click', label: '첫 두세 줄에 결론', note: '지어낸 조언이에요', templates: [], draft_spans: [{ field: 'body', start: 0, end: 3 }] },
-        { tip_id: 'a92', kind: 'title_pick', group: 'click', label: '제목 추천', note: '지어낸 틀이에요', templates: [], draft_spans: [], suggest: { field: 'title', text: '○○ 후기' } }];
+        { tip_id: 'a91', kind: 'first_lines', group: 'click', label: '첫 두세 줄에 결론', note: '지어낸 조언이에요', templates: [], draft_spans: [{ field: 'body', start: 0, end: 3 }] }];
       S.tipsOpen = true;
       render();
       const marks = all('#ms-body mark.m-tip').length;
-      ok('"더 많이 눌리게" 묶음은 화면에 없고(코드는 남음), 제목 추천 카드는 따로 남고, 숨긴 카드는 팁 목록에서 빠져서 원고에도 자리 표시가 없음',
+      ok('"더 많이 눌리게" 묶음은 화면에 없고(코드는 남음), 숨긴 카드는 팁 목록에서 빠져서 원고에도 자리 표시가 없음',
         ADVICE_HIDDEN.includes('click') && !$('advice-click') && !q('[data-tip="a91"]') && marks === 0
-        && !shownTips().some(t => t.tip_id === 'a91') && !!q('#title-pick [data-tip="a92"] [data-suggest="title_pick"]'));
+        && !shownTips().some(t => t.tip_id === 'a91'));
       res.tips = keptTips;
       S.tipsOpen = false;
       render();
@@ -1974,7 +1940,7 @@
 
   // ── 도움이 될 팁: 결과와 고칠 것 개수를 바꾸지 않아요. 관련 항목 카드 바로 밑에 작게, 팁을 누르면 내 글에 차분한 색으로 ──
   {
-    const tipN = S.res.result.tips.filter(t => t.condition_id).length;      // 조언 카드(제목 추천 등)는 조언 묶음에 따로 있어요
+    const tipN = S.res.result.tips.filter(t => t.condition_id).length;      // 조언 카드는 조언 묶음에 따로 있어요
     const verdict = () => [$('summary').textContent, all('#notes [data-key]').length,
       all('#manuscript mark.m-miss').length, all('#manuscript button.n').length].join('|');
     const before = verdict();

@@ -1881,65 +1881,10 @@ def guide_says(conds: list[dict], pattern: re.Pattern) -> bool:
     return False
 
 
-# ── 제목 추천 (2026-12-02 밤 카티 결정): AI 없이 제목 틀만. 말투 카드의 제목 습관 짜임, 없으면 업종 기본 틀(조사 K)에
-# 가이드 키워드와 정한 이름을 코드가 채워요. 나머지는 ○○로 비워 두고 블로거가 채워요 ──
-# 분야 대괄호에 쓸 말과 기본 틀의 보통 길이(띄어쓰기 포함, 실제 글 제목을 센 숫자에서 정한 우리 기준). packages/draft/draft.py도 이것을 써요
+# 업종 이름과 제목의 보통 길이(띄어쓰기 포함, 실제 글 제목을 센 숫자에서 정한 우리 기준), 지역 이름. packages/draft/draft.py와 packages/reader가 써요
 FIELDS = (("카페", r"카페|커피|라떼|디저트", (45, 55)), ("맛집", r"맛집|식당|메뉴|음식|고기|요리", (45, 55)),
           ("뷰티", r"크림|화장품|세럼|토너|스킨|뷰티|피부|립|선크림", (40, 50)), ("교육", r"학원|강의|수업|과외|공부|교육", (50, 70)))
 REGION = re.compile(r"(?<![가-힣])[가-힣]{2,5}(?:동|구|역|시|군|읍|면|리)(?![가-힣])")      # 앞이 두 글자 이상 ("자리"는 지역이 아니에요)
-TITLE_FRAMES = {"카페": ("대괄호", "키워드", "이름", "구체", "좋은 점", "글 종류"), "맛집": ("대괄호", "키워드", "이름", "구체", "좋은 점", "글 종류"),
-                "뷰티": ("대괄호", "키워드", "누구", "어떻게", "좋은 점", "이름", "글 종류"),
-                "교육": ("대괄호", "키워드", "누구", "어떻게", "결과", "이름", "글 종류")}
-OTHER_FRAME = ("대괄호", "키워드", "구체", "좋은 점", "이름", "글 종류")
-FRAME_BLANKS = {"누구": "○○ 찾는 분께", "어떻게": "○○ 해 본", "좋은 점": "○○ 좋았던", "결과": "○○ 달라진", "숫자": "○주", "구체": "○○", "괄호": "(○○)"}
-TAIL_DENIAL = re.compile(r"내\s*돈\s*내\s*산|구[매입]\s*(후기|리뷰|기)")      # 대가를 받지 않았다는 끝맺음은 협찬 글 제목에 쓰지 않아요
-
-
-def fields_in(conds: list[dict]) -> list[tuple[str, tuple[int, int]]]:
-    """가이드 항목의 이름과 값에서 찾은 업종 (FIELDS 차례)."""
-    text = json.dumps([[c.get("label"), c.get("params")] for c in conds], ensure_ascii=False)
-    return [(name, size) for name, rx, size in FIELDS if re.search(rx, text)]
-
-
-def title_frame(conds: list[dict], habit: dict | None) -> str:
-    """제목 틀 한 줄. 가이드 제목 키워드(하나 고르기면 하나, 모두면 모두)와 정한 이름은 글자 그대로, 같은 낱말은 두 번 넣지 않아요."""
-    habit = habit if isinstance(habit, dict) else {}
-    fields = [n for n, _ in fields_in(conds)]
-    order = [k for k in habit.get("order") or [] if isinstance(k, str)] or list(TITLE_FRAMES.get(fields[0] if fields else "", OTHER_FRAME))
-    if habit.get("order") and (habit.get("bracket") or 0) >= 0.5 and "대괄호" not in order:
-        order.insert(0, "대괄호")
-    keys = []
-    for c in countable(conds, "title_keyword"):
-        words = strs(c["params"].get("keywords") or [], allow_empty=True)
-        keys += words if c["params"].get("pick") in ("each", "both") else words[:1]
-    if not keys:
-        keys = [w for c in countable(conds, "keyword_count") for w in strs(c["params"].get("keywords") or [], allow_empty=True)][:1]
-    keys = list(dict.fromkeys(keys))
-    names = [a for c in countable(conds, "exact_phrase") for a in [c["params"].get("allowed")] if isinstance(a, str) and a.strip()][:1]
-    names = [n for n in names if not any(n in k for k in keys)]
-    fixed = " ".join(keys + names)
-    regions = [m.group() for t in keys + names for m in REGION.finditer(t)]
-    kinds = habit.get("bracket_kinds") or []
-    out = []
-    for piece in order:
-        if piece == "대괄호":
-            word = next((w for w in ([regions[0]] if "지역" in kinds and regions else []) + fields + ["체험", "리뷰"] if w not in fixed), None)
-            if word:
-                out.append(f"[{word}]")
-                fixed += " " + word
-        elif piece == "지역":
-            if regions and regions[0] not in " ".join(out) and not any(regions[0] in k for k in keys):
-                out.append(regions[0])
-        elif piece == "키워드":
-            out.append(" ".join(keys) if keys else "○○")
-        elif piece == "이름":
-            out.append(names[0] if names else "○○")
-        elif piece == "글 종류":
-            out.append(next((t for t in habit.get("tails") or [] if isinstance(t, str) and not TAIL_DENIAL.search(t)), "후기"))
-        elif piece in FRAME_BLANKS:
-            out.append(FRAME_BLANKS[piece])
-    return " ".join(dict.fromkeys(out)) if out else "○○"
-
 
 # ── 가이드가 제목을 정했나 (2026-12-10): 초안·독자 엔진·점검이 모두 title_lock 하나로 봐요. 같은 가이드면 늘 같은 답이에요 ──
 GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + NAME_SLOT.pattern)      # 가이드의 빈자리 (블로거가 채울 몫)
@@ -2006,17 +1951,9 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
         hits = sorted((s, w) for w in dict.fromkeys(words) for s in keyword_hits(d, d.title, w))
         if hits and hits[0][0] > lead:
             at, w = hits[0]
-            moved = " ".join((d.title[:lead] + w + " " + d.title[lead:at] + " " + d.title[at + len(w):]).split())
             add("title_front", "search", "키워드는 제목 앞쪽에",
                 f"키워드가 제목 뒤쪽에 있어요. \"{w}\"{josa(w, 'eul')} 앞쪽에 둬 보세요",
-                [span("title", at, at + len(w))], {"field": "title", "text": moved})
-    # 더 많이 눌리게 ⓪ 제목 추천 (2026-12-02 밤 카티 결정): 가이드가 제목 모양을 정했으면 숨겨요 (가이드가 먼저).
-    # AI 없이 틀만이에요. 화면의 "추천 제목 받기"를 누를 때만 AI가 제목 하나를 줘요 (/api/title)
-    if not title_rule:
-        habit = d.req.get("title_habit") if isinstance(d.req.get("title_habit"), dict) else None
-        add("title_pick", "click", "제목 추천",
-            ("내 제목 습관 짜임에 키워드와 이름을 넣었어요" if habit and habit.get("order") else "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요")
-            + ". ○○는 내 글에 맞게 채워 주세요", (), {"field": "title", "text": title_frame(conds, habit)})
+                [span("title", at, at + len(w))])
     # 검색에 잘 뜨게 ② 소제목·문단 나누기 (네이버 서치어드바이저 안내 + 업계 글)
     heads = head_lines(d)
     if not d.flat and d.chars >= HEADS_FROM and not heads:

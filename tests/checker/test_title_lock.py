@@ -63,7 +63,7 @@ class SameAnswer(unittest.TestCase):
 
     def test_phrases_the_title_must_carry_do_not_lock(self):
         """꼭 넣을 문구·표기는 제목에 그 말이 들어가야 한다는 뜻일 뿐이에요 (2026-12-10 코디네이터 판단): 어느 범위여도 잠그지 않아요.
-        제목 조언(추천 틀)도 다시 나와요. 정한 말끼리 나눈 낱말은 지금처럼 제목 반복으로 세지 않아요."""
+        제목 조언도 다시 나와요. 정한 말끼리 나눈 낱말은 지금처럼 제목 반복으로 세지 않아요."""
         for kind, scope in (("required_phrase", "title"), ("required_phrase", "title_and_body"), ("required_phrase", "title_body_tags"),
                             ("exact_phrase", "title")):
             params = {"phrase": "이슬결 첫 방문"} if kind == "required_phrase" else {"allowed": "이슬결 카페", "banned": ["이슬결카페"]}
@@ -73,10 +73,10 @@ class SameAnswer(unittest.TestCase):
         named = doc(cond("k", "title_keyword", "제목 키워드: 카페 후기", keywords=["카페 후기"], pick="any"),
                     cond("r", "required_phrase", "제목에 '이슬결 카페'를 넣어 주세요", phrase="이슬결 카페", scope="title"))
         request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "이슬결 카페 후기",
-                   "draft_text": "이슬결 카페에 다녀왔어요.", "photo_count": 0, "video_count": 0, "has_map": False,
+                   "draft_text": "이슬결 카페에 3번 다녀왔어요.", "photo_count": 0, "video_count": 0, "has_map": False,
                    "links": [], "hashtags": [], "media": []}
         out = engine.check(named, request)
-        self.assertTrue(any(t["kind"] == "title_pick" for t in out["tips"]))
+        self.assertTrue(any(t["kind"] == "title_number" for t in out["tips"]))
         p3 = next(p for p in out["principles"] if p["rule_id"] == "p3")
         self.assertFalse(any(s.get("field") == "title" for s in p3.get("draft_spans") or []))
 

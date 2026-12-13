@@ -77,6 +77,10 @@ DENIED = re.compile(r"\s*(?:은|는|이|가|도)?\s*\)?\s*(?:아님|아니|아�
 SERVICE = re.compile(r"시술|에스테틱|관리실|왁싱")      # 화장품으로 잡혀도 시술 글로 다시 보는 낱말 (우리 기준. "마사지하듯 발라"는 빼요)
 # 가이드가 그 말을 했을 때만 두는 블록 (2026-12-10 감사 #18·#19: 포장 못 하는 카페에 포장, 조식 없는 숙소에 아침). 우리 기준 낱말이에요
 OPTIONAL = {"포장": r"포장|테이크\s*아웃|싸\s*(?:가|갈)", "아침": r"조식|아침\s*식사|브렉퍼스트"}
+# 가서 쓰는 음식점·카페 글의 실용 정보 자리 (#292, 2026-12-13 카티 결정: 직접 확인할 것에는 나오는데 글 꼴에 자리가 없었어요).
+# 위치 앞에 둬요. 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
+PRACTICAL = "가격·메뉴판·영업시간·주차"
+PRACTICAL_KINDS = ("음식점", "카페·디저트")
 NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
 SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
@@ -264,6 +268,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         blocks.append(("아쉬운 점", "cons", False))
     if not skim:
         blocks.append(("정리" + table, "middle", False))
+    if visit and ind["kind"] in PRACTICAL_KINDS:
+        blocks.append((PRACTICAL, "middle", False))
     if visit and not now:
         blocks.append(("위치", "middle", False))
     if now and visit:

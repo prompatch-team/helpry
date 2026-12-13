@@ -192,7 +192,7 @@ def _schema(name: str) -> Draft202012Validator:
 
 
 SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
-                                                 "draft-request", "draft-result", "title-request", "title-result",
+                                                 "draft-request", "draft-result",
                                                  "reader-request", "reader-result", "title-check-request", "title-check-result")}
 
 
@@ -718,43 +718,6 @@ async def api_draft(request: Request):
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
-    return made
-
-
-@app.post("/api/title")
-@quiet
-async def api_title(request: Request):
-    """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.2).
-
-    - 블로거가 누를 때만 불러요. AI는 한 번이에요 (거절하면 작은 모델로 한 번 더). 초안과 같은 IP 한도·하루 한도를 같이 써요.
-    - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban. 화면도 단추를 꺼요).
-    - 받은 글과 만든 제목은 저장하지 않아요. 기록에는 숫자와 모델 이름, 제목을 줬는지만 남겨요.
-    """
-    me = await key_of(request)
-    data = await body(request)
-    conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("title-request", req, "제목 요청")
-    require_small(conditions)
-    guide_text, _ = require_ai_allowed(conditions, req, "title")
-    if recorded.active(AI_READY):
-        raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
-    if not allow("draft", request, me):
-        log_event("limited", route="title")
-        raise Problem(429, BUSY)
-    started = time.perf_counter()
-    try:
-        # 받은 글 방향 추천 (#162): 스위치가 꺼져 있으면 AI로 보내지 않아요. 기록에 남기지 않아요
-        made = await _in_thread(ai_draft.suggest_title, conditions, req if reader_on() else {k: v for k, v in req.items() if k != "reader"},
-                                guide_text=guide_text)
-    except ai_client.AIError as why:
-        log_event("ai_error", route="title", code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
-    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    log_event("title", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"],
-              text_chars=len(req.get("text") or ""), given=made["title"] is not None, why=made.get("why"))
-    made.pop("why", None)
-    require_shape("title-result", made, "제목 결과")
     return made
 
 

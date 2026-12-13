@@ -1361,7 +1361,7 @@ class Tips(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.out = run(TIP_CONDS, TIP_REQ)
-        cls.tips = no_pick(cls.out["tips"])          # 제목 추천 틀은 빼고 봐요
+        cls.tips = cls.out["tips"]          # 제목 추천 틀은 빼고 봐요
 
     def kind(self, kind: str, out=None) -> list[dict]:
         return [t for t in (self.tips if out is None else out["tips"]) if t["kind"] == kind]
@@ -1401,7 +1401,7 @@ class Tips(unittest.TestCase):
                          ["주말에 부산 여행을 갔다가 돌솥집에 다녀왔어요.", "다음에 부모님과 또 가려고요. 추천해요."])
         self.assertEqual(place["note"], "표시한 문단에 넣으면 자연스러워요")
         enough = [dict(TIP_CONDS[1], params=dict(TIP_CONDS[1]["params"], min=1))]
-        self.assertEqual(no_pick(run(enough, TIP_REQ)["tips"]), [])                     # 기준을 채웠으면 팁이 없어요
+        self.assertEqual(run(enough, TIP_REQ)["tips"], [])                     # 기준을 채웠으면 팁이 없어요
 
     def test_frames_are_short_fragments_with_a_blank(self):
         """틀은 문장이 아니에요: 빈칸(○○)이 있고, 문장 끝(다/요/마침표)이 없고, 짧아요."""
@@ -1438,7 +1438,7 @@ class Tips(unittest.TestCase):
     def test_no_place_tip_when_fixing_the_spacing_is_enough(self):
         text = "솔밭동 카페에 다녀왔어요.\n\n다음에 또 가려고요. 솔밭동카페 추천해요."
         out = run(cond("keyword_count", {"keywords": ["솔밭동 카페"], "min": 2}), req(text))
-        self.assertEqual([t["kind"] for t in no_pick(out["tips"])], ["keyword_spacing"])
+        self.assertEqual([t["kind"] for t in out["tips"]], ["keyword_spacing"])
         self.assertIn("가이드와 똑같이 써 주세요", out["tips"][0]["note"])     # 띄어 쓰는 키워드를 붙여 쓴 반대 경우
         self.assertEqual(cut(text, out["tips"][0]["draft_spans"][0]), "솔밭동카페")
 
@@ -1458,7 +1458,7 @@ class Tips(unittest.TestCase):
                 (cond("judgment", {"question": "부산맛집 느낌"}, countable=False), TIP_REQ)):
             out = run(conds, request)
             self.assertNotEqual(out["results"][0]["status"], "missing")
-            self.assertEqual(no_pick(out["tips"]), [])
+            self.assertEqual(out["tips"], [])
 
     def test_which_keywords_get_a_place_tip(self):
         text = "솔밭동에 다녀왔어요.\n\n메뉴가 많아요. 분위기도 좋아요.\n\n다음에 또 가려고요. 추천해요."
@@ -2015,7 +2015,7 @@ class Advice(unittest.TestCase):
         out = run(cond("title_keyword", {"keywords": ["녹차"]}), req(text, title="한 달 동안 마셔 본 후기 녹차", banner_top=False))
         groups = {t["kind"]: t["group"] for t in out["tips"] if t.get("group")}
         self.assertEqual(groups, {"title_front": "search", "heads": "search", "paragraphs": "search", "first_lines": "click",
-                                  "cover_photo": "click", "title_number": "click", "title_pick": "click"})
+                                  "cover_photo": "click", "title_number": "click"})
         self.assertEqual(out["summary"], run(cond("title_keyword", {"keywords": ["녹차"]}), req("본문", title="녹차 후기"))["summary"])
         self.assertFalse(any("grade" in t for t in out["tips"]))
         number = next(t for t in out["tips"] if t["kind"] == "title_number")
@@ -2026,7 +2026,7 @@ class Advice(unittest.TestCase):
     def test_no_card_when_nothing_to_point_at(self):
         text = "\n".join([self.DISCLOSE, "창가 자리가 제일 좋았어요.", "", "[사진]", "", "커피 이야기", "", "라떼가 고소했어요."])
         out = run(cond("title_keyword", {"keywords": ["녹차"]}), req(text, title="녹차 라떼 3잔 마신 후기", banner_top=False))
-        self.assertEqual([t["kind"] for t in out["tips"] if t.get("group")], ["title_pick", "guide_words"])      # 제목 추천 틀은 늘 나와요 (가이드가 제목을 정했을 때만 숨겨요)
+        self.assertEqual([t["kind"] for t in out["tips"] if t.get("group")], ["guide_words"])
         banner = run([], req(text, title="녹차 3잔", banner_top=True))
         self.assertIn("협찬 배너", next(t for t in banner["tips"] if t["kind"] == "cover_photo")["note"])
 
@@ -2088,42 +2088,20 @@ class Advice(unittest.TestCase):
         for kind in ("heads", "paragraphs"):
             self.assertNotIn("기준", tips[kind]["note"])
 
-    def test_title_front_offers_a_title_and_steps_back_for_the_guide(self):
+    def test_title_front_points_and_steps_back_for_the_guide(self):
         c = cond("title_keyword", {"keywords": ["녹차"]})
         card = next(t for t in run(c, req("본문", title="[리뷰] 한 달 동안 마셔 본 녹차 후기"))["tips"] if t["kind"] == "title_front")
-        self.assertEqual(card["suggest"], {"field": "title", "text": "[리뷰] 녹차 한 달 동안 마셔 본 후기"})
+        self.assertNotIn("suggest", card)                  # 코드가 낱말만 옮긴 제목은 읽히지 않아서 주지 않아요 (2026-12-13)
         said = dict(c, guide_quote={"text": "제목은 '후기'로 끝나게 써 주세요", "start": 0, "end": 17})
         self.assertNotIn("title_front", [t["kind"] for t in run(said, req("본문", title="[리뷰] 한 달 동안 마셔 본 녹차 후기"))["tips"]])
 
 
-def no_pick(tips):
-    """제목 추천 틀(title_pick)은 늘 나오는 카드라서, 다른 팁을 볼 때는 빼고 봐요 (2026-12-02 밤)."""
-    return [t for t in tips if t["kind"] != "title_pick"]
+class TitleAdvice(unittest.TestCase):
+    """제목 조언은 가이드가 제목을 정하면 숨겨요 (가이드가 먼저). "제목에 구체적인 숫자" 카드로 봐요. 지어낸 가이드예요."""
 
-
-class TitlePick(unittest.TestCase):
-    """점검 결과의 제목 추천 (2026-12-02 밤 카티 결정): AI 없이 틀만. 습관 짜임, 없으면 업종 기본 틀. 가이드가 제목을 정하면 숨겨요. 지어낸 가이드예요."""
-
-    def pick(self, conds, habit=None, title="솔빛 다녀온 날"):
-        r = {**req("솔빛 베이커리 연남동 디저트 카페에 다녀왔어요.", title=title), **({"title_habit": habit} if habit else {})}
-        out = engine.check({"version": "0.4", "conditions": conds}, r)
-        return next((t for t in out["tips"] if t["kind"] == "title_pick"), None)
-
-    def test_default_frame_by_field_with_guide_words(self):
-        conds = [dict(cond("title_keyword", {"keywords": ["연남동 디저트 카페", "소금빵 맛집"], "pick": "any"}), id="t"),
-                 dict(cond("exact_phrase", {"allowed": "솔빛 베이커리"}), id="e")]
-        got = self.pick(conds)
-        self.assertEqual(got["group"], "click")
-        self.assertEqual(got["suggest"], {"field": "title", "text": "[맛집] 연남동 디저트 카페 솔빛 베이커리 ○○ ○○ 좋았던 후기"})
-        self.assertIn("업종에서 흔히 쓰는 짜임", got["note"])
-
-    def test_habit_order_and_all_keywords_when_the_guide_says_each(self):
-        conds = [dict(cond("title_keyword", {"keywords": ["연남동 카페", "소금빵"], "pick": "each"}), id="t")]
-        habit = {"made_from": 3, "bracket": 1, "emoji": 0, "separators": [], "tails": ["내돈내산", "방문기"], "bracket_kinds": ["지역"],
-                 "order": ["대괄호", "키워드", "누구", "좋은 점", "글 종류"]}
-        got = self.pick(conds, habit)
-        self.assertEqual(got["suggest"]["text"], "[체험] 연남동 카페 소금빵 ○○ 찾는 분께 ○○ 좋았던 방문기")      # 지역·분야 낱말은 키워드에 있어서 겹치지 않는 말로, 내돈내산은 안 써요
-        self.assertIn("내 제목 습관 짜임", got["note"])
+    def pick(self, conds, title="솔빛 다녀온 날"):
+        out = engine.check({"version": "0.4", "conditions": conds}, req("솔빛 베이커리 디저트 카페에 3번 다녀왔어요.", title=title))
+        return next((t for t in out["tips"] if t["kind"] == "title_number"), None)
 
     def test_hidden_when_the_guide_sets_the_title(self):
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), guide_quote={"text": "제목은 '후기'로 끝나게 써 주세요", "start": 0, "end": 17})
@@ -2136,13 +2114,13 @@ class TitlePick(unittest.TestCase):
         # 제품명 표기를 제목에 정한 -2도 나와요: 표기는 그 말을 넣으라는 뜻일 뿐이에요 (2026-12-10 코디네이터 판단. 전에는 숨겼어요)
         for n in ("-2", "-3", "-4"):
             doc = json.loads((ROOT / "packages/contracts" / f"conditions.example{n}.json").read_text(encoding="utf-8"))
-            kinds = [t["kind"] for t in engine.check(doc, req("본문이에요.", title="다녀온 날 후기"))["tips"]]
-            self.assertIn("title_pick", kinds, n)
+            kinds = [t["kind"] for t in engine.check(doc, req("본문이에요. 3번 갔어요.", title="다녀온 날 후기"))["tips"]]
+            self.assertIn("title_number", kinds, n)
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
 
     def test_hidden_when_the_guide_says_write_this_title_as_is(self):
-        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 추천 틀이 나왔어요."""
+        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 조언이 나왔어요."""
         title = "솔빛 베이커리 연남동 소금빵 후기"
         said = dict(cond("title_keyword", {"keywords": [title]}), guide_quote={"text": "아래 제목을 그대로 써 주세요", "start": 0, "end": 15})
         self.assertIsNone(self.pick([said], title=title))

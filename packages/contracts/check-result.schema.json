@@ -221,7 +221,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "팁 종류. keyword_place(키워드를 넣을 자리 추천), keyword_spacing(띄어쓰기 안내), 조언: title_front, heads, paragraphs, first_lines, cover_photo, title_number, title_pick(제목 추천 틀. 2026-12-02 밤). 종류는 늘어날 수 있음"
+            "description": "팁 종류. keyword_place(키워드를 넣을 자리 추천), keyword_spacing(띄어쓰기 안내), 조언: title_front, heads, paragraphs, first_lines, cover_photo, title_number. 종류는 늘어날 수 있음"
           },
           "condition_id": {
             "type": "string",

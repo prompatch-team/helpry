@@ -162,7 +162,7 @@ class Assembly(unittest.TestCase):
 
 class DraftPayload(unittest.TestCase):
     def test_the_draft_gets_the_type_only_when_it_came(self):
-        """초안 요청: PromReader를 받았을 때만 글 꼴 규칙과 칸이 붙어요. 옛 추천이면 요청 글이 전과 같아요. 제목에는 안 가요."""
+        """초안 요청: PromReader를 받았을 때만 글 꼴 규칙과 칸이 붙어요. 옛 추천이면 요청 글이 전과 같아요."""
         import json
         from packages.draft import draft
         keys = ("who", "situation", "reasons", "order", "type", "layout", "shots")
@@ -174,7 +174,6 @@ class DraftPayload(unittest.TestCase):
         sent = draft.reader_part(new, draft.READER_RULE, keys)
         self.assertIn(draft.PROMREADER_RULE, sent)
         self.assertIn('"code": "QGVJ"', sent)
-        self.assertNotIn("QGVJ", draft.reader_part(new, draft.TITLE_READER_RULE, ("who", "situation", "reasons")))
 
 
 if __name__ == "__main__":

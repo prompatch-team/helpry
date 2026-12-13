@@ -98,13 +98,6 @@ const Api = (() => {
       return post('draft', { conditions: doc, request }, 60000);
     },
 
-    // 점검 결과의 "추천 제목 받기" (2026-12-02 밤): 가이드 항목 + 내 글(점검한 원고) + 제목 습관 → 제목 하나. 블로거가 눌렀을 때만 불러요.
-    // 내 글이 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
-    async title(doc, request) {
-      if (!live) throw new Error('예시 모드에서는 AI 제목을 받을 수 없어요.');
-      return post('title', { conditions: doc, request }, 30000);
-    },
-
     // 제목 다시 점검 (2026-12-06 밤): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로만 다시 봐요.
     // AI로 가지 않고 서버에 남지 않아요. 예시 모드에서는 보지 않아요 (null)
     async titleCheck(doc, request) {

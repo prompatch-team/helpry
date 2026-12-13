@@ -262,11 +262,11 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
 
 // 팁 한 줄 (점검 결과의 tips). 판정이 아니라서 고칠 것 개수에 넣지 않아요. 관련 항목 카드 바로 밑에 작게 붙여요.
 // 틀은 글자로만 보여 주고 복사 단추를 두지 않아요. 문장은 블로거가 직접 써요. onShow(i): 내 글에 자리를 연한 색으로 표시
-function tipItem(t, i, onShow, onApply = null, onTitle = null) {
+function tipItem(t, i, onShow, onApply = null) {
   return h('li', { class: 'tip', 'data-tip': t.tip_id },
     t.draft_spans.length ? button(t.note, 'tip-say pick-tip', () => onShow(i), { 'data-tip-show': t.tip_id }) : h('span', { class: 'tip-say', text: t.note }),
     (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
-    suggestBox(t, onApply, onTitle));
+    suggestBox(t, onApply));
 }
 
 // 팁의 자리로 움직여요 (자리 표시를 켠 뒤)
@@ -297,34 +297,13 @@ function markPicked(key) {
 const isAdvice = t => t.group === 'search' || t.group === 'click';
 
 // "이렇게 바꿔 볼 수도 있어요" (조언의 suggest). 자동으로 바꾸지 않고, 누를 때만 onApply(팁, 단추)
-function suggestBox(t, onApply, onTitle = null) {
+function suggestBox(t, onApply) {
   const s = t.suggest;
   if (!s || !s.text) return null;
-  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 먼저 경고해요)
-  if (t.kind === 'title_pick') {
-    const text = h('p', { class: 'suggest-text', id: 'title-pick-text', text: s.text });
-    const hint = h('p', { class: 'hint', id: 'title-pick-hint', text: '제목 틀 (○○는 내 글에 맞게 채워요)' });
-    const copy = onApply ? button('복사하기', 'quiet', e => onApply({ ...t, suggest: { ...s, text: text.textContent } }, e.currentTarget), { id: 'title-pick-copy' }) : null;
-    // 누르면 확인 창이 하나씩 떠요 (2026-12-05): 제품 이름 → AI 금지 캠페인이면 금지로 본 가이드 문장과 경고, 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
-    const ask = onTitle ? button('추천 제목 받기', 'quiet', async e => {
-      const btn = e.currentTarget;
-      if (onTitle.confirm && !await onTitle.confirm()) return;
-      btn.disabled = true;
-      hint.textContent = '내 글에 맞는 제목을 받고 있어요';
-      try {
-        const got = await onTitle();
-        // 제목과 같이 온 note는 직접 볼 것 한 줄이에요 (제목 낱말 반복. 2026-12-06 밤 카티 결정: 반복이 있어도 제목은 그대로 줘요)
-        if (got && got.title) { text.textContent = got.title; hint.textContent = got.note ? `추천 제목 · 직접 확인할 것: ${got.note}` : '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
-        else { hint.textContent = (got && got.note) || '제목을 받지 못했어요'; btn.disabled = false; }
-      } catch (err) { hint.textContent = err.message || '제목을 받지 못했어요'; btn.disabled = false; }
-    }, { id: 'title-pick-ask' }) : null;
-    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, ask,
-      onTitle ? h('p', { class: 'hint', text: '누르면 내 글과 가이드를 AI로 보내 제목 하나를 받아요. 저장하지 않아요.' }) : null);
-  }
   return h('div', { class: 'suggest', 'data-suggest': s.field },
     h('p', { class: 'hint', text: '이렇게 바꿔 볼 수도 있어요' }),
     h('p', { class: 'suggest-text', text: s.text }),
-    onApply ? button(s.field === 'title' ? '이 제목으로 바꾸기' : '이 줄 넣기', 'quiet', e => onApply(t, e.currentTarget), { 'data-apply': t.tip_id || t.kind }) : null);
+    onApply ? button('이 줄 넣기', 'quiet', e => onApply(t, e.currentTarget), { 'data-apply': t.tip_id || t.kind }) : null);
 }
 
 // 글 설계 카드 (독자 엔진, #155. 2026-12-13에 이름을 "글 설계" 하나로 맞췄어요): 결과의 "글 설계" 칸이에요. 서버의 스위치가 켜졌을 때만 생겨요.
@@ -350,7 +329,6 @@ const previewCopy = lines => lines.map(x => x.text.replace(/\[예시\]\s*/g, '')
 // 고칠 자리(가이드에 없는 기간·횟수·숫자, 지어낸 느낌 말)는 예시 문장과 같은 노랑으로 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요.
 // 고칠 자리는 글귀로 들고 다녀요: 제목을 고쳐서 그 글귀가 없어지면 표시도 없어져요
 const TITLE_FIX = '실제와 다르면 고쳐 주세요.';
-const bareTitle = t => String(t || '').replace(/^\[예시\]\s*/, '');
 const titleMarks = (text, marks) => [...new Set(marks || [])].filter(p => p && text.includes(p));
 // 독자 엔진 결과의 추천 제목 → [{ text, marks: [글귀] }]. 가이드가 제목을 정했거나 옛 추천(0.2)이면 비어 있어요
 const titlesOf = r => { const c = r && r.click; return c && c.title && !c.title.locked && Array.isArray(c.titles)
@@ -623,11 +601,6 @@ function readerCard(onReader) {
 
 // "더 많이 눌리게" 카드는 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로 둬요
 const ADVICE_HIDDEN = ['click'];
-// 제목 추천 카드 (추천 묶음의 한 줄). items: [[팁, 번호]]
-const titleAdvice = (items, onShow, onApply, onTitle) => (items.length ? h('details', { class: 'advice', id: 'advice-title' },
-  h('summary', { id: 'advice-title-title', text: `제목 추천 ${items.length}개` }),
-  h('ul', { class: 'tip-list', id: 'title-pick' }, items.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle)))) : null);
-
 // 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.
 // 바깥 데이터(검색량 등)는 쓰지 않아요. 적은 키워드는 저장하지 않아요. 가이드가 횟수를 정했으면 이 칸이 없어요 (app.js. 2026-12-13)
 // fill (2026-12-05): 가이드에 키워드가 없을 때 칸에 미리 채워 둘 제품 이름. 점검 요청에는 "다시 세기"를 눌러야 들어가요 (채우기만으로 결과가 바뀌지 않아요)

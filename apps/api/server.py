@@ -1,6 +1,6 @@
 """서버: 화면(apps/web-legacy/)을 내보내고, 조건 뽑기와 점검을 이어 줘요.
 
-실행 (저장소 맨 위 폴더에서): python -m uvicorn apps.api.server:app --port 8000
+실행 (저장소 맨 위 폴더에서): python -m uvicorn apps.api.server:app --port 8000 --no-access-log
 API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. ai/ 코드가 없으면 늘 이 모드예요. apps/api/recorded.py)
 
 주소

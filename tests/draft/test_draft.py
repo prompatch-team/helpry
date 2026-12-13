@@ -72,12 +72,12 @@ class Request(unittest.TestCase):
 
     def test_memo_rewrite_sends_the_last_draft_and_says_which_sentences_are_examples(self):
         """메모로 다듬기 (2026-12-06 카티 결정): fix 없이 지난 초안과 메모를 보내요. 예시 문장은 from으로 알려 주고, 표시와 코드가 넣은 문단은 빼요."""
-        previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
+        previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, DOC, CARD), DOC)
         body = draft.build_request(DOC, CARD, None, previous, memo="창가 자리가 조용했음")["messages"][0]["content"]
         self.assertIn("<previous>", body)
         self.assertIn("<memo>\n창가 자리가 조용했음\n</memo>", body)
         self.assertIn(draft.MEMO_REWRITE, body)
-        self.assertIn('{"text": "분위기가 아늑했어요.", "from": ["example"]}', body)       # 어느 문장이 예시인지
+        self.assertIn('{"text": "라떼가 고소했어요.", "from": ["example"]}', body)       # 어느 문장이 예시인지
         self.assertNotIn("<fix>", body)
         self.assertNotIn("[예시]", body)
         self.assertNotIn("제공받아 작성한 글입니다", body)
@@ -178,12 +178,12 @@ class Request(unittest.TestCase):
         self.assertTrue(any(t.startswith(f"하루 분량이 조금 많았어요. {sad}") for t in got), got)
 
     def test_fixing_sends_the_last_draft_without_marks_and_what_to_fix(self):
-        previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
+        previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, DOC, CARD), DOC)
         self.assertTrue(previous["blocks"][1]["text"].startswith(EX))
         body = draft.build_request(DOC, CARD, [{"label": "본문 키워드", "note": "1번 더"}], previous)["messages"][0]["content"]
         self.assertIn("<previous>", body)
         self.assertIn("<fix>", body)
-        self.assertIn("분위기가 아늑했어요.", body)
+        self.assertIn("라떼가 고소했어요.", body)
         self.assertNotIn("[예시]", body)                           # 표시는 화면과 복사 글용이에요. AI에게는 떼고 보내요
         self.assertNotIn('"example": true', body)
         self.assertNotIn("제공받아 작성한 글입니다", body)            # 코드가 넣은 협찬 문구는 다시 보내지 않아요
@@ -286,8 +286,10 @@ class Tidy(unittest.TestCase):
         self.assertEqual([(p["text"], p["from"], p["example"]) for p in got["blocks"][0]["parts"]], [
             ("직원분들이 정말 친절했어요.", ["memo"], False), ("주차가 불편했어요.", ["memo"], False), ("맛있게 먹었어요.", ["memo"], False),
             (EX + "라떼가 고소했어요.", ["example"], True), (EX + "주차는 건물 뒤에 했어요.", ["example"], True), (EX + "가격은 ○○원이었어요.", ["example"], True)])
-        none = draft.tidy({"title": "", "blocks": [block("text", part("직원분들이 정말 친절했어요.", "memo"))]}, DOC, CARD)
+        none = draft.tidy({"title": "", "blocks": [block("text", part("주차가 불편했어요.", "memo"))]}, DOC, CARD)
         self.assertTrue(none["blocks"][0]["parts"][0]["example"])                 # 메모를 안 적으면 지금과 같아요
+        staff = draft.tidy({"title": "", "blocks": [block("text", part("직원분들이 정말 친절했어요.", "memo"))]}, DOC, CARD)
+        self.assertEqual(staff["blocks"], [])                                     # 메모에 없는 직원 태도는 지어낸 가게 모습이라 빼요 (#292)
 
     def test_no_words_saying_it_was_not_sponsored(self):
         """2026-12-02 저녁 카티 결정: 협찬 글이라 "내돈내산", "광고 아님", "협찬 아님" 같은 말은 제목·본문 어디에도 쓰지 않아요 (메모에 있어도)."""
@@ -546,7 +548,7 @@ class Make(unittest.TestCase):
 
         def fake(request):
             calls.append(request)
-            return {"title": "하늘계단 카페", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, {"input_tokens": 10, "output_tokens": 5}
+            return {"title": "하늘계단 카페", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, {"input_tokens": 10, "output_tokens": 5}
 
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(DOC, CARD)
@@ -555,7 +557,7 @@ class Make(unittest.TestCase):
         texts = [b["text"] for b in got["blocks"]]
         parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
-        self.assertIn(EX + "분위기가 아늑했어요.", parts)
+        self.assertIn(EX + "라떼가 고소했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
         self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 30, "output_tokens": 15}, "claude-sonnet-5-5"))      # 이어 쓰기 둘까지 더한 토큰 수
@@ -1431,7 +1433,7 @@ class MadeUpDownsides(unittest.TestCase):
     """2026-12-12 카티 결정 (테스터 의견): 초안이 아쉬운 점을 지어내지 않아요. 가이드가 적어 달라고 했거나 메모에 있을 때만이에요. 가이드와 글은 지어낸 것이에요."""
 
     PLAIN = {"version": "0.4", "conditions": []}
-    BLOCKS = [("국물이 진했어요.",), ("조금 아쉬웠던 점",), ("주차 자리가 넉넉하지 않았어요.", "그래도 직원분이 도와주셔서 좋았어요."), ("마무리",), ("다음에는 가족과 가고 싶어요.",)]
+    BLOCKS = [("국물이 진했어요.",), ("조금 아쉬웠던 점",), ("주차 자리가 넉넉하지 않았어요.", "그래도 음식이 빨리 나와서 좋았어요."), ("마무리",), ("다음에는 가족과 가고 싶어요.",)]
 
     def texts(self, rows, doc=None, memo=None, guide=None, cut=None):
         raw = {"title": "", "blocks": [block("text", *(part(s, "example") for s in r)) if r != "사진" else block("photo") for r in rows]}
@@ -1447,7 +1449,7 @@ class MadeUpDownsides(unittest.TestCase):
 
     def test_a_made_up_section_and_sentences_are_dropped(self):
         cut = {"blocks": 0, "chars": 0}
-        self.assertEqual(self.texts(self.BLOCKS, cut=cut), ["국물이 진했어요.", "그래도 직원분이 도와주셔서 좋았어요.", "마무리", "다음에는 가족과 가고 싶어요."])
+        self.assertEqual(self.texts(self.BLOCKS, cut=cut), ["국물이 진했어요.", "그래도 음식이 빨리 나와서 좋았어요.", "마무리", "다음에는 가족과 가고 싶어요."])
         self.assertEqual(cut["blocks"], 1)                                                   # 다듬기가 "문단이 줄었다"고 버리지 않아요
         self.assertEqual(self.texts([("양이 적어 아쉬웠어요.", "향은 은은했어요."), ("맛은 별로였어요.",), ("긴 글을 원하면 아쉬울 수 있어요.",)]), ["향은 은은했어요."])
         self.assertEqual(self.texts([("단점",), "사진", ("금방 식었어요.",), ("내일 또 갈래요.",)]), self.texts(["사진", ("내일 또 갈래요.",)]))
@@ -1891,7 +1893,7 @@ class Quality1210q(unittest.TestCase):
         doc = {"version": "0.4", "conditions": []}
         card = {**CARD, "paragraph": {"sentences_median": 2}}
         memo = "창가 자리가 넓었음"
-        five = ["창가 자리가 넓었어요.", "국물이 진했어요.", "면이 쫄깃했어요.", "다음에도 오고 싶어요.", "직원이 친절했어요."]
+        five = ["창가 자리가 넓었어요.", "국물이 진했어요.", "면이 쫄깃했어요.", "다음에도 오고 싶어요.", "자리가 편했어요."]
         back = {"title": "달빛역 국밥 후기", "blocks": [block("text", part("좋았던 점", "example")),
                                                          block("text", *[part(s, "memo" if i == 0 else "example") for i, s in enumerate(five)])]}
         with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
@@ -1909,17 +1911,64 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual((numbered(whole), numbered(split)), (1, 2))                 # 바꿀 곳 문단이 나뉜 만큼
 
     def test_a_long_example_paragraph_is_split_without_a_card(self):
-        """말투 카드에 문단 길이가 없어도 [예시] 여덟 문장이 한 문단에 남지 않아요 (#292 사용자 테스트). 카드가 길게 잡아도 다섯 문장까지예요."""
+        """말투 카드에 문단 길이가 없어도 [예시] 여덟 문장이 한 문단에 남지 않아요 (#292 사용자 테스트). 카드가 길게 잡아도 네 문장까지예요 (이슈: [예시] 문단은 3~4문장)."""
         eight = [f"자리 {i}번이 넓었어요." for i in range(8)]
         lengths = lambda card: [len(b["parts"]) for b in self._split(eight, card)]
         self.assertEqual(lengths(None), [3, 3, 2])                                       # 끝에 한 문장만 남을 때만 앞에 붙여요
-        self.assertEqual(lengths({"paragraph": {"sentences_median": 9}}), [5, 3])
+        self.assertEqual(lengths({"paragraph": {"sentences_median": 9}}), [4, 4])
         self.assertEqual(lengths({"paragraph": {"sentences_median": 4}}), [4, 4])
 
     def _split(self, sentences, card):
         d = {"blocks": [{"kind": "text", "text": " ".join(sentences), "parts": [{"text": s, "from": ["example"], "example": True} for s in sentences]}]}
         draft.split_paragraphs(d, card)
         return d["blocks"]
+
+    def test_a_feeling_word_is_said_once_per_paragraph(self):
+        """같은 느낌 말은 한 문단에 한 번만 (#292). 뒤에서 되풀이한 [예시] 문장을 빼요. 메모 문장, 문단의 첫 문장, 가이드 낱말이 든 문장은 그대로예요."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["고소한 라떼"], min=1, pick="any", scope="body")]}
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        d = {"blocks": [{"kind": "text", "text": "", "parts": [ex("라떼가 고소했어요."), ex("쿠키도 고소했어요."), ex("자리가 편했어요."),
+                                                                 ex("고소한 라떼를 또 마시고 싶어요."), {"text": "빵도 고소했어요.", "from": ["memo"], "example": False}]},
+                        {"kind": "text", "text": "", "parts": [ex("스콘도 고소했어요.")]}]}
+        cut = {"blocks": 0, "chars": 0}
+        self.assertEqual(draft.one_feeling(d, doc, cut), 1)
+        self.assertEqual([draft.unmark(p["text"]) for p in d["blocks"][0]["parts"]],
+                         ["라떼가 고소했어요.", "자리가 편했어요.", "고소한 라떼를 또 마시고 싶어요.", "빵도 고소했어요."])
+        self.assertEqual(d["blocks"][0]["text"], " ".join(p["text"] for p in d["blocks"][0]["parts"]))
+        self.assertEqual(cut["chars"], len(EX + "쿠키도 고소했어요.") + 1)
+        self.assertEqual(len(d["blocks"][1]["parts"]), 1)                              # 다른 문단은 따로 세요
+        self.assertTrue(draft.one_feeling({"blocks": [{"kind": "text", "text": "", "parts": [ex("국물이 좋았어요."), ex("면도 좋은 편이에요.")]}]}, doc))      # 어미가 달라도 같은 말
+
+    def test_made_up_staff_and_mood_are_left_out(self):
+        """직원 태도와 매장 분위기는 가게 모습이라 지어내지 않아요 (#292 카티 결정). 메모·가이드에 없는 평가 [예시] 문장은 빼고,
+        AI가 ○○로 비운 문장, 메모 낱말이 든 문장, 음식·제품을 말한 문장은 그대로예요."""
+        doc = {"version": "0.4", "conditions": []}
+        texts = lambda ss, memo=None: [draft.unmark(p["text"]) for b in draft.tidy({"title": "", "blocks": [block("text", *[part(s, "example") for s in ss])]}, doc, None, memo)["blocks"] for p in b["parts"]]
+        made_up = ["직원분들이 정말 친절했어요.", "홀 분위기가 포근했어요.", "사장님이 메뉴를 꼼꼼하게 설명해 주셨어요.", "음악이 잔잔하게 흘러서 차분했어요."]
+        kept = ["매장 분위기는 ○○했어요.", "음식이 따뜻하게 나왔어요.", "라떼가 고소했어요."]
+        self.assertEqual(texts(made_up + kept), kept)
+        self.assertEqual(texts(["직원분들이 정말 친절했어요."], "직원 친절"), ["직원분들이 정말 친절했어요."])
+        self.assertEqual(texts(["의자가 딱딱하고 음악이 시끄러웠어요."], "의자가 딱딱했음"), ["의자가 딱딱하고 음악이 시끄러웠어요."])      # 메모의 경험을 잃지 않게 [예시]로
+        self.assertIn("매장 분위기", draft.SYSTEM_PROMPT)
+        self.assertIn("한 문단에 한 번만", draft.SYSTEM_PROMPT)
+        self.assertIn("매장 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
+
+    def test_store_words_stay_in_headings_and_in_keyword_sentences_when_rewriting(self):
+        """가게 평가 말이 든 소제목은 빼지 않아요. 메모로 다듬을 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄었다고 다듬기를 버려요 (#292)."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")]}
+        heads = draft.tidy({"title": "", "blocks": [block("text", part("직원 응대가 좋은 곳", "example")), block("text", part("라떼가 고소했어요.", "example"))]}, doc, None)
+        self.assertEqual([b["text"] for b in heads["blocks"]], ["직원 응대가 좋은 곳", EX + "라떼가 고소했어요."])
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        first, second = "하늘계단 카페 매장이 넓었어요.", "하늘계단 카페 쿠키가 바삭했어요."
+        previous = {"title": "하늘계단 카페 후기", "blocks": [{"kind": "text", "text": EX + s, "parts": [ex(s)]} for s in (first, second)]}
+        back = {"title": "하늘계단 카페 후기", "blocks": [block("text", part(first, "example"), part("직원이 친절했어요.", "example")),
+                                                       block("text", part(second, "example"), part("창가 자리가 조용했어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            got = draft.make(doc, None, None, previous, memo="창가 자리 조용함")
+        said = [draft.unmark(p["text"]) for b in got["blocks"] for p in b["parts"]]
+        self.assertIn(first, said)
+        self.assertIn("창가 자리가 조용했어요.", said)
+        self.assertNotIn("직원이 친절했어요.", said)                                  # 키워드가 없는 지어낸 가게 모습은 다듬을 때도 빼요
 
     def test_paragraphs_follow_the_layout_order(self):
         """문단 차례는 글 꼴(layout) 차례예요 (#292: 입구 문단이 주문 문단보다 뒤에 왔어요). AI가 블록마다 적은 칸 이름으로 묶어서 옮기고,
@@ -2425,7 +2474,7 @@ class Quality1210q(unittest.TestCase):
         mark = lambda s, memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
         self.assertFalse(mark("마당이 넓고 그늘이 많아서 편했어요.", "마당 넓음 그늘 많음 의자 편함"))      # 두 글자로만 보면 마당·그늘 둘뿐이에요
         self.assertTrue(mark("사장님이 직접 구운 빵을 나눠 주셔서 고마웠어요.", "마당 넓음 그늘 많음 의자 편함"))
-        self.assertTrue(mark("직원이 친절하고 여유가 있어요.", "주차 자리 있음\n음악 좋음"))           # 한 글자 줄기 "있~"만 같은 문장은 그대로 [예시]
+        self.assertTrue(mark("점심시간에도 여유가 있어요.", "주차 자리 있음\n음악 좋음"))           # 한 글자 줄기 "있~"만 같은 문장은 그대로 [예시]
         self.assertIn("메모에 없는 경험이나 느낌이 필요한 자리는 예시로 따로", draft.SYSTEM_PROMPT)
 
     def test_title_notes_do_not_cry_wolf(self):

@@ -59,7 +59,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 블로거의 경험은 아직 받지 않았어. 블로거는 네 초안의 예시 문장을 자기가 겪은 대로 바꿔 쓸 거야.
 
 [예시 문장] 가장 중요해.
-- 겪은 일, 느낌, 평가, 맛, 분위기, 쓴 느낌 같은 문장은 모두 블로거가 고쳐 쓸 예시야. 이 캠페인에서 흔히 쓸 만한 내용으로,
+- 겪은 일, 느낌, 평가, 맛, 쓴 느낌 같은 문장은 모두 블로거가 고쳐 쓸 예시야. 이 캠페인에서 흔히 쓸 만한 내용으로,
   블로거가 사실에 맞게 바꾸기 쉽게 구체적으로 써. 그럴듯하게 채워도 되는 것은 블로거가 한 일(간 때, 한 일의 순서, 고른 것)과 그때 든 생각·느낌뿐이야.
 - 제품·가게의 사실은 지어내지 마. 성분, 원료, 용량, 무게, 가격, 구성(들어 있는 것과 개수), 메뉴 이름, 영업 시간, 위치, 인증·수상 같은 것은
   <conditions>, <guide_facts>, <memo>, <product>에 있는 것만 써 (글 방향 추천을 받았으면 거기에 있는 것도). 거기에 없는데 그 자리가 필요하면 빈칸 "○○"로 남겨
@@ -67,8 +67,9 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - 가게와 제품의 모습·배치·구성도 사실이야. <conditions>, <guide_facts>, <memo>, <product>에 있는 것만 써:
   가게의 위치, 가는 길, 가는 데 걸린 시간과 거리, 매장 안 모습(인테리어, 자리 배치와 간격, 테이블, 창가·룸 같은 자리, 깔끔한지),
   메뉴나 상품의 종류와 수("메뉴가 다양했어요"), 함께 나온 것과 곁들임, 들어 있는 것과 포장·박스·파우치, 책·교재의 짜임(목차, 단원 차례, 뜻풀이 자리),
-  시설과 비품(샤워, 수건, 쓰는 도구), 주문·계산·예약하는 방법, 제품과 용기의 색과 생김새.
-  거기에 없으면 지어내지 말고 그 낱말 자리만 빈칸 "○○"로 남겨 ("○○ 자리에 앉았어요"). 예시 문장이라도 같아. 빈칸 문장은 글에 그 내용이 꼭 있어야 할 때만 써.
+  시설과 비품(샤워, 수건, 쓰는 도구), 주문·계산·예약하는 방법, 제품과 용기의 색과 생김새,
+  직원·사장님의 태도와 응대(친절한지, 설명해 줬는지), 매장 분위기(조용한지, 아늑한지, 음악·조명).
+  거기에 없으면 지어내지 말고 그 낱말 자리만 빈칸 "○○"로 남겨 ("○○ 자리에 앉았어요", "매장 분위기는 ○○했어요"). 예시 문장이라도 같아. 빈칸 문장은 글에 그 내용이 꼭 있어야 할 때만 써.
   배달·택배로 받은 캠페인이면 가게 위치·가는 길 문장은 쓰지 마 (<memo>나 글 꼴이 받은 것이라고 말해).
   그것을 보고 든 느낌("찾기 쉬웠어요", "손에 잘 잡혔어요")은 예시로 써도 돼.
 - 빈칸이 든 문장도 블로그 글의 문장으로 써. 글을 어떻게 쓸지 설명하는 문장("~를 옮겨 적을 예정이에요")은 쓰지 마.
@@ -131,7 +132,8 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
   카드가 "음", "함"으로 끝난다고 하면 "~했음", "~함"으로 끝내고 "~어요", "~습니다"로 끝내지 마.
 - 문장 길이, 이모지·ㅋㅋ·느낌표를 쓰는 정도(문장 100개에 몇 번), 자주 쓰는 표현, 인사와 마무리, 사진 사이 글 길이도 카드를 따라.
   한 문장이 카드의 문장 길이의 1.5배를 넘으면 둘로 나눠 (카드가 20자쯤이면 30자 넘는 문장). 가게 정보 문장도 같아.
-  한 문단에는 카드의 "문단" 문장 수만큼 써. 그보다 긴 문단은 코드가 그 수에 맞춰 나눠.
+  한 문단에는 카드의 "문단" 문장 수만큼 써 (예시 문단은 3~4문장까지). 그보다 긴 문단은 코드가 그 수에 맞춰 나눠.
+  같은 느낌 말("고소했어요", "좋았어요", "편했어요")은 한 문단에 한 번만 써.
   이모지 숫자가 46이면 문장 둘에 하나쯤이야. 0이면 쓰지 마.
 - 같은 이모지를 연달아 세 번 넘게 쓰지 마. 카드에 자주 쓰는 이모지가 하나뿐이어도 그래. 이모지를 빼거나 카드의 다른 이모지와 섞어.
 - 문장 부호도 카드를 따라: 카드의 마침표 숫자가 높으면 문장 끝에 마침표를 찍고, 0에 가까우면 찍지 마.
@@ -227,6 +229,10 @@ EFFICACY = re.compile(r"진정|미백|주름|재생|치료|치유|완치|완화|
 # 몸이 바뀌었다는 말 (2026-12-10 감사 #25). 효능처럼 읽혀서 예시 문장으로는 쓰지 않아요. 메모·가이드 문장은 그대로 둬요 (블로거가 겪은 일이에요)
 BODY_CHANGE = re.compile(r"(?:몸|어깨|다리|목)[이가]? ?(?:한결 ?|훨씬 ?)?가벼워|[붓부]기가 ?(?:빠|가라앉|줄)|혈색이 ?(?:돌|좋아)"
                          r"|피부결이 ?(?:좋아|매끈|부드러워)|노폐물|디톡스|혈액 ?순환")
+# 직원 태도와 매장 분위기를 평가하는 말 (#292 카티 결정: 가게 모습이라 지어내지 않고 ○○로 비워요). 누구·어디(STORE_WHO)와 평가(STORE_SAY)가 한 문장에 같이 있으면 그 말이에요.
+# 메모·가이드 문장과 빈칸이 든 문장은 그대로 둬요. ponytail: 낱말 무늬라서 돌려 말한 것("들어서자마자 마음이 놓였어요")은 못 잡아요
+STORE_WHO = re.compile(r"직원|사장님|점원|스태프|알바|응대|서비스|분위기|인테리어|매장|가게 ?안|실내|내부|음악|조명")
+STORE_SAY = re.compile(r"친절|상냥|다정|세심|꼼꼼|센스|살갑|불친절|무뚝뚝|아늑|편안|포근|조용|시끄|차분|따뜻|감성|예쁘|예뻤|아기자기|깔끔|깨끗|넓|좁|은은|잔잔|힙하|좋았|좋아요|좋더|좋은")
 # 사진 장면에 쓰지 않는 것 (2026-12-02 카티 결정): 얼굴, 피부 상태, 사용 전후 비교. 가이드가 그 장면을 직접 요구했을 때만 써요
 # ponytail: 낱말 무늬라서 돌려 말한 장면은 놓칠 수 있어요. 걸리면 장면 없이 "[사진 N]" 자리만 둬요
 PRIVATE_SCENE = re.compile(r"얼굴|민낯|생얼|셀카|피부 ?(상태|결|톤|변화|사진)|모공|잡티|각질|전후|사용 ?전|바르기 ?전|쓰기 ?전|비포|애프터|before|after", re.I)
@@ -238,6 +244,11 @@ DENIAL = re.compile(r"내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주�
                     r"|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)"
                     r"|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)"
                     r"|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)")
+
+
+def store_look(text: str) -> bool:
+    """직원 태도나 매장 분위기를 평가하는 문장인지 (#292). 누구·어디 말 뒤 20자 안에 평가 말이 있어야 해요 ("음식이 따뜻했어요"는 아니에요)."""
+    return any(STORE_SAY.search(text[m.end():m.end() + 20]) for m in STORE_WHO.finditer(text))
 
 
 def without_denial(memo: str | None) -> str | None:
@@ -352,6 +363,7 @@ SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ
 last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
+last_feelings = 0       # 마지막 초안에서 같은 느낌 말을 되풀이해서 뺀 [예시] 문장 수 (#292. 잴 때만 봐요)
 
 
 def model_name(model: str | None = None) -> str:
@@ -1155,6 +1167,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             return False
         return hits >= 1 and hits * 2 >= len(keys)
 
+    def touches_memo(sentence: str) -> bool:
+        """흔한 말·느낌 말을 뺀 낱말 하나라도 메모에 있는지 (앞 두 글자로). 지어낸 가게 모습 문장을 뺄지 볼 때 써요 (#292)."""
+        return any(w[:2] in memo_keys and w[:2] not in MEMO_STOP | FILLER | FEELING for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", without_terms(sentence)))
+
     habit = lambda sentence: card_habit(sentence, card)
     run = {"last": None, "n": 0}
 
@@ -1224,6 +1240,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
                 gone(sentence)
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
+            # 소제목은 둬요. 다듬을 때 키워드가 든 문장도 둬요: 빼면 지난 초안보다 키워드가 줄어 다듬기가 버려져요 (아래 같은 문장 빼기와 같아요)
+            if (store_look(without_terms(sentence)) and not blanked and not is_head(sentence) and not {"guide", "style"} & set(source)
+                    and not touches_memo(sentence) and not (old_examples and any(w in sentence for w in counted))):
+                gone(sentence)
+                continue                              # 지어낸 직원 태도·매장 분위기 (#292. AI는 ○○로 비워 써요). 메모 낱말이 든 문장은 메모의 경험을 잃지 않게 [예시]로 둬요
             if no_cons and not {"guide", "style"} & set(source) and (leaning(sentence) == "down" or carries_down(sentence)):
                 gone(sentence)
                 continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
@@ -1432,7 +1453,7 @@ def follow_layout(draft: dict, reader: dict | None) -> int:
 
 
 PARAGRAPH_SENTENCES = 3   # 말투 카드에 문단 길이가 없을 때 한 문단의 문장 수 (우리 기준. #292: 한 문단에 [예시] 여덟 문장이 왔어요)
-PARAGRAPH_MAX = 5         # 카드가 길게 잡아도 한 문단은 이 문장 수까지 (우리 기준)
+PARAGRAPH_MAX = 4         # 카드가 길게 잡아도 한 문단은 이 문장 수까지 (#292 카티: [예시] 문단은 3~4문장까지)
 
 
 def split_paragraphs(draft: dict, card: dict | None) -> None:
@@ -1454,6 +1475,39 @@ def split_paragraphs(draft: dict, card: dict | None) -> None:
             runs[-1] = runs[-1] + last
         out += [{**b, "text": " ".join(p["text"] for p in run), "parts": run} for run in runs]
     draft["blocks"] = out
+
+
+# 한 문단에 한 번만 쓰는 느낌 말 (#292: 같은 느낌 말이 한 문단에 되풀이됐어요). 한 묶음은 같은 말로 봐요 (우리 기준)
+FEELINGS = (("맛있", "맛나"), ("고소",), ("달콤",), ("담백",), ("부드럽", "부드러"), ("쫄깃",), ("바삭",), ("촉촉",), ("신선",), ("푸짐",),
+            ("깔끔",), ("깨끗",), ("아늑",), ("편안", "편했", "편하"), ("향긋",), ("은은",), ("시원",), ("따뜻",), ("괜찮",), ("만족",),
+            ("좋았", "좋아요", "좋음", "좋습니다", "좋은", "좋더"), ("예쁘", "예뻤", "예뻐"), ("마음에 들", "맘에 들"))
+
+
+def one_feeling(draft: dict, conditions: dict, cut: dict | None = None) -> int:
+    """한 문단에서 앞 문장이 이미 쓴 느낌 말을 되풀이한 [예시] 문장을 빼요 (#292). 메모·가이드 문장, 문단의 첫 문장,
+    가이드 낱말(키워드·꼭 넣을 문구)이 든 문장은 빼지 않아요 (횟수가 모자라지 않게). 가이드 낱말 안의 느낌 말은 세지 않아요.
+    뺀 문장 수를 돌려줘요. cut이 있으면 뺀 글자 수를 더해요 (메모로 다듬을 때 글자 수를 견주는 데 써요)."""
+    terms = guide_terms(conditions)
+    dropped = 0
+    for b in draft["blocks"]:
+        if b["kind"] != "text" or b.get("fixed") or len(b.get("parts") or []) < 2:
+            continue
+        seen: set[int] = set()
+        kept = []
+        for p in b["parts"]:
+            text = unmark(p["text"])
+            bare = without_guide_terms(text, conditions)
+            has = {i for i, words in enumerate(FEELINGS) if any(w in bare for w in words)}
+            if kept and p.get("example") and has & seen and not any(t in text for t in terms):
+                dropped += 1
+                if cut is not None:
+                    cut["chars"] += len(p["text"]) + 1
+                continue
+            seen |= has
+            kept.append(p)
+        if len(kept) < len(b["parts"]):
+            b["parts"], b["text"] = kept, " ".join(p["text"] for p in kept)
+    return dropped
 
 
 def count(draft: dict) -> dict:
@@ -2511,7 +2565,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved
+    global last_usage, last_model, last_moved, last_feelings
     conditions = named(conditions, product)
     memo = without_denial(memo)
     name = model_name(model)
@@ -2548,6 +2602,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if rewriting:
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
+    last_feelings = one_feeling(tidied, conditions, cut)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
@@ -2734,6 +2789,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     made = tidy({"title": "", "blocks": new}, conditions, card, memo, product, frozenset(), told, guide_text)
     added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
     split_paragraphs(added, card)                # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
+    one_feeling(added, conditions)
     blocks = list(draft["blocks"])
     at = closing_at(blocks)
     grown = {**draft, "blocks": blocks[:at] + added["blocks"] + blocks[at:]}

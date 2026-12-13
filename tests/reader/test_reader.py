@@ -315,5 +315,22 @@ class KindsInContract(unittest.TestCase):
             self.assertIn(kind, kinds)
 
 
+class OrderLock(unittest.TestCase):
+    """가이드가 글 차례를 정했는지 (2026-12-13). "목차", "소제목"이라는 낱말만으로는 잠그지 않아요. 모두 지어낸 줄이에요."""
+
+    def locked(self, *lines):
+        return bool(reader.locks({"conditions": []}, "\n".join(lines))["order"])
+
+    def test_words_alone_do_not_lock(self):
+        for line in ("- 교재 표지, 목차, 본문, 부록 사진을 한 장씩 넣어 주세요", "- 소제목마다 질문형 문장을 하나씩 넣어 보세요", "소제목은 2~3개, 문단은 짧게, 사진은 많이",
+                     "소제목 3개 이상", "소제목을 넣어 주세요", "아래 순서대로 진행 부탁드립니다."):
+            self.assertFalse(self.locked("모래언덕 공방 체험단", line), line)
+
+    def test_a_guide_that_names_the_parts_still_locks(self):
+        for line in ("- 글 순서: 외관 → 메뉴판 → 음료", "포스팅 구성은 자유가 아니에요", "소제목: 공방 소개 / 만들기 / 완성품", "소제목은 공방 소개, 만들기, 완성품으로 나눠 주세요",
+                     "아래 소제목을 그대로 써 주세요", "목차에 맞춰 써 주세요", "[목차]", "1. 소제목 구성", "외관부터 음료까지 순서대로 써 주세요"):
+            self.assertTrue(self.locked("모래언덕 공방 체험단", line), line)
+
+
 if __name__ == "__main__":
     unittest.main()

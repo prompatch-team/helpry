@@ -78,11 +78,12 @@ class InnerWords(unittest.TestCase):
         self.assertIn("reasons에 블로거가 모르는 안쪽 말 '쓰임 쪽'이 있어요", fix)
         self.assertEqual((out["reasons"][0]["text"], leaks(out, GUIDE)), ("매일 새로 무친 반찬", []))
 
-    def test_what_is_left_after_the_second_call_becomes_plain_text(self):
-        """다시 불러도 남으면 코드가 쉬운 말 틀로 바꿔요. "못 넘은 기준"으로는 보이지 않아요."""
+    def test_what_is_left_after_the_second_call_is_left_out(self):
+        """다시 불러도 남으면 코드가 그 항목을 빼요. 뻔한 말로 채우지 않아요 (2026-12-13 카티 결정). "못 넘은 기준"으로는 보이지 않아요."""
         person = {"who": "실속 쪽을 보는 사람", "situation": "끼니 말을 찾는", "when": "찾는 때에", "wants": "글 꼴이 맞는지", "alternative": "훑기 좋은 곳", "quote": ""}
         order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
-        bad = answer(readers=[person], reasons=[{"text": "쓰임 쪽이 좋은 반찬", "quote": ""}], order=order, title="시장 백반 맛집 훑기",
+        blank = {"who": "시장 구경 온 사람", "situation": "훑기 쪽을 찾는", "when": "주말 낮에", "wants": "혼자 먹기 편한지", "alternative": "분식집", "quote": ""}
+        bad = answer(readers=[person, blank], reasons=[{"text": "쓰임 쪽이 좋은 반찬", "quote": ""}, {"text": "매일 새로 무친 반찬", "quote": ""}], order=order, title="시장 백반 맛집 훑기",
                      more_titles=["시장 백반 맛집 글 꼴 정하기", "시장 백반 맛집은 훑기 쪽일까요?"], first_lines=["읽는 법을 정리했어요."],
                      cover_photo="위치 한 줄이 보이는 장면", to_check=["shape 정하기", "백반 가격"])
         for meet in ("visit", "ship", "online"):
@@ -90,7 +91,9 @@ class InnerWords(unittest.TestCase):
                 out = run(Fake({**bad, "meet": meet}))
             self.assertEqual(leaks(out, GUIDE), [], meet)
             self.assertIsNone(out["failed"])
-            self.assertTrue(out["readers"] and out["reasons"] and out["click"]["title"]["text"] and out["click"]["cover_photo"]["text"])
+            self.assertEqual([(r["who"], r["situation"]) for r in out["readers"]], [("시장 구경 온 사람", "")])      # 걸린 사람은 빼고, 꾸밈말만 걸렸으면 그 칸만 비워요
+            self.assertEqual([r["text"] for r in out["reasons"]], ["매일 새로 무친 반찬"])
+            self.assertEqual((out["click"]["title"]["text"], out["click"]["titles"], out["click"]["cover_photo"]["text"], out["click"]["cover_photo"]["note"]), (None, [], None, None))
             self.assertNotIn("shape 정하기", out["to_check"])
             self.assertIn("백반 가격", out["to_check"])
             self.assertIn("고를 이유를 보여 줘요", [o["why"] for o in out["read_to_end"]["order"]])      # 멀쩡한 줄은 그대로예요

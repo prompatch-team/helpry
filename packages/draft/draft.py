@@ -1127,8 +1127,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     asked_cons = asks_cons(conditions, guide or "")
     # 메모의 아쉬운 줄과 이어진 문장은 블로거의 말이에요 (넓게 봐요: 잘못 남아도 [예시]로 남을 뿐이에요)
     memo_cons = lambda s: from_memo(s) or bool(down_topics & {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)})
-    wanted =[c["params"].get("min") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("min"), int)]
-    photo_max = max(wanted) if wanted else PHOTO_LOOSE_MAX
+    photo_max = photo_range(conditions)[1]
     raw = data.get("blocks") if isinstance(data.get("blocks"), list) else []
     for b in raw:
         if not isinstance(b, dict) or b.get("kind") not in BLOCK_KINDS:
@@ -1354,7 +1353,7 @@ def count(draft: dict) -> dict:
 
 
 def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: str | None = None, product: str | None = None,
-               shots: list | None = None, title_locked: bool = False) -> dict:
+               shots: list | None = None, title_locked: bool = False, layout: list | None = None) -> dict:
     """셀 수 있는 가이드 항목은 코드가 채워요 (AI에게 맡기지 않아요. 셀 수 있는 건 코드로):
     협찬 문구를 맨 위에, 모자란 사진 자리, 꼭 넣을 문구, 태그 줄, 제목 키워드, 링크·동영상·지도 자리.
     글 문장은 만들지 않아요 (2026-12-10 카티 결정: 키워드·글자 수 틀 문장을 없앴어요)."""
@@ -1418,7 +1417,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
             blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
             del blocks[i]
     # 모자란 키워드 횟수는 코드가 틀 문장으로 채우지 않아요 (2026-12-10 카티 결정: 키워드를 몰아넣은 문단이 됐어요). 점검이 "고칠 것"으로 알려요
-    need_photos = max([p.get("min") for p in of("photo_count") if isinstance(p.get("min"), int)], default=0)
+    need_photos = photo_range(conditions, layout)[0]
     have = sum(1 for b in blocks if b["kind"] == "photo")
     for _ in range(have, need_photos):                # 가이드 장수까지 모자란 사진 자리: 사진에서 가장 먼 글 문단 뒤에 나눠 둬요 (2026-12-10. 전에는 끝에 몰았어요)
         blocks.insert(photo_spot(blocks, body_end(), tail()), {"kind": "photo", "text": "[사진]", "fixed": True, "parts": []})
@@ -1523,6 +1522,21 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
         maps = [b for b in blocks if b["kind"] == "map"]
         blocks[:] = [b for b in blocks if b["kind"] != "map"] + maps
     return count(draft)
+
+
+def photo_range(conditions: dict, layout: list | None = None) -> tuple[int, int]:
+    """사진 자리의 (아래, 위). "간판 사진 1장"처럼 대상이 붙은 장수는 전체 장수가 아니에요 (2026-12-13. 그 1장을 전체로 봐서 초안에 사진 자리가 하나뿐이었어요).
+    가이드에 전체 장수가 없으면 글 꼴(layout)이 잡은 장수만큼 둬요: 글 설계의 "찍을 사진"과 초안의 사진 자리가 같은 수가 되게요."""
+    rows = [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == "photo_count" and c.get("countable") is not False]
+    least = lambda p: p["min"] if isinstance(p.get("min"), int) and p["min"] > 0 else 0
+    whole = max((least(p) for p in rows if not p.get("subject")), default=0)
+    each = sum(least(p) for p in rows if p.get("subject"))
+    if whole:
+        return (max(whole, each),) * 2
+    most = min((p["max"] for p in rows if not p.get("subject") and isinstance(p.get("max"), int)), default=PHOTO_LOOSE_MAX)
+    high = max(min(most, PHOTO_LOOSE_MAX), each)
+    planned = sum(b["photos"] for b in layout or [] if isinstance(b, dict) and isinstance(b.get("photos"), int))
+    return max(each, min(planned, high)), high
 
 
 def photo_spot(blocks: list[dict], end: int, fallback: int) -> int:
@@ -2364,7 +2378,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
-    draft = fill_fixed(tidied, conditions, card, memo, product, reader.get("shots") if isinstance(reader, dict) else None, locked)
+    plan = reader if isinstance(reader, dict) else {}
+    draft = fill_fixed(tidied, conditions, card, memo, product, plan.get("shots"), locked,
+                       # 고칠 때는 지난 초안의 사진 자리 수 그대로
+                       [{"photos": sum(b.get("kind") == "photo" for b in previous.get("blocks") or [])}] if previous else plan.get("layout"))
     if rewriting and length_shrank(draft, previous, conditions, cut["chars"]):
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 글자 수가 줄었어요")      # 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
     if rewriting and keyword_short(draft, conditions) > keyword_short(previous, conditions):

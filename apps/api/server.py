@@ -151,7 +151,7 @@ DRAFT_RETRY = "초안을 만들지 못했어요. 잠시 뒤에 다시 해 주세
 # 독자 엔진과 PromReader (2026-12-05 카티 결정): 기본은 켜짐이에요. 배포 사이트에서 써 볼 수 있게요 (docs/plan/2026-12-04-reader-engine-v0.md).
 # 끄려면 PROMPATCH_READER=0이에요. 로컬과 배포가 같은 기본값이에요. 한도는 초안·추천 제목과 같은 값을 따로 세요
 READER_ENV = "PROMPATCH_READER"
-READER_RETRY = "추천을 받지 못했어요. 잠시 뒤에 다시 해 주세요"
+READER_RETRY = "글 설계를 받지 못했어요. 잠시 뒤에 다시 해 주세요"
 
 
 def reader_on() -> bool:
@@ -803,7 +803,7 @@ async def api_reader(request: Request):
         raise Problem(413, f"가이드가 너무 길어요. {AI_MAX_GUIDE:,}자까지 돼요.")
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
-        raise Problem(503, "지금은 추천을 받을 수 없어요.")
+        raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
     redo, again = req.pop("redo", None), again_job(req.pop("again", None), me)
     if redo and again:
         raise Problem(422, BROKEN)
@@ -853,10 +853,10 @@ def again_job(again, me: dict | None) -> dict | None:
         return None
     require_shape("reader-result", again["keep"], "앞 추천")
     if again["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
     facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
     if not any(ai_reader.usp_own.lines(v) for v in facts.values()):      # 대가를 부정하는 줄, 예시 문장, 빈칸뿐이에요
-        raise Problem(422, "추천에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
+        raise Problem(422, "글 설계에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
     n = me["n"] if me and me["role"] == "tester" else None
     return {"keep": again["keep"], "facts": facts, "liked": {(n, s, again.get("card")) for s in ("who", "why")}}
 
@@ -874,7 +874,7 @@ def redo_job(redo, me: dict | None) -> dict | None:
         raise Problem(422, "모르는 까닭이에요.")
     require_shape("reader-result", redo["keep"], "앞 추천")
     if redo["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
     key = (n, redo["stage"], redo["card"])
     with _redo_lock:
         if key in _liked:

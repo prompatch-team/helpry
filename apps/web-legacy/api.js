@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.step, Api.event, Api.health만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.event, Api.health만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -17,16 +17,13 @@ const Api = (() => {
   // readerSeen: 가이드 읽기나 점검 답을 한 번이라도 받았는지. 받았는데 표시가 없으면 서버가 꺼 둔 거예요 (모르는 것과 달라요)
   let readerOn = false, readerSeen = false;
   let readerNames = null;      // PromReader 이름표 (2026-12-06): 서버가 health 답에 같이 줘요. 저장된 추천에 지금 이름을 다시 붙일 때 써요 (results.js의 renamed)
-  // 시험 기간 이용 열쇠 (2026-12-05): 머리글로만 보내요 (주소에는 넣지 않아요). 서버가 열쇠를 거절하면 locked를 불러요
-  let key = '', locked = null;
-
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
-  // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요. payload가 null이면 아무것도 싣지 않은 GET이에요 (health만. 열쇠도 보내지 않아요)
+  // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요. payload가 null이면 아무것도 싣지 않은 GET이에요 (health만)
   async function post(path, payload, wait = 90000) {
     let res;
     try {
       res = await fetch(SERVER + '/api/' + path, {
-        ...(payload === null ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'X-PromPatch-Key': key } : {}) }, body: JSON.stringify(payload) }),
+        ...(payload === null ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
         credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(wait),
       });
     } catch (why) {
@@ -36,8 +33,7 @@ const Api = (() => {
     const data = await res.json().catch(() => ({}));
     // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
     // status: 화면이 "너무 자주"(429)를 알아보려고 실어요 (세부 항목 점검을 끌 때. 2026-12-04)
-    if (res.status === 403 && data.key === true && path !== 'key' && locked) locked();
-    if (!res.ok) throw Object.assign(new Error(data.error || '문제가 생겼어요. 새로 고친 뒤 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
+    if (!res.ok) throw Object.assign(new Error(data.error || '문제가 생겼어요. 새로 고친 뒤 다시 해 주세요.'), { status: res.status }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 
@@ -111,7 +107,7 @@ const Api = (() => {
     readerNames: () => readerNames,
     readerOff: () => readerSeen && !readerOn,      // 서버 답이 꺼져 있다고 알려 줬을 때만 참 (아직 답이 없으면 거짓)
     // 화면을 처음 열 때 한 번, 독자 엔진 스위치만 물어요 (2026-12-05 카티 결정). 다시 연 캠페인은 가이드를 다시 읽지 않아서 표시가 오지 않거든요.
-    // 글도 열쇠도 보내지 않고 AI도 부르지 않아요. 못 닿으면 모르는 채로 두고 알리지 않아요. 예시 모드에서는 묻지 않아요
+    // 글을 보내지 않고 AI도 부르지 않아요. 못 닿으면 모르는 채로 두고 알리지 않아요. 예시 모드에서는 묻지 않아요
     async health() {
       if (!live) return;
       try {
@@ -124,22 +120,6 @@ const Api = (() => {
     async reader(doc, request) {
       if (!live) throw new Error('체험용 예시에서는 글 설계를 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);
-    },
-
-    // 시험 기간 이용 열쇠: 이 열쇠로 서버에 물어요. 시험 기간이 아니면 { need: false }, 맞으면 { need: true, role }.
-    // 틀리면 Error(key: true)이고 앞의 열쇠로 돌아가요. 서버에 닿지 못한 것 같은 다른 실패에는 넣은 열쇠를 그대로 둬요 (둔 열쇠를 잃지 않게). 예시 모드에는 열쇠가 없어요
-    async useKey(k) {
-      if (!live) return { need: false };
-      const old = key;
-      key = k || '';
-      try { return await post('key', {}, 15000); } catch (why) { if (why.key) key = old; throw why; }
-    },
-    onLocked(fn) { locked = fn; },
-
-    // 단계별 확인 시험 (2026-12-05): 참가 열쇠로 동의한 블로거와 관리자 열쇠만. 단계·한 일만 보내요 (글은 보내지 않아요. 참가 번호는 서버가 열쇠로 알아요)
-    async step(payload) {
-      if (!live) throw new Error('체험용 예시에서는 보낼 수 없어요.');
-      return post('reader-step', payload, 15000);
     },
 
     // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요

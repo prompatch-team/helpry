@@ -875,7 +875,7 @@ class ReaderSwitch(unittest.TestCase):
     def test_on_off_and_unknown(self):
         on = self.health("return { ok: true, json: async () => ({ ok: true, reader: true }) };")
         self.assertEqual((on["on"], on["off"]), (True, False))
-        self.assertEqual(on["calls"], [["/api/health", "GET", False, "{}"]])        # 글도 열쇠도 보내지 않아요
+        self.assertEqual(on["calls"], [["/api/health", "GET", False, "{}"]])        # 글을 보내지 않아요
         off = self.health("return { ok: true, json: async () => ({ ok: true }) };")
         self.assertEqual((off["on"], off["off"]), (False, True))
         for broken in ("return { ok: false, json: async () => ({}) };", "throw new TypeError('닿지 못함');"):
@@ -1507,9 +1507,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
-        # 단계 단추는 서버가 다시 만들기로 받는 판일 때만 (2026-12-10: 서버가 0.3을 내는데 화면은 0.2만 봐서 단추가 안 보였어요)
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
-        self.assertIn("r.version !== READER_VERSION) return null;", read("results.js"))
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
@@ -1718,16 +1716,16 @@ class WebShell(unittest.TestCase):
         results, css = read("results.js"), read("style.css")
         helper = results[results.index("function modal("):results.index("const STATUS = {")]
         self.assertIn("dlg.showModal();", helper)
-        self.assertIn("dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });", helper)      # 열쇠 창만 Esc가 없어요
+        self.assertIn("dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });", helper)      # cancel이 없는 창만 Esc가 없어요
         self.assertIn("if (el && !document.querySelector('dialog.modal[open]')) el.focus({ preventScroll: true });", helper)
         self.assertIn("dlg.addEventListener('close', end);", helper)      # 연 단추로 초점을 돌려줘요
         self.assertNotIn("innerHTML", helper)
         self.assertIn("dialog.modal { width: min(480px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow: auto;", css)
         app = read("app.js")
-        self.assertEqual(len(re.findall(r"\bmodal\(\{ id: '(ask-ai|key-gate)'", app)), 2)      # 할 일 고르기는 창이 아니라 다음 화면이에요 (2026-12-05)
+        self.assertEqual(len(re.findall(r"\bmodal\(\{ id: 'ask-ai'", app)), 1)      # 할 일 고르기는 창이 아니라 다음 화면이에요 (2026-12-05)
         self.assertEqual(len(re.findall(r"modal\(\{ id: '(product-ask|ban-warn|ban-ok|ai-notice)'", read("draft.js"))), 4)
         self.assertNotIn("viewKey", app)
-        self.assertIn("return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',", app)
+        self.assertNotIn("key-gate", app)                              # 열쇠 창은 없어요 (2026-12-12)
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
         """"AI로 확인하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
@@ -1747,7 +1745,7 @@ class WebShell(unittest.TestCase):
         # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
         self.assertIn("const tooOften = why => !!why && why.status === 429;", app)
         self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `AI로 확인하기를 껐어요. ${why.message}`; }", app)
-        self.assertIn("{ status: res.status, key: data.key === true }", read("api.js"))
+        self.assertIn("{ status: res.status }", read("api.js"))
         self.assertIn('"AI로 확인하기"를 켜면', read("privacy.html"))
 
     def test_photo_count_is_asked_once_on_the_result_screen(self):

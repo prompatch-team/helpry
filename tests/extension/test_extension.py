@@ -241,6 +241,7 @@ HARNESS = r"""
     if ($('use-ai').checked) $('use-ai').click();
     $('check-go').click();
   };
+  const oldKeys = await during(chrome.storage.local.get(['pp.accessKey', 'pp.testerOk']));
   const KEY = 'pp.campaigns';
   const stored = async () => (await during(chrome.storage.local.get(KEY)))[KEY] || {};
   const rows = () => [...document.querySelectorAll('#vault-list [data-campaign]')];
@@ -301,7 +302,7 @@ HARNESS = r"""
   await pause();
   vault.dropped = { gone: !(await stored())[mine.id], campaign: S.campaign, guide: S.guide, view: S.view };
   await report({
-    before, ...first, paste, vault,
+    before, oldKeys, ...first, paste, vault,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
     privacy: document.getElementById('privacy-link').href, useAi: aiDefault, real, grabbed,
@@ -367,7 +368,7 @@ class InBrowser(unittest.TestCase):
             from starlette.routing import Mount, Route
             from packages.extractor import extract as ai_extract, judge as ai_judge
             from apps.api import server
-            from tests.api.test_server import fake_judge, fake_llm, keys_off, reader_faked, text
+            from tests.api.test_server import fake_judge, fake_llm, reader_faked, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r apps/api/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
@@ -382,7 +383,7 @@ class InBrowser(unittest.TestCase):
         ai_calls = fake_llm.calls
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
-                mock.patch.object(server, "limiters", server.new_limiters()), keys_off(), reader_faked():
+                mock.patch.object(server, "limiters", server.new_limiters()), reader_faked():
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
@@ -391,7 +392,9 @@ class InBrowser(unittest.TestCase):
             (out / "manifest.json").write_text(json.dumps({**manifest, "key": TEST_KEY}), encoding="utf-8")
             (out / "harness-data.js").write_text("const DATA = " + json.dumps(data, ensure_ascii=False) + ";", encoding="utf-8")
             (out / "harness.js").write_text(HARNESS, encoding="utf-8")
-            page = (out / "panel.html").read_text(encoding="utf-8")
+            # 시험 기간의 열쇠와 동의가 남은 기기예요 (2026-12-12): 패널을 열면 지워져요
+            (out / "seed.js").write_text("chrome.storage.local.set({ 'pp.accessKey': 'Ab3dEf7h', 'pp.testerOk': true });", encoding="utf-8")
+            page = (out / "panel.html").read_text(encoding="utf-8").replace("<script", '<script src="seed.js"></script><script', 1)
             (out / "panel.html").write_text(page.replace(
                 "</body>", '<script src="harness-data.js"></script><script src="harness.js"></script></body>'), encoding="utf-8")
             # 시험 화면이 결과를 보내는 주소 하나만 앞에 두고, 나머지는 진짜 서버가 그대로 받아요
@@ -419,6 +422,7 @@ class InBrowser(unittest.TestCase):
         self.assertIn("got", box, "확장 화면에서 시험 결과가 오지 않았어요 (확장을 못 불러왔거나 스크립트 오류): " + shown[-800:])
         got = box["got"]
         self.assertNotIn("harnessError", got, got.get("harnessError"))
+        self.assertEqual(got["oldKeys"], {})                        # 남은 열쇠와 동의는 이름까지 지워요
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertFalse(got["before"]["getExt"])                # 확장 패널 안에는 "확장 프로그램 받기"가 없어요 (웹 화면에만)
@@ -722,7 +726,7 @@ class InBrowserPhotos(unittest.TestCase):
             from starlette.routing import Mount, Route
             from packages.extractor import extract as ai_extract, judge as ai_judge, photos as ai_photos
             from apps.api import server
-            from tests.api.test_server import fake_judge, fake_llm, keys_off, reader_faked, text
+            from tests.api.test_server import fake_judge, fake_llm, reader_faked, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r apps/api/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
@@ -747,7 +751,7 @@ class InBrowserPhotos(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
-                mock.patch.object(ai_photos, "call_llm", fake_photos), mock.patch.object(server, "limiters", server.new_limiters()), keys_off(), \
+                mock.patch.object(ai_photos, "call_llm", fake_photos), mock.patch.object(server, "limiters", server.new_limiters()), \
                 mock.patch.object(server, "EXTRACT_PER_IP", 1000), reader_faked():
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))

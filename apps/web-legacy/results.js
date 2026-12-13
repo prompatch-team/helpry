@@ -24,7 +24,7 @@ const h = (tag, attrs = {}, ...kids) => {
 };
 const button = (label, cls, onclick, attrs = {}) => h('button', { type: 'button', class: cls, text: label, onclick, ...attrs });
 
-// 가운데 뜨는 확인 창 하나 (2026-12-05). 할 일 고르기, 세부 항목 점검 동의, 제품 이름, AI 금지 경고, 금지 아닌 캠페인 확인, 열쇠 입력이 같이 써요.
+// 가운데 뜨는 확인 창 하나 (2026-12-05). 할 일 고르기, 세부 항목 점검 동의, 제품 이름, AI 금지 경고, 금지 아닌 캠페인 확인이 같이 써요.
 // 브라우저의 <dialog>와 showModal()이라 배경이 어두워지고, Tab은 창 안에서만 돌고, Esc는 취소예요. Enter는 확인이에요.
 // 화면을 다시 그려도(#main을 바꿔도) 살아 있게 body에 붙여요. 한 번에 하나만 떠요. 닫히면 연 단추로 초점을 돌려줘요 (id로 다시 찾아요).
 // 글은 모두 h()의 text(textContent)로만 넣어요. 가이드 문장도 마찬가지예요.
@@ -347,7 +347,7 @@ function markedText(text, marks) {
   return out;
 }
 // id: 칸 이름의 앞머리, titles: 고를 제목들(없으면 제목 칸만), now: { text, marks } 지금 제목,
-// at: { change(text, marks, picked) 고르거나 고쳤을 때, copy(text, button, done), fresh(text) 다시 만든 카드의 "새로" 표시 (없어도 돼요) }
+// at: { change(text, marks, picked) 고르거나 고쳤을 때, copy(text, button, done), fresh(text) 다시 본 추천의 "새로" 표시 (없어도 돼요) }
 function titlePicker(id, titles, now, at) {
   let marks = now.marks || [];
   const input = h('input', { type: 'text', id: `${id}-text`, class: 'title-input', autocomplete: 'off', maxlength: '100', 'aria-describedby': `${id}-fix` });
@@ -428,83 +428,18 @@ function readerToCheck(r) {
   const list = ((r && r.to_check) || []).map(x => String(x).trim().replace(/[.!?。]+$/, '')).filter(x => x && !x.includes('○○'));
   return list.length ? { label: '가이드에 없는 정보', note: `${list.join(', ')}${eunNeun(list[list.length - 1])} 저희가 확인할 수 없어요. 직접 확인해 주세요` } : null;
 }
-// 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
-// 단추가 어느 칸 것인지 보이게 단계마다 네모 칸으로 두르고 머리에 엔진 번호와 이름을 붙여요. 단추는 칸 맨 아래예요 (2026-12-11 카티 결정).
-// 검색어는 코드가 정해서 칸도 번호도 단추도 없어요
-// 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. 까닭에는 글칸이 없어요 (글은 받지 않아요)
-// 까닭은 단계마다 3~4개예요 (2026-12-11 감자님: 다섯 개가 산만하고 "기타"를 눌러야 하나 고민됐어요). 서버(packages/reader/reader.py의 STAGE_REASONS)와 같은 코드·말이에요
-const STEP_OTHER = ['other', '딱 맞는 까닭이 없어요'];
-const STEP_ENGINES = { click: [1, '첫 화면'], type: [2, '독자 유형'], who: [3, '읽을 사람'], why: [4, '고를 이유'], order: [5, '끝까지 읽히는 글 차례'] };
-const STEP_REASONS = {
-  who: [['fit', '읽을 사람이 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
-  why: [['plain', '이유가 너무 뻔해요'], ['fit', '내 경험과 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
-  click: [['title', '제목이 아쉬워요'], ['preview', '미리보기가 아쉬워요'], ['guide', '가이드와 달라요'], STEP_OTHER],
-  order: [['awkward', '차례가 어색해요'], ['guide', '가이드와 달라요'], STEP_OTHER],
-  type: [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], STEP_OTHER],
-};
 // 다시 받은 추천 → 그 앞 추천 (2026-12-11 감자님: 무엇이 달라졌는지 보이게). 지난번과 다른 항목에 "새로"를 붙여요.
 // 화면을 다시 그려도 같은 추천이면 남고, 기기에는 저장하지 않아요 (보관함에서 다시 열면 없어요)
 const REDONE = new WeakMap();
 const NEW_TAG = () => [h('span', { class: 'tag changed new', text: '새로' }), ' '];
-// 서버(apps/api/server.py의 redo_job)가 다시 만들기로 받는 추천 판(packages/reader/reader.py의 VERSION)일 때만 단추를 그려요
-function stepBar(steps, stage, r, redraw) {
-  if (!steps || !steps.on() || r.version !== READER_VERSION) return null;
-  // 좋아요를 누른 단계는 단추 자리에 한 줄만 보여요. 다시 만들 수 없어요 (2026-12-11 카티 결정)
-  if (steps.liked(stage)) return h('div', { class: 'step-bar', 'data-step': stage }, h('small', { class: 'hint step-liked', text: '좋아요를 눌렀어요' }));
-  const msg = h('small', { class: 'hint step-msg' });
-  const like = button('좋아요', 'quiet', async e => {
-    const b = e.currentTarget;
-    b.disabled = true;
-    try { await steps.like(stage); redraw(r, b); } catch (err) { msg.textContent = err.message; b.disabled = false; }
-  }, { 'data-like': stage });
-  const left = steps.left(stage);
-  const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),
-    STEP_REASONS[stage].map(([key, text]) => button(text, 'quiet', async e => {
-      const el = e.currentTarget;
-      reasons.hidden = true;
-      msg.textContent = '다시 만들고 있어요';
-      try { const got = await steps.redo(stage, key); REDONE.set(got, r); redraw(got, el); } catch (err) { msg.textContent = err.message; }
-    }, { 'data-reason': key })));
-  const again = button(left === null ? '다시 만들기' : `다시 만들기 (남은 ${left}번)`, 'quiet', () => { reasons.hidden = !reasons.hidden; },
-    { 'data-redo': stage, disabled: left !== null && left <= 0 });
-  return h('div', { class: 'step-bar', 'data-step': stage }, like, again, reasons, msg);
-}
-function stepConsent(steps, redraw, r) {
-  if (!steps || !steps.asking()) return null;
-  const msg = h('small', { class: 'hint' });
-  return h('div', { class: 'step-consent', id: 'step-consent' },
-    h('p', { text: '단계별 확인 시험에 참여할까요?' }),
-    h('p', { class: 'hint', text: '카드마다 좋아요와 다시 만들기를 누를 수 있어요.' }),
-    h('p', { class: 'hint', text: '참가 번호, 단계, 누른 일, 고른 까닭, 시각만 남겨요.' }),
-    h('p', { class: 'hint', text: '이용 열쇠, 가이드, 글, AI가 쓴 글은 남기지 않아요.' }),
-    h('p', { class: 'hint', text: '다시 만들기를 누르면 가이드와 지금 추천이 AI로 가요.' }),
-    button('동의하고 참여해요', 'quiet', async e => {
-      const el = e.currentTarget;
-      try { await steps.join(); redraw(r, el); } catch (err) { msg.textContent = err.message; }
-    }, { id: 'step-join' }),
-    button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
-}
 // open: 초안 결과 화면이에요. 제목·미리보기·사진은 초안 안에 있어서 첫 화면과 찍을 사진을 빼요 (2026-12-13 카티 결정)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
-function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null) {
-  const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그려요
-    const card = el.closest('#reader-card');
-    card.replaceChildren(...tidy(readerResult(got, copy, steps, open, places, names, checkTitle)));
-  };
-  const bar = stage => stepBar(steps, stage, r, redraw);
-  // 단계 하나의 부분: 시험 중(단추가 있음)이면 네모 칸, 아니면 전과 같은 제목과 목록이에요
-  const part = (stage, heading, list) => {
-    const b = bar(stage);
-    if (!b) return list ? [heading, list] : null;
-    const [n, name] = STEP_ENGINES[stage];
-    return h('section', { class: 'step-box', 'data-box': stage, 'aria-label': `엔진 ${n} · ${name}` },
-      h('h3', { class: 'step-box-head', text: `엔진 ${n} · ${name}` }), list, b);
-  };
-  // 다시 만든 카드면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
-  const was = REDONE.get(r) || null, wasClick = (was && was.click) || {};
-  const before = { title: [wasClick.title && wasClick.title.text], titles: was ? titlesOf(was).map(t => t.text) : [],
-    cover_photo: [wasClick.cover_photo && wasClick.cover_photo.text], lines: ((wasClick.first_lines || {}).lines || []).map(x => x.text),
+function readerResult(r, copy, open = false, places = null, names = null, checkTitle = null) {
+  const part = (heading, list) => (list ? [heading, list] : null);
+  // 다시 본 추천이면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
+  const was = REDONE.get(r) || null;
+  const before = { titles: was ? titlesOf(was).map(t => t.text) : [],
     who: was ? was.readers.map(readerWho) : [], why: was ? was.reasons.map(x => x.text) : [] };
   const fresh = (text, list) => (was && !list.includes(text) ? NEW_TAG() : null);
   const freshLine = (text, list) => h('li', {}, fresh(text, list), text);
@@ -536,7 +471,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     }
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
-    return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), fresh(s.text, before[key] || []), text, ' ',
+    return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ',
       key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
@@ -546,7 +481,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     const lines = s.lines;
     if (!lines.length) return null;
     return h('li', { 'data-slot': 'first_lines' }, rec('first_lines'), h('strong', { text: `${name}:` }),
-      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, fresh(x.text, before.lines), x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text)),
+      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text)),
       button('복사하기', 'quiet', e => copy(previewCopy(lines), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
@@ -555,15 +490,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
   const slots = open ? [] : READER_SLOTS.map(slot).filter(Boolean), shots = open || !t ? [] : t.shots, order = orderLine(t, end);
   // 차례 (2026-12-13 카티 결정): 유형 → 읽을 사람 → 고를 이유 → 첫 화면 → 찍을 사진 → 글 차례. 접는 칸, 까닭, 검색어, 요약 문장은 없어요. 빈 칸은 그리지 않아요
   return [
-    stepConsent(steps, redraw, r),
-    t ? part('type', null, readerType(t)) : null,
-    part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' },
+    t ? readerType(t) : null,
+    part(h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' },
       r.readers.map((x, i) => h('li', {}, fresh(readerWho(x), before.who), h('strong', { text: i ? '함께 읽을 사람: ' : '가장 많이 읽을 사람: ' }), readerWho(x)))) : null),
-    part('why', h('h3', { text: '고를 이유' }), r.reasons.length ? h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why))) : null),
-    open ? null : part('click', h('h3', { text: '첫 화면' }), slots.length ? h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
+    part(h('h3', { text: '고를 이유' }), r.reasons.length ? h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why))) : null),
+    open ? null : part(h('h3', { text: '첫 화면' }), slots.length ? h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
       slots) : null),
     shots.length ? [h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, shots.map(x => h('li', { text: `${x.scene} ${x.count}장` })))] : null,
-    part('order', h('h3', { text: '글 차례' }), order),
+    part(h('h3', { text: '글 차례' }), order),
   ];
 }
 function readerCard(onReader) {
@@ -571,7 +505,7 @@ function readerCard(onReader) {
   const done = onReader.got();
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
-  if (done) { box.append(...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle))); return box; }
+  if (done) { box.append(...tidy(readerResult(done, onReader.copy, onReader.open, places(), names(), onReader.checkTitle))); return box; }
   // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
   const at = onReader.state ? onReader.state() : null;
   if (!at) return null;

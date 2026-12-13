@@ -5,7 +5,7 @@ info:
   description: >-
     서버(apps/api/server.py)의 주소 목록이에요. 경로와 메서드가 서버 코드와 같은지는 tests/api/test_openapi.py가 봐요.
     요청·응답 형식은 packages/contracts/의 스키마를 그대로 가리켜요.
-    보내는 값은 모두 application/json이에요. 시험 기간에는 점검·AI 주소가 X-PromPatch-Key 머리글의 열쇠를 봐요.
+    보내는 값은 모두 application/json이에요.
     오류는 어느 주소나 {"error": "화면에 보여 줄 말"} 꼴이에요.
 paths:
   /api/health:
@@ -165,46 +165,6 @@ paths:
           content:
             application/json:
               schema: {$ref: "../../packages/contracts/photo-result.schema.json"}
-        default: {$ref: "#/components/responses/Problem"}
-  /api/key:
-    post:
-      summary: 시험 기간인지와, 머리글에 넣은 이용 열쇠가 맞는지
-      responses:
-        "200":
-          description: 열쇠가 필요한지와 열쇠 종류
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [need]
-                properties:
-                  need: {type: boolean}
-                  role: {type: string}
-        default: {$ref: "#/components/responses/Problem"}
-  /api/reader-step:
-    post:
-      summary: 단계별 확인 시험의 동의와 좋아요 남기기
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action]
-              properties:
-                action: {enum: [join, like]}
-                stage: {type: string, description: like일 때만 보내요}
-              additionalProperties: false
-      responses:
-        "200":
-          description: 남겼는지
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [saved]
-                properties:
-                  saved: {type: boolean}
         default: {$ref: "#/components/responses/Problem"}
   /api/event:
     post:

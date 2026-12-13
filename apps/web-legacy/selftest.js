@@ -282,8 +282,8 @@
       && at('reader-title-pick-0').checked && !seen() && sent('/api/title-check') === 0);
     const res = S.res, checked = sent('/api/check');
     at('reader-title-pick-1').click();
-    ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => !!seen())
-      && seen() === '고칠 것이 없어요.' && sent('/api/title-check') === 1
+    ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => sent('/api/title-check') === 1)
+      && !seen()
       && at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched() && S.res === res && sent('/api/check') === checked);
     type(at('reader-title-text'), '모래알 좌석 후기');
     at('reader-title-text').dispatchEvent(new Event('change', { bubbles: true }));
@@ -325,8 +325,9 @@
     // 골라 둔 캠페인은 그대로예요. 초안과 글 설계는 지어낸 실패로 바꿔서 AI로 가지 않아요
     {
       const picked = S.campaign, before = JSON.stringify(PromPatchVault.get(picked) || null);
-      const realDraft = Api.draft, realReader = Api.reader;
+      const realDraft = Api.draft, realReader = Api.reader, realExtract = Api.extract;
       let sentDoc = null;
+      Api.extract = async (...a) => { const d = await realExtract(...a); if (d) d.doc.suggested_chars = 1800; return d; };      // 가이드를 읽을 때 정한 글 길이
       Api.draft = async doc => { sentDoc = doc; throw new Error('지어낸 실패'); };
       Api.reader = async () => { throw new Error('지어낸 실패'); };
       Draft.forget();
@@ -346,7 +347,9 @@
       const now = S.campaign && PromPatchVault.get(S.campaign);
       ok('빠른 초안 칸에서 가이드를 고쳐 만들면 골라 둔 캠페인은 그대로이고, 고친 가이드의 캠페인으로 만듦', box && !!picked && !!sentDoc
         && JSON.stringify(PromPatchVault.get(picked)) === before && S.campaign !== picked && !!now && now.guide === two.guide.replace(/\r\n?/g, '\n'));
+      ok('가이드를 읽으면서 정한 글 길이가 초안 요청까지 그대로 감', !!sentDoc && sentDoc.suggested_chars === 1800);
       Api.draft = realDraft;
+      Api.extract = realExtract;
       Api.reader = realReader;
     }
     const local = location.origin;
@@ -551,7 +554,7 @@
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
       ok('처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음. 한 번 지난 확인 창은 다시 묻지 않음',
-        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.8' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.9' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && !('size' in sent) && !$('draft-size') && !$('draft-grow')      // 글 길이는 가이드를 읽을 때 정해요 (2026-12-13)
         && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-memo'));
       await toInput();

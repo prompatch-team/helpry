@@ -1572,6 +1572,37 @@ class Quality1210q(unittest.TestCase):
         self.assertGreater(draft.progress(made, result)["chars_short"], 0)
         self.assertIn(("항목 n", "missing"), [(x["label"], x["status"]) for x in draft.left(result, made, doc)])
 
+    def test_the_request_carries_guide_lines_only_for_items_code_cannot_count(self):
+        """셀 수 없는 항목은 가이드 문장째로 초안 요청에 실어요 (2026-12-13 카티 결정). 사진·배너·코드가 만든 알림은 아니에요."""
+        ask = lambda i, text, **more: {"id": i, "type": "judgment", "label": "이름", "countable": False, "guide_quote": {"text": text, "start": 0, "end": len(text)},
+                                       **more, "params": {"question": "물음", **more.get("params", {})}}
+        doc = {**DOC, "conditions": [ask("a", "뚜껑은 따로 빼서 씻는 방법을 설명해 주세요."), ask("b", "밝은 느낌의 사진을 올려 주세요.", params={"about": "photo"}),
+                                     ask("c", "코드가 읽은 줄이에요.", source="rule"),
+                                     {**ask("d", "다른 가게와 비교하는 내용은 빼 주세요."), "type": "banned_terms", "params": {"terms": [], "category": "비교"}}]}
+        self.assertEqual([x.get("guide_line") for x in draft.brief(doc, quotes=True)],
+                         ["뚜껑은 따로 빼서 씻는 방법을 설명해 주세요.", None, None, "다른 가게와 비교하는 내용은 빼 주세요."])
+        self.assertNotIn("guide_line", json.dumps(draft.brief(doc)))       # 코드가 아는 사실을 볼 때는 전처럼 이름과 값만이에요
+        self.assertIn("뚜껑은 따로 빼서", draft.build_request(doc, None)["messages"][0]["content"])
+
+    def test_items_written_into_the_draft_leave_the_check_list(self):
+        """가이드가 넣으라고 해서 초안에 담은 항목만 "직접 확인할 것"에서 빼요. 뜻이 반대이거나, [예시]로만 있거나, 숫자가 다르거나, 하나만 담았으면 남겨요."""
+        def left(quote, *texts, kind="judgment"):
+            doc = {**DOC, "conditions": [{"id": "x", "type": kind, "label": "항목", "countable": False, "params": {"question": "물음"},
+                                          "guide_quote": {"text": quote, "start": 0, "end": len(quote)}}]}
+            made = {"title": "제목", "blocks": [{"kind": "text", "text": " ".join(texts), "parts": [{"text": t, "from": ["guide"]} for t in texts]}]}
+            row = {"condition_id": "x", "label": "항목", "status": "hold", "group": "look", "note": "직접 확인해 주세요"}
+            return "항목" in [r["label"] for r in draft.left({"results": [row], "principles": []}, made, doc)]
+        parcel, lid = "완성품은 4주 뒤 택배로 받는다는 안내를 넣어 주세요.", "반찬통이 전자레인지에 들어간다는 점을 알려 주세요."
+        self.assertFalse(left(parcel, "완성품은 4주 뒤에 택배로 받아요."))
+        self.assertFalse(left(lid, "반찬통은 전자레인지에 넣을 수 있어요."))
+        self.assertTrue(left(parcel, "완성품은 2주 뒤에 택배로 받아요."))                         # 숫자가 달라요
+        self.assertTrue(left(parcel, "[예시] 완성품은 4주 뒤에 택배로 받았어요."))                # 블로거가 바꿔 쓸 문장이에요
+        self.assertTrue(left(lid, "반찬통은 전자레인지에 넣을 수 없어요."))                       # 뜻이 반대예요
+        self.assertTrue(left("밥통은 전자레인지에 넣을 수 없으니 잘못 적지 않게 주의해 주세요.", "반찬통은 전자레인지에 넣을 수 있어요."))
+        self.assertTrue(left("주차장과 놀이방 안내를 넣어 주세요.", "주차장은 건물 뒤에 있어요."))      # 둘 가운데 하나만 담았어요
+        self.assertTrue(left("따뜻한 밥이 오래 가는 점을 중심으로 써 주세요.", "따뜻한 밥이 오래 가요."))   # 얼마나 썼는지는 낱말로 못 봐요
+        self.assertTrue(left("체험 요금은 적지 말아 주세요.", "체험 요금은 현장에서 확인해요.", kind="banned_terms"))
+
     def test_the_request_sets_a_length_goal_per_paragraph_and_room_to_write_it(self):
         """AI가 가이드 글자 수만큼 쓰게: 넘겨 쓸 글자 수와 문단마다 쓸 어림을 코드가 셈해 보내요. max_tokens도 그만큼 넉넉하게."""
         doc = lambda n: {"version": "0.4", "conditions": [cond("n", "length", min=n, count_spaces=False)]}
@@ -1909,6 +1940,19 @@ class Quality1210q(unittest.TestCase):
         body = " ".join(b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
         self.assertLess(body.index("입구는 골목 안쪽이에요."), body.index("주문은 키오스크로 해요."))
         self.assertEqual(draft.last_moved, 2)
+        self.assertFalse(any("part" in b for b in made["blocks"]))
+
+    def test_refining_keeps_the_paragraph_order(self):
+        """메모로 다듬을 때는 문단을 옮기지 않아요: 다듬는 요청에는 글 꼴을 싣지 않아서, AI가 적은 칸 이름을 믿지 않아요. 칸 이름은 결과에서 지워요."""
+        doc = {"version": "0.4", "conditions": []}
+        reader = {"who": "처음 가는 사람", "layout": [{"part": "입구"}, {"part": "주문"}]}
+        texts = ["주문은 키오스크로 했어요.", "입구는 골목 안쪽이었어요."]
+        previous = {"title": "달빛역 국밥", "blocks": [{"kind": "text", "text": f"[예시] {t}", "parts": [{"text": f"[예시] {t}", "from": ["example"], "example": True}]} for t in texts]}
+        back = {"title": "달빛역 국밥", "blocks": [{**block("text", part(t, "example")), "part": p} for t, p in zip(texts, ("주문", "입구"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            made = draft.make(doc, None, previous=previous, memo="국물이 진했음", reader=reader)
+        body = " ".join(b["text"] for b in made["blocks"])
+        self.assertLess(body.index(texts[0]), body.index(texts[1]))
         self.assertFalse(any("part" in b for b in made["blocks"]))
 
     def test_the_goal_is_ten_percent_over_the_guide_without_spaces(self):

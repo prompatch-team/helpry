@@ -418,6 +418,47 @@ def blank_notes(conditions: dict | None) -> list[dict]:
 PICK = {"any": "하나를 골라 그 하나만 써", "sum": "여러 개를 합쳐서 세", "each": "하나하나 모두 써", "both": "모두 써"}
 
 
+# 셀 수 없는 가이드 항목을 초안에 담기 (2026-12-13 카티 결정: 가이드가 넣으라고 한 내용은 초안에 반영하고, 확인 못 하는 것만 알려요)
+# ponytail: 낱말로만 봐요 (우리 기준). 다른 말로 풀어 쓴 문장은 못 찾아서 "직접 확인할 것"에 남아요 (안전한 쪽). 자주 남으면 비슷한말 표를 더해요
+AVOID = re.compile(r"않|없|말아|말고|마세요|마시|금지|빼\s*(?:주|고)|제외|주의|삼가|자제|지양|불가|안\s*[돼되됩]|못\s*[하해]|잘못")
+DEGREE = re.compile(r"중심|위주|자세|상세|강조|최대한|충분")      # 얼마나 썼는지는 낱말로 볼 수 없어요
+LISTED = re.compile(r"[,·/&]|하고\s|그리고|및|[가-힣](?:와|과)\s")        # 둘 넘게 늘어놓은 요청은 낱말이 모두 있어야 해요
+ASK_STOP = {"점을", "점이", "점도", "점은", "소개", "안내", "설명", "알려", "언급", "포함", "작성", "내용", "사항", "모습", "방법", "본문", "블로", "포스", "리뷰",
+            "후기", "주세", "부탁", "드려", "드립", "바랍", "넣어", "적어", "담아", "써주", "해주", "필수", "반드", "관련", "대한", "대해", "한다", "있다", "된다"}
+
+
+def has_line(c: dict) -> bool:
+    """AI에 가이드 문장째로 보낼 항목: 글에 무엇을 쓰고 쓰지 말라는, 셀 수 없는 항목이에요. 사진·배너·벌칙 항목과 코드가 만든 알림은 아니에요."""
+    if c.get("type") == "banned_terms":
+        return c.get("countable") is False
+    p = c.get("params") or {}
+    return extract.ai_judgment({**c, "params": p}) and not (p.get("about") or p.get("banner") or extract.is_penalty(c))
+
+
+# 넣으라는지 쓰지 말라는지는 코드가 가르지 않고 문장째로 줘요 ("틴트 없이도 예쁜 점을 써 주세요"처럼 넣으라는 문장에도 부정하는 말이 있어요)
+LINE_HOW = ("guide_line을 그대로 지켜. 넣으라는 내용은 본문에 네 말로 꼭 넣어: 사실이면 예시가 아니라 from에 guide를 적은 정보 문장으로 한 번 쓰고, 느낌이나 경험이면 예시 문장으로 써. "
+            "쓰지 말라는 내용은 제목과 본문 어디에도 쓰지 마")
+
+
+def reflected(conditions: dict, draft: dict) -> set[str]:
+    """초안 본문에 담긴 셀 수 없는 항목의 id ("직접 확인할 것"에서 빼요. 2026-12-13 카티 결정). 판정은 그대로 판단 보류예요: 여기서 지킴을 만들지 않아요.
+    AI 말이 아니라 코드가 봐요: 넣으라고 한 항목의 가이드 문장에서 내용 낱말을 골라, [예시]가 아닌 한 문장에 하나 빼고 다 (늘어놓은 요청이면 모두) 있을 때만이에요.
+    숫자는 모두 같아야 해요. [예시]로만 담긴 항목과 쓰지 말라는 항목, 얼마나 썼는지를 보는 항목("중심으로")은 블로거가 볼 일이라 남겨요."""
+    words = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s) if w[:2] not in ASK_STOP | MEMO_STOP}
+    texts = [p["text"] for b in draft.get("blocks") or [] for p in b.get("parts") or []]
+    said = [(words(t), set(re.findall(r"\d+", t))) for t in texts if EXAMPLE_MARK not in t and BLANK_MARK not in t and not AVOID.search(t)]
+    out = set()
+    for c in conditions.get("conditions") or []:
+        quote = (c.get("guide_quote") or {}).get("text") or ""
+        if c.get("type") != "judgment" or not has_line(c) or AVOID.search(quote) or DEGREE.search(quote):
+            continue
+        want, numbers = words(quote), set(re.findall(r"\d+", quote))
+        miss = 0 if len(want) < 3 or LISTED.search(quote) else 1
+        if len(want) >= 2 and any(len(want - got) <= miss and numbers <= seen for got, seen in said):
+            out.add(c["id"])
+    return out
+
+
 def how(c: dict) -> str | None:
     """이 항목을 지키는 법 한 줄 (키워드·태그의 pick을 말로). 없으면 None."""
     p = c.get("params") or {}
@@ -428,8 +469,10 @@ def how(c: dict) -> str | None:
     return None
 
 
-def brief(conditions: dict) -> list[dict]:
-    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 가이드 문장과 위치는 보내지 않아요. 협찬 문구는 코드가 넣어서 보내지 않아요.
+def brief(conditions: dict, quotes: bool = False) -> list[dict]:
+    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 협찬 문구는 코드가 넣어서 보내지 않아요.
+    quotes: 셀 수 없는 항목은 가이드 문장(guide_line)도 실어요 (2026-12-13. 이름만으로는 무엇을 쓸지 몰라서요). AI에 보낼 때만 켜요:
+    코드가 이 목록을 "가이드에 있는 사실"로도 쓰는데, 거기에는 지금처럼 이름과 값만 봐요.
     AI 금지 항목("AI로 쓴 글이 아닐 것" 등)도 보내지 않아요 (2026-12-04 밤 카티 결정: 경고를 본 뒤 만드는 초안·추천 제목이라 AI가 지킬 항목이 아니에요.
     점검은 그대로 이 항목을 봐요). 알아보는 규칙은 packages/extractor/extract.py의 named_ban 한 곳이에요."""
     out = []
@@ -440,6 +483,8 @@ def brief(conditions: dict) -> list[dict]:
         item = {"id": c.get("id"), "type": c.get("type"), "label": c.get("label"), "params": params}
         if how(c):
             item["how"] = how(c)
+        if quotes and has_line(c):
+            item.update(how=LINE_HOW, guide_line=c["guide_quote"]["text"])
         out.append(item)
     return out
 
@@ -920,7 +965,7 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     guide_text: 가이드 글. 가이드 글 전체는 AI로 보내지 않아요: 가이드가 제목을 정했는지 보고, 코드가 찾은 가게 정보 줄만 보내요 (2026-12-11)."""
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
     locked = title_fixed_by_guide(conditions, guide_text)
-    parts = [f"<conditions>\n{dump(brief(conditions))}\n</conditions>",
+    parts = [f"<conditions>\n{dump(brief(conditions, quotes=True))}\n</conditions>",
              f"<style_card>\n{as_data(describe(card))}\n</style_card>"]
     if product and product.strip():                     # 블로거가 확인한 제품·가게 이름 (#142). 이 이름만 써요
         parts.append(f"<product>\n{as_data(product.strip())}\n</product>")
@@ -2326,9 +2371,11 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
          product: str | None = None, guide_text: str | None = None) -> list[dict]:
     """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
-    group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요."""
+    group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요.
+    가이드가 넣으라고 해서 초안에 담은 항목(reflected)은 빼요. 블로거의 글을 점검할 때는 지금처럼 보여 줘요."""
+    done = reflected(conditions, draft) if draft and conditions else set()
     out = [{"label": r["label"], "status": r["status"], "group": r["group"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
-           for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
+           for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold") and r.get("condition_id") not in done]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
     more = (extra_notes(draft, conditions, memo, card, product, guide_text) + memo_cons_notes(draft, conditions, memo, guide_text)
@@ -2450,7 +2497,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         keep_scenes(data, previous)
     cut = {"blocks": 0, "chars": 0}
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, cut)
-    last_moved = follow_layout(tidied, reader)          # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
+    last_moved = follow_layout(tidied, None if rewriting else reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요. 다듬을 때는 글 꼴을 보내지 않아서 옮기지 않아요
     if rewriting:
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
@@ -2542,7 +2589,7 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
                  guide_text: str | None = None, model: str | None = None, need: list[tuple[str, int]] | None = None) -> dict:
     """이어 쓰기 요청: 처음 초안 요청의 자료(조건·말투·제품 이름·가게 정보·메모)와 지금 초안의 본문(코드가 넣은 줄은 빼요)."""
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
-    parts = [f"<conditions>\n{dump(brief(conditions))}\n</conditions>", f"<style_card>\n{as_data(describe(card))}\n</style_card>"]
+    parts = [f"<conditions>\n{dump(brief(conditions, quotes=True))}\n</conditions>", f"<style_card>\n{as_data(describe(card))}\n</style_card>"]
     if product and product.strip():
         parts.append(f"<product>\n{as_data(product.strip())}\n</product>")
     found = facts.guide_facts(guide_text)

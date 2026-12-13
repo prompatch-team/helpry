@@ -289,15 +289,17 @@ class Rules(unittest.TestCase):
         self.assertFalse("set_cookie" in server)
         self.assertIn('id="draft-note"', page)                                           # 초안 표시가 아직 붙어 있어요
         self.assertIn("법률 검토 전 초안", page)
-        self.assertEqual(page.count("[미정]"), 3)                                         # 문의처, 서버 위치 (+ 맨 위 안내)
+        self.assertEqual(page.count("[미정]"), 2)                                         # 문의처 (+ 맨 위 안내)
         self.assertIn("30일", page)                                                      # 서버 기록
         self.assertIn("6개월", page)                                                     # 피드백 기록
+        shown = re.sub(r'"[^"]*"|<[^>]+>', "", page[page.index("<main"):])                # 화면 글자를 따온 것 빼고는 합니다체예요 (2026-12-13 카티 결정)
+        self.assertEqual(re.findall(r"[^\s]*요[.\s]", shown), [])
         self.assertIn("FEEDBACK_KEEP_DAYS = 183", server)
         # AI 서비스 항목: 가이드는 보내고 원고는 보내지 않는다고 적혀 있고, Anthropic 쪽 숫자를 지어 적지 않아요
-        ai = page[page.index('<h2 id="ai">'):page.index("<h2>저장하는 것")]
-        self.assertIn("가이드 글은 조건을 뽑기 위해 미국 회사 Anthropic의 API", ai)
+        ai = page[page.index('<h2 id="ai">'):page.index("<h2>이 기기에 저장하는 것")]
+        self.assertIn("가이드 글은 가이드 항목을 읽기 위해 미국 회사 Anthropic의 API", ai)
         # 원고 글은 블로거가 켰을 때만 AI로 가요: 화면은 S.ai가 켜졌을 때만 Api.judge를 불러요
-        self.assertIn("켰을 때만 전송돼요", ai)
+        self.assertIn("켰을 때만 전송됩니다", ai)
         app = read("app.js")
         self.assertEqual(app.count("Api.judge("), 1)
         self.assertLess(app.index("if (!S.ai || Api.mock"), app.index("Api.judge("))
@@ -760,9 +762,9 @@ class PhotoCheck(unittest.TestCase):
 
     def test_privacy_page_says_what_the_photo_check_does(self):
         page = read("privacy.html")
-        for line in ("AI 확인을 끄면 개수와 글 안의 위치만 세요.", "처음에는 켜져 있고, 끄고 점검하면 찍지 않아요.", "원하지 않으면 점검하기를 누를 때 묻는 칸에서 끄면 돼요.",
-                     "사진에 사람 얼굴이나 차 번호가 찍혀 있으면 그것도 함께 넘어가요.", "AI에는 사람이 누구인지 묻지 않고, 얼굴이 보이는지만 물어요.",
-                     "사진 수, 오류의 종류, AI 사용량(토큰 수), 걸린 시간만 남아요.", "사진 확인 때만 화면을 위아래로 움직였다가 제자리로 되돌려요."):
+        for line in ("AI 확인을 끄면 개수와 글 안의 위치만 셉니다.", "처음에는 켜져 있고, 끄고 점검하면 찍지 않습니다.", "원하지 않으면 점검하기를 누를 때 묻는 칸에서 끌 수 있습니다.",
+                     "사진에 사람 얼굴이나 차 번호가 찍혀 있으면 그것도 함께 전송됩니다.", "AI에는 사람이 누구인지 묻지 않고, 얼굴이 보이는지만 묻습니다.",
+                     "사진 수, 오류의 종류, AI 사용량(토큰 수), 걸린 시간만 남습니다.", "사진을 확인할 때만 스크롤하고, 끝나면 원래 위치로 돌아옵니다."):
             self.assertIn(line, page, line)
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         photos = server[server.index("async def api_photos"):server.index('@app.post("/api/timing")')]
@@ -928,9 +930,9 @@ class GuideTextInTheRequest(unittest.TestCase):
 
     def test_privacy_page_says_so(self):
         page = read("privacy.html")
-        self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 써요", page)
-        self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
-        self.assertIn("AI 말투 초안을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
+        self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 씁니다", page)
+        self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 AI 없이 우리 서버의 코드가 합니다", page)
+        self.assertIn("AI 말투 초안을 만들 때도 가이드를 우리 서버로 같이 보냅니다.", page)
         self.assertNotIn("초안을 만들 때만 우리 서버의 코드가 가이드에서 찾은 가게 정보 줄", page)      # PRIVACY.md에 맞춰 뺐어요 (2026-12-11 카티 결정)
 
     def test_schema_allows_it_and_keeps_it_optional(self):
@@ -1223,13 +1225,65 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("통과", read("draft.js"))
         self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]
-        self.assertEqual(request, {"version": "0.8", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
+        self.assertEqual(request, {"version": "0.9", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
         try:
             from jsonschema import Draft202012Validator
         except ImportError:
             self.skipTest("jsonschema가 없어요")
         schema = json.loads((ROOT / "packages/contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
+
+    def test_the_biggest_reader_result_fits_the_draft_request(self):
+        """화면은 추천 결과(reader-result)를 초안 요청(draft-request의 reader)에 그대로 실어요. 두 형식의 크기 제한이 어긋나면 서버가 초안을 거절해요
+        (2026-12-13: 글 차례가 한쪽만 16칸이 돼서 초안이 늘 실패했어요). 제한까지 꽉 찬 추천을 진짜 화면 코드에 넣어 보고, 칸마다 제한이 같은지도 봐요."""
+        try:
+            from jsonschema import Draft202012Validator
+        except ImportError:
+            self.skipTest("jsonschema가 없어요")
+        load = lambda name: json.loads((ROOT / "packages/contracts" / f"{name}.schema.json").read_text(encoding="utf-8"))
+        result, request = load("reader-result"), load("draft-request")
+        real = lambda s: result["$defs"][s["$ref"].split("/")[-1]] if "$ref" in s else s
+
+        def full(s):                                    # 형식이 허락하는 가장 큰 값
+            s = real(s)
+            kind = s["type"][0] if isinstance(s.get("type"), list) else s.get("type")
+            if "enum" in s:
+                return s["enum"][-1]
+            if kind == "object":
+                return {k: full(v) for k, v in s["properties"].items()}
+            if kind == "array":
+                return [full(s["items"]) for _ in range(s["maxItems"])]
+            return {"integer": s.get("maximum", 1), "boolean": False}.get(kind, "ABCD" if "pattern" in s else "가" * s.get("maxLength", 5))
+        big = full(result)
+        self.assertEqual(list(Draft202012Validator(result).iter_errors(big)), [])
+        app = read("app.js")
+        source = app[app.index("function readerForDraft() {"):app.index('// "자리 보기"')]
+        sent = run_js(["analyze.js", "results.js"], "(() => { const S = { reader: { guide: 'g', result: " + json.dumps(big, ensure_ascii=False)
+                      + " } }, readerGuide = () => 'g', Api = { readerNames: () => null };\n" + source + "\nreturn readerForDraft(); })()")
+        told = request["properties"]["reader"]
+        self.assertEqual(set(sent), set(told["properties"]))                   # 모든 칸이 실렸어요 (새 칸을 더하면 아래 표에도 더해요)
+        errors = Draft202012Validator(request).iter_errors({"version": "0.9", "style_card": None, "reader": sent})
+        self.assertEqual(["/".join(map(str, e.path)) for e in errors], [])
+
+        r = result["properties"]
+        person, read_as, click = r["readers"]["items"]["properties"], r["promreader"]["properties"], r["click"]["properties"]
+        same = {"who": person["who"], "situation": person["situation"], "reasons": (r["reasons"], "text"), "order": (r["read_to_end"]["properties"]["order"], "part"),
+                "title": real(click["title"])["properties"]["text"], "first_lines": (click["first_lines"]["properties"]["lines"], "text"),
+                "type": {"properties": read_as}, "layout": read_as["layout"], "photos": read_as["size"]["properties"]["photos"], "shots": read_as["shots"]}
+        self.assertEqual(set(same), set(told["properties"]))
+
+        def limits(s):
+            return {k: s.get(k) for k in ("maxItems", "maxLength", "minimum", "maximum", "pattern")}
+
+        def compare(ours, theirs, where):
+            theirs, pick = theirs if isinstance(theirs, tuple) else (theirs, None)      # pick: 목록의 물건에서 글자 하나만 실어요
+            self.assertEqual(limits(ours), limits(theirs), where)
+            if "items" in ours:
+                compare(ours["items"], theirs["items"]["properties"][pick] if pick else theirs["items"], where + "[]")
+            for k, v in ours.get("properties", {}).items():
+                compare(v, theirs["properties"][k], f"{where}.{k}")
+        for k, v in told["properties"].items():
+            compare(v, same[k], k)
 
     def test_promreader_strip_names_and_faces(self):
         """PromReader 띠 (2026-12-06 카티 결정): 저장된 옛 추천에는 서버가 준 이름표로 글자·이름을 다시 붙여요 (AI를 부르지 않아요).
@@ -1477,12 +1531,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("VOICES_KEY = 'pp.voices'", code)
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
-        for line in ("카드를 만들려고 따로 보내는 것은 없어요.", "내 글이 아니면 지워 주세요.",
-                     "마지막으로 만든 초안과 그 아래에 적은 경험 메모는 그 캠페인과 같이 이 기기 안에만 둬요.",
-                     "캠페인을 지우면 같이 지워지고, 마감일이 14일 지나 캠페인이 지워질 때도 같이 지워져요. 우리 서버에는 저장하지 않아요.",
-                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면',
-                     "다른 사람의 글 화면에서는 버튼이 꺼져 있어요. 이렇게 읽은 글은 이 기기 밖으로 나가지 않아요.",
-                     "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 숫자)도 그 캠페인과 같이 두고 같이 지워요."):
+        for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
+                     "마지막으로 만든 초안과 그 아래에 적은 경험 메모, 웹에서",
+                     "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 초안과 메모도 함께 지워집니다.",
+                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.", '크롬 확장에서 "파일로 내보내기"를 누르면',
+                     "다른 사람의 글 화면에서는 버튼이 꺼져 있습니다. 이렇게 읽은 글은 이 기기 밖으로 나가지 않습니다.",
+                     "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 값)을 카드나 캠페인과 같이 두고 같이 지웁니다."):
             self.assertIn(line, page, line)
 
 

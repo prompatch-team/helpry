@@ -2399,6 +2399,22 @@ class Quality1210q(unittest.TestCase):
                                                              "콜키지 20,000원, 세트 2만 5천 원이에요. 커피는 4,500원이에요.", "협찬 2만원"])   # 코드가 넣은 줄은 그대로
         self.assertEqual(draft.same_price({"blocks": [t("커피 4500원", "커피는 4,500원이에요.")]}), 1)      # 자료가 없으면 처음 나온 표기로
 
+    def test_a_price_range_is_left_as_written(self):
+        """범위로 쓴 금액은 맞추지 않아요: "2~3만원대"가 "2~30,000원대"로 깨졌어요 (2026-12-14 카티 결정). 맞추는 기준으로도 쓰지 않아요."""
+        t = lambda s: {"blocks": [{**block("text", part(s, "example")), "text": s}]}
+        guide = "세트 30,000원, 단품 20,000원, 음료 10,000원"
+        for s in ["가격은 2~3만원대예요.", "1만~2만 원이면 돼요.", "1만 원~2만 원 사이예요.", "1만원 - 3만원이에요.", "2-3만 원이면 돼요.", "2에서 3만 원쯤이에요.",
+                  "1만 원부터 3만 원까지 있어요.", "2, 3만 원이면 돼요.", "2·3만 원이면 돼요.", "2만원대 선물이에요."]:
+            made = t(s)
+            self.assertEqual(draft.same_price(made, guide), 0, s)
+            self.assertEqual(made["blocks"][0]["text"], s)
+        for s, want in [("세트는 3만 원, 단품은 2만 원이에요.", "세트는 30,000원, 단품은 20,000원이에요."), ("둘이 가서 3만 원 나왔어요.", "둘이 가서 30,000원 나왔어요.")]:
+            made = t(s)
+            draft.same_price(made, guide)
+            self.assertEqual(made["blocks"][0]["text"], want)                      # 범위가 아닌 금액은 지금처럼
+        made = t("세트는 30,000원이에요.")
+        self.assertEqual(draft.same_price(made, "보통 2~3만원대"), 0)                  # 가이드의 범위는 기준이 아니에요
+
     def test_a_price_inside_a_guide_keyword_stays_when_rewriting(self):
         """가이드 키워드에 금액이 들어 있으면 그 자리는 바꾸지 않아요: 바꾸면 키워드 횟수가 줄어요 (2026-12-14)."""
         doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["2만원 선물"], min=2, pick="any", scope="body")]}

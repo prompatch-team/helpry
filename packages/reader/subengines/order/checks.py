@@ -57,12 +57,9 @@ def spots(conditions: dict) -> list[tuple[str, str, str, bool]]:
 
 
 def shape_of(data: dict, ctx: common.Ctx) -> str:
-    """PromReader가 정할 글 꼴 (같은 함수로 셈해요. 인용은 가이드에 있는 것만)."""
-    words = [w["word"] for w in ctx.words]
-    quote = data.get("shape_quote")
-    ai = {"shape": data.get("shape"), "shape_quote": quote if isinstance(quote, str) and common.in_guide(quote, ctx.guide) else None}
-    ind = promreader.industry(ctx.guide, ctx.product, words, data.get("meet"))
-    return next(a["side"] for a in promreader.axes(ind, ctx.conditions, ctx.guide, words, "", ai) if a["axis"] == "shape")
+    """PromReader가 정할 글 꼴 (같은 함수로 셈해요). 인용은 값에 상관없어서 넘기지 않아요."""
+    ind = promreader.industry(ctx.guide, ctx.product, [w["word"] for w in ctx.words], data.get("meet"))
+    return next(a["side"] for a in promreader.axes(ind, ctx.conditions, {"shape": data.get("shape")}) if a["axis"] == "shape")
 
 
 def off_shape(data: dict, ctx: common.Ctx) -> str | None:

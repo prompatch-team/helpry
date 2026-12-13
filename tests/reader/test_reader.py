@@ -44,6 +44,7 @@ def answer(**more) -> dict:
         "problem_ok": True, "problem_why": "짧은 점심시간은 직장인의 흔한 문제예요",
         "versus_ok": True, "versus_why": "다른 백반집보다 반찬이 새로워요",
         "to_check": ["백반 가격"],
+        "read": "skim", "read_quote": "", "time": "now", "time_quote": "", "value": "worth", "value_quote": "", "shape": "story", "shape_quote": "",
     }
     base.update(more)
     return base

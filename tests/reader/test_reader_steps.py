@@ -108,9 +108,10 @@ class Steps(unittest.TestCase):
         redo(bad, self.old, "click", "preview")
         self.assertEqual(len(bad.calls), 1)
 
-    def test_type_takes_the_new_shape_only_with_a_guide_sentence(self):
-        no = redo(Fake(answer(shape="criteria", shape_quote="")), self.old, "type")
-        self.assertEqual(no["promreader"], self.old["promreader"])
+    def test_type_takes_the_new_shape_and_keeps_only_real_sentences(self):
+        no = redo(Fake(answer(shape="criteria", shape_quote="가이드에 없는 문장이에요")), self.old, "type")
+        shape = next(a for a in no["promreader"]["axes"] if a["axis"] == "shape")
+        self.assertEqual((shape["side"], shape["by"], shape["quote"]), ("criteria", "ai", None))
         line = "반찬 여섯 가지를 매일 아침 새로 무쳐요."
         yes = redo(Fake(answer(shape="criteria", shape_quote=line)), self.old, "type")
         shape = next(a for a in yes["promreader"]["axes"] if a["axis"] == "shape")

@@ -48,14 +48,17 @@ class Order(unittest.TestCase):
         self.assertEqual([o["part"] for o in out["read_to_end"]["order"]], ["협찬 표시", "가게 앞", "자리", "대표 메뉴", "마무리", "지도 안내"])
         self.assertIn(f"{checks.CAP_BY_LENGTH[0][0]:,}자 미만", prompt.RULE)      # 지시와 코드가 같은 숫자예요
 
-    def test_order_off_the_shape_card_becomes_the_industry_order(self):
-        """AI가 가이드 문장 없이 업종과 다른 꼴을 고르면 PromReader가 꼴을 바꿔요. 차례도 그 꼴의 업종 차례로 바꾸고 빠진 지도를 더해요."""
-        out = run(Fake(answer(shape="criteria", shape_quote="", order=[{"part": "맛", "why": "고를 이유를 보여 줘요"}])), conditions=FOOD)
+    def test_order_off_the_fixed_shape_becomes_the_industry_order(self):
+        """AI가 고른 꼴은 문장이 없어도 그대로예요 (2026-12-13). 꼴이 정해진 기자단에서 다른 꼴로 쓴 차례만 업종 차례로 바꾸고 빠진 지도를 더해요."""
+        out = run(Fake(answer(shape="criteria", shape_quote="가이드에 없는 문장이에요", order=[{"part": "맛", "why": "고를 이유를 보여 줘요"}])), conditions=FOOD)
         shape = next(a for a in out["promreader"]["axes"] if a["axis"] == "shape")
-        self.assertEqual((shape["side"], shape["by"]), ("story", "ref"))
-        self.assertEqual([o["part"] for o in out["read_to_end"]["order"]], ["협찬 표시", "들어가는 길", "자리", "주문", "계산", "지도"])
+        self.assertEqual((shape["side"], shape["by"], shape["quote"]), ("criteria", "ai", None))      # 가이드에 없는 인용만 버려요
+        self.assertIn("맛", [o["part"] for o in out["read_to_end"]["order"]])
+        press = {**FOOD, "campaign_type": "기자단"}
+        out = run(Fake(answer(shape="story", order=[{"part": "들어간 날", "why": "고를 이유를 보여 줘요"}])), conditions=press)
+        self.assertNotIn("들어간 날", [o["part"] for o in out["read_to_end"]["order"]])
         self.assertEqual(out["read_to_end"]["order"][-1]["why"], "가이드가 글 하단에 지도를 넣으라고 했어요")
-        self.assertEqual(checks.misfits({"shape": "criteria", "meet": "visit", "order": [{"part": "맛"}]}, reader.Ctx(FOOD, {"guide_text": GUIDE})),
+        self.assertEqual(checks.misfits({"shape": "story", "meet": "visit", "order": [{"part": "맛"}]}, reader.Ctx(press, {"guide_text": GUIDE})),
                          ["글 꼴과 어긋남", "분량과 안 맞는 개수", "가이드 자리 빠짐: 지도"])
 
     def test_closing_part_stays_when_the_map_is_already_last(self):

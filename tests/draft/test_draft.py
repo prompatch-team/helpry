@@ -1646,23 +1646,46 @@ class Quality1210q(unittest.TestCase):
             again = draft.make(doc, None, None, made, None, "국물 진했음")
         self.assertEqual([b["text"] for b in again["blocks"] if b["kind"] == "photo"], photos)
 
-    def test_photos_of_one_subject_are_not_the_whole_count(self):
-        """2026-12-13: "간판 사진 1장"을 전체 장수로 봐서 글 설계는 다섯 장인데 초안은 한 장이었어요. 대상이 붙은 장수는 따로 세고, 전체 장수가 없으면 글 꼴의 장수를 따라요."""
+    def test_recommended_and_drafted_photos_are_the_same_number(self):
+        """2026-12-13 카티 결정: "간판 사진 1장"을 전체 장수로 봐서 추천은 다섯 장인데 초안은 한 장이었어요. 지어낸 가이드 세 경우(대상 사진만, 전체 장수, 사진 조건 없음)를
+        추천(promreader)부터 초안까지 이어서 봐요. AI가 자리를 덜 내거나 다른 장면만 내도 장수가 같고, 대상 사진의 자리가 조건만큼 있어요."""
+        from packages.reader import promreader
         one = lambda **p: cond("p", "photo_count", **p)
-        plan = [{"part": "총평", "chars": 80, "photos": 1}, {"part": "들어가는 길", "chars": 80, "photos": 2}, {"part": "자리", "chars": 80, "photos": 2}]
-        for rows, layout, want in (([one(min=1, subject="간판")], plan, (5, 8)), ([one(min=1, subject="간판"), one(min=2, subject="음료")], None, (3, 8)), ([], plan, (5, 8)), ([], None, (0, 8)),
-                                   ([one(min=12), one(min=1, subject="간판")], plan, (12, 12)), ([one(min=2), one(min=3, subject="간판")], plan, (3, 3)), ([one(max=3)], plan, (3, 3)),
-                                   ([one(min=10, subject="전시품")], plan, (10, 10))):
-            self.assertEqual(draft.photo_range({"conditions": rows}, layout), want, (rows, bool(layout)))
         t = lambda s: block("text", part(s, "example"))
-        answer = {"title": "물결 찻집 후기", "blocks": [t("문을 열자 물소리가 났어요."), block("photo", part("간판", "guide")), t("창가에 앉았어요."), t("차가 따뜻했어요."), t("과자도 나왔어요.")]}
-        doc = {"version": "0.4", "conditions": [one(min=1, subject="간판")]}
-        reader = {"who": "조용한 자리를 찾는 사람", "situation": "", "reasons": [], "layout": plan, "shots": [{"scene": "찻잔", "count": 1}, {"scene": "창가 자리", "count": 1}]}
-        count = lambda d: sum(b["kind"] == "photo" for b in d["blocks"])
-        with mock.patch.object(draft, "call_llm", lambda request: (answer, None)):
-            made = draft.make(doc, None, reader=reader)
-            again = draft.make(doc, None, None, made, None, "물소리가 좋았음", None, reader)
-        self.assertEqual((count(made), count(again)), (5, 5))
+        answer = {"title": "물결 찻집 후기", "blocks": [t("문을 열자 물소리가 났어요."), block("photo", part("입구", "example")), t("창가에 앉았어요."), block("photo", part("창가", "example")),
+                                                  t("차가 따뜻했어요."), t("과자도 나왔어요."), t("간판이 나무였어요.")]}
+        scenes = lambda d: [b["text"] for b in d["blocks"] if b["kind"] == "photo"]
+        for name, rows, want, must in (("대상 사진만", [one(min=1, subject="간판")], 5, {"간판": 1}),
+                                       ("대상 사진 여럿", [one(min=2, subject="찻잔"), one(min=1, subject="나무 간판"), one(min=1, subject="다과 상차림"), one(min=1, subject="마당")], 6,
+                                        {"찻잔": 2, "나무 간판": 1, "다과 상차림": 1, "마당": 1}),
+                                       ("전체 장수", [one(min=7), one(min=1, subject="간판")], 7, {"간판": 1}), ("전체 장수가 적음", [one(min=2), one(min=1, subject="간판")], 2, {"간판": 1}),
+                                       ("전체가 이하", [one(max=3), one(min=1, subject="간판")], 3, {"간판": 1}), ("사진 조건 없음", [], 5, {})):
+            for locked in ({}, {"order": True}):                    # 가이드가 글 차례를 정해서 글 꼴이 비어도 장수는 가요
+                doc = {"version": "0.4", "conditions": rows}
+                card = promreader.decide(doc, "", "물결 찻집", [], locked, "visit", "물소리가 나는 자리", "", {})
+                self.assertEqual((card["size"]["photos"], sum(s["count"] for s in card["shots"])), (want, want), name)
+                reader = {"who": "조용한 자리를 찾는 사람", "situation": "", "reasons": [], "order": [], "photos": card["size"]["photos"],
+                          "layout": [{k: b[k] for k in ("part", "chars", "photos")} for b in card["layout"]], "shots": [{k: s[k] for k in ("scene", "count")} for s in card["shots"]]}
+                many = {**answer, "blocks": answer["blocks"][:1] + [block("photo", part(f"{w} 쪽 벽", "example")) for w in ("왼", "오른", "앞", "뒤", "위", "아래", "옆")] + answer["blocks"][1:]}
+                with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(many)), None)):
+                    self.assertEqual(len(scenes(draft.make(doc, None, reader=reader))), want, name)      # AI가 더 내도 같은 수예요
+                with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
+                    made = draft.make(doc, None, reader=reader)
+                    again = draft.make(doc, None, None, made, None, "물소리가 좋았음")
+                self.assertEqual(len(scenes(made)), want, (name, scenes(made)))
+                for subject, n in must.items():
+                    self.assertEqual(sum(draft.shows_subject(s, subject) for s in scenes(made)), n, (name, subject, scenes(made)))
+                self.assertTrue(all(":" in s for s in scenes(made)), scenes(made))      # 장면 없는 자리가 없어요
+                self.assertEqual(scenes(again), scenes(made), name)           # 메모로 다듬어도 그대로예요
+                self.assertEqual([re.match(r"\[사진 (\d+)", s).group(1) for s in scenes(made)], [str(k) for k in range(1, want + 1)], name)
+
+    def test_photo_prompt_says_the_number_to_keep(self):
+        reader = {"who": "조용한 자리를 찾는 사람", "situation": "", "reasons": [], "order": [], "type": {"code": "QGVJ", "name": "서둘러 고르는 사람"}, "photos": 5, "layout": [], "shots": []}
+        request = json.dumps(draft.build_request({"version": "0.4", "conditions": [cond("p", "photo_count", min=1, subject="간판")]}, None, reader=reader), ensure_ascii=False)
+        self.assertIn("사진 자리는 photos만큼 둬", request)
+        self.assertNotIn("사진 수는 어림이야", request)
+        self.assertIn("전체 장수가 아니야", request)
+        self.assertEqual(draft.planned_photos({"layout": [{"photos": 2}, {"photos": 3}]}), 5)      # 옛 화면은 photos를 싣지 않아요
 
     def test_name_slots_in_the_disclosure_get_the_name_or_a_blank(self):
         """가이드 협찬 문구의 자리 표시("[매장명]으로부터")를 그대로 두지 않아요: 확인한 이름으로, 없으면 ○○으로. 조사는 받침에 맞춰요.

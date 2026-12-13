@@ -551,7 +551,7 @@
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
       ok('처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음. 한 번 지난 확인 창은 다시 묻지 않음',
-        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.7' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.8' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && (S.doc.conditions.some(c => c.type === 'length') ? !('size' in sent) : sent.size === 1000)      // 고른 길이는 가이드에 글자 수가 없을 때만 (2026-12-11)
         && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-memo'));
       await toInput();
@@ -840,7 +840,7 @@
         $('draft-size').dispatchEvent(new Event('change'));
         await settle();
         ok('글자 수가 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기"가 있고, 누르면 지금 초안과 제목을 grow로 한 번 보냄. 모자람은 공백 뺀 목표(× 1.1)로 세고 고칠 것에는 없음. 길이 선택 칸은 가이드에 글자 수가 없을 때만',
-          shortShown && picks === '1,000자|1,500자|2,000자' && hidden && calls === 1 && sent.grow === true && sent.version === '0.7'
+          shortShown && picks === '1,000자|1,500자|2,000자' && hidden && calls === 1 && sent.grow === true && sent.version === '0.8'
           && sent.previous.title === '시험 제목' && sent.previous.blocks.length === 3 && !('fix' in sent) && !q('dialog.modal')
           && byGoal && bySize && $('draft-short').textContent === '200자 모자라요'      // 고른 1,000자 × 1.1 = 1,100자
           && $('draft-text').textContent.includes('주차가 불편했어요.'));
@@ -1444,7 +1444,7 @@
     ok('받은 추천은 보관함 캠페인과 같이 이 기기에 두고(다시 그려도 그대로), 초안·제목 요청에는 읽을 사람 한 명·고를 이유·글 차례·AI가 쓴 미리보기 줄(잠긴 제목과 협찬 줄은 빼고)과 PromReader·글 꼴만 실음 (#162)',
       !!$('reader-who') && JSON.stringify(forDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'],
         first_lines: ['점심이 짧은 날 찾았어요.'], type: { code: 'QGVJ', name: '지어낸 유형 이름' },
-        layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }],
+        layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }], photos: 5,
         shots: [{ scene: '가이드가 정한 대표 사진', count: 1 }] })
       && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);
     // 보관함에서 다시 열면 AI를 다시 부르지 않고 저장한 카드를 보여 줘요. 가이드가 다른 캠페인에는 그 카드가 따라가지 않아요

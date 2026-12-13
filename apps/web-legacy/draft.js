@@ -131,8 +131,8 @@ const Draft = (() => {
   // 초안을 점검한 결과와, 고르거나 고친 제목을 다시 본 결과(title_left)를 한 목록으로 봐요.
   // 고칠 것은 이 화면에 두지 않아요. "이 초안으로 점검"에서 보여 줘요 (2026-12-13 카티 결정). 방금 고친 제목에서 걸린 것은 여기서만 알 수 있어서 직접 확인할 것에 둬요
   const leftOf = d => [...((d && d.left) || []), ...((d && d.title_left) || []).map(x => ({ ...x, group: 'look' }))];
-  // 서버에 보낼 초안 요청 (contracts/draft-request 0.7: 말투 카드와, 메모로 다듬을 때만 memo·previous, 이어 쓸 때 grow, 가이드에 글자 수가 없을 때 size)
-  const requestOf = (card, more = {}) => ({ version: '0.7', style_card: card || null, ...more });
+  // 서버에 보낼 초안 요청 (contracts/draft-request 0.8: 말투 카드와, 메모로 다듬을 때만 memo·previous, 이어 쓸 때 grow, 가이드에 글자 수가 없을 때 size)
+  const requestOf = (card, more = {}) => ({ version: '0.8', style_card: card || null, ...more });
 
   // 가이드 키워드 (키워드 횟수 항목의 낱말. 긴 것부터 찾아요)
   const keywordsOf = doc => [...new Set(of(doc, 'keyword_count').flatMap(c => params(c).keywords || []).filter(w => typeof w === 'string' && w.trim()))]

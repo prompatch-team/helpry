@@ -290,7 +290,13 @@ class Rules(unittest.TestCase):
         self.assertIn('id="draft-note"', page)                                           # 초안 표시가 아직 붙어 있어요
         self.assertIn("법률 검토 전 초안", page)
         self.assertEqual(page.count("[미정]"), 2)                                         # 문의처 (+ 맨 위 안내)
-        self.assertIn("30일", page)                                                      # 서버 기록
+        self.assertNotIn("배포 시 확인", page)
+        self.assertNotIn("30일", page)                                                   # 서버 기록을 지우는 설정이 생기면 다시 적어요 (2026-12-13 카티 결정)
+        # IP는 서버 기록에 남지 않는다고 알려요. 그래서 접속 기록 없이 띄워요 (2026-12-13 카티 결정)
+        self.assertIn("IP는 요청 횟수 제한을 세는 데에만 사용합니다.", page)
+        runs = [line for name in ("README.md", "apps/api/server.py") for line in (ROOT / name).read_text(encoding="utf-8").splitlines() if "-m uvicorn" in line]
+        self.assertEqual([line for line in runs if "--no-access-log" not in line], [])
+        self.assertGreaterEqual(len(runs), 2)
         self.assertIn("6개월", page)                                                     # 피드백 기록
         shown = re.sub(r'"[^"]*"|<[^>]+>', "", page[page.index("<main"):])                # 화면 글자를 따온 것 빼고는 합니다체예요 (2026-12-13 카티 결정)
         self.assertEqual(re.findall(r"[^\s]*요[.\s]", shown), [])

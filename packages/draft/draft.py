@@ -2760,7 +2760,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if given:
         draft["title"] = given           # 가이드가 정한 제목은 글자 그대로, 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 "[성수]"를 붙였어요)
     one_address(draft, guide_text)
-    same_price(draft, guide_text, memo)                # 같은 금액은 가이드·메모의 표기로 (#292)
+    same_price(draft, guide_text, memo, keep=guide_wording(conditions))                # 같은 금액은 가이드·메모의 표기로 (#292)
     count(draft)
     draft["model"] = name
     if previous or fix:
@@ -2780,7 +2780,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             pass
         total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
-    same_price(draft, guide_text, memo)           # 이어 쓴 문단의 금액도
+    same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name
     return draft
 
@@ -2973,8 +2973,9 @@ def price_value(m: re.Match) -> int | None:
     return int(value) if value == int(value) else None
 
 
-def same_price(draft: dict, *sources: str | None) -> int:
-    """본문에서 같은 금액의 다른 표기를 앞 자료(가이드 글, 메모)의 표기로 맞춰요. 바꾼 수를 돌려줘요."""
+def same_price(draft: dict, *sources: str | None, keep: list[str] | tuple = ()) -> int:
+    """본문에서 같은 금액의 다른 표기를 앞 자료(가이드 글, 메모)의 표기로 맞춰요. 바꾼 수를 돌려줘요.
+    keep(가이드가 정한 말) 안의 금액은 그대로 둬요: 키워드 "2만원 선물"이 "20,000원 선물"이 되면 횟수가 줄어요 (2026-12-14)."""
     form: dict[int, str] = {}
     for text in sources:
         for m in PRICE.finditer(text or ""):
@@ -2988,19 +2989,13 @@ def same_price(draft: dict, *sources: str | None) -> int:
             if value is not None:
                 form.setdefault(value, m.group(0))
     changed = 0
-
-    def swap(m: re.Match) -> str:
-        nonlocal changed
-        value = price_value(m)
-        if value is None or form.get(value, m.group(0)) == m.group(0):
-            return m.group(0)
-        changed += 1
-        return form[value]
+    to = lambda m: form.get(price_value(m), m.group(0))
     for b in draft.get("blocks") or []:
         if b.get("kind") == "text" and not b.get("fixed") and b.get("parts"):
             before = changed
             for p in b["parts"]:
-                p["text"] = PRICE.sub(swap, p.get("text") or "")
+                p["text"], n = swap_outside(PRICE, to, p.get("text") or "", keep)
+                changed += n
             if changed > before:
                 b["text"] = " ".join(p["text"] for p in b["parts"])
     return changed

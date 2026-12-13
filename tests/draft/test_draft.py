@@ -2399,6 +2399,18 @@ class Quality1210q(unittest.TestCase):
                                                              "콜키지 20,000원, 세트 2만 5천 원이에요. 커피는 4,500원이에요.", "협찬 2만원"])   # 코드가 넣은 줄은 그대로
         self.assertEqual(draft.same_price({"blocks": [t("커피 4500원", "커피는 4,500원이에요.")]}), 1)      # 자료가 없으면 처음 나온 표기로
 
+    def test_a_price_inside_a_guide_keyword_stays_when_rewriting(self):
+        """가이드 키워드에 금액이 들어 있으면 그 자리는 바꾸지 않아요: 바꾸면 키워드 횟수가 줄어요 (2026-12-14)."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["2만원 선물"], min=2, pick="any", scope="body")]}
+        ex = lambda s: {"text": EX + s, "from": ["example"], "example": True}
+        first, second = "2만원 선물로 골라 봤어요.", "2만원 선물을 찾는 분께 어울려요."
+        previous = {"title": "컵 후기", "blocks": [{"kind": "text", "text": EX + s, "parts": [ex(s)]} for s in (first, second)]}
+        back = {"title": "컵 후기", "blocks": [block("text", part(first, "example")), block("text", part(second, "example"), part("컵은 2만 원이었어요.", "memo"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            got = draft.make(doc, None, None, previous, memo="컵은 2만 원이었음", guide_text="컵 가격은 20,000원이에요.")
+        self.assertEqual(draft.keyword_short(got, doc), 0)
+        self.assertIn("컵은 20,000원이었어요.", draft.text_of(got))                 # 키워드 밖의 금액은 가이드 표기로
+
     def test_a_keyword_goes_in_once_per_paragraph(self):
         """키워드는 한 문단에 한 번까지예요 (2026-12-11 카티 결정). 문단마다 세서, 두 번 넘게 든 문단의 뒤쪽 예시 문장을 빼요.
         이어 쓰기 앞에서는 모자라게 돼도 빼고(이어 쓰기가 다른 문단에 채워요), 그 밖에는 가이드 횟수에 모자라게 되면 빼지 않아요."""

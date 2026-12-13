@@ -236,11 +236,11 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정)."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
-    plain = [p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject")]
-    subject = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
-    guide_photos = max(plain) if plain else None          # 대상이 정해진 사진 장수는 전체 장수가 아니에요. 그 합보다는 많게 둬요
+    guide_photos = any(isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject") for p in counts)
+    need = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
+    # 초안의 사진 자리와 같은 함수예요. 가이드에 전체 장수가 없으면 대상 사진에 대표 사진 한 장을 더한 수보다는 많게 (대상 장수는 전체 장수가 아니에요)
+    photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
     total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
-    photos = max(guide_photos or DEFAULT_PHOTOS, subject, 1)
     _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
     picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]
@@ -314,8 +314,13 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         else:
             shots.append({"scene": said[:60], "part": "가이드 사진", "count": 1, "from": "guide", "cover": False})
     scenes = dict(picked)
-    shots += [{"scene": scenes[name], "part": name, "count": n, "from": "industry", "cover": False}
-              for (name, _, _), n in zip(blocks, pics) if n and name in scenes]
+    room = photos - sum(s["count"] for s in shots)        # 찍을 사진을 다 더하면 전체 장수예요 (2026-12-13. 전에는 대상 사진을 전체에 더 얹어 세서 초안의 자리보다 많았어요)
+    if room < 0 and len(shots) > 1 and not locked.get("cover"):
+        shots = [{**shots[1], "cover": True}, *shots[2:]]      # 대상 사진만으로 꽉 차면 그 첫 장이 대표 사진이에요
+    for (name, _, _), n in zip(blocks, pics):
+        if name in scenes and min(n, room) > 0:
+            shots.append({"scene": scenes[name], "part": name, "count": min(n, room), "from": "industry", "cover": False})
+            room -= min(n, room)
     notes = [f"가이드: {said}"[:80] for said in banned][:2] + ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
     if visit:
         notes.append("다른 손님 얼굴이 나오지 않게 찍어요")

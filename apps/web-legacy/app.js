@@ -1264,7 +1264,7 @@ function readerForDraft() {
   return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
     order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
     ...(title ? { title } : {}), ...(lines.length ? { first_lines: lines } : {}),
-    ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),
+    ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })), ...(t.size ? { photos: t.size.photos } : {}),
       shots: t.shots.map(s => ({ scene: s.scene, count: s.count })) } : {}) };
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요

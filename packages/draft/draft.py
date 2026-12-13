@@ -140,8 +140,9 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 
 [자리]
 - blocks에 글과 자리를 차례대로 담아. kind: "text"(글), "photo"(사진 자리), "video", "map", "link".
-- 사진 자리: 사진 수 항목이 있으면 그 장수만큼, 없으면 4~6개를 글 사이사이에 고르게 둬. parts에 찍을 장면을 짧은 말로 하나만 담아
-  (예: "가게 입구", "주문한 메뉴"). 사진 수 항목에 대상이 있으면(예: "제품을 손등에 바른 사진") 그 장면을 먼저 넣고 from에 "guide",
+- 사진 자리: 대상이 없는 사진 수 항목이 있으면 그 장수만큼, 없으면 따로 받은 글 꼴의 photos만큼, 그것도 없으면 4~6개를 글 사이사이에 고르게 둬.
+  parts에 찍을 장면을 짧은 말로 하나만 담아 (예: "가게 입구", "주문한 메뉴").
+  대상이 있는 사진 수 항목(예: "제품을 손등에 바른 사진" 1장)은 전체 장수가 아니야: 전체 안에 그 장면 자리를 그 장수만큼 꼭 넣고 from에 "guide",
   나머지는 "example". 장면에 평가나 느낌은 넣지 마.
 - 첫 사진 자리는 대표로 보여 줄 사진이야: 가장 눈에 띄는 한 장(대표 메뉴, 제품 전체 모습 등)을 장면으로 적어.
   가이드가 첫 사진을 정했으면 가이드대로 적어.
@@ -532,7 +533,7 @@ NO_CONS_RULE = ("[부정적인 내용] 가이드가 부정적인 내용을 빼 �
 ASK_CONS_RULE = "[아쉬운 점] 가이드가 아쉬운 점도 적어 달라고 했어. 아쉬운 점 예시를 한두 문장 둬 (from은 \"example\")."
 # PromReader를 받았을 때만 더하는 규칙 (2026-12-05). 없으면(옛 추천) 요청이 전과 같아요
 PROMREADER_RULE = """[글 꼴] <reader>의 type은 이 독자의 유형이고, layout은 코드가 짠 글 꼴(블록 차례, 글자 수 어림, 사진 수)이야. 블록 차례와 분량을 따라 써.
-<conditions>와 말투 카드가 먼저야. 블록의 글자 수는 다 더하면 가이드 글자 수를 넘게 잡은 목표라서 블록마다 그만큼 써. 사진 수는 어림이야. shots는 찍을 사진 장면이라 사진 자리에 참고만 해."""
+<conditions>와 말투 카드가 먼저야. 블록의 글자 수는 다 더하면 가이드 글자 수를 넘게 잡은 목표라서 블록마다 그만큼 써. 사진 자리는 photos만큼 둬 (layout의 photos는 블록마다 나눈 수야). shots는 찍을 사진 장면이야. 이 글에 맞는 또렷한 장면으로 바꿔 적어."""
 # 가이드에 적힌 가게 정보 (2026-12-11 카티 결정: 가이드에 주소·영업시간·가격이 있는데 초안이 ○○로 비웠어요). 줄은 코드가 찾아요 (packages/extractor/facts.py)
 FACTS_RULE = """[가게 정보] <guide_facts>는 가이드에 적힌 가게 정보야. 영업시간, 가게 위치, 가격, 예약·웨이팅을 쓰는 자리에서는 빈칸 없이 이 정보를 써.
 주소, 시간, 요일, 가격 같은 값은 글자 그대로 쓰고, 문장은 네 말로 바꿔 써 (가이드 줄을 통째로 옮기지 마).
@@ -923,7 +924,7 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     found = facts.guide_facts(guide_text)
     if found:                                           # 가이드의 가게 정보 줄 (2026-12-11). 다듬기·고치기에도 실어요
         parts.append(FACTS_RULE + f"\n<guide_facts>\n{as_data(facts.lines(found))}\n</guide_facts>")
-    told = reader_part(reader, READER_RULE, ("who", "situation", "reasons", "order", "title", "first_lines", "type", "layout", "shots"), asks_cons(conditions, guide_text or ""))      # 글 방향 추천 (#155, PromReader 2026-12-05). 서버가 형식을 이미 확인했어요
+    told = reader_part(reader, READER_RULE, ("who", "situation", "reasons", "order", "title", "first_lines", "type", "layout", "photos", "shots"), asks_cons(conditions, guide_text or ""))      # 글 방향 추천 (#155, PromReader 2026-12-05). 서버가 형식을 이미 확인했어요
     if told:
         parts.append(told)
         picked = reader.get("title")
@@ -1353,7 +1354,7 @@ def count(draft: dict) -> dict:
 
 
 def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: str | None = None, product: str | None = None,
-               shots: list | None = None, title_locked: bool = False, layout: list | None = None) -> dict:
+               shots: list | None = None, title_locked: bool = False, planned: int = 0) -> dict:
     """셀 수 있는 가이드 항목은 코드가 채워요 (AI에게 맡기지 않아요. 셀 수 있는 건 코드로):
     협찬 문구를 맨 위에, 모자란 사진 자리, 꼭 넣을 문구, 태그 줄, 제목 키워드, 링크·동영상·지도 자리.
     글 문장은 만들지 않아요 (2026-12-10 카티 결정: 키워드·글자 수 틀 문장을 없앴어요)."""
@@ -1417,8 +1418,13 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
             blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
             del blocks[i]
     # 모자란 키워드 횟수는 코드가 틀 문장으로 채우지 않아요 (2026-12-10 카티 결정: 키워드를 몰아넣은 문단이 됐어요). 점검이 "고칠 것"으로 알려요
-    need_photos = photo_range(conditions, layout)[0]
+    need_photos, most_photos = photo_range(conditions, planned)
     have = sum(1 for b in blocks if b["kind"] == "photo")
+    while have > most_photos:                         # AI가 더 낸 자리는 뒤에서부터 빼요 (대상 사진 자리는 남겨요). 추천과 같은 수가 되게요
+        extra = [i for i, b in enumerate(blocks) if b["kind"] == "photo"]
+        about = [(p.get("subject") or "").strip() for p in of("photo_count")]
+        del blocks[next((i for i in reversed(extra) if not any(shows_subject(blocks[i]["text"], s) for s in about if s)), extra[-1])]
+        have -= 1
     for _ in range(have, need_photos):                # 가이드 장수까지 모자란 사진 자리: 사진에서 가장 먼 글 문단 뒤에 나눠 둬요 (2026-12-10. 전에는 끝에 몰았어요)
         blocks.insert(photo_spot(blocks, body_end(), tail()), {"kind": "photo", "text": "[사진]", "fixed": True, "parts": []})
     name_photos(blocks, conditions, None if conditions.get("campaign_type") == "기자단" else shots)      # 기자단은 업종 장면("쓰는 장면")을 쓰지 않아요
@@ -1524,19 +1530,28 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     return count(draft)
 
 
-def photo_range(conditions: dict, layout: list | None = None) -> tuple[int, int]:
-    """사진 자리의 (아래, 위). "간판 사진 1장"처럼 대상이 붙은 장수는 전체 장수가 아니에요 (2026-12-13. 그 1장을 전체로 봐서 초안에 사진 자리가 하나뿐이었어요).
-    가이드에 전체 장수가 없으면 글 꼴(layout)이 잡은 장수만큼 둬요: 글 설계의 "찍을 사진"과 초안의 사진 자리가 같은 수가 되게요."""
+def photo_range(conditions: dict, planned: int = 0) -> tuple[int, int]:
+    """사진 자리의 (아래, 위). "간판 사진 1장"처럼 대상이 붙은 장수는 그 대상이 몇 장 필요한지일 뿐 전체 장수가 아니에요 (2026-12-13 카티 결정.
+    그 1장을 전체로 봐서 추천은 다섯 장인데 초안은 한 장이었어요). 가이드에 전체 장수가 있으면 그 수가 먼저이고, 없으면 추천이 잡은 장수(planned)만큼이에요.
+    추천(promreader)도 이 함수로 장수를 정해서 추천의 "찍을 사진"과 초안의 사진 자리가 같은 수예요."""
     rows = [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == "photo_count" and c.get("countable") is not False]
     least = lambda p: p["min"] if isinstance(p.get("min"), int) and p["min"] > 0 else 0
     whole = max((least(p) for p in rows if not p.get("subject")), default=0)
     each = sum(least(p) for p in rows if p.get("subject"))
     if whole:
         return (max(whole, each),) * 2
-    most = min((p["max"] for p in rows if not p.get("subject") and isinstance(p.get("max"), int)), default=PHOTO_LOOSE_MAX)
-    high = max(min(most, PHOTO_LOOSE_MAX), each)
-    planned = sum(b["photos"] for b in layout or [] if isinstance(b, dict) and isinstance(b.get("photos"), int))
-    return max(each, min(planned, high)), high
+    most = min((p["max"] for p in rows if not p.get("subject") and isinstance(p.get("max"), int)), default=None)
+    high = max(PHOTO_LOOSE_MAX, planned) if most is None else most
+    low = max(each, min(planned, high))
+    return low, low if planned else max(each, high)
+
+
+def planned_photos(reader: dict | None) -> int:
+    """추천이 잡은 사진 장수. 옛 화면은 photos를 싣지 않아서 글 꼴의 블록 장수를 더해요."""
+    if not isinstance(reader, dict):
+        return 0
+    n = reader.get("photos")
+    return n if isinstance(n, int) else sum(b["photos"] for b in reader.get("layout") or [] if isinstance(b, dict) and isinstance(b.get("photos"), int))
 
 
 def photo_spot(blocks: list[dict], end: int, fallback: int) -> int:
@@ -1550,6 +1565,12 @@ def photo_spot(blocks: list[dict], end: int, fallback: int) -> int:
 
 NOT_SCENE = re.compile(r"총평|마무리|정리|요약|아쉬|좋았|장점|단점|후기|소개|인사|추천|느낌|생각")      # 장면이 아닌 소제목 (우리 기준)
 PHOTO_AT = re.compile(r"^\[사진(?: \d+)?(?:: (.+))?\]$")
+
+
+def shows_subject(text: str, subject: str) -> bool:
+    """그 글이나 장면이 대상 사진을 말하는지: 대상의 낱말(앞 두 글자)이 모두 있으면 그래요 ("가게 간판 모습"과 "간판")."""
+    keys = [w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]+", subject) if not re.fullmatch(r"(?:모습|사진|장면|컷|샷)\S{0,2}", w)]
+    return bool(keys) and all(k in text for k in keys)
 
 
 def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None) -> None:
@@ -1593,6 +1614,8 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             must = [s for s in subjects if fresh(s)]
             head = "" if NOT_SCENE.search(head) else unmark(head)
             scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told if fresh(s)), "")
+            if not scene and id(b) not in again and n > 1 and told:
+                scene = f"{BLANK_MARK} 장면"            # 추천 장면을 다 쓰고도 남은 자리: 블로거가 채워요
             if not scene and id(b) in again:
                 # 다음 후보가 없으면 빈칸 장면 (블로거가 채워요). 한 문단 밑에서 둘을 넘으면 앞 장면을 다른 쪽에서 찍게 해요 (장면 말을 지어내지 않아요)
                 other = [f"{again[id(b)]} {a}" for a in ("다른 각도", "가까이에서") if f"{again[id(b)]} {a}" not in used]
@@ -1603,6 +1626,22 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
                 scene = f"{COVER} - {scene}" if scene else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
             used.append(scene)
         b["text"] = f"[사진 {n}: {scene}]" if scene else f"[사진 {n}]"
+    # 대상이 붙은 사진 조건은 그 대상의 자리가 조건 장수만큼 꼭 있어야 해요 (2026-12-13 카티 결정). 모자라면 다른 장면의 자리를 바꿔요:
+    # 그 대상을 말한 문단 뒤의 자리가 먼저, 그다음은 뒤쪽 자리. 대표 사진 자리는 마지막에 써요
+    slots = [(i, b) for i, b in enumerate(blocks) if b["kind"] == "photo"]
+    own = lambda b: next((s for s in subjects if shows_subject(scene_of(b), s)), None)
+    taken = {id(b): own(b) for _, b in slots}
+    for p in [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"]:
+        s = p["subject"].strip() if isinstance(p.get("subject"), str) else ""
+        if not s or EFFICACY.search(s):
+            continue
+        for _ in range((p.get("min") or 1) - sum(v == s for v in taken.values())):
+            free = [(i, b) for i, b in slots if taken[id(b)] is None]
+            if not free:
+                break
+            near = lambda i: next((shows_subject(x["text"], s) for x in reversed(blocks[:i]) if x["kind"] == "text" and not x.get("fixed")), False)
+            _, b = max(free, key=lambda x: (x[0] != slots[0][0], near(x[0]), x[0]))
+            b["text"], taken[id(b)] = f"[사진 {next(k for k, x in enumerate(slots, 1) if x[1] is b)}: {s[:60]}]", s
 
 
 BRACKET = re.compile(r"[\[【]([^\]】]+)[\]】]")
@@ -2381,7 +2420,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     plan = reader if isinstance(reader, dict) else {}
     draft = fill_fixed(tidied, conditions, card, memo, product, plan.get("shots"), locked,
                        # 고칠 때는 지난 초안의 사진 자리 수 그대로
-                       [{"photos": sum(b.get("kind") == "photo" for b in previous.get("blocks") or [])}] if previous else plan.get("layout"))
+                       sum(b.get("kind") == "photo" for b in previous.get("blocks") or []) if previous else planned_photos(reader))
     if rewriting and length_shrank(draft, previous, conditions, cut["chars"]):
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 글자 수가 줄었어요")      # 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
     if rewriting and keyword_short(draft, conditions) > keyword_short(previous, conditions):

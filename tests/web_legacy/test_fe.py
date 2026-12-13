@@ -1223,7 +1223,7 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("통과", read("draft.js"))
         self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]
-        self.assertEqual(request, {"version": "0.7", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
+        self.assertEqual(request, {"version": "0.8", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
         try:
             from jsonschema import Draft202012Validator
         except ImportError:

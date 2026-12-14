@@ -4,7 +4,6 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 2026-12-05에 tests/reader/test_reader.py에서 옮겼어요. 가짜 답과 돌리는 함수는 그 파일 것을 같이 써요.
 """
 import unittest
-from unittest import mock
 
 from packages.reader import reader
 from tests.reader.test_reader import GUIDE, Fake, answer, conds, run

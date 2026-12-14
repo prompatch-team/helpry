@@ -397,7 +397,7 @@ const Draft = (() => {
   // reader: 글 설계 카드 (app.js가 만들어 넘겨요)
   function checkView(tools, reader = null, asks = null) {
     if (!made) return [reader];
-    const d = made.draft, redraw = tools.redraw;
+    const d = made.draft;
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
     // 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
     const rows = list => h('ul', { class: 'draft-left' }, sameNote(list).map(same => (same.length === 1
@@ -424,8 +424,8 @@ const Draft = (() => {
       groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)))];
   }
 
-  return { EXAMPLE_MARK, AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
-    banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, memo: () => memo, has: () => !!(made || busy || error), examplesLeft,
+  return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, banned, banReason, banOk: () => banOk,
+    banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null), titleKept, retitle,
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요

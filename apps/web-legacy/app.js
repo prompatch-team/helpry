@@ -1345,7 +1345,7 @@ function grouped(entries, section) {           // entries: [{ kind, r, n }]
 }
 
 function viewResult() {
-  const { exact, doc, request } = S.res;
+  const { exact, request } = S.res;
   const { inside, outside } = allItems();
   const notes = fixNotes();
   // 묶음은 서버가 항목마다 준 값 그대로예요 (results.js의 groupOf). 가이드 항목이 기본 점검보다 먼저예요

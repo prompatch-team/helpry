@@ -6,15 +6,13 @@ from __future__ import annotations
 
 import re
 
-from packages.checker import engine as rules
 from packages.draft import draft
 from ... import reader as common
 from ..usp import own as usp_own
 
 # 가이드가 정한 자리 (제목, 첫 문단, 대표 사진). 잠그는 일은 common.locks가 해요
-# 제목은 점검기의 title_lock 한 곳에서 봐요 (2026-12-10: 초안·점검과 같은 답). 이 이름은 옛 import를 위해 남겨 둬요
+# 제목은 점검기의 title_lock 한 곳에서 봐요 (2026-12-10: 초안·점검과 같은 답).
 # ponytail: 첫 문단·대표 사진은 가이드 줄의 낱말로만 봐요 (우리 기준). 돌려 말한 가이드는 놓쳐서 잠그지 못할 수 있어요. 놓치면 낱말을 늘려요
-TITLE_LOCK = rules.TITLE_LOCK
 FIRST_LOCK = re.compile(r"(?:첫|도입)\s*(?:문단|부분|줄|문장|머리)|서두|도입부|맨\s*(?:위|앞)|최?상단")
 COVER_LOCK = re.compile(r"대표\s*(?:사진|이미지)|썸네일|첫\s*(?:번째\s*)?(?:사진|이미지)|메인\s*(?:사진|이미지)")
 PREVIEW_LINES = 2                         # 검색 결과 미리보기에 보이는 줄 수 (우리 기준)

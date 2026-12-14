@@ -846,7 +846,7 @@ class AiReference(unittest.TestCase):
 
     def test_screen_does_not_turn_ai_answers_into_kept_or_missing(self):
         """화면 코드는 AI 결과의 상태를 바꾸지 않아요. 서버가 늘 직접 볼 것으로 줘요 (apps/api/server.py의 as_reference)."""
-        app, results = read("app.js"), read("results.js")
+        app = read("app.js")
         judge = app[app.index("async function runJudge()"):app.index("// ── 사진 확인")]
         for word in ("status =", "'kept'", "'missing'"):
             self.assertNotIn(word, judge, word)
@@ -1632,7 +1632,7 @@ class WebShell(unittest.TestCase):
     def test_draft_area_is_easy_to_find(self):
         """결과 화면에 "이 가이드로 초안 만들기" (웹과 확장 모두, 2026-12-05). 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
         가이드를 아직 읽지 않았으면 보관함 저장과 같은 길로 읽은 뒤에 확인 창을 띄워요. 머리의 단추는 늘리지 않아요."""
-        app, web = read("app.js"), read("web.js")
+        app = read("app.js")
         self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
         self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
         self.assertIn("h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),", app)
@@ -1649,7 +1649,7 @@ class WebShell(unittest.TestCase):
         """2026-12-02 카티 결정: "캠페인 보관함"을 누르면 보관함 칸이 열리고 닫혀요 (PC). 이 브라우저에 기억해요.
         저장은 app.js가 store.js로만 해요 (web.js는 저장소를 만지지 않아요). 저장이 안 되면 열린 채로 시작해요. "새 캠페인 만들기"는 "칸 비우기"로 옮겼어요.
         2026-12-07 카티 결정: 단추는 머리의 "보관함 N개"이고 보관함 칸은 점검 카드 아래에 있어요 (가운데 칸이 없어져 "닫으면 점검 카드가 넓어져요"는 뺐어요)."""
-        app, web, css = read("app.js"), read("web.js"), read("web.css")
+        app, web = read("app.js"), read("web.js")
         self.assertIn("const SHELF_KEY = 'pp.shelfOpen';", app)
         self.assertIn("if (!away && !matchMedia(NARROW).matches && typeof Store === 'object') Store.set({ [SHELF_KEY]: shelfOpen }).catch(() => {});", app)      # 넓은 화면에서만 기억해요
         self.assertIn("if (got[SHELF_KEY] === false && !matchMedia(NARROW).matches) shelfOpen = false;", app)               # 닫아 둔 것만 기억해서 닫아요 (없으면 열림)

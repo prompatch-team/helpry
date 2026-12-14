@@ -36,8 +36,8 @@ from .subengines.usp import checks as usp_checks
 from .subengines.usp import own as usp_own
 from .subengines.usp import prompt as usp_prompt
 # 서브 엔진으로 옮긴 이름은 여기서도 그대로 써요 (reader.too_many, reader.NO_WORDS처럼)
-from .subengines.click.checks import (COVER_LOCK, FIRST_LOCK, PREVIEW_LINES, REPEAT_MAX, SPONSOR_FULL, TITLE_LOCK,  # noqa: F401
-                                      ai_lines, preview, too_many)
+from .subengines.click.checks import (COVER_LOCK, FIRST_LOCK, PREVIEW_LINES, SPONSOR_FULL,  # noqa: F401
+                                      ai_lines, too_many)
 from .subengines.icp.checks import who_guess  # noqa: F401
 from .subengines.order.checks import DISCLOSURE_PART, ORDER_LOCK  # noqa: F401
 from .subengines.path.checks import NO_WORDS, search_words  # noqa: F401

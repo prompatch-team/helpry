@@ -29,7 +29,6 @@ import functools
 import itertools
 import json
 import os
-import re
 import tempfile
 import threading
 import time
@@ -42,7 +41,7 @@ from jsonschema import Draft202012Validator
 
 from packages.checker import engine, photo_rules as photos
 from apps.api import recorded
-from .events import alarm, log_event, ms
+from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parents[2]
 # AI 코드(ai/)가 있을 때만 불러와요. 없으면 저장된 응답 모드로만 돌아요 (apps/api/recorded.py).

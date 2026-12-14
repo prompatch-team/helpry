@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import re
 
-from packages.draft import draft
-
 from ... import reader as common
 from . import own
 

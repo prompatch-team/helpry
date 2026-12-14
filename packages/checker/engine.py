@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import bisect
-import json
 import os
 import re
 import unicodedata
@@ -154,7 +153,7 @@ class Draft:
         # - body: 글자 수를 세는 본문. [사진] [동영상] [지도] 줄과 편집 화면 줄을 빼고, 숨은 문자와 \r을 지워요.
         search, counted = [], []
         self.inline_marks = 0          # 줄 가운데에 글자로 들어온 자리 글자 수 (줄바꿈이 빠진 붙여넣기)
-        self.editor_lines = self.editor_photos = self.caption_lines = 0
+        self.editor_lines = self.editor_photos = 0
         lines = draft.split("\n")
         skip = viewer_skip(lines)
         self.viewer_lines = sum(_key(lines[i]) not in EDITOR_LINES for i in skip)    # 편집 화면 줄과 겹치면 편집 화면 줄로만 세요        # 글만 붙여 넣었을 때만: 글쓰기 화면 블록의 동영상 제목·링크 카드 설명·지도 장소 이름과 주소 (서식이 있으면 구조로 이미 빠져요)
@@ -168,8 +167,6 @@ class Draft:
         self.hidden_tags = int(last[1:]) if not given and filled and filled[-1] in skip and MORE_TAGS.fullmatch(last) else 0
         editor = editor_skip(lines) - skip if self.text_mode else set()
         skip |= editor
-        captions = [(s, e) for c in request.get("captions") or []
-                    if (s := self.to_norm(c.get("start"))) is not None and (e := self.to_norm(c.get("end"))) is not None]
         self.ai_marks, pos = [], 0
         for i, line in enumerate(lines):
             clean = HIDDEN.sub("", line)
@@ -177,7 +174,6 @@ class Draft:
             if " ".join(key.split()) == AI_MARK:
                 at = pos + line.index("AI")
                 self.ai_marks.append((at, at + len(AI_MARK)))
-            caption = bool(key) and any(s <= pos and pos + len(line) <= e for s, e in captions)
             pos += len(line) + 1
             if key in EDITOR_LINES or i in editor:
                 self.editor_lines += 1
@@ -186,8 +182,6 @@ class Draft:
             if drop and counted and not counted[-1].strip():
                 counted.pop()           # 뺀 줄 바로 앞의 빈 줄도 빼요 (서식으로 센 값과 공백 포함 수를 맞춰요)
             search.append(" " * len(line) if not key or drop else line)
-            # 사진 설명 줄: 찾는 사본에도 글자 수에도 넣고, 몇 줄인지 설명에 적어요
-            self.caption_lines += caption and not drop
             if key not in MARKS and not drop:
                 marks = len(INLINE_MARK.findall(clean))
                 self.inline_marks += marks
@@ -1811,7 +1805,6 @@ HEAD_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯까네]$")
 HEADS_FROM = 600              # 띄어쓰기 빼고 이 글자 수 이상인데 소제목이 없으면 알려요 (우리 기준)
 LONG_PARA = 200               # 띄어쓰기 빼고 이 글자 수를 넘는 문단은 "긴 문단" (우리 기준)
 COVER_AFTER = 400             # 첫 사진이 글 이 글자 수(띄어쓰기 빼고) 뒤에 나오면 알려요 (우리 기준)
-GREETING = re.compile(r"안녕|반가|이웃님|여러분")
 # 인사·들어가는 말 (우리 기준): 협찬 문구 다음 세 문장이 모두 이런 말이면 "첫 두세 줄에 결론" 카드를 내요
 INTRO = re.compile(r"안녕|반가|이웃님|여러분|오늘은|포스팅|소개해|소개할|가져왔|리뷰해 ?볼|다녀왔|알려 ?드릴")
 INTRO_LINES = 3

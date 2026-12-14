@@ -10,7 +10,7 @@ import unittest
 from packages.draft import draft
 from packages.reader import promreader, reader
 from packages.reader.subengines.order import checks
-from tests.reader.test_reader import GUIDE, LOCKED, ROOT, Fake, answer, conds, run
+from tests.reader.test_reader import GUIDE, LOCKED, ROOT, Fake, answer, run
 
 CONDS = ROOT / "samples" / "reader" / "conditions"
 FOOD = json.loads((CONDS / "01-visit-food.json").read_text(encoding="utf-8"))        # 1,200자 · 사진 12장 · 지도는 글 하단

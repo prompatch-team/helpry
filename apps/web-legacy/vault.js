@@ -234,7 +234,7 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, wipe, tools, keepNote, addPrint, keepMade, keepEdited, remove,
+    load, keep, tools, keepNote, addPrint, keepMade, keepEdited, remove,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
     made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo, edited? } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
@@ -244,8 +244,6 @@ const PromPatchVault = (() => {
     get: id => items[id] || null,
     // 고른 캠페인의 머리 한 줄: 마감일과 주요 항목 (app.js의 D-day 머리)
     lineOf: c => [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · '),
-    // 결과가 한 번이라도 나온 캠페인 수 (재사용 숫자용. app.js가 개수만 보내요)
-    checked: () => Object.values(items).filter(c => c.last).length,
 
     // 처음 화면 맨 위: 넣어 둔 캠페인 목록
     view(pickedId) {

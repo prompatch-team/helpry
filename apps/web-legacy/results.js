@@ -83,7 +83,6 @@ function modal({ id, title, lines = [], body = [], ok = null, choices = [], canc
 
 // 화면 글자: 개발 용어(missing, hold) 대신 쉬운 말
 const STATUS = { missing: '고칠 것', hold: '직접 확인할 것', kept: '잘 지킨 것' };
-const ORDER = { missing: 0, hold: 1, kept: 2 };
 const MARK_LINES = new Set(Object.values(MARK));
 const keyOf = (kind, r) => `${kind}:${kind === 'condition' ? r.condition_id : r.rule_id}`;
 // 이름표들은 한 줄에 나란히 (없으면 줄도 없어요)

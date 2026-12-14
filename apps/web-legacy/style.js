@@ -225,7 +225,7 @@ const Style = (() => {
   }
 
   return {
-    VERSION, PHRASE, PHRASES, LINE, TITLE_LONG, TITLE_SEPARATORS, TITLE_TAILS, TITLE_PIECES, BRACKET_KINDS, measure, clean, titleHabits, titleShape, tagHabits,
+    TITLE_LONG, clean,
 
     // 글이 카드와 얼마나 다른지 (0이면 같고 1이면 아주 달라요). 초안의 말투를 숫자로 볼 때 써요. 빈칸(○○) 문장은 빼고 봐요.
     // 네 가지의 평균이에요: 어미(문장 끝 글자의 비율 차이), 문장 길이, 이모지, ㅋㅋ (뒤의 셋은 카드 숫자와의 차이)

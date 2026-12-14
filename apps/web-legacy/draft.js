@@ -397,7 +397,7 @@ const Draft = (() => {
   // reader: 글 설계 카드 (app.js가 만들어 넘겨요)
   function checkView(tools, reader = null, asks = null) {
     if (!made) return [reader];
-    const d = made.draft, redraw = tools.redraw;
+    const d = made.draft;
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
     // 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
     const rows = list => h('ul', { class: 'draft-left' }, sameNote(list).map(same => (same.length === 1

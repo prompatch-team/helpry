@@ -206,5 +206,5 @@ const PromPatchVoice = (() => {
     chrome.tabs.onUpdated.addListener((id, change) => { if (change.url || change.status === 'complete') refresh(); });
   }
 
-  return { load, stack, drop, rememberMe, view, state, blogIdOf, get: () => merged, list: () => items.slice() };
+  return { load, stack, drop, rememberMe, view, get: () => merged, list: () => items.slice() };
 })();

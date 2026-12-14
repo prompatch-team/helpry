@@ -53,7 +53,7 @@ const Calendar = (() => {
   const google = (name, due) => `${GOOGLE}&text=${encodeURIComponent(title(name))}&dates=${compact(due)}/${compact(addDays(due, 1))}`;
 
   return {
-    day, addDays, title, ics, google,
+    addDays, ics, google,
 
     // "캘린더에 추가"(.ics 내려받기)와 "구글 캘린더에 추가"(새 탭). 마감일을 모르면 부르지 않아요 (버튼이 없어요)
     buttons(name, due) {

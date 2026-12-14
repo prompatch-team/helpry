@@ -1,7 +1,9 @@
 """읽을 사람(ICP)을 정답지와 견줘요: python -m packages.reader.subengines.icp.eval.score [--key 파일] [--answers 폴더]
 
 - AI를 부르지 않아요. 저장한 AI 답을 독자 엔진에 다시 넣어(python -m packages.reader.subengines icp와 같은 방법) 결과의 readers를 봐요.
-- 정답지는 이 폴더의 answer-key.json이에요. 담당이 직접 써요 (Claude가 만들거나 고치지 않아요). 칸은 README.md에 있어요.
+- 정답지는 이 폴더의 answer-key.json이에요. 담당이 직접 써요 (Claude가 만들거나 고치지 않아요).
+  가이드 이름마다 칸 셋이에요: target_quote(가이드에서 대상 고객을 말한 문장 그대로, 없으면 ""), readers_ok(맞는 사람을 가리키는 낱말),
+  readers_bad(어디에나 맞아서 나오면 안 되는 낱말).
 - 낱말로 견줘요: AI는 같은 사람을 매번 조금씩 다르게 써서("근처 직장인", "회사 다니는 사람") 문장째로는 거의 안 맞아요.
 - 맨 끝 한 줄: 맨 앞 사람 맞음, 맞는 사람 비율, 어디에나 맞는 사람, 근거 틀림.
 """
@@ -53,7 +55,7 @@ def score(readers: list[dict], key: dict) -> dict:
 
 def measure(key_file: Path, answers: Path) -> list[str]:
     if not key_file.exists():
-        return [f"정답지가 없어요: {key_file} (칸은 README.md에 있어요)"]
+        return [f"정답지가 없어요: {key_file} (칸은 score.py 맨 위 설명에 있어요)"]
     keys = json.loads(key_file.read_text(encoding="utf-8"))
     lines, rows = [], []
     for stem, guide, conditions, data in runner.cases(answers):

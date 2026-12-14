@@ -309,7 +309,9 @@ class MeetFromGuide(unittest.TestCase):
     def test_campaign_type_common_line_is_not_a_ship_sign(self):
         """방문 시술 가이드에 일정 안내 하나와 플랫폼 공통 줄("배송형은 받은 상자 사진을 꼭 넣어 주세요")이 있으면 AI 답 그대로예요."""
         care = "- 이슬결 관리실에서 등 관리를 받아요.\n- 방문 후 닷새 안에 리뷰를 올려 주세요\n- 배송형은 받은 상자 사진을 꼭 넣어 주세요"
-        for guide in (care, care.replace("배송 체험은", "배송형은"), care.replace("배송 체험은", "배송 캠페인은")):
+        guides = {care, care.replace("배송형은", "배송 체험은"), care.replace("배송형은", "배송 캠페인은")}
+        self.assertEqual(len(guides), 3)                                # 바꿀 말이 없으면 같은 가이드를 세 번 봐요
+        for guide in guides:
             for ai in ("visit", "ship"):
                 self.assertEqual(pr.industry(guide, "", [], ai)["meet"], ai, (guide, ai))
 

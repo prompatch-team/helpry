@@ -448,7 +448,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
              "facts": "broken" if any(p.startswith(FACT) for p in left) else "ok"}
     hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx, click_checks.click_text(click))
 
-    typed = typed_for(ctx, data.get("meet"), readers, reasons, click, axes_of(data, ctx))
+    typed = typed_for(ctx, data.get("meet"), reasons, click, axes_of(data, ctx))
     read_to_end = order_checks.build(ctx, typed, parts)      # 글 꼴의 칸을 엔진 5 차례로 (검사를 통과하면) 두고 그 차례를 옮겨요 (#292)
 
     asked = [unseen(t, ctx) for t in data.get("to_check") or [] if isinstance(t, str)]      # 가이드의 가게 정보에 있는 것은 빼요 (2026-12-11)
@@ -461,7 +461,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
             "failed": say(left[0]) if left else None, "model": model}
 
 
-def typed_for(ctx: Ctx, meet, readers: list[dict], reasons: list[dict], click: dict, ai: dict) -> dict:
+def typed_for(ctx: Ctx, meet, reasons: list[dict], click: dict, ai: dict) -> dict:
     cover = click["cover_photo"]["text"] if not click["cover_photo"]["locked"] else None
     return promreader.decide(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words], ctx.locked, meet,
                              (lead_reason(reasons) or {}).get("text") or "", cover or "", ai)

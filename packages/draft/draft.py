@@ -376,7 +376,6 @@ SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ
 last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
-last_feelings = 0       # 마지막 초안에서 같은 느낌 말을 되풀이해서 뺀 [예시] 문장 수 (#292. 잴 때만 봐요)
 last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
 
 
@@ -1646,7 +1645,7 @@ def count(draft: dict) -> dict:
     return draft
 
 
-def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: str | None = None, product: str | None = None,
+def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product: str | None = None,
                shots: list | None = None, title_locked: bool = False, planned: int = 0) -> dict:
     """셀 수 있는 가이드 항목은 코드가 채워요 (AI에게 맡기지 않아요. 셀 수 있는 건 코드로):
     협찬 문구를 맨 위에, 모자란 사진 자리, 꼭 넣을 문구, 태그 줄, 제목 키워드, 링크·동영상·지도 자리.
@@ -2695,7 +2694,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_feelings, last_names
+    global last_usage, last_model, last_moved, last_names
     conditions = named(conditions, product)
     memo = without_denial(memo)
     name = model_name(model)
@@ -2732,13 +2731,13 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if rewriting:
         place_memo(tidied, previous)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
-    last_feelings = one_feeling(tidied, conditions, cut)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
+    one_feeling(tidied, conditions, cut)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
     last_names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
     plan = reader if isinstance(reader, dict) else {}
-    draft = fill_fixed(tidied, conditions, card, memo, product, plan.get("shots"), locked,
+    draft = fill_fixed(tidied, conditions, card, product, plan.get("shots"), locked,
                        # 고칠 때는 지난 초안의 사진 자리 수 그대로
                        sum(b.get("kind") == "photo" for b in previous.get("blocks") or []) if previous else planned_photos(reader))
     if rewriting and length_shrank(draft, previous, conditions, cut["chars"]):

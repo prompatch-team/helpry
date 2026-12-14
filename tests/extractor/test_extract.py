@@ -313,11 +313,6 @@ class DecidedByCode(unittest.TestCase):
         doc, _ = ex.extract(GUIDE, llm=fake(raw))
         self.assertEqual([(c["id"], c["type"]) for c in doc["conditions"]], [("c1", "photo_count"), ("c2", "banned_terms")])
 
-    def test_platform(self):
-        self.assertIsNone(ex.detect_platform(GUIDE))
-        self.assertEqual(ex.detect_platform("제목키워드\n가, 나\n\n리뷰어 미션\n링크 삽입"), "reviewplace")
-        self.assertIsNone(ex.detect_platform("본문키워드를 넣어 주세요"))
-
     def test_length_is_suggested_only_when_the_guide_has_none(self):
         """가이드에 글자 수가 없으면 AI가 정한 길이를 조건 목록에 따로 실어요 (2026-12-13 카티 결정). 조건이 아니고, 코드는 범위만 봐요."""
         raw = lambda n, *conds: {"campaign_type": "모름", "suggested_chars": n, "conditions": list(conds)}

@@ -22,7 +22,7 @@ const Reader = {
     return { request, info: r ? { tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts, gifCount: r.gifCount } : null };
   },
 
-  // 10단계: 보기 화면에서 복사한 글 (be/engine.py의 guess_title, count_posts와 같은 규칙)
+  // 10단계: 보기 화면에서 복사한 글 (글 개수는 packages/checker/engine.py의 count_posts와 같은 규칙)
   MANY_POSTS: '글이 여러 개 들어왔어요. 블로그 화면에서 점검할 글 하나만 열고 복사해 붙여 넣어 주세요.',
   AUTHOR_DATE: /^.{1,40}\s・\s(\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\..*|\d+\s*(초|분|시간|일)\s*전|방금\s*전|어제.*)$/,
   keys(text) { return (text || '').split('\n').map(l => zw(l).split(/\s+/).filter(Boolean).join(' ')); },

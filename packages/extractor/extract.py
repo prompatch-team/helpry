@@ -454,11 +454,6 @@ def make_condition(guide: str, rc: dict) -> dict:
     }
 
 
-def detect_platform(guide: str) -> str | None:
-    lines = {line.strip() for line in guide.splitlines()}
-    return "reviewplace" if sum(h in lines for h in REVIEWPLACE_HEADS) >= 2 else None
-
-
 # "기자단"은 원칙 점검 p6을 켜기 때문에, 근거 낱말이 가이드에 있을 때만 받아요. 근거가 없으면 "체험"으로 둬요.
 # "체험"은 LLM이 고른 대로 받아요. LLM이 모른다고 한 경우만 null이에요.
 PRESS_WORDS = ("기자단", "체험한 것처럼")

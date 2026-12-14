@@ -81,6 +81,9 @@ class Sample1(unittest.TestCase):
         cls.out = engine.check(cls.conditions, cls.request)
         cls.by_id = {r["condition_id"]: r for r in cls.out["results"]}
 
+    def test_request_draft_is_the_sample_file(self):
+        self.assertEqual(self.request["draft_text"], (ROOT / "samples" / "draft-sample.md").read_text(encoding="utf-8"))
+
     def test_answer_key_numbers(self):
         r = self.by_id
         self.assertEqual((r["c1"]["status"], r["c1"]["actual"], r["c1"]["expected"]), ("missing", 3, 5))
@@ -377,7 +380,7 @@ class Rules(unittest.TestCase):
 
 
 class FromCounter(unittest.TestCase):
-    """감자님 packages/checker/counter.py·tests/checker/test_counter.py(팀 저장소 PR #14)에서 가져온 규칙과 테스트."""
+    """감자님이 처음 만든 점검(팀 저장소 PR #14)에서 가져온 규칙과 테스트."""
 
     def test_spacing_must_match_exactly(self):
         r = one("keyword_count", {"keywords": ["전포동 카페"], "min": 1}, req("전포동카페 전포동  카페"))
@@ -977,9 +980,7 @@ class ViewerLookAlikes(unittest.TestCase):
 
     def test_citation_and_likes_sentences_in_the_body_stay(self):
         text = "녹차 이야기예요.\n[출처] 네이버 지식백과\n공감 가는 댓글이 많았어요."
-        self.assertIsNone(engine.guess_title(text))
         self.assertEqual(engine.Draft(req(text)).viewer_lines, 0)
-        self.assertEqual(engine.guess_title(text + "\n[출처] 녹차 후기|작성자 가나다"), "녹차 후기")
 
 
 if __name__ == "__main__":
@@ -1139,8 +1140,7 @@ class MobileViewerPaste(unittest.TestCase):
         d = engine.Draft(req(MOBILE, input_mode="text", counts_source="user"))
         self.assertEqual(d.chars, len(re.sub(r"\s", "", "".join(MOBILE_BODY))))
 
-    def test_title_and_post_count(self):
-        self.assertEqual(engine.guess_title(MOBILE), "[서울 종로] 솔바람 찻집 녹차 후기")
+    def test_post_count(self):
         self.assertEqual(engine.count_posts(MOBILE), 1)
         self.assertEqual(engine.count_posts(MOBILE + "\n" + MOBILE), 2)
 
@@ -1153,14 +1153,9 @@ class MobileViewerPaste(unittest.TestCase):
         lines = ["본문이에요.", "#솔바람찻집 #녹차맛집", "", "#솔바람찻집", "#녹차맛집"]
         self.assertEqual(engine.viewer_skip(lines), {3, 4})
 
-    def test_profile_word_in_the_body_is_not_a_header(self):
-        text = "\n".join(["첫 문장이에요.", "둘째 문장이에요.", "셋째 문장이에요.", "넷째 문장이에요.", "다섯째 문장이에요.", "프로필",
-                          "가나다", "2026. 1. 2."])
-        self.assertIsNone(engine.guess_title(text))
-
 
 class ViewerPaste(unittest.TestCase):
-    """10단계: 보기 화면에서 딸려 온 줄은 세지 않고, 제목과 글 개수를 알아봐요."""
+    """10단계: 보기 화면에서 딸려 온 줄은 세지 않고, 글 개수를 알아봐요."""
 
     def test_header_footer_card_and_buttons_are_not_counted(self):
         d = engine.Draft(req(VIEWER))
@@ -1174,12 +1169,6 @@ class ViewerPaste(unittest.TestCase):
     def test_spans_still_point_into_the_pasted_text(self):
         r = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req(VIEWER))
         self.assertEqual([cut(VIEWER, s) for s in r["draft_spans"]], ["녹차"] * 4)
-
-    def test_title_from_source_line_or_line_above_profile(self):
-        self.assertEqual(engine.guess_title(VIEWER), "솔바람 녹차 한 달 마셔 본 후기 | 녹차추천")
-        no_source = VIEWER[:VIEWER.index("[출처]")]
-        self.assertEqual(engine.guess_title(no_source), "솔바람 녹차 한 달 마셔 본 후기 | 녹차추천")   # 카테고리 줄이 아니라 프로파일 바로 위
-        self.assertIsNone(engine.guess_title("그냥 쓴 원고예요.\n둘째 줄"))
 
     def test_many_posts_are_detected(self):
         self.assertEqual(engine.count_posts(VIEWER), 1)

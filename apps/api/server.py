@@ -204,7 +204,7 @@ def shape_errors(kind: str, data) -> list[str]:
     return sorted({"/".join(str(p)[:40] for p in e.path) or "(맨 위)" for e in SCHEMAS[kind].iter_errors(data)})
 
 
-def require_shape(kind: str, data, name: str) -> None:      # name: 읽는 사람을 위한 이름이에요
+def require_shape(kind: str, data) -> None:
     bad = shape_errors(kind, data)
     if bad:
         log_event("bad_shape", what=kind, at=bad[0])      # 어느 칸인지는 기록에만 남겨요 (이름만, 값은 없어요)
@@ -467,7 +467,7 @@ async def api_extract(request: Request):
         started = time.perf_counter()
         doc, dropped = ai_extract.build(guide, {"campaign_type": None, "conditions": []}, form=form)
         log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
-        require_shape("conditions", doc, "조건 목록")
+        require_shape("conditions", doc)
         return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
     if not allow("extract", request):
         log_event("limited", route="extract")
@@ -484,7 +484,7 @@ async def api_extract(request: Request):
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
     log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
-    require_shape("conditions", doc, "조건 목록")
+    require_shape("conditions", doc)
     # form: 가이드 형식 코드(extract.FORM_MARKS의 키, 모르면 null). 화면이 "○○ 가이드로 읽었어요"처럼 보여 줘요
     return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
 
@@ -499,7 +499,7 @@ def recorded_extract(request: Request, guide: str) -> dict:
         log_event("refused", code="RECORDED_UNKNOWN_GUIDE")
         raise Problem(422, recorded.UNKNOWN)
     log_event("rules", mode="recorded", **condition_counts(doc["conditions"]))
-    require_shape("conditions", doc, "조건 목록")
+    require_shape("conditions", doc)
     return {"conditions": doc, "dropped": [], "form": doc.get("platform")}
 
 
@@ -518,13 +518,13 @@ async def api_check(request: Request):
         log_event("limited", route="check")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("check-request", req, "점검 요청")
+    require_shape("conditions", conditions)
+    require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
     require_one_post(req)
     result = with_reader(checked("check", conditions, req))     # 스위치 표시 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아요
-    require_shape("check-result", result, "점검 결과")
+    require_shape("check-result", result)
     return result
 
 
@@ -540,8 +540,8 @@ async def api_judge(request: Request):
         log_event("limited", route="judge")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("check-request", req, "점검 요청")
+    require_shape("conditions", conditions)
+    require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
     require_one_post(req)
@@ -573,7 +573,7 @@ async def api_judge(request: Request):
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     engine.grouped(result, conditions["conditions"])
-    require_shape("check-result", result, "점검 결과")
+    require_shape("check-result", result)
     return result
 
 
@@ -630,10 +630,10 @@ async def api_draft(request: Request):
     """
     data = await body(request)
     conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
+    require_shape("conditions", conditions)
     if isinstance(req, dict):                                       # 이미 깔린 확장은 없앤 칸(글 길이 고르기, 더 길게 쓰기)을 실을 수 있어요. 막지 않고 버려요 (2026-12-13)
         req = {k: v for k, v in req.items() if k not in ("size", "grow")}
-    require_shape("draft-request", req, "초안 요청")
+    require_shape("draft-request", req)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
     require_small(conditions)
     previous = req.get("previous") or {}
@@ -674,7 +674,7 @@ async def api_draft(request: Request):
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
-    require_shape("draft-result", made, "초안 결과")
+    require_shape("draft-result", made)
     return made
 
 
@@ -692,13 +692,13 @@ async def api_title_check(request: Request):
         log_event("limited", route="title_check")
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("title-check-request", req, "제목 점검 요청")
+    require_shape("conditions", conditions)
+    require_shape("title-check-request", req)
     require_small(conditions)
     ctx = ai_reader.Ctx(conditions, req)
     out = {"version": req["version"], "items": click_checks.recheck(req["title"], ctx) + (click_checks.recheck_advice(req["title"], ctx) if req["version"] != "0.1" else [])}
     log_event("title_check", items=len(out["items"]))
-    require_shape("title-check-result", out, "제목 점검 결과")
+    require_shape("title-check-result", out)
     return out
 
 
@@ -715,8 +715,8 @@ async def api_reader(request: Request):
         raise Problem(404, "없는 주소예요.")
     data = await body(request)
     conditions, req = data.get("conditions"), data.get("request")
-    require_shape("conditions", conditions, "조건 목록")
-    require_shape("reader-request", req, "독자 엔진 요청")
+    require_shape("conditions", conditions)
+    require_shape("reader-request", req)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 초안과 같은 길이로 (api_draft)
     require_small(conditions)
     guide_text = req["guide_text"]
@@ -743,7 +743,7 @@ async def api_reader(request: Request):
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
               guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]),
               **({"again": True, **{f"{k}_chars": len(v) for k, v in again["facts"].items()}} if again else {}))      # 적은 글은 글자 수만 (2026-12-12)
-    require_shape("reader-result", made, "독자 엔진 결과")
+    require_shape("reader-result", made)
     return made
 
 
@@ -751,7 +751,7 @@ def again_job(again) -> dict | None:
     """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요."""
     if again is None:
         return None
-    require_shape("reader-result", again["keep"], "앞 추천")
+    require_shape("reader-result", again["keep"])
     if again["keep"]["version"] != ai_reader.VERSION:
         raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
     facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
@@ -787,14 +787,14 @@ async def api_photos(request: Request):
     data = await body(request, MAX_PHOTO_BODY)
     if not allow("check", request):
         raise photo_refused(data.get("stage"), None, "LIMITED", 429)
-    require_shape("photo-request", data, "사진 확인 요청")
+    require_shape("photo-request", data)
     stage, pictures = data["stage"], data["pictures"]
     count = len(pictures)
     require_pictures(stage, pictures)
     conditions, req = data.get("conditions"), data.get("request")
     if stage != "find":
-        require_shape("conditions", conditions, "조건 목록")
-        require_shape("check-request", req, "점검 요청")
+        require_shape("conditions", conditions)
+        require_shape("check-request", req)
         require_lengths(req)
         require_small(conditions)
     if recorded.active(AI_READY):
@@ -823,7 +823,7 @@ async def api_photos(request: Request):
     log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
     engine.grouped(out, conditions["conditions"] if conditions else [])
-    require_shape("photo-result", out, "사진 확인 결과")
+    require_shape("photo-result", out)
     return out
 
 

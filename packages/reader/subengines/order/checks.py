@@ -68,7 +68,7 @@ def measure(data: dict, ctx: common.Ctx) -> dict | None:
     if ctx.locked["order"]:
         return None
     out = common.build(data, ctx, [], "")
-    typed = common.typed_for(ctx, data.get("meet"), out["readers"], out["reasons"], out["click"],
+    typed = common.typed_for(ctx, data.get("meet"), out["reasons"], out["click"],
                              common.axes_of(data, ctx))
     return promreader.arrange(typed, [p["part"] for p in given(data, ctx)])
 

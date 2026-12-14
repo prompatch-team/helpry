@@ -454,21 +454,6 @@ def editor_skip(lines: list[str]) -> set[int]:
     return skip
 
 
-def guess_title(text: str) -> str | None:
-    """보기 화면에서 복사한 글의 제목: [출처] 줄이 있으면 거기서, 없으면 머리 줄("프로파일", 모바일은 "프로필") 바로 위 줄.
-    머리 줄은 글 맨 위 몇 줄 안에 있을 때만 봐요 (본문에 쓴 "프로필" 같은 낱말과 헷갈리지 않게). 없으면 None."""
-    keys = [_key(l) for l in (text or "").split("\n")]
-    for k in reversed(keys):
-        if SOURCE_LINE.fullmatch(k):
-            return k[len("[출처]"):].rsplit("|작성자", 1)[0].strip() or None
-    filled = [i for i, k in enumerate(keys) if k]
-    for i in filled[:HEADER_LINES]:
-        if keys[i] in PROFILE_LINES:
-            above = [x for x in keys[:i] if x]
-            return above[-1] if above else None
-    return None
-
-
 def count_posts(text: str) -> int:
     """글 개수: 머리 줄("프로파일"/"프로필") 바로 다음(빈 줄 건너뜀)에 작성자 ・ 날짜 줄이 오거나,
     모바일처럼 작성자 이름 줄과 날짜 줄이 따로 오는 곳의 수. 보기 화면이 아니면 0이에요."""
@@ -1167,7 +1152,7 @@ BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너로 넣었는지 직�
 BADGE_UNSEEN = "글 맨 위 협찬 배지는 저희가 확인할 수 없어요"
 
 
-def banner_guess_note(d: Draft) -> str:
+def banner_guess_note() -> str:
     """글 맨 위 사진이 블로그에 올린 것이 아닐 때의 안내. 체험단 배너일 수 있어서 고칠 것으로 하지 않고 직접 보게 해요."""
     return "글 맨 위 사진이 체험단 배너인지 저희가 확인할 수 없어요. 직접 확인해 주세요"
 
@@ -1233,7 +1218,7 @@ def rule_disclosure(c, p, d):
     if d.banner_top and alone:             # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
     if d.banner_guess and alone:           # 목록에 없는 배너일 수 있어요
-        return result(c, "hold", banner_guess_note(d), hits[:1])
+        return result(c, "hold", banner_guess_note(), hits[:1])
     if hits:
         return result(c, "missing", "협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요" + banner_unseen(d, not alone), hits)
     if alone and d.banner_top is None:
@@ -1312,11 +1297,11 @@ def rule_banner(c, d):
     if d.banner_top is None:
         return result(c, "hold", "배너는 저희가 확인할 수 없어요. 글 맨 위에 있는지 직접 확인해 주세요")
     if d.banner_guess:
-        return result(c, "hold", banner_guess_note(d))
+        return result(c, "hold", banner_guess_note())
     return result(c, "hold", "글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요")
 
 # 기준 숫자(min)가 꼭 있어야 판정할 수 있는 조건. 없으면 1 같은 값을 지어내지 않고 판단 보류예요
-# (감자님 packages/checker/counter.py의 "기준 횟수가 없어서 판단하지 않아요" 규칙)
+# (감자님이 처음 만든 점검에서 가져온 규칙)
 NEEDS_MIN = {"keyword_count": "회", "length": "자", "photo_count": "장", "video_count": "개"}
 NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드를 확인해 주세요"
 UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 자"}
@@ -1438,7 +1423,7 @@ def p1(conds, d):
     if d.banner_top:
         return principle("p1", label, "kept", BANNER_TOP_NOTE)
     if d.banner_guess:                  # 목록에 없는 체험단 배너일 수 있어요. 협찬 표시가 없다고 하지 않아요
-        return principle("p1", label, "hold", banner_guess_note(d), hits[:1])
+        return principle("p1", label, "hold", banner_guess_note(), hits[:1])
     if hits and any(wants_bottom(c) for c in conds):
         # 가이드와 공정위 지침이 부딪쳐요 (2026-12-01): 가이드대로 맨 아래에 쓴 글을 고칠 것으로 하지 않고, 둘 다 지키는 길을 알려요
         return principle("p1", label, "hold", GUIDE_BOTTOM, hits)

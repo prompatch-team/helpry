@@ -1,7 +1,7 @@
 """뽑은 조건 목록을 기준 조건 목록(형식 예시나 정답)과 비교해요.
 
 조건 번호(id)가 아니라 종류(type)와 인용 문구로 짝을 지어요.
-원고 밖 조건(outside_draft)은 정확도에서 빼고 따로 보여 줘요 (criteria/README.md).
+원고 밖 조건(outside_draft)은 정확도에서 빼고 따로 보여 줘요.
 """
 from __future__ import annotations
 

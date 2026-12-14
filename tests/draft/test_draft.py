@@ -1037,7 +1037,7 @@ class DraftTags(unittest.TestCase):
 
     def made(self, card=CARD, doc=None):
         doc = doc or self.DOC
-        return draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, card, self.MEMO), doc, card, self.MEMO)
+        return draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, card, self.MEMO), doc, card)
 
     def tags_of(self, made):
         return draft.TAG.findall(draft.text_of(made))
@@ -1054,11 +1054,11 @@ class DraftTags(unittest.TestCase):
         memo = "교재와 더불어 원어민 음원도 함께 제공되는 점이 좋았다. 창가 자리가 넓었어요. 소금빵은 바삭했어요."
         for long in (0, 1):
             card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": long, "end": 1}}
-            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, self.DOC, card, memo), self.DOC, card, memo)
+            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, self.DOC, card, memo), self.DOC, card)
             self.assertEqual(self.tags_of(made), ["#솔빛베이커리", "#솔빛체험단"], long)
         no_tag_item = {**self.DOC, "conditions": [c for c in self.DOC["conditions"] if c["type"] != "hashtag"]}
         card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": 1, "end": 1}}
-        made = draft.fill_fixed(draft.tidy({"title": "후기", "blocks": self.BODY}, no_tag_item, card, memo), no_tag_item, card, memo)
+        made = draft.fill_fixed(draft.tidy({"title": "후기", "blocks": self.BODY}, no_tag_item, card, memo), no_tag_item, card)
         self.assertEqual(self.tags_of(made), [])                    # 가이드에 태그 항목이 없으면 태그 줄도 없어요
 
     def test_tag_line_breaks_no_other_item(self):
@@ -1068,7 +1068,7 @@ class DraftTags(unittest.TestCase):
         for name in ("conditions.example-2.json", "conditions.example-3.json"):
             doc = json.loads((ROOT / "packages/contracts" / name).read_text(encoding="utf-8"))
             doc["conditions"].append(cond("x9", "exact_phrase", allowed="솔빛 베이커리", forbidden=["솔빛베이커리"]))
-            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, CARD, self.MEMO), doc, CARD, self.MEMO)
+            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, CARD, self.MEMO), doc, CARD)
             tag_block = [b for b in made["blocks"] if b["kind"] == "text" and draft.TAG_ONLY.fullmatch(b["text"].strip())]
             without = {**made, "blocks": [b for b in made["blocks"] if b not in tag_block]}
             after = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(made, conditions=doc))["results"]}
@@ -1120,7 +1120,7 @@ class DraftTags(unittest.TestCase):
         card = {**CARD, "tags": {"made_from": 3, "count": 6, "long": 0, "end": 1}}
         for doc in (self.DOC, json.loads((ROOT / "packages/contracts" / "conditions.example-3.json").read_text(encoding="utf-8")),
                     json.loads((ROOT / "packages/contracts" / "conditions.example-2.json").read_text(encoding="utf-8"))):
-            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, card, self.MEMO), doc, card, self.MEMO)
+            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, card, self.MEMO), doc, card)
             result = engine.check(doc, draft.to_request(made, conditions=doc))
             tag_items = [r for r in result["results"] if r["condition_id"] in {c["id"] for c in doc["conditions"] if c["type"] == "hashtag"}]
             self.assertTrue(tag_items and all(r["status"] == "kept" for r in tag_items), [(r["label"], r["status"], r["note"]) for r in tag_items])
@@ -1258,7 +1258,7 @@ class ProductName(unittest.TestCase):
         self.assertNotIn("○○", brief)
         self.assertIn("#솔빛체험단", brief)
         made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 다녀온 날", "blocks": self.BODY}, self.DOC, None, None, "솔빛 베이커리"),
-                                self.DOC, None, None, "솔빛 베이커리")
+                                self.DOC, None, "솔빛 베이커리")
         tags = draft.TAG.findall(draft.text_of(made))
         self.assertIn("#솔빛체험단", tags)
         self.assertFalse([t for t in tags if "○○" in t])
@@ -1270,7 +1270,7 @@ class ProductName(unittest.TestCase):
 
     def test_the_name_is_kept_whole_and_not_blanked(self):
         made = draft.fill_fixed(draft.tidy({"title": "성수동 베이커리 다녀온 날", "blocks": self.BODY}, self.DOC, None, None, "성수동 베이커리"),
-                                self.DOC, None, None, "성수동 베이커리")
+                                self.DOC, None, "성수동 베이커리")
         self.assertIn("성수동 베이커리", made["title"])                # 확인한 이름 속 지역은 지어낸 지역이 아니에요
 
 
@@ -1300,7 +1300,7 @@ class EnginesAgree(unittest.TestCase):
             self.assertEqual([x for x in checks.recheck(draft.unmark(made["title"]), rd.Ctx(tb.CONDITIONS, {"guide_text": tb.GUIDE, **req}))
                               if x["code"] == "keyword"], [])
         self.assertEqual(draft.title_musts(tb.CONDITIONS, (), tb.PRODUCT), [[tb.PRODUCT]])
-        spaced = draft.fill_fixed({"title": "하루십분 영어회화 워크북 후기", "blocks": []}, tb.CONDITIONS, None, None, tb.PRODUCT)
+        spaced = draft.fill_fixed({"title": "하루십분 영어회화 워크북 후기", "blocks": []}, tb.CONDITIONS, None, tb.PRODUCT)
         self.assertEqual(spaced["title"], "하루십분 영어회화 워크북 후기")              # 띄어쓰기만 다르면 있는 것으로 봐요 (점검과 같아요)
 
     def test_main_keyword_goes_to_the_ai_and_code_adds_it_without_a_repeat(self):
@@ -1779,14 +1779,14 @@ class Quality1210q(unittest.TestCase):
         for product, line in (("달빛국밥", "본 포스팅은 달빛국밥으로부터 식사를 제공받아 작성했습니다"),
                               ("이슬결", "본 포스팅은 이슬결로부터 식사를 제공받아 작성했습니다"),
                               (None, "본 포스팅은 ○○으로부터 식사를 제공받아 작성했습니다")):
-            made = draft.fill_fixed(draft.tidy(json.loads(json.dumps(body)), doc, None), doc, None, None, product)
+            made = draft.fill_fixed(draft.tidy(json.loads(json.dumps(body)), doc, None), doc, None, product)
             self.assertEqual(made["blocks"][0]["text"], line)
             self.assertNotIn("[매장명]", draft.text_of(made))
             from packages.checker import engine
             status = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(made, conditions=doc))["results"]}
             self.assertEqual(status["d"], "kept" if product else "hold", product)
         with_slot = {"title": "x", "blocks": [block("text", part("본 포스팅은 [매장명]으로부터 식사를 제공받아 작성했습니다", "guide")), *body["blocks"]]}
-        made = draft.fill_fixed(draft.tidy(with_slot, doc, None), doc, None, None, "달빛국밥")
+        made = draft.fill_fixed(draft.tidy(with_slot, doc, None), doc, None, "달빛국밥")
         self.assertNotIn("[매장명]", draft.text_of(made))                                  # AI가 자리 표시째로 옮긴 줄은 빼요
 
     def test_a_delivered_meal_gets_no_visit_blocks(self):
@@ -2257,7 +2257,7 @@ class Quality1210q(unittest.TestCase):
         parts = [x["part"] for x in promreader.assemble(ind, {"shape": "criteria", "time": "save", "read": "full"}, press, {}, "", "")["layout"]]
         self.assertNotIn("받은 모습", parts)
         made = draft.fill_fixed(draft.tidy({"title": "달빛역 국밥 후기, 단체석과 메뉴 소개", "blocks": [block("text", part("메뉴는 다섯 가지예요.", "example"))]}, press, None),
-                                press, None, None, "달빛국밥", [{"scene": "쓰는 장면", "count": 1}])
+                                press, None, "달빛국밥", [{"scene": "쓰는 장면", "count": 1}])
         self.assertFalse([b for b in made["blocks"] if b["kind"] == "photo" and "쓰는 장면" in b["text"]])
         self.assertFalse([n for n in draft.extra_notes(made, press, None, None) if n["label"] == "써 본 글처럼 읽히는 곳"])
         self.assertEqual(draft.fill_slots("출판사는 [출판사명]이에요. [매장명]이라는 곳", "달빛나루"), "출판사는 ○○이에요. 달빛나루라는 곳")
@@ -2684,7 +2684,7 @@ class Quality1210q(unittest.TestCase):
         doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["솔바람찻집"], pick="any")]}
         made = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 솔잎라떼 한 잔 기록", "blocks": [], "examples": 0}, doc, None)
         self.assertEqual(made["title"], "솔바람찻집 솔잎라떼 한 잔 기록")
-        named = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 본점 한 잔 기록", "blocks": [], "examples": 0}, doc, None, None, "솔바람 찻집 본점")
+        named = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 본점 한 잔 기록", "blocks": [], "examples": 0}, doc, None, "솔바람 찻집 본점")
         self.assertIn("솔바람 찻집 본점", named["title"])                   # 확인한 이름은 쪼개지 않아요
 
 
@@ -2714,7 +2714,7 @@ class Quality1211(unittest.TestCase):
     def test_title_keyword_is_not_added_again_or_tacked_on_the_end(self):
         """제목에 같은 이름·키워드가 띄어쓰기만 다르게 있으면 다시 붙이지 않아요. 키워드를 제목 끝이나 구분 기호 뒤에 이어 붙이지 않아요 (A5)."""
         doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["물레방아찻집본점"], pick="any")]}
-        made = draft.fill_fixed({"version": "0.4", "title": "물레방아 찻집 본점 대추차 한 잔", "blocks": [], "examples": 0}, doc, None, None, "물레방아 찻집 본점")
+        made = draft.fill_fixed({"version": "0.4", "title": "물레방아 찻집 본점 대추차 한 잔", "blocks": [], "examples": 0}, doc, None, "물레방아 찻집 본점")
         self.assertEqual(made["title"], "물레방아 찻집 본점 대추차 한 잔")      # 확인한 이름을 쪼개지 않고, 붙여 쓴 키워드도 앞에 덧붙이지 않아요
         self.assertIsNone(draft.merge_keyword("물레방아 찻집 대추차", "대추차 추천"))        # 끝에 이어 붙이기
         self.assertIsNone(draft.merge_keyword("물레방아 찻집 | 대추차 맛", "생강 대추차"))    # 구분 기호 바로 뒤

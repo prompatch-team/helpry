@@ -3,7 +3,8 @@
   python -m packages.extractor.eval                         저장된 응답을 지금 코드로 다시 채점해요. AI를 부르지 않아요.
   python -m packages.extractor.eval --max-calls 12          가이드마다 실제로 불러서 채점해요. 호출 상한은 코드가 세요 (--repeat로 가이드마다 몇 번).
 
-- 실제 가이드·정답지·저장된 응답은 .env의 PROMPATCH_PRIVATE_DATA 폴더에서만 읽어요. 폴더 구조는 ai/README.md에 있어요.
+- 실제 가이드·정답지·저장된 응답은 .env의 PROMPATCH_PRIVATE_DATA 폴더에서만 읽어요.
+  폴더 구조: guides/ (가이드 글), answer-keys/scoring.json (채점표), responses/<묶음>/<가이드>-<번>.json (저장된 응답), results/ (이 도구가 만들어요)
 - 화면에는 숫자만 써요 (가이드 글, 키워드, AI가 쓴 글은 안 써요). 실제로 부른 응답은 그 폴더의 results/에만 저장해요.
 - 정답지에 없는 조건 = 채점표의 어느 항목에도 쓰이지 않은 조건이에요 (원고 밖 조건은 빼요).
 """
@@ -21,7 +22,7 @@ from . import client
 from . import extract as ex
 
 ENV = "PROMPATCH_PRIVATE_DATA"
-NO_DATA = "비공개 자료가 없어요. .env의 PROMPATCH_PRIVATE_DATA에 폴더를 적어 주세요 (폴더 구조는 ai/README.md)."
+NO_DATA = "비공개 자료가 없어요. .env의 PROMPATCH_PRIVATE_DATA에 폴더를 적어 주세요 (폴더 구조는 packages/extractor/eval.py 맨 위)."
 LIMIT = 60                     # --max-calls를 크게 줘도 이 수를 넘지 않아요
 
 
@@ -146,7 +147,7 @@ def score_response(base: Path, spec: dict, name: str, response: dict) -> dict:
     return score(guide, doc, spec_items(spec, name), heads)
 
 
-def table(base: Path, spec: dict, runs: dict[str, list[dict]]) -> list[str]:
+def table(spec: dict, runs: dict[str, list[dict]]) -> list[str]:
     """가이드별 숫자 표 (글은 없어요)."""
     lines = ["| 가이드 | 항목 | 맞음(합) | 정확도 | 정답지에 없는 조건(합) | 조건 수(번마다) |", "| --- | --- | --- | --- | --- | --- |"]
     right = total = extra = 0
@@ -182,12 +183,12 @@ def rescore(base: Path, spec: dict) -> int:
                 runs.setdefault(name, []).append(score_response(base, spec, name, raw["response"]))
         if runs:
             print(f"## {d.name} (응답 {sum(map(len, runs.values()))}개)\n")
-            print("\n".join(table(base, spec, runs)) + "\n")
+            print("\n".join(table(spec, runs)) + "\n")
             for name, rs in runs.items():
                 every.setdefault(name, []).extend(rs)
     if len(sets) > 1 and every:
         print(f"## 모두 합쳐서 (응답 {sum(map(len, every.values()))}개)\n")
-        print("\n".join(table(base, spec, every)))
+        print("\n".join(table(spec, every)))
     return 0
 
 
@@ -219,7 +220,7 @@ def live(base: Path, spec: dict, max_calls: int, repeat: int) -> int:
                                               encoding="utf-8")
         runs.setdefault(name, []).append(score_response(base, spec, name, data))
         print(f"  {name} {i}번째: {sec}초 (호출 {calls})", flush=True)
-    print("\n" + "\n".join(table(base, spec, runs)))
+    print("\n" + "\n".join(table(spec, runs)))
     if secs:
         secs.sort()
         print(f"\n걸린 시간 가운데 {secs[len(secs) // 2]}초, 가장 긴 {secs[-1]}초")

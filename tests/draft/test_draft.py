@@ -2199,6 +2199,29 @@ class Quality1210q(unittest.TestCase):
         texts = [b["text"] for b in got["blocks"]]
         self.assertEqual(texts, [old[0], "[예시] 수저는 서랍에 있었어요.", "[예시] 물은 셀프였어요.", *old[1:]])      # 지난 두 문장 문단은 나누지 않아요
 
+    def test_new_paragraphs_go_right_after_the_scene_they_continue(self):
+        """#292 개연성 채점 (2026-12-14): 새 문단을 늘 마무리 앞에 넣었더니 계산·정리 뒤에 먹는 장면이 다시 나왔어요.
+        AI가 적은 after번 문단 바로 뒤(딸린 사진 자리 뒤)에 넣어요. 번호가 없거나 틀렸거나 마무리 뒤면 마무리 앞이에요."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
+        sent = draft.tidy({"title": "t", "blocks": [
+            block("text", part("자리에 앉았어요.", "example")), block("photo", part("자리", "example")),
+            block("text", part("국물이 진했어요.", "example")), block("photo", part("국밥", "example")),
+            block("text", part("다 먹고 계산했어요.", "example")),
+            block("text", part("다음에 또 올게요.", "example"))]}, doc, None)
+        old = [draft.unmark(b["text"]) for b in sent["blocks"]]
+        p = lambda s, after: {"after": after, "parts": [part(s, "example")]}
+        answer = {"paragraphs": [p("물병이 상에 있었어요.", 0), p("면도 얇았어요.", 1), p("김치를 곁들였어요.", 1),
+                                 p("인사를 받았어요.", 3), p("번호 없는 문단이에요.", None), p("틀린 번호예요.", 9)]}
+        seen = []
+        with mock.patch.object(draft, "call_llm", lambda r: (seen.append(r), (answer, None))[1]):
+            got = draft.grow(doc, None, sent)
+        self.assertIn('{"n": 0, "text": "자리에 앉았어요."}', seen[0]["messages"][0]["content"])       # <previous>에 문단 번호
+        self.assertEqual([draft.unmark(b["text"]) for b in got["blocks"]], [
+            old[0], old[1], "물병이 상에 있었어요.",                                    # 0번 문단의 사진 자리 뒤
+            old[2], old[3], "면도 얇았어요.", "김치를 곁들였어요.",                     # 같은 자리는 AI 차례대로
+            old[4], "인사를 받았어요.", "번호 없는 문단이에요.", "틀린 번호예요.",          # 마무리 문단(3번) 뒤·없는 번호는 마무리 앞
+            old[5]])
+
     def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
         """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.
         메모 밖 일을 덧붙인 문장과 처음 초안(메모 없음)은 그대로 [예시]예요."""

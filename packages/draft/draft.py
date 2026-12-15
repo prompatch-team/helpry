@@ -2792,15 +2792,20 @@ def add_usage(a: dict | None, b: dict | None) -> dict | None:
 
 
 # ── 이어 쓰기 (2026-12-11 카티 결정: 초안이 가이드 글자 수를 못 채웠어요) ──
-# 지금 초안의 문장은 AI에게 다시 쓰게 하지 않아요. AI는 새 문단만 주고, 코드가 마무리 문단 앞에 끼워 넣어요.
+# 지금 초안의 문장은 AI에게 다시 쓰게 하지 않아요. AI는 새 문단과 그 문단이 이어질 문단 번호(after)만 주고, 코드가 그 문단 뒤에 끼워 넣어요
+# (#292 개연성 채점 2026-12-14: 늘 마무리 앞에 넣었더니 계산·정리 뒤에 먹는 장면이 다시 나왔어요. 번호가 없거나 마무리 뒤면 마무리 앞이에요).
 # 이미 쓴 문장, 메모로 쓴 문장, 제목, 사진 자리와 문단 차례는 코드가 그대로 둬요. 새 문장의 [예시] 표시는 처음 초안과 같은 규칙(tidy)이에요
 GROW_PART = {"type": "object", "properties": {"text": {"type": "string"}, "from": {"type": "array", "items": {"type": "string"}}},
              "required": ["text", "from"], "additionalProperties": False}
 GROW_SCHEMA = {"type": "object", "properties": {"paragraphs": {"type": "array", "items": {
-    "type": "object", "properties": {"parts": {"type": "array", "items": GROW_PART}}, "required": ["parts"], "additionalProperties": False}}},
+    "type": "object", "properties": {"after": {"type": "integer"}, "parts": {"type": "array", "items": GROW_PART}},
+    "required": ["after", "parts"], "additionalProperties": False}}},
     "required": ["paragraphs"], "additionalProperties": False}
 GROW_RULE = """[이어 쓰기] <previous>는 지금 초안의 본문이야. 본문이 공백 빼고 {short}자쯤 늘도록 새 문단만 써서 paragraphs에 넣어.
-- <previous>의 문장은 하나도 고치거나 다시 쓰지 마. 제목도 쓰지 마. 새 문단은 코드가 마무리 문단 바로 앞에 차례대로 넣어.
+- <previous>의 문장은 하나도 고치거나 다시 쓰지 마. 제목도 쓰지 마.
+- 새 문단마다 after에 바로 앞에 올 <previous> 문단의 n을 적어. 코드가 그 문단 바로 뒤에 넣어. 겪은 순서에 맞는 자리를 골라
+  (자리에 앉은 장면은 자리 문단 뒤에, 먹는 중 장면은 먹는 문단 뒤에, 써 보는 중 장면은 써 본 문단 뒤에). 정리·마무리 문단 뒤는 고르지 마.
+- 새 문단에는 after 문단 바로 다음에 일어난 일만 써. 그 문단보다 먼저 일어난 일(열기 전, 앉기 전)이나 <previous>에 이미 쓴 장면(앉기, 첫 입, 향 맡기)을 처음인 것처럼 다시 쓰지 마.
 - 새 문단 하나에 2~4문장, 문단은 {n}개쯤이야. 소제목, 협찬 문구, 태그, 사진 자리는 쓰지 마.
 - <previous>에 이미 있는 내용을 되풀이하지 말고, 글 흐름에 맞는 장면·쓰는 법·고를 때 볼 점을 더해.
 - 겪은 일·느낌·평가 문장은 from ["example"]야 (블로거가 바꿔 쓸 예시). <memo>에 적힌 경험이면 ["memo"], <guide_facts>나 <conditions>의 정보면 ["guide"].
@@ -2833,7 +2838,7 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
         parts.append(NO_CONS_RULE)
     if memo and memo.strip():
         parts.append(f"<memo>\n{as_data(memo.strip())}\n</memo>")
-    body = [unmark(b["text"]) for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed")]
+    body = [{"n": n, "text": unmark(draft["blocks"][i]["text"])} for n, i in enumerate(body_blocks(draft))]
     parts.append(f"<previous>\n{dump(body)}\n</previous>")
     if need:
         parts.append(f"<keyword_need>\n{dump([{'keyword': ' '.join(w.split()), 'times': k} for w, k in need])}\n</keyword_need>")
@@ -2843,6 +2848,22 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
     return {"model": name, "max_tokens": max(TOKENS_MIN, min(TOKENS_MAX, short * 4 + 1500)), "system": client.cached_system(SYSTEM_PROMPT),
             "messages": [{"role": "user", "content": "\n\n".join(parts)}], "thinking": thinking_off(name),
             "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": GROW_SCHEMA}}}
+
+
+def body_blocks(draft: dict) -> list[int]:
+    """이어 쓰기에 보내는 본문 문단의 블록 번호 (<previous>의 n 차례). 코드가 넣은 줄은 빼요."""
+    return [i for i, b in enumerate(draft.get("blocks") or []) if b.get("kind") == "text" and not b.get("fixed")]
+
+
+def after_at(blocks: list[dict], body: list[int], after, closing: int) -> int:
+    """새 문단을 넣을 블록 자리: <previous>의 after번 문단 바로 뒤 (그 문단에 딸린 사진 자리 뒤). 번호가 없거나 틀렸거나
+    그 자리가 마무리 부분(closing_at)보다 뒤면 마무리 앞이에요."""
+    if isinstance(after, bool) or not isinstance(after, int) or not 0 <= after < len(body):
+        return closing
+    at = body[after] + 1
+    while at < len(blocks) and blocks[at].get("kind") == "photo" and not blocks[at].get("fixed"):
+        at += 1
+    return min(at, closing)
 
 
 def is_head_block(b: dict) -> bool:
@@ -2909,22 +2930,26 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     data, usage = call_llm(grow_request(conditions, card, draft, short, memo, product, guide_text, name, need))
     last_usage, last_model = usage, name
     said = {sentence_core(p.get("text") or "") or " ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}
-    new = []
+    blocks = list(draft["blocks"])
+    closing, body = closing_at(blocks), body_blocks(draft)
+    new: dict[int, list[dict]] = {}                # 넣을 자리 → 새 문단들 (AI가 준 차례 그대로)
     for para in (data or {}).get("paragraphs") or [] if isinstance(data, dict) else []:
+        if not isinstance(para, dict):
+            continue
         parts = [{"text": str(p.get("text") or ""), "from": [str(x) for x in p.get("from") or []]} for p in para.get("parts") or [] if isinstance(p, dict)]
         parts = [p for p in parts if p["text"].strip() and (sentence_core(p["text"]) or " ".join(p["text"].split())) not in said]      # 이미 쓴 문장을 되풀이하면 빼요
         if parts:
-            new.append({"kind": "text", "parts": parts})
+            new.setdefault(after_at(blocks, body, para.get("after"), closing), []).append({"kind": "text", "parts": parts})
     if not new:
         return draft
     told = json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else ""
-    made = tidy({"title": "", "blocks": new}, conditions, card, memo, product, frozenset(), told, guide_text)
-    added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
-    split_paragraphs(added, card)                # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
-    one_feeling(added, conditions)
-    blocks = list(draft["blocks"])
-    at = closing_at(blocks)
-    grown = {**draft, "blocks": blocks[:at] + added["blocks"] + blocks[at:]}
+    for at in sorted(new, reverse=True):           # 뒤 자리부터 넣어서 앞 자리 번호가 바뀌지 않게요
+        made = tidy({"title": "", "blocks": new[at]}, conditions, card, memo, product, frozenset(), told, guide_text)
+        added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
+        split_paragraphs(added, card)            # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
+        one_feeling(added, conditions)
+        blocks[at:at] = added["blocks"]
+    grown = {**draft, "blocks": blocks}
     one_address(grown, guide_text)
     return count(grown)
 

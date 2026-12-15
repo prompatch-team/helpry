@@ -2222,6 +2222,25 @@ class Quality1210q(unittest.TestCase):
             old[4], "인사를 받았어요.", "번호 없는 문단이에요.", "틀린 번호예요.",          # 마무리 문단(3번) 뒤·없는 번호는 마무리 앞
             old[5]])
 
+    def test_grown_scenes_go_before_the_wrap_up_part_even_without_wrap_words(self):
+        """#292 완료 확인 (2026-12-15): 정리 문단에 "정리하면" 같은 말이 없으면 이어 쓴 장면이 정리·위치 문단 뒤에 들어가 되돌아갔어요.
+        글 꼴의 정리·위치 칸 첫 문단 앞에 넣고, 그 표시는 결과에서 지워요."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
+        reader = {"who": "처음 가는 사람", "layout": [{"part": "자리"}, {"part": "맛"}, {"part": "정리"}, {"part": "위치"}, {"part": "마무리 · 태그"}]}
+        labeled = lambda s, p: {**block("text", part(s, "example")), "part": p}
+        first = {"title": "달빛역 국밥", "blocks": [labeled("창가 자리에 앉았어요.", "자리"), labeled("국물이 진했어요.", "맛"),
+                                                 labeled("혼자 가도 편한 곳이에요.", "정리"), labeled("역에서 가까워요.", "위치"),
+                                                 labeled("다음에 또 올게요.", "마무리 · 태그")]}
+        more = {"paragraphs": [{"after": None, "parts": [part("깍두기를 곁들였어요.", "example")]}]}
+        answers = iter([first, more, more])
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(next(answers))), None)):
+            made = draft.make(doc, None, reader=reader)
+        body = " / ".join(draft.unmark(b["text"]) for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
+        self.assertLess(body.index("국물이 진했어요."), body.index("깍두기를 곁들였어요."))
+        self.assertLess(body.index("깍두기를 곁들였어요."), body.index("혼자 가도 편한 곳이에요."))
+        self.assertIn("/ 혼자 가도 편한 곳이에요.", body)                                  # 한 문장이어도 장면 문단에 붙지 않아요
+        self.assertFalse(any(draft.WRAP_MARK in p for b in made["blocks"] for p in b.get("parts") or []))
+
     def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
         """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.
         메모 밖 일을 덧붙인 문장과 처음 초안(메모 없음)은 그대로 [예시]예요."""

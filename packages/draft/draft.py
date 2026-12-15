@@ -1549,6 +1549,25 @@ def layout_key(part) -> str:
     return key[:-2] if key.endswith(" 표") else key
 
 
+# 글 꼴에서 겪은 장면이 끝나고 정리·안내로 넘어가는 칸 (promreader.assemble에서 자세한 칸과 아쉬운 점 뒤에 오는 칸).
+# #292 완료 확인: 정리 문단에 "정리하면" 같은 말이 없으면 closing_at이 못 찾아서, 이어 쓴 장면이 정리·위치 뒤에 들어가 되돌아갔어요 (심각 12개 중 10개)
+WRAP_PARTS = {layout_key(p) for p in ("정리", "정리 표", "가격·메뉴판·영업시간·주차", "위치", "가는 길", "구하는 길", "지도", "링크", "마무리 · 태그")}
+WRAP_MARK = "_wrap"
+
+
+def drop_wrap(draft: dict) -> dict:
+    """follow_layout이 붙인 정리 칸 표시를 지워요 (밖으로 나가는 초안에는 없는 칸이에요)."""
+    for b in draft.get("blocks") or []:
+        for p in b.get("parts") or []:
+            p.pop(WRAP_MARK, None)
+    return draft
+
+
+def wrap_start(b: dict) -> bool:
+    """정리 칸의 첫 문장이 든 문단인지. 표시는 문장 조각에 둬요: 문단을 나누거나 붙여도 따라다녀요."""
+    return any(p.get(WRAP_MARK) for p in b.get("parts") or [])
+
+
 def follow_layout(draft: dict, reader: dict | None) -> int:
     """문단 차례를 글 꼴(reader의 layout) 차례에 맞춰요 (#292: 사용자 테스트에서 입구 문단이 주문 문단보다 뒤에 왔어요).
     AI가 블록마다 적은 칸 이름(part)으로 묶음을 만들어요: 칸 이름이 있는 글 블록에서 새 묶음이 시작되고, 이름이 없거나
@@ -1559,7 +1578,11 @@ def follow_layout(draft: dict, reader: dict | None) -> int:
     for i, n in enumerate(names):
         if n:
             rank.setdefault(n, i)
-    ranks = [rank.get(layout_key(b.pop("part", ""))) for b in draft["blocks"]]
+    keys = [layout_key(b.pop("part", "")) for b in draft["blocks"]]
+    for b, k in zip(draft["blocks"], keys):
+        if k in WRAP_PARTS and b["kind"] == "text" and b.get("parts"):
+            b["parts"][0][WRAP_MARK] = True           # 이어 쓴 문단은 이 칸들 앞에 넣어요 (closing_at). 돌려주기 전에 지워요 (drop_wrap)
+    ranks = [rank.get(k) for k in keys]
     named = [at for at, (b, r) in enumerate(zip(draft["blocks"], ranks)) if r is not None and b["kind"] == "text"]
     if not named:
         return 0
@@ -1705,7 +1728,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
     for i in range(len(blocks) - 1, 0, -1):
         b = blocks[i]
         if (b["kind"] == "text" and not b.get("fixed") and len(b["parts"]) == 1 and b["parts"][0].get("example")
-                and not is_head(unmark(b["text"])) and home(blocks[i - 1])):
+                and not is_head(unmark(b["text"])) and home(blocks[i - 1]) and not b["parts"][0].get(WRAP_MARK)):      # 정리 칸 첫 문장은 장면 문단에 붙이지 않아요 (#292)
             blocks[i - 1]["parts"] += b["parts"]
             blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
             del blocks[i]
@@ -2763,7 +2786,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     count(draft)
     draft["model"] = name
     if previous or fix:
-        return draft
+        return drop_wrap(draft)
     # 처음 초안 (2026-12-11 카티 결정): 넘친 키워드(가이드 횟수 + 1 넘게)는 예시 문장을 빼서 줄이고,
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
     # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
@@ -2781,7 +2804,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name
-    return draft
+    return drop_wrap(draft)
 
 
 def add_usage(a: dict | None, b: dict | None) -> dict | None:
@@ -2879,15 +2902,20 @@ def closing_at(blocks: list[dict]) -> int:
     (코드가 넣은 줄, 말투 카드의 마무리 인사, 소제목, 가이드 안내 줄은 빼요. 그 뒤의 사진·지도 자리는 그대로 뒤에 둬요).
     글 뒤쪽 절반에 정리 문단("정리하면"), 정리 소제목("마치며"), 지도·링크 자리가 마무리 문단보다 앞에 있으면 그 앞이에요
     (9회차: 새 문단이 정리·지도 뒤에 들어가 앞 장면으로 되돌아갔어요). 지도·링크 바로 위가 소제목이면 소제목 앞이고,
-    넣을 자리 바로 앞의 가이드 안내 줄과 지도·링크 자리도 넘어가요. 글 문단이 없으면 끝의 코드 줄 앞이에요."""
+    넣을 자리 바로 앞의 가이드 안내 줄과 지도·링크 자리도 넘어가요. 글 문단이 없으면 끝의 코드 줄 앞이에요.
+    글 꼴의 정리·위치 칸(WRAP_PARTS) 첫 문단이 더 앞에 있으면 그 앞이에요 (#292 완료 확인: 정리 문단에 "정리하면"이 없었어요)."""
     own = lambda b: b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b) and any(
         p.get("from") and p["from"][0] in ("example", "memo") for p in b.get("parts") or [])
     real = [i for i, b in enumerate(blocks) if own(b)]
+    wrap = next((i for i, b in enumerate(blocks) if wrap_start(b)), None)      # 글 꼴의 정리 칸 첫 문단 (follow_layout)
+    if wrap is not None:
+        while wrap and is_head_block(blocks[wrap - 1]):
+            wrap -= 1                                    # 정리 칸 위의 소제목도 넘어가요
     if not real:
         end = len(blocks)
         while end and blocks[end - 1].get("fixed"):
             end -= 1
-        return end
+        return end if wrap is None else min(end, wrap)
     last = real[-1]
     at = last - 1 if last and is_head_block(blocks[last - 1]) else last
     for i in range(len(blocks) // 2, at):
@@ -2905,6 +2933,8 @@ def closing_at(blocks: list[dict]) -> int:
                 k -= 1
             at = k if k >= len(blocks) // 2 and is_head_block(blocks[k]) else j
             break
+    if wrap is not None:
+        at = min(at, wrap)
     while at and (blocks[at - 1].get("kind") in ("map", "link") or (blocks[at - 1].get("kind") == "text" and not blocks[at - 1].get("fixed")
                   and not is_head_block(blocks[at - 1]) and not own(blocks[at - 1]) and not all(p.get("from") == ["style"] for p in blocks[at - 1].get("parts") or [{}]))):
         at -= 1                                          # 넣을 자리 바로 앞의 가이드 안내 줄·지도·링크도 넘어가요

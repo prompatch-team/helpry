@@ -8,7 +8,7 @@ from packages.draft import draft
 
 from ... import reader as common
 
-NO_WORDS = "가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요"
+NO_WORDS = "가이드에 키워드가 없어요. 넣고 싶은 검색어는 \"초안 만들기\" 창에 적어 주세요"
 
 
 def search_words(conditions: dict, keywords: list[str] | None) -> list[dict]:

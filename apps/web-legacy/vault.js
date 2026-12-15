@@ -106,7 +106,7 @@ const PromPatchVault = (() => {
     return { id: c.id, savedAt: c.savedAt, name: c.name.slice(0, 30), deadline: c.deadline || null, deadlineFrom: c.deadlineFrom === 'manual' ? 'manual' : 'guide',
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
-      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}),
+      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}), ...(typeof c.words === 'string' ? { words: c.words.slice(0, 200) } : {}),
       ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),
       // 초안 지문도 같이 가져와요 (가져온 초안을 거의 그대로 올린 글로 말투 카드를 쌓지 않게요). 숫자 모음만 받아요
       ...(Array.isArray(c.aiPrints) ? { aiPrints: c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS) } : {}) };

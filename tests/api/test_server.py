@@ -298,10 +298,24 @@ class Api(ServerCase):
         self.assertEqual(self.post("/api/feedback", extra).json(), {"saved": True})
         saved = [json.loads(line) for line in self.feedback.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(saved), 1)
-        self.assertEqual(sorted(saved[0]), ["at", "id", "kind", "label", "status", "type"])
+        self.assertEqual(sorted(saved[0]), ["at", "id", "kind", "label", "reason", "status", "type"])
         self.assertEqual((saved[0]["status"], len(saved[0]["label"])), ("kept", 120))
         self.assertNotIn(SECRET_DRAFT, self.feedback.read_text(encoding="utf-8"))
         self.assertEqual(self.post("/api/feedback", dict(base, consent=True, status="wrong")).status_code, 422)
+
+    def test_feedback_takes_many_items_with_one_reason(self):
+        """"결과가 이상해요" (2026-12-15 카티 결정): 항목 여러 개와 이유 하나. 항목마다 한 줄이고, 이유는 정한 셋뿐이에요."""
+        items = [{"kind": "condition", "id": "c3", "label": "본문 키워드", "status": "kept", "note": SECRET_DRAFT},
+                 {"kind": "tip", "id": "a1", "label": "짧은 문단", "status": "hold"}]
+        send = lambda **more: self.post("/api/feedback", {"consent": True, "reason": "advice", "items": items, **more}).status_code
+        for bad in ({"consent": False}, {"reason": SECRET_DRAFT}, {"reason": None}, {"items": []}, {"items": ["c3"]}, {"items": "c3"},
+                    {"items": items[:1] * (server.MAX_FEEDBACK_ITEMS + 1)}, {"items": [items[0], dict(items[1], kind="note")]}):
+            self.assertEqual(send(**bad), 422, bad)
+        self.assertFalse(self.feedback.exists())
+        self.assertEqual(send(), 200)
+        text = self.feedback.read_text(encoding="utf-8")
+        self.assertEqual([(r["id"], r["kind"], r["reason"]) for r in map(json.loads, text.splitlines())], [("c3", "condition", "advice"), ("a1", "tip", "advice")])
+        self.assertNotIn(SECRET_DRAFT, text)
 
 
 class Privacy(ServerCase):
@@ -634,7 +648,7 @@ class Browser(unittest.TestCase):
         self.assertIn("추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌", dom)
         # 2026-12-04: 점검하기를 누르면 먼저 묻고 기본은 켬 ("예시로 해 보기"는 뺐어요). 2026-12-05: 고르는 창에서 점검을 고르면 가운데 동의 창이 떠요
         self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "AI로 확인하기"가 기본으로 켜져 있음', dom)
-        self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
+        self.assertEqual([(r["id"], r["reason"]) for r in map(json.loads, saved.splitlines())], [("c3", "verdict")])    # 동의한 피드백 1건이 저장됨
 
 
 

@@ -351,7 +351,7 @@ function resetComposer() {
     pasteInfo: null, info: null, doc: null, original: null, dropped: [], form: null,
     request: null, readGuide: null, aiState: 'idle', aiMsg: '',
     edits: {}, res: null, error: null, busy: '', aiOff: '',
-    tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false },
+    tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '' },
     judging: false, judgeMsg: '', judged: null, last: null, changed: null, reader: null,
     draftStale: false, photo: { state: 'idle' }, photoDone: null, selected: null, campaign: null,
   });
@@ -399,7 +399,7 @@ document.querySelector('[data-load-sample]')?.addEventListener('click', () => {
     campaign: null, last: null, changed: null, selected: null, reader: null,
     aiState: 'idle', aiMsg: '',
     extra: { title: request.title || '', photo: request.photo_count ?? null, video: request.video_count ?? null,
-      map: request.map_count ?? null, tags: '', mine: '', mineSet: false },
+      map: request.map_count ?? null, tags: '', mine: '' },
   });
   show('input', 'guide');
 });

@@ -139,11 +139,11 @@ const Api = (() => {
       try { await post('timing', { first_ms, full_ms, ai }, 5000); } catch { /* 숫자 기록이라 실패해도 그대로 둬요 */ }
     },
 
-    // "판정이 틀렸어요": 동의한 경우에만 부르고, 조건 이름과 판정만 보내요. 원고 글과 note는 보내지 않아요.
-    async feedback({ kind, id, label, status }) {
-      const payload = { consent: true, kind, id, label, status };
+    // "결과가 이상해요": 동의한 경우에만 부르고, 고른 항목의 이름과 판정, 이유만 보내요. 원고 글과 note는 보내지 않아요.
+    async feedback({ reason, items }) {
+      const payload = { consent: true, reason, items };
       if (live) return post('feedback', payload);
-      console.log('[판정이 틀렸어요]', payload);     // 예시 모드에서는 저장하지 않고 콘솔에만
+      console.log('[결과가 이상해요]', payload);     // 예시 모드에서는 저장하지 않고 콘솔에만
       return { saved: false };
     },
   };

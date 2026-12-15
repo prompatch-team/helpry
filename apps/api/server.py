@@ -9,7 +9,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI가 본 까닭을 붙임. 상태는 늘 직접 확인할 것)
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(packages/contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
-- POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
+- POST /api/feedback  {"consent": true, "reason", "items": [{"kind", "id", "label", "status"}]} → {"saved": true}
 - GET  /api/health  {"ok": true} (독자 엔진 스위치가 켜져 있으면 "reader": true를 더해요. 화면이 처음 열 때 한 번 물어요)
 - GET  /extension.zip  크롬 확장 zip (apps/extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
@@ -112,7 +112,9 @@ MAX_ITEMS = 50            # 조건 하나의 키워드·태그·금지어 개수
 MAX_ITEMS_TOTAL = 400     # 조건 전체의 키워드·태그·금지어 개수
 MAX_ITEM_CHARS = 200      # 키워드·문구 하나의 글자 수
 MAX_FEEDBACK_BYTES = 5_000_000
-FEEDBACK_KEEP_DAYS = 183   # "판정이 틀렸어요" 기록은 6개월 동안만 둬요 (apps/web-legacy/privacy.html)
+MAX_FEEDBACK_ITEMS = 40   # "결과가 이상해요" 한 번에 고를 수 있는 항목 수
+FEEDBACK_REASONS = ("verdict", "advice", "other")      # 판정이 틀렸어요, 조언이 안 맞아요, 기타
+FEEDBACK_KEEP_DAYS = 183   # "결과가 이상해요" 기록은 6개월 동안만 둬요 (apps/web-legacy/privacy.html)
 WINDOW = 600              # 한도를 세는 시간 (초)
 
 
@@ -581,7 +583,7 @@ def as_reference(item: dict) -> dict:
     """글 AI가 낸 결과 하나를 화면에 나갈 모양으로: 상태는 늘 hold, 설명은 "지킨 것 같아요. (이유). 직접 확인해 주세요"."""
     lean = AI_LEANS.get(item["status"])
     reason = item["note"].rstrip(". ")
-    if reason in (ai_judge.NO_QUOTE, ai_judge.EXAMPLE_REASON, LOOK_YOURSELF):      # 할 일이 이미 들어 있는 문장
+    if reason in (ai_judge.NO_QUOTE, LOOK_YOURSELF):      # 할 일이 이미 들어 있는 문장
         return {**item, "status": "hold", "note": reason}
     note = ". ".join(part for part in (lean, reason, LOOK_YOURSELF) if part)
     return {**item, "status": "hold", "note": note}
@@ -852,29 +854,28 @@ async def api_timing(request: Request):
 @app.post("/api/feedback")
 @quiet
 async def api_feedback(request: Request):
-    """동의한 경우에만, 조건 이름과 판정만 저장해요. 원고 글과 note는 받지도 저장하지도 않아요."""
+    """동의한 경우에만, 고른 항목의 이름과 판정, 고른 이유(셋 중 하나)만 저장해요. 원고 글과 note는 받지도 저장하지도 않아요.
+    항목 하나에 한 줄이에요. items가 없으면 옛 화면(항목 하나, 이유 없음)이에요."""
     data = await body(request)
     if data.get("consent") is not True:
         raise Problem(422, "동의가 있어야 보낼 수 있어요.")
-    if data.get("kind") not in ("condition", "principle") or data.get("status") not in ("kept", "missing", "hold"):
+    items, reason = data.get("items", [data]), data.get("reason")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_FEEDBACK_ITEMS or ("items" in data and reason not in FEEDBACK_REASONS):
+        raise Problem(422, BROKEN)
+    if any(not isinstance(x, dict) or x.get("kind") not in ("condition", "principle", "tip") or x.get("status") not in ("kept", "missing", "hold") for x in items):
         raise Problem(422, BROKEN)
     if not limiters["feedback"].allow(client_ip(request)):
         raise Problem(429, BUSY)
     if FEEDBACK_FILE.exists() and FEEDBACK_FILE.stat().st_size > MAX_FEEDBACK_BYTES:
         log_event("error", kind="FEEDBACK_FULL", path="/api/feedback")
         raise Problem(503, "지금은 받을 수 없어요. 잠시 뒤에 다시 해 주세요.")
-    record = {
-        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "kind": data["kind"],
-        "id": str(data.get("id", ""))[:20],
-        "type": str(data.get("type", ""))[:30],
-        "label": str(data.get("label", ""))[:120],
-        "status": data["status"],
-    }
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    records = [{"at": at, "kind": x["kind"], "id": str(x.get("id", ""))[:20], "type": str(x.get("type", ""))[:30],
+                "label": str(x.get("label", ""))[:120], "status": x["status"], "reason": reason if reason in FEEDBACK_REASONS else None} for x in items]
     FEEDBACK_FILE.parent.mkdir(parents=True, exist_ok=True)
     drop_old_feedback()
     with FEEDBACK_FILE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
     return {"saved": True}
 
 

@@ -47,18 +47,9 @@
       "note": "바깥 링크가 0개예요",
       "draft_spans": [],
       "group": "kept"
-    },
-    {
-      "rule_id": "p5",
-      "label": "사진과 글의 양",
-      "status": "hold",
-      "note": "사진 수를 확인할 수 없어요",
-      "draft_spans": [],
-      "group": "advice"
     }
   ],
-  "tips": [
-  ],
+  "tips": [],
   "notices": [
     {
       "kind": "flat_paste",

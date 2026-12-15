@@ -295,6 +295,11 @@ class Rules(unittest.TestCase):
         self.assertNotIn("30일", page)                                                   # 서버 기록을 지우는 설정이 생기면 다시 적어요 (2026-12-13 카티 결정)
         # IP는 서버 기록에 남지 않는다고 알려요. 그래서 접속 기록 없이 띄워요 (2026-12-13 카티 결정)
         self.assertIn("IP는 요청 횟수 제한을 세는 데에만 사용합니다.", page)
+        # 적은 검색어: PRIVACY.md와 같은 말로, 기기에 두는 것과 AI로 가는 것 둘 다 알려요 (2026-12-15)
+        self.assertNotIn("적은 키워드", page)
+        self.assertIn("직접 적은 검색어, 글 설계 결과", page)
+        self.assertIn("직접 적은 검색어가 전송됩니다.", page)
+        self.assertIn("검색어를 바꾼 뒤 초안을 만들면 다시 받습니다.", page)
         runs = [line for name in ("README.md", "apps/api/server.py") for line in (ROOT / name).read_text(encoding="utf-8").splitlines() if "-m uvicorn" in line]
         self.assertEqual([line for line in runs if "--no-access-log" not in line], [])
         self.assertGreaterEqual(len(runs), 2)

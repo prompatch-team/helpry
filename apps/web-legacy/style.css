@@ -257,6 +257,8 @@ dialog.modal .opt { font-size: var(--t-sm); }
 dialog.modal .need { display: grid; gap: var(--s-1); }
 dialog.modal .title-input { width: 100%; box-sizing: border-box; min-height: 44px; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); }
 dialog.modal .title-input:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
+.words-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+dialog.modal .words-row .title-input { flex: 1 1 14rem; width: auto; min-width: 0; }
 .modal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
 .modal-choices { display: grid; gap: var(--s-3); }
 .modal-choice-row { display: grid; gap: var(--s-1); }
@@ -358,8 +360,6 @@ button.card-main:hover .label, button.pick-tip:hover { text-decoration: underlin
 .say { display: block; font-size: var(--t-md); line-height: 1.5; }
 .card-text .tag { align-self: flex-start; }
 .card-text .tags { display: flex; flex-wrap: wrap; align-items: center; }
-.card-actions { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
-.card-actions button.link { font-size: var(--t-sm); min-height: 36px; }
 .guide-quote { font-size: var(--t-sm); color: var(--c-text-2); background: var(--c-sunken); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2); }
 .card-tips { list-style: none; margin: var(--s-1) 0 0; padding: var(--s-2) 0 0; border-top: 1px dashed var(--c-line); font-size: var(--t-sm); }
 .card-tips .tip + .tip { margin-top: var(--s-2); }
@@ -386,7 +386,6 @@ button.card-main:hover .label, button.pick-tip:hover { text-decoration: underlin
 .kept-head { padding-top: var(--s-4); }
 .kept-head h3 { margin: 0; font-size: var(--t-xs); font-weight: 700; color: var(--c-text-2); }
 .where { color: var(--c-text-2); }
-.fb { padding: var(--s-1) 0 var(--s-2); }
 
 /* 고칠 곳이 없을 때: 차분한 확인 영역 */
 .clean { padding: var(--s-4) var(--s-5); background: var(--c-kept-wash); color: var(--c-kept); border-radius: var(--r-md); font-weight: 700; }
@@ -409,7 +408,6 @@ button.card-main:hover .label, button.pick-tip:hover { text-decoration: underlin
 .fold[open] { padding-bottom: var(--s-4); }
 .fold > .hint { margin-bottom: var(--s-2); }
 /* 도움이 될 팁: 점검 결과보다 한 단계 가볍게 (작은 올리브색 표시, 빨강 없음) */
-.tip-list { list-style: none; margin: 0; padding: 0; }
 .tip { padding: var(--s-3) 0; border-top: 1px solid var(--c-line); }
 .tip .label { display: inline; font-size: var(--t-sm); }
 .tip .note { font-size: var(--t-sm); color: var(--c-text-2); margin-top: var(--s-1); }
@@ -450,7 +448,6 @@ button.card-main:hover .label, button.pick-tip:hover { text-decoration: underlin
 .reader-strip-text { display: grid; min-width: 0; }
 .reader-kicker { font-size: var(--t-xs); color: var(--c-text-2); }
 .reader-type-line { display: block; color: var(--c-text-2); margin-top: var(--s-1); }
-.side > .reader-card { margin-bottom: var(--s-5); }            /* 결과 칸 맨 위의 글 방향 추천과 고칠 것 사이 */
 
 /* ── 반반 화면과 태블릿: 메모는 원고 아래에 차례로 ── */
 @media (max-width: 1080px) {
@@ -668,7 +665,6 @@ mark.example { background: var(--c-ex); color: inherit; padding: 0 2px; border-r
 button.n.photo { background: var(--c-hold); border-radius: var(--r-sm); }
 button.n.photo:focus-visible { border-radius: var(--r-sm); }
 .draft-check h3 { font-size: var(--t-md); margin-top: var(--s-3); }
-.draft-proof > .side > .reader-card { margin: var(--s-5) 0 var(--s-3); }
 .draft-text { font: inherit; width: 100%; margin: 0; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
 /* 초안을 점검기로 본 결과 (잘 지킨 것이 아닌 항목만) */
 .draft-check { width: 100%; }
@@ -684,19 +680,34 @@ button.n.photo:focus-visible { border-radius: var(--r-sm); }
 .suggest { margin-top: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--c-surface); border: 1px dashed var(--c-line-strong); border-radius: var(--r-sm); }
 .suggest .hint { margin: 0; font-size: var(--t-xs); }
 .suggest-text { margin: var(--s-1) 0; font-size: var(--t-sm); }
-/* 글 방향 추천 카드 (#155) */
-.reader-card h3 { margin: var(--s-2) 0 0; font-size: var(--t-sm); }
-.reader-card .reader-list { margin: var(--s-1) 0 0; padding-left: 1.2em; font-size: var(--t-sm); }
-.reader-card .why { color: var(--c-text-2); font-size: var(--t-xs); }
-/* 출처·맞는 정도 꼬리표는 문장 옆에 붙여요 (2026-12-08. 다른 꼬리표의 윗여백을 빼요) */
+/* 글 설계 띠 (2026-12-15): 화면 맨 위의 네 칸. 칸을 누르면 아래에 펼쳐져요. 좁은 화면은 옆으로 밀어요 */
+.reader-card { margin: var(--s-4) 0; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); overflow: hidden; }
+.reader-card > .hint { margin: 0; padding: var(--s-3) var(--s-4); }
+.reader-tabs { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+.reader-tab { flex: 1 0 0; min-width: 0; min-height: 60px; display: grid; align-content: center; gap: 2px; padding: var(--s-2) var(--s-4); text-align: left; font: inherit;
+  color: var(--c-text); background: none; border: 0; border-left: 1px solid var(--c-line); border-radius: 0; cursor: pointer; scroll-snap-align: start; }
+.reader-tab:first-child { border-left: 0; }
+.reader-tab:hover { background: var(--c-sunken); }
+.reader-tab[aria-expanded="true"] { background: var(--c-sunken); box-shadow: inset 0 -3px 0 var(--c-brand); }
+.reader-tab:focus-visible { outline-offset: -3px; }
+.reader-tab-name { font-size: var(--t-xs); color: var(--c-text-2); }
+.reader-tab-name::after { content: " ▾"; }
+.reader-tab[aria-expanded="true"] .reader-tab-name::after { content: " ▴"; }
+.reader-tab-line { font-size: var(--t-sm); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader-panel { padding: var(--s-4); border-top: 1px solid var(--c-line); }
+.reader-panel h3 { margin: var(--s-3) 0 0; font-size: var(--t-sm); }
+.reader-panel .reader-list { margin: 0; padding-left: 1.2em; font-size: var(--t-sm); }
+.reader-panel .reader-order { margin: 0; font-size: var(--t-sm); }
 .reader-card .tag { margin: 0 0 0 var(--s-1); }
-.reader-card button { margin-left: var(--s-1); }
-.kw-table { width: 100%; border-collapse: collapse; margin: var(--s-2) 0; font-size: var(--t-sm); }
-.kw-table th, .kw-table td { padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--c-line); text-align: right; }
-.kw-table th[scope="row"], .kw-table thead th:first-child { text-align: left; }
-.kw-table small { color: var(--c-text-2); }
-.row-input { display: flex; gap: var(--s-2); margin: var(--s-1) 0; }
-.row-input input { flex: 1; min-width: 0; }
+@media (max-width: 720px) { .reader-tab { flex: 0 0 68%; } }
+/* "결과가 이상해요" 단추와 창 (2026-12-15) */
+.report-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); }
+.report-row .link { font-size: var(--t-sm); color: var(--c-text-2); }
+.report-row .hint { margin: 0; }
+.report-list { max-height: 38vh; overflow-y: auto; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-line); border-radius: var(--r-sm); }
+.report-group { margin: 0; padding: 0; border: 0; }
+.report-group + .report-group { margin-top: var(--s-3); }
+.report-group legend { padding: 0; font-size: var(--t-sm); font-weight: 700; }
 
 /* ── 아래 막대 (2026-12-07 카티 결정): 화면마다 할 일 단추가 화면 아래에 붙어 있어요.
    흐름 안에 있어요(sticky): 맨 아래까지 내리면 내용 위가 아니라 내용 다음에 놓여서, 가려진 채로 남는 줄이 없어요.

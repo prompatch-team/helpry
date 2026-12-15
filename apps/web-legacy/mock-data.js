@@ -1174,14 +1174,6 @@ const MOCK = {
        "group": "kept"
       },
       {
-       "rule_id": "p5",
-       "label": "사진과 글의 양",
-       "status": "hold",
-       "note": "사진 1장당 글이 약 9자예요. 글을 더 써 보세요",
-       "draft_spans": [],
-       "group": "advice"
-      },
-      {
        "rule_id": "p8",
        "label": "가이드와 같은 문장",
        "status": "kept",
@@ -1463,14 +1455,6 @@ const MOCK = {
       "note": "가이드에 없는 바깥 링크가 0개예요",
       "draft_spans": [],
       "group": "kept"
-     },
-     {
-      "rule_id": "p5",
-      "label": "사진과 글의 양",
-      "status": "hold",
-      "note": "사진 1장당 글이 약 9자예요. 글을 더 써 보세요",
-      "draft_spans": [],
-      "group": "advice"
      },
      {
       "rule_id": "p8",

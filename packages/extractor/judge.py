@@ -61,7 +61,6 @@ OUTPUT_SCHEMA = {
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
 CHECK_YOURSELF = "직접 확인해 주세요"
 NO_QUOTE = "내 글에서 이 내용을 못 찾았어요. 직접 확인해 주세요"
-EXAMPLE_REASON = "근거가 [예시] 문장이에요. 내 경험으로 바꾼 뒤 다시 점검해 주세요"
 
 
 def qualitative(conditions: dict) -> list[dict]:
@@ -183,8 +182,9 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                 spans = [{"start": at[0], "end": at[1]}]
                 line = draft_text[draft_text.rfind("\n", 0, at[0]) + 1:].split("\n", 1)[0]
                 if EXAMPLE_TAG in line:
-                    # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32)
-                    status, reason = "hold", EXAMPLE_REASON
+                    # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32).
+                    # 예시 문장이 남았다는 말은 고칠 것(점검기의 p9)에만 해요 (2026-12-15: 같은 내용은 한 묶음에만)
+                    status, reason = "hold", CHECK_YOURSELF
         out[c["id"]] = {"condition_id": c["id"], "label": c["label"], "status": status, "expected": None,
                         "actual": None, "unit": None, "note": reason or CHECK_YOURSELF,
                         "draft_spans": spans}

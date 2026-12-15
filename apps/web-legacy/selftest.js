@@ -75,7 +75,9 @@
   // 서버 모드: 점검 단추를 눌러 동의 창(세부 항목 점검)까지 열어요
   const openConsent = async () => { views.length = 0; await toInput(); $('choose-check').click(); await until(() => !!$('use-ai')); };
   // 아래 막대의 "초안 만들기"
-  const pickDraft = async () => { await toInput(); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal')); await settle(); };
+  const pickDraft = async () => { await toInput(); const known = Draft.named(); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal'));
+    if (known && $('product-ok')) { $('product-ok').click(); await until(() => S.view === 'draft' || (!!q('dialog.modal') && !$('product-ask'))); }      // 이름을 확인한 캠페인에서도 검색어를 적게 이 창은 떠요 (2026-12-15)
+    await settle(); };
   const pressCheck = async () => {
     views.length = 0;
     await toInput();
@@ -129,7 +131,7 @@
       await wait();
       window.scrollTo(0, 0);
     }
-    if (n === 1) { await run('sample-1'); $('tips').open = true; }      // 도움이 될 팁을 펼친 결과 화면
+    if (n === 1) { await run('sample-1'); }      // 도움이 될 팁을 펼친 결과 화면
     if (n === 2) await sample('sample-2');
     if (n === 3) await run('sample-2');
     if (n === 4) { await run('sample-3'); q('#notes .pick').click(); }
@@ -172,9 +174,9 @@
     $('use-ai').click();                                  // 이번에는 끄고 점검해요 (AI를 끈 결과를 먼저 봐요)
     $('check-go').click();
     ok('누르면 점검 중 화면이 먼저 나옴', await until(() => views.includes('busy')) && views.live === 'polite');
-    ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (조건 14개)',
+    ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (협찬 문구를 뺀 조건 13개)',
       await until(() => S.view === 'result' && S.aiState === 'done' && !S.checking) && !$('mock-banner')
-      && all('#conds-list .cond').length === 14);
+      && all('#conds-list .cond').length === 13 && S.doc.conditions.length === 14 && !all('#conds-list .kind').some(k => ['협찬 문구', '사진 수'].includes(k.textContent)));
     // 내 글 제목 줄의 제목 글자 (2026-12-07): 글 설계가 오면 제목 앞에 추천 번호표가 붙어요. 번호표는 빼고 봐요
     const msTitle = () => [...$('ms-title').childNodes].filter(n => !(n.classList && n.classList.contains('rec'))).map(n => n.textContent).join('');
     ok('처음 화면 제목 칸에 적은 제목으로 제목 키워드를 판정함', S.res.request.title === two.request.title
@@ -195,10 +197,10 @@
     row('c3').querySelector('.pick').click();
     // 본문 글 4번 + 본문 해시태그(#바다숲녹차) 1번 (2026-11-27부터 해시태그 안도 세요)
     ok('강조 위치가 원고와 맞음', all('#ms-body mark.on').map(m => m.textContent).join() === Array(5).fill('바다숲녹차').join());
-    q('[data-wrong="c3"]').click();
-    $('agree-condition-c3').click();
-    q('[data-send="c3"]').click();
-    ok('"신고"를 서버가 받음', await until(() => q('[data-sent="c3"]')) && q('[data-sent="c3"]').textContent.includes('고마워요'));
+    $('report-open').click();
+    for (const el of [q('#report [data-report="c3"]'), $('report-why-verdict'), $('report-agree')]) el.click();
+    $('report-send').click();
+    ok('"결과가 이상해요"를 서버가 받음', await until(() => $('report-said').textContent.includes('고마워요')) && !q('dialog.modal'));
     // 셀 수 없는 조건은 켰을 때만 AI로. 코드 결과를 먼저 보여 준 뒤 이어 붙여요
     const quote = S.doc.conditions[0].guide_quote;
     S.doc.conditions.push({ id: 'c99', type: 'judgment', label: '비교 내용 없음', countable: false,
@@ -524,7 +526,7 @@
       await settle();
       ok('가이드 확인 창: 칸을 누르기 전에는 확인 단추가 꺼져 있고, 누르면 켜짐', waited && enabled && Draft.banOk());
       ok('처음 초안을 만들 때는 생성형 AI 안내 창부터 보여 주고, 아직 AI를 부르지 않음',
-        !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드와 제품 이름, 말투 카드')
+        !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드와 제품 이름, 적은 검색어, 말투 카드')
         && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
       $('ai-notice-ok').click();
       ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
@@ -587,9 +589,9 @@
         Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
         await pickDraft();
         await until(() => !!$('draft-fail'));
-        ok('가이드만 넣고 만든 초안도 결과 오른쪽 맨 위에 받아 둔 글 설계(읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
-          S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && $('side').firstElementChild === $('reader-card')
-          && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !$('reader-click'));
+        ok('가이드만 넣고 만든 초안도 화면 맨 위의 띠에 받아 둔 글 설계(읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
+          S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && q('.draft-head').nextElementSibling === $('reader-card')
+          && parts.every(id => $('reader-card').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !q('#reader-click input, #reader-click button'));
         // 서버 답이 스위치가 꺼져 있다고 했으면 초안 결과에도 받아 둔 카드를 보이지 않아요 (점검 결과와 같아요. 스위치가 꺼지면 화면이 전과 같아요)
         const realOff = Api.readerOff;
         Api.readerOff = () => true;
@@ -633,7 +635,7 @@
         await pickDraft();
         await until(() => !!$('draft-fail'));
         const failedLine = '글 설계를 받지 못했어요.';
-        const asking = $('side').contains($('reader-card')) && $('reader-hint').textContent === failedLine && !$('reader-ask') && !$('reader-who') && readerCalls === 1
+        const asking = q('.draft-head').nextElementSibling === $('reader-card') && $('reader-hint').textContent === failedLine && !$('reader-ask') && !$('reader-who') && readerCalls === 1
           && !!$('draft-reader-off') && $('draft-reader-off').textContent === failedLine && !!sent && !sent.reader;
         Api.readerOn = () => false;
         render();
@@ -705,7 +707,7 @@
         // 묶음은 서버가 준 값 그대로예요. 같은 말은 한 번만 써요. 검색 조언은 "조언"에 같이 있고 클릭 조언은 없어요 (2026-12-13)
         && $('group-look').hidden && looks().length === 1 && looks()[0].startsWith('제목이 말한 내용')
         && all('#draft-photos .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진' && $('draft-photos').textContent.split('사진을 보고 직접').length === 2
-        && q('#draft-advice-list .draft-left > li').textContent.startsWith('키워드 반복') && $('draft-advice').textContent === '소제목이 없어요. 2~3개로 나눠 보세요'
+        && q('#draft-advice-list .draft-left > li').textContent.startsWith('키워드 반복') && all('#draft-advice-list .draft-left > li').length === 2 && q('#draft-advice-list [data-advice]').textContent.endsWith('소제목이 없어요. 2~3개로 나눠 보세요')
         && !/우리 기준|자세히|더 다듬기|고칠 것/.test($('draft-check').textContent)
         // 메모는 초안 화면의 아래 막대에 있어요 (2026-12-07 카티 결정. 12/6에는 초안 바로 아래)
         && $('main').lastElementChild === $('draft-memo') && $('draft-memo').classList.contains('bar') && !$('draft-box').contains($('draft-memo'))
@@ -1073,13 +1075,13 @@
   // 한 줄 요약은 화면 읽기 프로그램과 초점 자리로 남아요
   // 네 묶음 (2026-12-08 카티 결정): 사진에서 확인할 것과 조언은 0이면 칩도 요약도 없어요
   const groupN = k => allItems().inside.filter(([, r]) => groupOf(r) === k).length;
-  const photoN = groupN('photo'), adviceN = groupN('advice') + all('#tips > .tip').length, extraN = (photoN ? 1 : 0) + (adviceN ? 1 : 0);
-  ok('요약 숫자가 칩이고 (고칠 것 N · 사진에서 확인할 것 N · 직접 확인할 것 N · 조언 N · 글 설계 · 잘 지킨 것 N · 가이드) 고칠 것 수와 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
+  const photoN = groupN('photo'), adviceN = groupN('advice') + all('#advice > [data-tip]').length, extraN = (photoN ? 1 : 0) + (adviceN ? 1 : 0);
+  ok('요약 숫자가 칩이고 (고칠 것 N · 사진에서 확인할 것 N · 직접 확인할 것 N · 조언 N · 잘 지킨 것 N · 가이드) 고칠 것 수와 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
     $('summary').textContent.startsWith(`고칠 것 ${fix}개 · `) && $('summary').textContent.includes('직접 확인할 것 ') && $('summary').textContent.includes(' · 잘 지킨 것 ')
     && all('#summary .sum').length === 3 + extraN && all('#summary .sep').length === 2 + extraN && $('summary').classList.contains('offscreen')
-    && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : '', 'rec', 'kept', 'guide'].filter(Boolean).join()
+    && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : '', 'kept', 'guide'].filter(Boolean).join()
     && adviceN > 0 && chip('advice').textContent === `조언 ${adviceN}` && chip('fix').textContent === `고칠 것 ${fix}`
-    && chip('rec').textContent === '글 설계' && chip('guide').textContent === '가이드' && chip('fix').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix'
+    && !chip('rec') && chip('guide').textContent === '가이드' && chip('fix').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix'
     && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)
@@ -1103,7 +1105,7 @@
       readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' },
         ...['시장 구경 온 손님', '혼자 사는 사람'].map(who => ({ who, situation: '', when: '주말 낮에', wants: '먹기 편한지', alternative: '분식집', source: 'guess', quote: null }))],
       reasons: [{ text: '매일 새로 무친 반찬', source: 'guide', quote: '반찬을 매일 무쳐요' }],
-      search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
+      search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 검색어는 "초안 만들기" 창에 적어 주세요' },
       click: { title: slot(null, true, '가이드가 제목을 정했어요. 가이드대로 써요'), cover_photo: slot('반찬이 놓인 한 상'),
         first_lines: { lines: [{ text: '지어낸 백반집에서 식사를 제공받아 썼어요.', from: 'guide' }, { text: '[예시] 점심이 짧은 날 찾았어요.', from: 'guess' }], locked: false, note: null } },
       promreader: { code: 'QGVJ', name: '지어낸 유형 이름',
@@ -1134,7 +1136,7 @@
     const going = autoReader(), same = autoReader();
     await settle();
     const card = $('reader-card');
-    const ready = going === same && !!card && $('group-rec').firstElementChild === card && !q('#recommend #reader-card')
+    const ready = going === same && !!card && q('.result-head').nextElementSibling === card && !$('side').contains(card)
       && $('reader-hint').textContent === '글 설계를 만들고 있어요.' && !$('reader-who') && !$('product-ok') && !$('ban-ok-go');
     release();
     await going;
@@ -1144,7 +1146,8 @@
     // 2026-12-13 카티 결정: 접는 칸 없이 유형 → 읽을 사람 → 고를 이유 → 첫 화면 → 찍을 사진 → 글 차례. 까닭·검색어·요약 문장·"참고용" 안내는 없어요
     const cardText = $('reader-card').textContent;
     const shown = !q('#reader-card details') && !/가설|성립|임시|못 세움|추정|우리 기준|블록|끼니|쓰임|짐작|참고용|자세히|검색어|곁 독자|가이드 문장|QGVJ/.test(cardText) && !cardText.includes(fake.hypothesis.sentence)
-      && all('#reader-card h3').map(x => x.textContent).join('|') === '읽을 사람|고를 이유|첫 화면|찍을 사진|글 차례'
+      && all('#reader-card .reader-tab').map(b => [...b.children].map(x => x.textContent).join('=')).join('|') === '읽을 사람=점심시간이 짧은 근처 직장인|고를 이유=매일 새로 무친 반찬|제목·미리보기=가이드가 정한 제목이에요.|글 차례=협찬 표시 → 반찬 소개'
+      && all('#reader-card .reader-panel').length === 4 && all('#reader-card .reader-panel').every(p => p.hidden) && all('#reader-card h3').map(x => x.textContent).join() === '찍을 사진'
       && all('#reader-who li').map(li => li.textContent).join('|') === '가장 많이 읽을 사람: 점심시간이 짧은 근처 직장인|함께 읽을 사람: 시장 구경 온 손님|함께 읽을 사람: 혼자 사는 사람'      // 상황은 사람 앞의 꾸밈말로 한 줄 (2026-12-10)
       && q('#reader-click [data-slot="title"]').textContent.endsWith('가이드가 정한 제목이에요.') && !q('#reader-click [data-slot="title"] [data-copy]')
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.'
@@ -1155,16 +1158,24 @@
     // 가이드에 없어서 추천이 비워 둔 것은 "직접 확인할 것"에 한 장이에요 (2026-12-13)
     const asksCard = $('group-look').contains($('reader-check')) && $('reader-check').querySelector('.say').textContent === '가격, 영업시간은 저희가 확인할 수 없어요. 직접 확인해 주세요'
       && readerToCheck({ to_check: ['주차', '빈칸(○○)은 가서 확인하고 채워 주세요'] }).note === '주차는 저희가 확인할 수 없어요. 직접 확인해 주세요' && readerToCheck({ to_check: [] }) === null;
-    const typed = $('reader-card').firstElementChild === $('reader-strip') && $('reader-type').textContent === '지어낸 유형 이름'
+    const tab = part => q(`#reader-card .reader-tab[data-part="${part}"]`), panels = () => all('#reader-card .reader-panel').filter(p => !p.hidden).map(p => p.id).join();
+    tab('who').click();
+    const open1 = panels() === 'reader-panel-who' && tab('who').getAttribute('aria-expanded') === 'true' && tab('who').getAttribute('aria-controls') === 'reader-panel-who';
+    tab('order').click();
+    const open2 = panels() === 'reader-panel-order' && tab('who').getAttribute('aria-expanded') === 'false';
+    render();                                            // 늦게 온 답으로 다시 그려도 펴 둔 칸은 그대로예요
+    const kept2 = panels() === 'reader-panel-order';
+    tab('order').click();
+    ok('글 설계 띠: 칸을 누르면 그 칸만 펼쳐지고, 다른 칸을 누르면 바뀌고, 다시 그려도 그대로이며, 한 번 더 누르면 접힘', open1 && open2 && kept2 && panels() === '');
+    const typed = $('reader-panel-who').firstElementChild === $('reader-strip') && $('reader-type').textContent === '지어낸 유형 이름'
       && q('#reader-strip .reader-kicker').textContent === '이 글을 읽을 사람' && $('reader-type-line').textContent === '훑어봐요 · 지금 쓸 것 · 실속 · 글 구성: 경험 위주';
     // 가이드가 차례를 정했으면 그 말만 해요
     const locked = JSON.parse(JSON.stringify(fake));
     locked.promreader.order_locked = true;
     const lone = document.createElement('div');
-    lone.append(...tidy(readerResult(locked, copyText)));
+    lone.append(...tidy(readerParts(locked, { copy: copyText }).map(p => [p.line, p.body])));
     const orderLocked = lone.querySelector('#reader-order-line').textContent === '가이드가 정한 차례예요.';
-    // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
-    ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 글 설계 묶음 맨 위에 생기며(받는 동안 한 줄), 접는 칸 없이 할 말만 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
+    ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 화면 맨 위의 띠로 생기며(받는 동안 한 줄), 칸마다 한 줄이 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
       off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.6' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
@@ -1197,10 +1208,10 @@
       // 글자표 (2026-12-06): 추천의 제목·미리보기 첫 두 줄·대표 사진을 내 글의 자리와 이어요 (가·나·다). 추천을 받으면 내 글에도 바로 붙어요
       const want = [...recPlaces(S.res.request, fake)];
       const inText = all('#manuscript button.n.rec').map(b => b.dataset.rec), inCard = all('#reader-click button.n.rec').map(b => b.dataset.rec);
-      showGroup('result', 'fix');                          // 다른 묶음을 보고 있어도 추천 묶음으로 바꿔서 보여 줘요 (2026-12-07)
+      showGroup('result', 'fix');                          // 접힌 칸을 펴서 보여 줘요 (2026-12-15)
       q('#manuscript button.n.rec[data-rec="first_lines"]').click();
       const toCard = document.activeElement === q('#reader-click [data-slot="first_lines"] button.n.rec')
-        && groupsShown() === 'rec' && await until(() => clearOfBar(q('#reader-click [data-slot="first_lines"] button.n.rec')));
+        && !$('reader-panel-click').hidden && groupsShown() === 'fix' && await until(() => clearOfBar(q('#reader-click [data-slot="first_lines"] button.n.rec')));
       q('#reader-click [data-slot="title"] button.n.rec').click();
       ok('추천의 글자표(가·나·다)가 내 글과 추천 칸 양쪽에 붙고, 누르면 서로의 자리로 초점이 감',
         want.includes('title') && want.includes('first_lines') && inText.join() === want.join() && inCard.join() === want.join()
@@ -1359,19 +1370,36 @@
       await settle();
       ok('글 설계의 키워드: 가이드에 키워드가 있으면 보내지 않고, 없으면 확인한 제품 이름만 키워드로 감 (어림 이름은 안 감), 적은 키워드가 있으면 그것. 키워드 칸은 없음',
         guideWords && unsure && sentName && typedWords && !$('reader-keywords') && !$('reader-ask'));
-      // 키워드 보기 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 채워 두지만, 다시 세기를 누르기 전에는 점검 요청에 넣지 않아요 (결과가 그대로)
-      const kwFilled = $('my-keywords').value === '지어낸 백반집'
-        && !('my_keywords' in finalRequest()) && S.extra.mine === '';
-      S.extra.mineSet = true;                            // 다시 세기를 누른 뒤 비웠으면 다시 채우지 않아요
-      render();
-      await settle();
-      const kwCleared = $('my-keywords').value === '';
-      S.extra.mineSet = false;
-      ok('키워드 보기 칸: 가이드에 키워드가 없으면 제품 이름을 채워 두고, 세기 전에는 점검 요청에 넣지 않음, 세고 비우면 다시 채우지 않음',
-        kwFilled && kwCleared);
+      // "초안 만들기" 창의 검색어 칸 (2026-12-15 카티 결정): 비워도 넘어가고, 적으면 글 설계를 그 검색어로 다시 받아요. 안 바꾸면 다시 받지 않아요
+      const openWords = async text => {
+        const seen = confirmAi({ ...AI_NOTICE_SEEN, words: true });
+        await until(() => !!$('draft-words'));
+        const box = $('draft-words'), link = $('words-trend'), was = box.value;
+        if (text !== null) type(box, text);
+        const shape = !$('product-ok').disabled && link.textContent === '검색어 찾아보기' && link.target === '_blank' && link.rel === 'noopener noreferrer';
+        $('product-ok').click();
+        await until(() => !q('#product-ask'));
+        if ($('ai-notice-ok')) $('ai-notice-ok').click();
+        return { was, shape, passed: await seen };
+      };
+      await askNow();
+      asked = null;
+      const blank = await openWords(null);
+      await autoReader();
+      const same = asked === null && blank.was === '' && blank.shape && blank.passed;
+      await openWords('적은 검색어, 둘째');
+      const held = S.reader.result;                        // 다시 받기 전에는 지난 글 설계가 그대로 있어요
+      await autoReader();
+      const again = !!held && !!asked && JSON.stringify(asked.keywords) === '["적은 검색어","둘째"]' && !S.reader.old;
+      asked = null;
+      const third = await openWords(null);
+      await autoReader();
+      ok('"초안 만들기" 창의 검색어 칸: 비워도 넘어가고, 적으면 그 검색어로 글 설계를 다시 받고, 그대로 두면 다시 받지 않음. 찾아보기는 새 탭',
+        same && again && third.was === '적은 검색어, 둘째' && asked === null && !$('my-keywords') && !$('keyword-view') && !('my_keywords' in finalRequest()));
+      S.extra.mine = '';
       // 읽을 사람이 모자라면 나온 만큼만 보여 줘요 (2026-12-13 카티 결정). 고르는 칸은 없어요
       const fewEl = document.createElement('div');
-      fewEl.append(...tidy(readerResult({ ...fake, readers: fake.readers.slice(0, 2) }, copyText, true)));
+      fewEl.append(...tidy(readerParts({ ...fake, readers: fake.readers.slice(0, 2) }, { copy: copyText, open: true }).map(p => p.body)));
       ok('읽을 사람: 나온 만큼만 보이고 고르는 칸이 없음',
         [...fewEl.querySelectorAll('#reader-who li')].map(li => li.textContent).join('|') === '가장 많이 읽을 사람: 점심시간이 짧은 근처 직장인|함께 읽을 사람: 시장 구경 온 손님'
         && !fewEl.querySelector('#reader-who input, #reader-who button'));
@@ -1445,9 +1473,9 @@
       }
       await until(() => !!$('draft-fail'));
       const parts = ['reader-type', 'reader-who', 'reader-why', 'reader-order-line'];
-      ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 설계(유형·읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음. 초안에 이미 있는 첫 화면과 찍을 사진은 없고, 비워 둔 것은 직접 확인할 것에',
-        S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
-        && !$('reader-click') && !$('reader-shots') && !q('#reader-card details') && !q('#reader-card .step-box') && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
+      ok('점검 결과에서 만든 초안: 화면 맨 위의 띠에 받아 둔 글 설계(유형·읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음. 제목은 보기만 하고(고르는 칸과 복사 단추 없음) 대표 사진과 찍을 사진은 펼치면 있음. 비워 둔 것은 직접 확인할 것에',
+        S.view === 'draft' && q('.draft-head').nextElementSibling === $('reader-card') && parts.every(id => $('reader-card').contains($(id)))
+        && $('reader-panel-click').contains($('reader-shots')) && !!q('#reader-click [data-slot="cover_photo"]') && !q('#reader-click input, #reader-click button') && !q('#reader-card details') && !q('#reader-card .step-box') && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
       Api.draft = realDraft;
       await toInput();
     }
@@ -1551,7 +1579,7 @@
   {
     const lookN = Number($('summary').textContent.match(/직접 확인할 것 (\d+)개/)[1]);
     const photoP = $('group-photo-check') ? 'photo-check,' : '';      // 사진 항목(장수를 정한 것도)이 있으면 고칠 것 다음이에요 (2026-12-08)
-    const order = [...$('side').children].map(e => e.dataset.panel || e.id).join() === (realMedia('(max-width: 1080px)').matches ? `result-groups,fix,${photoP}look,advice,rec,kept,guide${$('needs') ? ',needs' : ''}` : `result-groups,${$('needs') ? 'needs,' : ''}fix,${photoP}look,advice,rec,kept,guide`) && !q('.bundle')
+    const order = [...$('side').children].map(e => e.dataset.panel || e.id).join() === (realMedia('(max-width: 1080px)').matches ? `result-groups,fix,${photoP}look,advice,kept,guide${$('needs') ? ',needs' : ''},report-row` : `result-groups,${$('needs') ? 'needs,' : ''}fix,${photoP}look,advice,kept,guide,report-row`) && !q('.bundle')
       && $('look').lastElementChild === $('bait-line') && !$('edit-side') && [...$('result-bar').children].map(e => e.id).join() === 'edit,draft-go-result,reset'
       && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
       && chip('look').textContent === `직접 확인할 것 ${lookN}` && $('look-title').textContent === `직접 확인할 것 ${lookN}개`
@@ -1562,7 +1590,7 @@
     render();
     const stays = groupsShown() === 'look';                     // 다시 그려도(가이드의 나머지가 올 때처럼) 고른 묶음이 남아요
     chip('fix').click();
-    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 글 설계 → 잘 지킨 것 → 가이드. 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
+    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 잘 지킨 것 → 가이드 → "결과가 이상해요". 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
       order && picked && stays && groupsShown() === 'fix');
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요.
     // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드(첫 두세 줄)를 잠깐 넣어 봐요
@@ -1619,16 +1647,19 @@
   ok('사진 자리는 글자로만 표시됨', all('#ms-body .media').some(m => m.textContent === '[사진]') && !q('#manuscript img'));
   ok('검색 링크와 키워드 표가 없음 (가이드가 횟수를 정한 예시예요)', !$('keyword-links') && !$('datalab-link') && !$('keyword-view'));
 
-  q('[data-wrong="c3"]').click();
-  const send = q('[data-send="c3"]');
-  ok('"신고"는 동의하기 전에는 보낼 수 없음', send.disabled && logs.length === 0);
-  $('agree-condition-c3').click();
+  ok('"결과가 이상해요" 단추는 화면에 하나뿐이고 카드에는 없음', all('#main button').filter(b => /이상해요|신고/.test(b.textContent)).map(b => b.id).join() === 'report-open');
+  $('report-open').click();
+  const send = $('report-send'), pickTwo = ['c3', 'c1'].map(id => q(`#report [data-report="${id}"]`));
+  const steps = [send.disabled];
+  for (const el of [...pickTwo, $('report-why-verdict'), $('report-agree')]) { el.click(); steps.push(send.disabled); }
+  ok('항목과 이유를 고르고 동의하기 전에는 보낼 수 없고, 글 적는 칸이 없으며, 이유는 셋', steps.join() === 'true,true,true,true,false' && logs.length === 0
+    && !q('#report textarea, #report input[type="text"]') && all('#report-why label').map(l => l.textContent).join('|') === '판정이 틀렸어요|조언이 안 맞아요|기타');
   send.click();
   await settle();
   const sent = logs[0] && logs[0][1];
-  ok('동의하면 조건 이름과 판정만 남김 (원고 글과 note 없음)',
-    logs.length === 1 && Object.keys(sent).join() === 'consent,kind,id,label,status' && sent.status === 'kept'
-    && sent.consent === true && !JSON.stringify(sent).includes('마셔') && !!q('[data-sent="c3"]'));
+  ok('동의하면 고른 항목의 이름과 판정, 이유만 남김 (원고 글과 note 없음)',
+    logs.length === 1 && Object.keys(sent).join() === 'consent,reason,items' && sent.reason === 'verdict' && sent.items.map(x => x.id).sort().join() === 'c1,c3'
+    && sent.items.every(x => Object.keys(x).join() === 'kind,id,label,status') && sent.consent === true && !JSON.stringify(sent).includes('마셔') && !!$('report-said').textContent);
   ok('원고를 내려받거나 통째로 복사하는 버튼이 배포 화면에 없음',
     !q('[download]:not([data-cal="ics"])') && !all('button, a').some(b => /내려받|다운로드|JSON/.test(b.textContent)));     // 마감일 일정(.ics)만 빼고
   ok('협찬 문구 예시: 가이드가 정한 문구가 있으면 그 문구, 없으면 고정 문구. 복사 버튼', $('disclosure-example').textContent === (S.res.result.disclosure_example || DISCLOSURE_EXAMPLE) && !!$('copy-disclosure'));
@@ -1658,7 +1689,7 @@
     const before = verdict();
     const tipCard = q('.card-tips .tip') && q('.card-tips .tip').closest('[data-key]');
     ok('팁은 관련 항목 카드 바로 밑에 작게 붙고, 관련 항목이 없는 팁 묶음은 없음', tipN === 1 && all('.card-tips .tip').length === tipN
-      && !!tipCard && tipCard.closest('#notes') && !$('tips') && !q('#manuscript mark.m-tip') && !S.tipsOpen
+      && !!tipCard && tipCard.closest('#notes') && !q('#advice > .tip') && !q('#manuscript mark.m-tip') && !S.tipsOpen
       && !tipCard.querySelector('details'));
     ok('팁은 카드 개수와 고칠 것 개수에 들어가지 않음', !q('.tip[data-key]') && all('#notes [data-key]').length === Number($('summary').textContent.match(/고칠 것 (\d+)개/)[1]));
     q('[data-tip-show]').click();
@@ -1676,7 +1707,7 @@
     })());
     ok('팁의 틀은 빈칸(○○)이 있는 짧은 조각이고, 복사·결과 단추가 없음', all('.card-tips .tip-frames li').length >= 2
       && all('.card-tips .tip-frames li').every(li => li.textContent.includes('○○') && !/[.!?]|[다요]$/.test(li.textContent))
-      && !q('.card-tips [data-wrong], .card-tips [data-edit], .card-tips .quiet') && !all('.card-tips button').some(b => b.textContent.includes('복사')));
+      && !q('.card-tips [data-edit], .card-tips .quiet') && !all('.card-tips button').some(b => b.textContent.includes('복사')));
     ok('팁 글은 권하는 말 ("자연스러워요")이고 "고쳐야" 같은 말이 없음', q('.card-tips .tip').textContent.includes('자연스러워요')
       && !/고쳐야 해요|빠졌어요|필요해요\./.test(q('.card-tips').textContent));
     render();                                             // 가이드의 나머지가 도착할 때처럼 화면을 다시 그려도
@@ -1743,7 +1774,7 @@
   const lost = S.doc.conditions.filter(c => c.params.unverified);
   ok('예시 4: 확인하지 못한 항목이 직접 확인할 것에 가이드 문장과 같이 보임', lost.length === 1 && !!lost[0].guide_quote.text
     && key(`condition:${lost[0].id}`).closest('#look') && key(`condition:${lost[0].id}`).querySelector('q.guide-quote').textContent === lost[0].guide_quote.text
-    && !!key(`condition:${lost[0].id}`).querySelector('[data-wrong]'));
+    && all('#report-open').length === 1);
   ok('예시 4: 해시태그가 빠졌으면 태그 칸 태그를 물어봄', !!$('need-tags'));
   ok('가이드 항목을 빼거나 숫자를 고치는 단추가 없음 (2026-12-13 카티 결정)', !q('[data-remove], [data-edit], [data-delete], .edit-box'));
 

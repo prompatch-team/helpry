@@ -1397,10 +1397,13 @@ def group_of(item: dict, cond: dict | None = None) -> str:
 
 
 def grouped(out: dict, conds: list[dict]) -> dict:
-    """결과와 기본 점검의 항목마다 묶음 값을 붙여요 (그 자리에서 고쳐요)."""
+    """결과와 기본 점검의 항목마다 묶음 값을 붙여요 (그 자리에서 고쳐요).
+    같은 내용은 한 묶음에만 둬요 (2026-12-15 카티 결정): 가이드가 글자 수나 사진 수를 정했으면 그 항목이 이미 말하니, 우리 숫자로 본 "사진과 글의 양"(p5)은 조언에서 빼요."""
     by_id = {c["id"]: c for c in conds}
     for item in out["results"] + out["principles"]:
         item["group"] = group_of(item, by_id.get(item.get("condition_id")))
+    if any(c.get("type") in ("length", "photo_count") and not (c.get("params") or {}).get("gif") for c in conds):
+        out["principles"] = [p for p in out["principles"] if not (p["rule_id"] == "p5" and p["group"] == "advice")]
     return out
 
 
@@ -1609,11 +1612,12 @@ def p4(conds, d):
 
 
 def p5(d):
-    """사진에 비해 글이 충분한지. 모자라도 고칠 것이 아니라 직접 볼 것이에요 (글자 수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
+    """사진에 비해 글이 충분한지. 모자라도 고칠 것이 아니라 조언이에요 (글자 수 기준이 우리 기준이라서. 2026-12-02 카티 결정).
+    사진 수를 모르거나, 줄바꿈이 빠져서 센 수를 믿을 수 없으면 결과에 넣지 않아요 (2026-12-15: 조언할 것이 없고, 사진 수는 가이드 항목이 말해요)."""
     label = "사진과 글의 양"
     photos = d.req.get("photo_count")
-    if photos is None:
-        return principle("p5", label, "hold", "사진 수를 확인할 수 없어요")
+    if photos is None or (d.flat and not d.by_user):
+        return None
     if photos == 0:
         return principle("p5", label, "kept", "사진이 없어요")
     per = d.chars / photos
@@ -1803,6 +1807,8 @@ TITLE_SHAPE = re.compile(r"제목.{0,20}(형식|양식|틀|말머리|시작|끝�
 # 꼭 넣을 문구·표기도 "제목에 이 말을 넣어 주세요"일 뿐이라 같이 봐요 (2026-12-10 코디네이터 판단: 제목 조언이 다시 나와요)
 WORD_ITEMS = ("title_keyword", "keyword_count", "hashtag", "required_phrase", "exact_phrase")
 GUIDE_OPENING = re.compile(r"첫\s*(문단|줄|문장|부분)|도입|서두|시작\s*(부분|문단)|인사")
+GUIDE_HEADS = re.compile(r"소제목")
+GUIDE_PARAS = re.compile(r"문단[^\n]{0,12}(?:나눠|나누|짧게|줄|문장)")
 GUIDE_COVER = re.compile(r"대표\s*(사진|이미지)|썸네일|첫\s*(번째\s*)?(사진|이미지)")
 NUM_UNIT = re.compile(r"\d[\d,.]*\s?(?:원|분|시간|일|주|개월|년|개|가지|곳|번|장|명|층|kg|g|ml|mL|%|cm|평)")
 KEYWORD_VIEW_MAX = 10
@@ -1948,11 +1954,12 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
                 [span("title", at, at + len(w))])
     # 검색에 잘 뜨게 ② 소제목·문단 나누기 (네이버 서치어드바이저 안내 + 업계 글)
     heads = head_lines(d)
-    if not d.flat and d.chars >= HEADS_FROM and not heads:
+    heads_said = guide_says(conds, GUIDE_HEADS)      # 가이드가 소제목을 정했으면 그 항목이 말해요 (가이드가 먼저, 같은 내용은 한 묶음에만. 2026-12-15)
+    if not d.flat and d.chars >= HEADS_FROM and not heads and not heads_said:
         add("heads", "search", "소제목으로 나누기",
             "소제목이 없어요. 2~3개로 나눠 보세요")
     long_ones = [(a, b) for a, b in paragraphs(d) if len(re.sub(r"\s", "", d.text[a:b])) > LONG_PARA] if not d.flat else []
-    if long_ones:
+    if long_ones and not guide_says(conds, GUIDE_PARAS):
         add("paragraphs", "search", "짧은 문단",
             f"긴 문단이 {len(long_ones)}곳이에요. 2~3문장씩 나눠 보세요",
             [body_span(a, b) for a, b in long_ones])
@@ -1961,8 +1968,10 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
     words += [c["params"]["allowed"] for c in countable(conds, "exact_phrase") if isinstance(c["params"].get("allowed"), str)]
     head_text = " ".join(d.text[a:b] for a, b in heads)
     tags = {t.replace(" ", "").lstrip("#") for t in [*d.tag_area, *(h for h in d.req.get("hashtags") or [] if isinstance(h, str))]}
-    unused = [w for w in dict.fromkeys(words) if w.strip() and w not in head_text and w.replace(" ", "") not in tags and not w.startswith(("http", "#"))][:3]
-    if heads and unused:
+    asked = {t.replace(" ", "").lstrip("#") for c in countable(conds, "hashtag") for t in strs(c["params"].get("tags") or [], allow_empty=True)}      # 빠진 필수 태그는 고칠 것이 말해요
+    unused = [w for w in dict.fromkeys(words) if w.strip() and w not in head_text and w.replace(" ", "") not in tags and not w.startswith(("http", "#"))
+              and w.replace(" ", "") not in asked][:3]
+    if heads and unused and not heads_said:
         add("guide_words", "search", "소제목과 태그", f"{quoted(unused)}{josa(unused[-1], 'ga')} 소제목과 태그에 없어요. 한 번 넣어 보세요")
     # 더 많이 눌리게 ① 첫 두세 줄에 결론 (업계 글 여러 곳)
     shown = disclosure_hits(d, guide_disclosures(conds), True)
@@ -2191,8 +2200,7 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
     """줄바꿈이 빠지면 첫 문단, 사진 자리, 글자 수를 믿을 수 없어요. 그것에 기대는 판정만 직접 볼 것으로 바꿔요 (그 자리에서 고쳐요).
     - 글자 수: 줄 가운데의 자리 글자는 뺀 값을 보여 주고 직접 볼 것
     - 사진·동영상 수: 블로거가 직접 적은 수가 아니면 직접 볼 것
-    - 협찬 문구의 자리(가이드 항목의 "맨 위"와 "맨 아래", 원칙 점검 p1): 본문에서 찾은 문구가 글 앞인지 알 수 없어서 직접 볼 것. 문구가 아예 없으면 그대로예요
-    - 사진 대비 글(p5): 직접 볼 것"""
+    - 협찬 문구의 자리(가이드 항목의 "맨 위"와 "맨 아래", 원칙 점검 p1): 본문에서 찾은 문구가 글 앞인지 알 수 없어서 직접 볼 것. 문구가 아예 없으면 그대로예요"""
     typed = lambda key: d.by_user and d.req.get(key) is not None
     in_body = lambda item: any(s.get("field") != "title" for s in item["draft_spans"])
     for c, r in zip(conds, results):
@@ -2212,8 +2220,6 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
     for item in principles:
         if item["rule_id"] == "p1" and item["status"] != "hold" and in_body(item):
             item.update(status="hold", note="협찬 표시가 글 앞에 있는지 확인할 수 없어요. 직접 확인해 주세요")
-        elif item["rule_id"] == "p5" and item["status"] != "hold" and not typed("photo_count"):
-            item.update(status="hold", note="사진 수를 확인할 수 없어요")
 
 
 # ── 전체 ─────────────────────────────────────────────────────────────────

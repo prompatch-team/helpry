@@ -823,16 +823,16 @@ class Principles(unittest.TestCase):
         self.assertEqual(rule(run([], req("가" * 59, photo_count=2)), "p5")["status"], "hold")
         self.assertIn("글을 더 써 보세요", rule(run([], req("가" * 59, photo_count=2)), "p5")["note"])      # 직접 볼 것 (2026-12-02 카티 결정)
         self.assertEqual(rule(run([], req("가" * 60, photo_count=2)), "p5")["status"], "kept")
-        self.assertEqual(rule(run([], req("가")), "p5")["status"], "hold")
+        self.assertNotIn("p5", [p["rule_id"] for p in run([], req("가"))["principles"]])      # 사진 수를 모르면 조언할 것이 없어요 (2026-12-15)
         self.assertEqual(rule(run([], req("가", photo_count=0)), "p5")["status"], "kept")
 
     def test_p6_only_for_press_campaigns(self):
         def ids(campaign_type):
             doc = {"version": "0.4", "campaign_type": campaign_type, "conditions": []}
             return [p["rule_id"] for p in engine.check(doc, req("글"))["principles"]]
-        self.assertEqual(ids("기자단"), ["p1", "p2", "p4", "p5", "p6"])        # p3은 가이드에 키워드 횟수가 없어서 빠져요 (2026-12-08)
-        self.assertEqual(ids("체험"), ["p1", "p2", "p4", "p5"])
-        self.assertEqual(ids(None), ["p1", "p2", "p4", "p5"])
+        self.assertEqual(ids("기자단"), ["p1", "p2", "p4", "p6"])        # p3은 가이드에 키워드 횟수가 없어서 빠져요 (2026-12-08)
+        self.assertEqual(ids("체험"), ["p1", "p2", "p4"])
+        self.assertEqual(ids(None), ["p1", "p2", "p4"])
         doc = {"version": "0.4", "campaign_type": "기자단", "conditions": []}
         self.assertEqual(rule(engine.check(doc, req("글")), "p6")["status"], "hold")
 
@@ -1834,12 +1834,13 @@ class DeployCheck(unittest.TestCase):
                                                                          "글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."}])
         length, photo, top = out["results"]
         self.assertEqual((length["status"], length["actual"]), ("hold", good["results"][0]["actual"]))     # 글자 수가 줄바꿈 있을 때와 같아요
-        self.assertEqual((photo["status"], top["status"], rule(out, "p1")["status"], rule(out, "p5")["status"]), ("hold",) * 4)
+        self.assertEqual((photo["status"], top["status"], rule(out, "p1")["status"]), ("hold",) * 3)
+        self.assertNotIn("p5", [p["rule_id"] for p in out["principles"]])              # 사진 수를 못 믿으면 조언하지 않아요 (2026-12-15)
         self.assertIn("글 앞에 있는지 확인할 수 없어요", top["note"])
         self.assertEqual(out["summary"], {"kept": 0, "missing": 0, "hold": 3})
         # 서식째 읽었는데 사진이 0장으로 온 경우도 같아요 (자리 글자가 줄 가운데에 있어요)
         html = run(self.CONDS, req(flat, photo_count=0, video_count=0))
-        self.assertEqual(([r["status"] for r in html["results"]], rule(html, "p5")["status"], "notices" in html), (["hold"] * 3, "hold", True))
+        self.assertEqual(([r["status"] for r in html["results"]], any(p["rule_id"] == "p5" for p in html["principles"]), "notices" in html), (["hold"] * 3, False, True))
         self.assertIn("사진 수를 확인할 수 없어요", html["results"][1]["note"])
         # 블로거가 직접 적은 사진 수는 그대로 써요
         typed = run(self.CONDS, req(flat, photo_count=3, **text))
@@ -1892,6 +1893,38 @@ class AdviceNotes(unittest.TestCase):
         self.assertEqual((p5["status"], p5["note"]), ("hold", "사진 1장당 글이 약 1자예요. 글을 더 써 보세요"))
         for item in (p3, p4, p5):
             self.assertEqual(item["group"], "advice")
+
+
+class OneGroupOnly(unittest.TestCase):
+    """같은 내용은 한 묶음에만 둬요 (2026-12-15 카티 결정). 묶음은 서버가 정해요. 모두 지어낸 글과 가이드예요."""
+
+    def advice_ids(self, out):
+        return [p["rule_id"] for p in out["principles"] if p["group"] == "advice"] + [t["kind"] for t in out["tips"] if t.get("group") == "search"]
+
+    def test_photo_and_length_items_replace_the_photo_text_advice(self):
+        short = req("짧은 글이에요.", photo_count=10)
+        self.assertIn("p5", self.advice_ids(run([], short)))
+        for item in (cond("length", {"min": 500}), cond("photo_count", {"min": 5})):
+            self.assertNotIn("p5", self.advice_ids(run([item], short)), item["type"])
+        self.assertIn("p5", self.advice_ids(run([cond("photo_count", {"min": 1, "gif": True})], short)))      # 움짤 수는 사진 수가 아니에요
+
+    def test_unknown_photo_count_is_said_once(self):
+        out = run([cond("photo_count", {"min": 5})], req("창가 자리가 넓었어요."))
+        said = [x["note"] for x in out["results"] + out["principles"] if "사진 수" in x["note"]]
+        self.assertEqual((len(said), out["results"][0]["group"]), (1, "photo"))
+
+    def test_heads_and_paragraph_advice_gives_way_to_the_guide(self):
+        text = "\n\n".join(["창가 자리가 넓고 조용해서 오래 앉아 있기 좋았어요. " * 12] * 3)
+        free = self.advice_ids(run([], req(text)))
+        self.assertTrue({"heads", "paragraphs"} <= set(free), free)
+        said = lambda words: {**cond("judgment", {"question": words}), "countable": False, "guide_quote": {"text": words, "start": 0, "end": len(words)}}
+        self.assertNotIn("heads", self.advice_ids(run([said("소제목을 3개 이상 넣어 주세요")], req(text))))
+        self.assertNotIn("paragraphs", self.advice_ids(run([said("문단은 3줄씩 짧게 나눠 주세요")], req(text))))
+
+    def test_missing_required_tag_is_not_repeated_as_advice(self):
+        text = "\n".join(["녹차를 마셨어요.", "", "녹차 고르는 법", "", "물에 잘 녹았어요.", "", "#사무실차"])
+        conds = [cond("exact_phrase", {"allowed": "바다숲녹차"}), cond("hashtag", {"tags": ["#바다숲녹차"]}, cid="c2")]
+        self.assertNotIn("guide_words", self.advice_ids(run(conds, req(text, title="녹차 후기", tag_area=["#사무실차"]))))
 
 
 class BannerGuessAndGifCount(unittest.TestCase):

@@ -201,21 +201,30 @@ paths:
         default: {$ref: "#/components/responses/Problem"}
   /api/feedback:
     post:
-      summary: "\"판정이 틀렸어요\" 피드백 (동의한 경우에만 조건과 판정을 남겨요)"
+      summary: "\"결과가 이상해요\" (동의한 경우에만 고른 항목의 이름과 판정, 이유를 남겨요)"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [consent, kind, status]
+              required: [consent, reason, items]
               properties:
                 consent: {const: true}
-                kind: {enum: [condition, principle]}
-                status: {enum: [kept, missing, hold]}
-                id: {type: string}
-                type: {type: string}
-                label: {type: string}
+                reason: {enum: [verdict, advice, other]}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 40
+                  items:
+                    type: object
+                    required: [kind, status]
+                    properties:
+                      kind: {enum: [condition, principle, tip]}
+                      status: {enum: [kept, missing, hold]}
+                      id: {type: string}
+                      type: {type: string}
+                      label: {type: string}
       responses:
         "200":
           description: 남겼는지

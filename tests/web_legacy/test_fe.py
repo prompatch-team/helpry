@@ -281,8 +281,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(server.count("ai_extract.extract"), 1)
         # "조건의 이름과 판정, 보낸 시각만 저장해요"
         self.assertIn('"at":', server)
-        for field in ('"kind"', '"id"', '"type"', '"label"', '"status"'):
-            self.assertIn(field, server[server.index("record = {"):server.index("FEEDBACK_FILE.parent.mkdir")])
+        for field in ('"kind"', '"id"', '"type"', '"label"', '"status"', '"reason"'):
+            self.assertIn(field, server[server.index("records = ["):server.index("FEEDBACK_FILE.parent.mkdir")])
         # 쿠키를 쓰지 않아요
         for name in ("app.js", "api.js", "analyze.js", "reader.js", "results.js"):
             self.assertFalse("document.cookie" in read(name) or "localStorage" in read(name), name)
@@ -377,8 +377,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(re.findall(r"Api\.timing\(\{ (\w+): ", app), ["first_ms", "first_ms"])
 
     def test_feedback_sends_only_condition_and_status(self):
-        self.assertIn("const payload = { consent: true, kind, id, label, status };", read("api.js"))
-        self.assertIn("await Api.feedback({ kind, id, label, status })", read("app.js"))
+        self.assertIn("const payload = { consent: true, reason, items };", read("api.js"))
+        self.assertIn("items: chosen().map(({ kind, id, label, status }) => ({ kind, id, label, status }))", read("app.js"))
+        self.assertEqual(read("app.js").count("Api.feedback("), 1)                        # 화면에 신고 자리는 하나예요 (2026-12-15)
         self.assertFalse("console.log" in read("app.js"))
 
 
@@ -953,7 +954,7 @@ class ResultGroups(unittest.TestCase):
     def test_no_sources_or_inner_words_in_the_screen_code(self):
         for name in ("results.js", "app.js", "draft.js"):
             code = re.sub(r"//.*", "", read(name))
-            for word in ("우리 기준", "공정위", "업계", "글에서 보기", "가이드에서 보기", "더 다듬기", "결과가 이상해요", "AI 참고", "이 항목 빼기", "숫자 고치기"):
+            for word in ("우리 기준", "공정위", "업계", "글에서 보기", "가이드에서 보기", "더 다듬기", "AI 참고", "이 항목 빼기", "숫자 고치기"):
                 self.assertNotIn(word, code, (name, word))
         notes = read("app.js")[read("app.js").index("function fixNotes()"):read("app.js").index("// \"점검에 필요한 것\"")]
         self.assertIn(".sort((a, b) => firstAt(a[1]) - firstAt(b[1]))", notes)      # 내 글의 번호는 글 앞에서부터예요
@@ -1177,13 +1178,13 @@ class DraftBox(unittest.TestCase):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
-        self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
+        self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct, words: wordsNow, setWords }, notice);", app)
         auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
         # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
         self.assertIn("else if (S.aiState === 'done') autoReader();", app)
         self.assertIn("prepare: () => autoReader(true), readerNote,", app)
-        self.assertIn("if (S.reader && S.reader.guide === guide) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
+        self.assertIn("if (S.reader && S.reader.guide === guide && !S.reader.old) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
         self.assertIn("if (last && last.state === 'busy') return last.promise;", auto)                                  # 받는 중이면 같은 요청을 기다려요
         self.assertIn("Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,", app)   # 무엇이 가는지 먼저 알려요
         # 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 창 없이 받지 않고 한 줄로 알려요. 경고 창은 초안을 만들 때만 떠요
@@ -1202,7 +1203,7 @@ class DraftBox(unittest.TestCase):
         chain = self.chain(code)
         self.assertIn("ok: { label: '확인', id: 'ban-ok-go', on: () => box.checked } }", chain)      # 누르기 전에는 확인 단추가 꺼져 있어요
         self.assertIn("const box = h('input', { type: 'checkbox', id: 'draft-ban-ok' });", chain)      # 처음에는 비어 있어요
-        self.assertIn("ok: { label: '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } }", chain)     # 이름을 적어야 다음으로
+        self.assertIn("ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } }", chain)     # 이름을 적어야 다음으로
         self.assertLess(chain.index("product-ask"), chain.index("if (banned(doc)) {"))
         self.assertNotIn("banOk", read("store.js"))                                       # 저장하지 않아요
         self.assertNotIn("innerHTML", code)
@@ -1483,9 +1484,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         for word in ("plan", "login", "로그인", "유료", "무료", "점검 패스", "pass_"):
             self.assertNotIn(word, code, word)
         make = read("app.js")[read("app.js").index("async function makeDraft()"):]
-        self.assertLess(make.index("if (!await confirmAi(AI_NOTICE_SEEN)) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
+        self.assertLess(make.index("if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
         self.assertIn("if (notice && !notice.seen()) {", code)
-        self.assertIn("가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
+        # 검색어 칸 옆의 "검색어 찾아보기" (2026-12-15 카티 결정): 새 탭으로 첫 화면만 열고, 적은 검색어를 주소에 싣지 않아요
+        self.assertEqual(re.findall(r"https://[^'\"]*naver[^'\"]*", read("draft.js")), ["https://datalab.naver.com/keyword/trendSearch.naver"])
+        self.assertIn("href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기'", read("draft.js"))
+        self.assertIn("가이드와 제품 이름, 적은 검색어, 말투 카드가 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
         # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
         self.assertIn("notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';", code)
@@ -1843,11 +1847,12 @@ class AdviceScreen(unittest.TestCase):
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
         self.assertIn("if (SOURCE || !plain) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("groupPanel('result', 'rec', got && readerCard(got)),", app)          # 글 설계는 그 묶음의 맨 위예요
+        self.assertEqual(app.count("readerBar("), 2)                                        # 글 설계는 점검 결과와 초안 화면 맨 위의 띠예요 (2026-12-15)
+        self.assertNotIn("'rec'", app)
         for gone in ("추천 제목 받기", "이 제목으로 바꾸기", "title_pick"):      # 추천 제목은 글 설계의 셋뿐이에요 (2026-12-13 카티 결정)
             self.assertNotIn(gone, app + read("results.js") + read("api.js"), gone)
         draft = read("draft.js")
-        self.assertIn("id: 'draft-advice'", draft)
+        self.assertIn("'data-advice': a.kind", draft)
         self.assertIn("tools.copy(t.suggest.text, btn, '복사했어요');", draft)
 
 

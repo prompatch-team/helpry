@@ -184,7 +184,7 @@ const Draft = (() => {
   // 1) 제품·가게 이름: 가이드에서 찾은 이름을 채워 두고, 이 캠페인을 보는 동안 한 번만 물어요 (적어야 다음으로 가요)
   // 2) AI 금지 캠페인이면 금지로 본 가이드 문장과 경고("알겠습니다"), 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
   // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
-  // at: { product() 지금 이름, setProduct(이름, 저장할지) }. 모두 지나면 true, 하나라도 취소하면 false
+  // at: { product() 지금 이름, setProduct(이름, 저장할지), words() 적은 검색어, setWords(글) }. 모두 지나면 true, 하나라도 취소하면 false
   // notice.memo: 메모로 다듬을 때예요. 이 초안과 메모도 간다고 말해요
   // 금지 캠페인의 경고만 (2026-12-06 밤): 초안을 쓰기 전 독자 엔진을 돌릴 때도 써요 (서버가 금지로 새로 알려 줬을 때). 금지가 아니거나 이 캠페인에서 이미 알겠다고 했으면 바로 true
   async function warnBan(doc) {
@@ -194,14 +194,21 @@ const Draft = (() => {
     banAck = true;
     return true;
   }
+  // 네이버 데이터랩 검색어 트렌드의 첫 화면이에요. 새 탭으로 열기만 하고, 적은 검색어를 주소에 싣지 않아요
+  const WORDS_TREND = 'https://datalab.naver.com/keyword/trendSearch.naver';
   async function confirm(doc, at, notice = null) {
     const opener = document.activeElement && document.activeElement.id;
-    if (!nameOk) {
+    // 검색어 칸은 "초안 만들기"를 누를 때마다 이 창에 있어요 (notice.words. 2026-12-15 카티 결정). 비워도 넘어가요. 바꿔 적으면 글 설계를 그 검색어로 다시 받아요
+    const words = notice && notice.words ? h('input', { type: 'text', id: 'draft-words', class: 'title-input', autocomplete: 'off', maxlength: '200', 'aria-describedby': 'draft-words-help', value: at.words() }) : null;
+    if (!nameOk || words) {
       const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', lines: ['가이드와 다르면 고쳐 주세요.'], opener,
-        body: [productBox('draft-product', at)], ok: { label: '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
+        body: [productBox('draft-product', at), words && h('div', { class: 'need' }, h('label', { for: 'draft-words', text: '검색어 (비워도 돼요)' }),
+          h('div', { class: 'words-row' }, words, h('a', { class: 'link', id: 'words-trend', href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기' })),
+          h('p', { class: 'hint', id: 'draft-words-help', text: '글에 더 넣고 싶은 검색어를 쉼표로 나눠 적어요.' }))], ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
       if (!ok) return false;
       at.setProduct(at.product(), true);
       nameOk = true;
+      if (words) at.setWords(words.value.trim());
     }
     if (banned(doc)) {
       if (!await warnBan(doc)) return false;
@@ -213,7 +220,7 @@ const Draft = (() => {
       banOk = true;
     }
     if (notice && !notice.seen()) {
-      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.'],
+      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드와 제품 이름, 적은 검색어, 말투 카드가 AI 서비스(Anthropic)로 가요.'],
         opener, ok: { label: '알겠어요', id: 'ai-notice-ok' } })) return false;
       await notice.see();
     }
@@ -323,6 +330,7 @@ const Draft = (() => {
             if (!text) return;
             made = { ...made, draft: { ...made.draft, title: text, title_marks: marks, title_mine: true } };
             tools.keep(made.draft, memo);
+            if (typeof titleInBar === 'function') titleInBar(text);
             if (picked) redraw();
             recheckTitle(tools, text);
           } })), topCopy),
@@ -393,31 +401,30 @@ const Draft = (() => {
   }
 
   // 초안 결과 화면의 오른쪽: 남은 일이 칩이에요 (0인 것은 빼요). 칩을 누르면 그 묶음만 보여요 (2026-12-07 카티 결정).
-  // 묶음 (2026-12-13 카티 결정): 본인 경험으로 적을 곳 / 사진 / 직접 확인할 것 / 조언 / 글 설계. 항목의 묶음은 서버가 준 값(left의 group)이에요.
-  // reader: 글 설계 카드 (app.js가 만들어 넘겨요)
-  function checkView(tools, reader = null, asks = null) {
-    if (!made) return [reader];
+  // 묶음 (2026-12-13 카티 결정): 본인 경험으로 적을 곳 / 사진 / 직접 확인할 것 / 조언. 항목의 묶음은 서버가 준 값(left의 group)이에요.
+  // 글 설계는 화면 맨 위의 띠에 있어요 (2026-12-15)
+  function checkView(tools, asks = null) {
+    if (!made) return [];
     const d = made.draft;
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
     // 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
-    const rows = list => h('ul', { class: 'draft-left' }, sameNote(list).map(same => (same.length === 1
+    const rows = (list, more = null) => h('ul', { class: 'draft-left' }, sameNote(list).map(same => (same.length === 1
       ? h('li', { 'data-status': same[0].r.status, 'data-rule': same[0].r.rule_id || null }, h('strong', { text: same[0].r.label }), h('br'), same[0].r.note)
       : h('li', { class: 'same-note', 'data-status': 'hold' }, same[0].r.note,
-        h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null, text: e.r.label })))))));
+        h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null, text: e.r.label })))))), more);
     const where = places(d), shots = photos(d).length, photo = of('photo'), look = [...of('look'), ...(asks ? [{ r: { status: 'hold', ...asks } }] : [])], notes = of('advice');      // asks: 글 설계가 비워 둔 것 (results.js의 readerToCheck)
     // 검색 조언 카드. "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요). 서버 카드는 그대로예요
     const cards = (d.advice || []).filter(a => a.group === 'search');
-    const tips = cards.length ? h('ul', { class: 'tip-list', id: 'draft-advice' }, cards.map(a => h('li', { class: 'tip', 'data-advice': a.kind }, a.note,
+    const tips = cards.map(a => h('li', { 'data-status': 'hold', 'data-advice': a.kind }, h('strong', { text: a.label }), h('br'), a.note,
       suggestBox(a, (t, btn) => {
         tools.copy(t.suggest.text, btn, '복사했어요');
-      })))) : null;
+      })));
     const part = (id, label, ...kids) => [id, label, h('section', { id: `draft-${id}`, 'aria-labelledby': `draft-${id}-title` }, h('h3', { id: `draft-${id}-title`, text: label }), kids)];
     const groups = [
       where ? part('examples', `본인 경험으로 적을 곳 ${where}문단`, h('p', { class: 'line', text: '본인 경험으로 바꿔 써 주세요.' })) : null,
       shots || photo.length ? part('photos', `사진 ${shots || photo.length}${shots ? '장' : '개'}`, photo.length ? rows(photo) : h('p', { class: 'line', text: '초안에 표시한 자리에 사진을 넣어 주세요.' })) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
-      notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, notes.length ? rows(notes) : null, tips) : null,
-      reader ? ['rec', '글 설계', reader] : null].filter(Boolean);
+      notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, rows(notes, tips)) : null].filter(Boolean);
     return [h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'offscreen', text: '초안을 점검한 결과' }),
       groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),

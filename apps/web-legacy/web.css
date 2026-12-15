@@ -248,11 +248,6 @@ button.n.photo {
 #draft-groups .group-chip[aria-pressed="true"] { border-color: var(--c-promo); background: var(--c-promo); color: #FFFFFF; }
 .draft-proof > .side { position: static; min-width: 0; max-height: none; overflow: visible; padding: 0; }
 
-/* 오른쪽 글 설계 카드 */
-.draft-proof .reader-card {
-  border: 1px dashed #A8B8B4; border-radius: 16px; background: #FFFFFF; padding: 16px; margin: 0;
-}
-
 /* 하단 내 경험·느낌 메모 카드 */
 .draft-main .draft-memo {
   margin: 0; padding: 24px; border: 1px solid #E5E8EB; border-radius: 18px; background: #FFF;

@@ -675,7 +675,7 @@ function liveCount() {
     if (S.fromDraft && S.fromDraft === S.campaign && VAULT) VAULT.keepEdited(S.campaign, S.draft).catch(() => {});
     const box = liveBox;
     if (!box || !box.isConnected) return;
-    if (Api.mock || !S.fromDraft || !S.doc || S.readGuide !== S.guide.replace(/\r\n?/g, '\n') || !S.draft.trim()) { box.replaceChildren(); return; }
+    if (Api.mock || !S.fromDraft || S.fromDraft !== S.campaign || !S.doc || S.readGuide !== S.guide.replace(/\r\n?/g, '\n') || !S.draft.trim()) { box.replaceChildren(); return; }
     const base = draftRequest();
     if (base.error) return;
     const was = S.request;

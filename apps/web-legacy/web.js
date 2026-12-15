@@ -354,6 +354,7 @@ function resetComposer() {
     tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '' },
     judging: false, judgeMsg: '', judged: null, last: null, changed: null, reader: null,
     draftStale: false, photo: { state: 'idle' }, photoDone: null, selected: null, campaign: null,
+    fromDraft: null,                 // 앞 캠페인의 "이 초안으로 점검" 표시가 남으면, 새로 친 글이 누르기 전에 서버로 가요 (2026-12-15)
   });
 }
 

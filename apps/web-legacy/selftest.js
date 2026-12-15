@@ -352,6 +352,49 @@
       Api.extract = realExtract;
       Api.reader = realReader;
     }
+    // 초안에서 온 표시는 다른 캠페인으로 넘어가지 않아요 (2026-12-15): "이 초안으로 점검" 뒤에 대시보드에서 "예시로 해 보기"로 새로 시작하면,
+    // 점검하고 "다시 점검"으로 돌아와 글을 고쳐도 누르기 전에는 서버로 가지 않아요. 표시를 손으로 넣지 않고 단추를 눌러서 가요
+    {
+      const realDraft = Api.draft, realReader = Api.reader, line = '[예시] 지어낸 문장이에요.';
+      Api.reader = async () => { throw new Error('지어낸 실패'); };
+      Api.draft = async () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '지어낸 제목', examples: 1,
+        blocks: [{ kind: 'text', text: line, parts: [{ text: line, from: ['example'], example: true }] }],
+        progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] });
+      const through = async done => {                       // 뜨는 확인 창을 차례로 지나요
+        for (let i = 0; i < 8 && !done(); i++) {
+          await until(() => done() || !!q('dialog.modal'));
+          if (!done() && $('draft-ban-ok') && !$('draft-ban-ok').checked) $('draft-ban-ok').click();
+          const go = ['check-go', 'product-ok', 'ban-warn-ok', 'ban-ok-go', 'ai-notice-ok'].map($).find(Boolean);
+          if (!done() && go) go.click();
+          await settle();
+        }
+        return done();
+      };
+      await toInput();                                     // 바로 앞 시험에서 연 캠페인 그대로예요 (가이드 칸에 다시 치면 캠페인이 풀려요)
+      $('choose-draft').click();
+      const made = await through(() => !!$('draft-to-check'));
+      if (made) $('draft-to-check').click();
+      await settle();
+      const marked = !!S.fromDraft && S.fromDraft === S.campaign;
+      $('editor-back').click();
+      q('[data-load-sample]').click();
+      await settle();
+      const cleared = S.fromDraft === null;
+      $('choose-check').click();
+      const checked = await through(() => !!$('edit'));
+      await until(() => S.aiState === 'done' && !S.judging);
+      const before = sent('/api/check');
+      const typeOwn = async text => { $('edit') && $('edit').click(); await settle(); type($('draft'), text); await new Promise(r => setTimeout(r, 1200)); };
+      await typeOwn('내가 직접 쓴 글이에요.');
+      ok('초안에서 온 표시는 새 캠페인(예시로 해 보기)으로 넘어가지 않고, 다시 점검으로 돌아와 글을 쳐도 누르기 전에는 서버로 가지 않음',
+        made && marked && cleared && checked && sent('/api/check') === before);
+      S.fromDraft = 'c다른캠페인';                          // 다른 길에서 표시가 남아도 지금 캠페인의 것이 아니면 보내지 않아요
+      await typeOwn('내가 직접 쓴 글이에요. 한 줄 더 썼어요.');
+      ok('다른 캠페인의 표시가 남아 있어도 글을 쳐서 서버로 가지 않음', S.campaign !== S.fromDraft && sent('/api/check') === before);
+      S.fromDraft = null;
+      Api.draft = realDraft;
+      Api.reader = realReader;
+    }
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;

@@ -56,7 +56,8 @@ const Draft = (() => {
   // AI 금지 캠페인의 경고 (2026-12-04 밤 카티 결정): 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께
   // 먼저 경고하고, "알겠습니다"를 눌러야 만들어요. 누른 것은 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 물어요)
   let banAck = false;
-  let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지 (저장하지 않아요)
+  let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지
+  let wordsOk = false;                 // 이 캠페인에서 검색어 칸이 있는 창을 지났는지 (캠페인에 검색어와 같이 둬요)
   const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';
   const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 1000;               // contracts/draft-request의 memo 한도
@@ -196,20 +197,23 @@ const Draft = (() => {
   }
   // 네이버 데이터랩 검색어 트렌드의 첫 화면이에요. 새 탭으로 열기만 하고, 적은 검색어를 주소에 싣지 않아요
   const WORDS_TREND = 'https://datalab.naver.com/keyword/trendSearch.naver';
+  // 이름 창. words: 검색어 칸도 같이 보여요. 캠페인마다 처음 "초안 만들기"를 누를 때와 "검색어 바꾸기"를 누를 때예요 (2026-12-15 카티 결정). 비워도 넘어가요
+  async function askName(at, opener, words) {
+    const box = words ? h('input', { type: 'text', id: 'draft-words', class: 'title-input', autocomplete: 'off', maxlength: '200', 'aria-describedby': 'draft-words-help', value: at.words() }) : null;
+    const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', lines: ['가이드와 다르면 고쳐 주세요.'], opener,
+      body: [productBox('draft-product', at), box && h('div', { class: 'need' }, h('label', { for: 'draft-words', text: '검색어 (비워도 돼요)' }),
+        h('div', { class: 'words-row' }, box, h('a', { class: 'link', id: 'words-trend', href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기' })),
+        h('p', { class: 'hint', id: 'draft-words-help', text: '글에 더 넣고 싶은 검색어를 쉼표로 나눠 적어요.' }))], ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
+    if (!ok) return false;
+    nameOk = true;
+    if (box) { wordsOk = true; at.setWords(box.value.trim()); }
+    at.setProduct(at.product(), true);                // 적은 검색어도 이때 캠페인에 같이 둬요 (app.js의 savedNow)
+    return true;
+  }
   async function confirm(doc, at, notice = null) {
     const opener = document.activeElement && document.activeElement.id;
-    // 검색어 칸은 "초안 만들기"를 누를 때마다 이 창에 있어요 (notice.words. 2026-12-15 카티 결정). 비워도 넘어가요. 바꿔 적으면 글 설계를 그 검색어로 다시 받아요
-    const words = notice && notice.words ? h('input', { type: 'text', id: 'draft-words', class: 'title-input', autocomplete: 'off', maxlength: '200', 'aria-describedby': 'draft-words-help', value: at.words() }) : null;
-    if (!nameOk || words) {
-      const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', lines: ['가이드와 다르면 고쳐 주세요.'], opener,
-        body: [productBox('draft-product', at), words && h('div', { class: 'need' }, h('label', { for: 'draft-words', text: '검색어 (비워도 돼요)' }),
-          h('div', { class: 'words-row' }, words, h('a', { class: 'link', id: 'words-trend', href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기' })),
-          h('p', { class: 'hint', id: 'draft-words-help', text: '글에 더 넣고 싶은 검색어를 쉼표로 나눠 적어요.' }))], ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
-      if (!ok) return false;
-      at.setProduct(at.product(), true);
-      nameOk = true;
-      if (words) at.setWords(words.value.trim());
-    }
+    const words = !!(notice && notice.words && !wordsOk);
+    if ((!nameOk || words) && !await askName(at, opener, words)) return false;
     if (banned(doc)) {
       if (!await warnBan(doc)) return false;
     } else if (!banOk) {
@@ -432,11 +436,12 @@ const Draft = (() => {
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, memoBar: () => memoNode, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null), titleKept, retitle,
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
+    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
-    restore(saved) { if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
+    // seen: 이 캠페인에서 이름·검색어 창을 이미 지났는지
+    restore(saved, seen = false) { if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
 })();

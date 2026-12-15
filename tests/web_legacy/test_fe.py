@@ -146,7 +146,8 @@ class DeviceStorage(unittest.TestCase):
         self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
         app = read("app.js")
         saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
-        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "extra", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
+        self.assertEqual(re.findall(r"S\.extra\.?\w*", saved), ["S.extra.mine"])      # 적은 검색어만. 글 제목 같은 다른 칸은 두지 않아요 (2026-12-15)
 
     def test_web_page_loads_the_shared_files(self):
         page = read("index.html")
@@ -1173,12 +1174,12 @@ class DraftBox(unittest.TestCase):
         self.assertIn("if (!banned(doc) || banAck) return true;", warn)
         self.assertLess(chain.index("if (banned(doc)) {"), chain.index("} else if (!banOk) {"))     # 금지 캠페인에는 확인 칸 대신 경고
         self.assertIn("banAck = true;", warn)
-        self.assertIn("banOk = false; banAck = false; nameOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
+        self.assertIn("banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
         for kept_nowhere in ("store.js", "vault.js"):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
-        self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct, words: wordsNow, setWords }, notice);", app)
+        self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);", app)
         auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
         # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
@@ -1203,8 +1204,8 @@ class DraftBox(unittest.TestCase):
         chain = self.chain(code)
         self.assertIn("ok: { label: '확인', id: 'ban-ok-go', on: () => box.checked } }", chain)      # 누르기 전에는 확인 단추가 꺼져 있어요
         self.assertIn("const box = h('input', { type: 'checkbox', id: 'draft-ban-ok' });", chain)      # 처음에는 비어 있어요
-        self.assertIn("ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } }", chain)     # 이름을 적어야 다음으로
-        self.assertLess(chain.index("product-ask"), chain.index("if (banned(doc)) {"))
+        self.assertIn("ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } }", code)     # 이름을 적어야 다음으로
+        self.assertLess(chain.index("await askName(at, opener, words)"), chain.index("if (banned(doc)) {"))
         self.assertNotIn("banOk", read("store.js"))                                       # 저장하지 않아요
         self.assertNotIn("innerHTML", code)
 
@@ -1484,7 +1485,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         for word in ("plan", "login", "로그인", "유료", "무료", "점검 패스", "pass_"):
             self.assertNotIn(word, code, word)
         make = read("app.js")[read("app.js").index("async function makeDraft()"):]
-        self.assertLess(make.index("if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
+        self.assertLess(make.index("if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) {"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
         self.assertIn("if (notice && !notice.seen()) {", code)
         # 검색어 칸 옆의 "검색어 찾아보기" (2026-12-15 카티 결정): 새 탭으로 첫 화면만 열고, 적은 검색어를 주소에 싣지 않아요
         self.assertEqual(re.findall(r"https://[^'\"]*naver[^'\"]*", read("draft.js")), ["https://datalab.naver.com/keyword/trendSearch.naver"])
@@ -1513,7 +1514,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
         voice = read("voice.js")
@@ -1525,7 +1526,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
         app = read("app.js")
         self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
-        self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
+        self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
         self.assertIn("return post('draft', { conditions: doc, request }, 60000);", api)

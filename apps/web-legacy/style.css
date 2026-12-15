@@ -739,10 +739,13 @@ main > .bar { grid-column: 1 / -1; }
   .choose-why.why-on { order: 2; grid-column: 1 / -1; }
   .bar .clear-fields { margin-left: 0; }
 }
+.bar .words-change { min-height: 48px; font-size: var(--t-sm); white-space: nowrap; }
 /* 결과 화면: 다시 확인 / 초안 만들기 / 새로 확인하기 */
 .result-bar { align-items: center; }
 @media (max-width: 720px) {
   .result-bar { flex-wrap: nowrap; }
+  .result-bar:has(.words-change) { flex-wrap: wrap; }
+  .result-bar .words-change { order: 1; flex: 1 0 100%; min-height: 44px; }      /* 단추 셋이 한 줄을 다 써서 링크는 그 아래 줄이에요 */
   .result-bar .primary, .result-bar .quiet { flex: 1 1 auto; min-width: 0; padding-left: var(--s-2); padding-right: var(--s-2); font-size: var(--t-sm); }
 }
 /* 초안 화면: 좁거나 낮은 화면에서는 메모 칸을 단추로 펴요 (막대가 글을 많이 가리지 않게). 펴면 막대가 위로 늘어나요 */

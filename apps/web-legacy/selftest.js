@@ -75,9 +75,7 @@
   // 서버 모드: 점검 단추를 눌러 동의 창(세부 항목 점검)까지 열어요
   const openConsent = async () => { views.length = 0; await toInput(); $('choose-check').click(); await until(() => !!$('use-ai')); };
   // 아래 막대의 "초안 만들기"
-  const pickDraft = async () => { await toInput(); const known = Draft.named(); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal'));
-    if (known && $('product-ok')) { $('product-ok').click(); await until(() => S.view === 'draft' || (!!q('dialog.modal') && !$('product-ask'))); }      // 이름을 확인한 캠페인에서도 검색어를 적게 이 창은 떠요 (2026-12-15)
-    await settle(); };
+  const pickDraft = async () => { await toInput(); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal')); await settle(); };
   const pressCheck = async () => {
     views.length = 0;
     await toInput();
@@ -503,6 +501,35 @@
       Draft.forget();
       render();
     }
+    // "검색어 바꾸기" (2026-12-15 카티 결정): 이름·검색어 창은 캠페인마다 처음 한 번만 떠요. 그 뒤에는 "초안 만들기" 옆의 링크로 같은 창을 열어요
+    {
+      const first = !$('words-change');
+      await pickDraft();
+      type($('draft-words'), '처음 검색어');
+      $('product-ok').click();
+      await until(() => !!$('ban-ok'));
+      $('ban-ok-cancel').click();
+      await until(() => !q('dialog.modal'));
+      await settle();
+      const now = !!$('words-change');                     // 다음 창에서 취소해도 링크가 바로 있어요
+      openSaved(VAULT.get('cselftest1'), false);          // 캠페인을 다시 열어도 본 것으로 남아요
+      await settle();
+      const link = $('words-change'), beside = !!link && link.textContent === '검색어 바꾸기' && !!($('choose-draft').compareDocumentPosition(link) & 4);
+      await pickDraft();
+      const skipped = !$('product-ask') && !!$('ban-ok');
+      $('ban-ok-cancel').click();
+      await until(() => !q('dialog.modal'));
+      $('words-change').click();
+      await until(() => !!$('draft-words'));
+      const was = $('draft-words').value;
+      type($('draft-words'), '');
+      $('product-ok').click();
+      await until(() => !q('dialog.modal') && VAULT.get('cselftest1').words === '');
+      ok('이름·검색어 창은 캠페인마다 처음 한 번만 뜨고(캠페인을 다시 열어도), 그 뒤에는 "초안 만들기" 옆의 "검색어 바꾸기"로 같은 창을 열어 바꿈',
+        first && now && beside && skipped && was === '처음 검색어' && S.view === 'input' && !$('draft-busy'));
+      Draft.forget();
+      render();
+    }
     // 제품 이름 창 (#142): 보관함의 이름을 채워 두고, 비우면 확인 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장해요
     {
       await pickDraft();
@@ -513,7 +540,7 @@
       const on = !$('product-ok').disabled;
       $('draft-product').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));      // Enter는 확인이에요
       await until(() => !!$('ban-ok'));
-      const kept = VAULT.get('cselftest1').product === '지어낸 빵집';
+      const kept = VAULT.get('cselftest1').product === '지어낸 빵집' && VAULT.get('cselftest1').words === '';      // 검색어는 비웠어도 창을 본 표시로 남아요
       const guessed = Draft.guessProduct('지어낸 안내\n- 제품명 : 솔빛 크림\n', null) === '솔빛 크림' && Draft.guessProduct('업체명: ○○베이커리', null) === ''
         && Draft.guessProduct('안내만 있어요', { conditions: [{ type: 'exact_phrase', params: { allowed: '이슬결' } }] }) === '이슬결';
       ok('제품 이름 창: 보관함의 이름을 채워 두고, 비우면 확인 단추가 꺼지고, 적고 Enter를 누르면 다음 창으로 가며 보관함 캠페인에 같이 저장함. 가이드의 "제품명:" 줄과 정한 표기에서 찾고 빈자리(○○)는 채우지 않음',
@@ -873,9 +900,7 @@
         const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '← 입력으로 돌아가기' && document.activeElement === $('draft-page-title');
         const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
         $('draft-memo-go').click();
-        const reasked = await until(() => !!$('product-ok')) && calls === 1;
-        $('product-ok').click();
-        await until(() => !!$('ban-ok-go'));
+        const reasked = await until(() => !!$('ban-ok-go')) && !$('product-ask') && calls === 1;      // 이름·검색어 창은 캠페인마다 한 번이라 다시 묻지 않아요 (2026-12-15)
         $('draft-ban-ok').click();
         $('ban-ok-go').click();
         await until(() => calls === 2 && !$('draft-busy'));
@@ -1372,13 +1397,14 @@
         guideWords && unsure && sentName && typedWords && !$('reader-keywords') && !$('reader-ask'));
       // "초안 만들기" 창의 검색어 칸 (2026-12-15 카티 결정): 비워도 넘어가고, 적으면 글 설계를 그 검색어로 다시 받아요. 안 바꾸면 다시 받지 않아요
       const openWords = async text => {
-        const seen = confirmAi({ ...AI_NOTICE_SEEN, words: true });
+        const seen = Draft.worded() ? Draft.askName(confirmAt, null, true) : confirmAi({ ...AI_NOTICE_SEEN, words: true });      // 처음은 "초안 만들기", 그 뒤는 "검색어 바꾸기"의 길이에요
         await until(() => !!$('draft-words'));
         const box = $('draft-words'), link = $('words-trend'), was = box.value;
         if (text !== null) type(box, text);
         const shape = !$('product-ok').disabled && link.textContent === '검색어 찾아보기' && link.target === '_blank' && link.rel === 'noopener noreferrer';
         $('product-ok').click();
         await until(() => !q('#product-ask'));
+        await settle();
         if ($('ai-notice-ok')) $('ai-notice-ok').click();
         return { was, shape, passed: await seen };
       };
@@ -1840,9 +1866,11 @@
     await settle();
     Draft.forget();
     const passAll = async () => {
-      await until(() => !!$('product-ok'));
-      if (!$('draft-product').value.trim()) type($('draft-product'), '지어낸 녹차');
-      $('product-ok').click();
+      await until(() => !!$('product-ok') || !!$('ban-ok-go'));      // 같은 가이드로 이미 이름·검색어 창을 지난 캠페인이면 그 창은 없어요
+      if ($('product-ok')) {
+        if (!$('draft-product').value.trim()) type($('draft-product'), '지어낸 녹차');
+        $('product-ok').click();
+      }
       await until(() => !!$('ban-ok-go'));
       $('draft-ban-ok').click();
       $('ban-ok-go').click();

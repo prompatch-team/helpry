@@ -92,6 +92,7 @@ const GUIDE_MAX = 20000;                             // 점검 요청에 같이 
 // 글 설계(#162)은 지금 가이드의 것을 받았을 때만 같이 둬요. 없으면 칸을 넣지 않아서 스위치가 꺼져 있으면 저장이 지금과 같아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), full: S.aiState === 'done',
   edits: clone(S.edits), last: S.last, product: productNow(),
+  ...(typeof Draft === 'object' && Draft.worded() ? { words: S.extra.mine } : {}),      // 적은 검색어. 칸이 있으면 이름·검색어 창을 이미 본 캠페인이에요
   ...(S.reader && S.reader.guide === S.readGuide ? { reader: S.reader.result } : {}) });
 // 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
@@ -234,12 +235,12 @@ function openSaved(c, toDraft) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null,
     draftStale: false, fromDraft: null });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
-  if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }
+  if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '',
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false,
+    last: c.last || null, changed: null, judged: null, res: null, extra: { ...fresh(), mine: typeof c.words === 'string' ? c.words : '' }, tipsOpen: false,
     // 받아 둔 글 설계는 AI를 다시 부르지 않고 그대로 보여 줘요 (#162). 지금 서버와 판이 다른 옛 추천은 버리고 다시 받아요 (2026-12-11)
     reader: c.reader && c.reader.version === READER_VERSION ? { guide: c.guide, result: c.reader } : null });
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
@@ -351,6 +352,9 @@ function syncChoose() {
   line.textContent = why || CHECK_WHY;
   line.classList.toggle('why-on', !!why);
 }
+// "검색어 바꾸기" (2026-12-15 카티 결정): 이름·검색어 창을 지난 캠페인에서만 "초안 만들기" 옆에 있어요. 같은 창을 열기만 하고, 바꾼 검색어는 다음 초안부터 써요
+const wordsLink = () => (VAULT && typeof Draft === 'object' && draftReady() && Draft.worded()
+  ? button('검색어 바꾸기', 'link words-change', () => Draft.askName(confirmAt, 'words-change', true), { id: 'words-change' }) : null);
 function chooseBar(...more) {
   const why = checkOff();
   const one = (id, label, cls, what, help, off = false) => h('div', { class: 'choose-one' },
@@ -359,7 +363,7 @@ function chooseBar(...more) {
   // 좁은 화면에서는 "점검하기"만 보여요 (style.css의 .long)
   return h('div', { class: 'bar choose-bar', id: 'choose-bar' },
     one('choose-check', [h('span', { class: 'long', text: '가이드 지켰는지 ' }), '점검하기'], 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),
-    one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY),
+    one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY), wordsLink(),
     more);
 }
 function viewInput() {
@@ -371,6 +375,7 @@ function viewInput() {
     S.guide = guide.value;
     S.fromDraft = null;
     if (S.campaign) { S.campaign = null; $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    if ($('words-change') && !draftReady()) $('words-change').remove();
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
@@ -620,7 +625,8 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm)
-const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct, words: wordsNow, setWords }, notice);
+const confirmAt = { product: productNow, setProduct, words: () => wordsNow(), setWords: text => setWords(text) };
+const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
@@ -633,7 +639,12 @@ async function makeDraft() {
     if (!read) return;
     if (from !== 'input') show(from);
   }
-  if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) return;
+  if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) {
+    // 이름·검색어 창은 지나고 다음 창에서 취소했으면 "검색어 바꾸기"를 바로 보여 줘요 (화면을 다시 그리면 초점을 잃어요)
+    const at = $('draft-go-result') || ($('choose-draft') && $('choose-draft').parentElement), link = wordsLink();
+    if (at && link && !$('words-change')) at.after(link);
+    return;
+  }
   await stackVoice();
   show('draft', 'draft-page-title');
   await Draft.make(VOICE && VOICE.get(), draftTools());
@@ -1481,7 +1492,7 @@ function viewResult() {
       // 좁은 화면에서는 "다시 점검"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
       h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 점검'),
       // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
-      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),
+      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'), wordsLink(),
       button('새로 점검', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null, campaign: null, draftStale: false,

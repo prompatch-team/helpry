@@ -67,6 +67,11 @@ def timeout() -> float:
         return DEFAULT_TIMEOUT
 
 
+def thinking_off(model: str) -> dict:
+    """생각을 끄는 값. claude-sonnet-5-5는 {"type": "disabled"}를 받지 않아서(400) "between_tools"를 써요 (claude-api 문서, 2026-11-29)."""
+    return {"type": "between_tools"} if model.startswith("claude-sonnet-5-5") else {"type": "disabled"}
+
+
 def cached_system(text: str) -> list[dict]:
     """system 지침을 캐시해요. 지침은 요청마다 같아서, 두 번째부터는 캐시에서 읽어요."""
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]

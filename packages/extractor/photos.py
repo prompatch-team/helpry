@@ -129,12 +129,13 @@ def blocks(pictures: list[dict]) -> list[dict]:
 def build_request(prompt: str, schema: dict, pictures: list[dict], tail: str = "") -> dict:
     """Messages API에 보낼 값. 생각(thinking)을 끄고 effort를 낮춰요 (번호를 고르는 일이라서요. packages/extractor/extract.py와 같아요)."""
     content = blocks(pictures) + ([{"type": "text", "text": tail}] if tail else [])
+    name = model_name()
     return {
-        "model": model_name(),
+        "model": name,
         "max_tokens": 2000,
         "system": client.cached_system(prompt),
         "messages": [{"role": "user", "content": content}],
-        "thinking": {"type": "disabled"},
+        "thinking": client.thinking_off(name),
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": schema}},
     }
 

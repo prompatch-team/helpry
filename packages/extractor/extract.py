@@ -62,8 +62,12 @@ SAME_LINE_COUNTABLE = "SAME_LINE_COUNTABLE"    # 셀 수 있는 조건이 이미
 SHORT_QUOTE = "SHORT_QUOTE"                    # R7: 인용이 띄어쓰기 빼고 8글자 이하이고 요청 말이 없는 셀 수 없는 조건 (칸 이름만 잡음)
 SAME_PARAMS = "SAME_PARAMS"                    # R9: 종류와 기준이 똑같은 셀 수 있는 조건의 두 번째부터
 SAME_QUOTE_JUDGMENT = "SAME_QUOTE_JUDGMENT"    # R3: 같은 가이드 문장에서 이름과 물음까지 같은 셀 수 없는 조건의 두 번째부터
+NO_TITLE_ASK = "NO_TITLE_ASK"                  # 가이드에 키워드 칸도 제목에 넣으라는 말도 없는데 AI가 낸 제목 키워드 (글 제목 예시에서 골라낸 것)
+FEATURE_LINE = "FEATURE_LINE"                  # 제품 특징·장점 칸의 장점만 적힌 줄
+SAME_BLOCK_MISSION = "SAME_BLOCK_MISSION"      # 한 칸의 글쓰기 미션 줄들은 조건 하나로 묶어요 (둘째부터)
 DROP_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED, MISSION_KEYWORD_LINE,
-              DUP_EXACT_PHRASE, DUPLICATE, FIXED_FIELD, SAME_LINE_COUNTABLE, SHORT_QUOTE, SAME_PARAMS, SAME_QUOTE_JUDGMENT)
+              DUP_EXACT_PHRASE, DUPLICATE, FIXED_FIELD, SAME_LINE_COUNTABLE, SHORT_QUOTE, SAME_PARAMS, SAME_QUOTE_JUDGMENT,
+              NO_TITLE_ASK, SAME_BLOCK_MISSION, FEATURE_LINE)
 # 셀 수 있는 조건과 같은 가이드 줄에서 나온 AI의 셀 수 없는 조건(judgment)은 버려요 (2026-11-28, 저장된 응답 48개로 잼: docs/metrics.md)
 DROP_SAME_LINE_JUDGMENT = True
 
@@ -138,12 +142,13 @@ def build_request(guide: str, form: str | None = None) -> dict:
     """
     text = masked(guide, form)
     note = FIXED_NOTE if FIXED_MARK in text else ""
+    name = model_name()
     return {
-        "model": model_name(),
+        "model": name,
         "max_tokens": 8000,
         "system": client.cached_system(SYSTEM_PROMPT),      # 지침은 캐시해요 (가이드는 캐시 뒤 messages에)
         "messages": [{"role": "user", "content": f"<guide>\n{as_data(text)}\n</guide>{note}"}],
-        "thinking": {"type": "disabled"},
+        "thinking": client.thinking_off(name),
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
     }
 
@@ -213,6 +218,7 @@ MAX_VALUE = 100           # 키워드·문구·표기 하나의 글자 수
 MAX_QUOTE = 400           # 인용 문구 글자 수
 MAX_LABEL = 80            # 라벨 글자 수
 MAX_NOTE = 120            # 풀어 쓴 설명(물음, 사진 내용 등) 글자 수
+MAX_ASK = 400             # 한 칸의 미션 줄을 묶은 물음의 글자 수 (줄을 모두 실어요)
 MAX_MIN = 1_000_000       # 기준 숫자
 MAX_DROPPED = 100
 
@@ -1343,6 +1349,106 @@ WRITE_VERBATIM = re.compile(r"문구|그대로|표기|글자|똑같이")
 QUOTES = "'\"‘’“”「」『』"
 
 
+# ── 글쓰기 미션 줄 (2026-12-17) ──
+# 칸 제목이 "강조사항"이거나 소제목이 상품 문구 같아도, 줄이 "…소개", "…작성해 주세요"처럼 할 일로 끝나면 미션이에요. 장점만 적힌 줄은 아니에요.
+# AI가 이런 칸을 통째로 빠뜨리거나 줄마다 따로 낼 때가 있어서, 이어진 미션 줄 둘부터 코드가 칸마다 judgment 하나로 맞춰요 (인용은 첫 미션 줄).
+# ponytail: 줄 끝의 말로만 봐요 (우리 기준). 다른 말로 끝나는 미션은 전처럼 AI 답 그대로예요
+MISSION_END = re.compile(r"(?:(?:소개|작성|설명|서술|언급|묘사|비교|공유)\s*(?:(?:해|하여)\s*(?:주세요|주십시오|주시면[^\n]*|주시길[^\n]*)|부탁\s*드[^\n]*|하기|할\s*것|합니다)?"
+                         r"|(?:적어|써|알려)\s*(?:주세요|주십시오))\s*[.!~]*$")
+# 다른 조건, 글 밖의 일, AI로 쓴 글을 막는 말이 든 줄과 두 문장짜리 줄은 묶지 않아요
+MISSION_NOT = re.compile(r"키워드|제목|태그|링크|지도|문구|연락처|신청|영수증|예약|등록|제출|업로드|협찬|체험단|금지|않도록|않게|이렇게|아래|다음|윗\s*줄|첫\s*(?:줄|문단|문장)|상단|하단|맨\s*위"
+                         r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|[.!?]\s+\S|\d\s*[자회번장]")
+LIST_MARK = re.compile(r"^[•·▪■●○◆\-–*✓✔☑]\s*")
+MISSION_LEAST = 2
+
+
+def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, list]]:
+    """미션 줄이 둘 이상인 칸마다 (바로 위 소제목 줄, 미션 줄들, 사이에 낀 줄들).
+    칸은 미션 줄 사이보다 큰 빈 줄에서 끊겨요. 사진 줄, 같은 글머리 줄, 소제목과 빈 줄로 나뉜 문단 안의 줄은 사이에 끼어도 끊지 않아요."""
+    out, head, run, between = [], None, [], []
+    gap = lambda a, b: guide.count("\n", a[1], b[0]) if a and b else 0
+    last, wide, para = None, 0, False
+    for ln in [*lines, None]:
+        text = ln[2] if ln else ""
+        ends = bool(ln) and len(text) <= MAX_QUOTE and bool(MISSION_END.search(text))
+        mission = ends and not MISSION_NOT.search(text) and len(_flat(LIST_MARK.sub("", text))[0]) > SHORT_QUOTE_MAX
+        step = gap(last, ln)
+        if run and ln and last is not run[0]:
+            wide = wide or step
+        near = bool(run) and bool(ln) and (last is run[0] or step <= wide)
+        if run and last is run[0]:
+            wide = step
+        if near and not mission and not (ends or PHOTO_WORD.search(text) or (LIST_MARK.match(text) and LIST_MARK.match(run[0][2])) or (para and step <= 1)):
+            near = False
+        if not near:
+            if len(run) >= MISSION_LEAST:
+                out.append((head, run, between))
+            if not mission:
+                head = ln if ln and not REQUEST_WORDS.search(text) else None
+            elif run:
+                head = None
+            para = gap(last, ln) > 1
+            run, between, wide = [], [], 0
+        if mission:
+            run.append(ln)
+        elif near and not PHOTO_WORD.search(text) and not MISSION_NOT.search(text):
+            between.append(ln)
+        last = ln
+    return out
+
+
+def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    for head, run, between in mission_blocks(guide, lines):
+        start, end = run[0][0], run[-1][1]
+        inside = lambda c, rows: any(s <= c["guide_quote"]["start"] < e for s, e, _ in rows)
+        if (any(bs < end and start < be for bs, be in blocks) or any(_not_blog(lines, spans, s) for s, _, _ in run)
+                or any(c["type"] == "outside_draft" and inside(c, run) for c in kept)):
+            continue
+        mine = [c for c in kept if ai_judgment(c) and not named_ban(c) and c["params"].get("about") != "photo" and inside(c, [*run, *between, *([head] if head else [])])]
+        rows = sorted([*run, *(ln for ln in between if any(inside(c, [ln]) for c in mine))])      # 사이에 낀 줄은 AI가 조건으로 낸 것만 실어요
+        for c in mine[1:]:
+            _drop(kept, dropped, c, SAME_BLOCK_MISSION, "같은 칸의 글쓰기 미션 줄과 한 조건으로 묶었어요")
+        said = [LIST_MARK.sub("", text) for _, _, text in rows]
+        first = MISSION_END.sub("", LIST_MARK.sub("", run[0][2])).rstrip()
+        one = {"type": "judgment", "label": f"{first[:MAX_LABEL - 12]} 등 {len(rows)}가지", "countable": False,
+               "params": {"question": f"가이드의 이 내용을 글에 적었는가: {' / '.join(said)}"[:MAX_ASK]},
+               "guide_quote": {"text": guide[run[0][0]:run[0][1]], "start": run[0][0], "end": run[0][1]}, "source": "rule"}
+        if mine:
+            mine[0].update(one)
+        else:
+            kept.append({"id": "", **one})
+
+
+# 장점만 적힌 칸: 이 제목 아래의 요청 말 없는 글머리 줄을 AI가 조건으로 내면 버려요 (2026-12-17)
+FEATURE_HEAD = re.compile(r"(?:(?:제품|상품|메뉴|매장|서비스)\s*)?(?:특징|장점|특장점|효능|성분)")
+
+
+def drop_feature_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    under, spans = False, []
+    for s, e, text in _guide_lines(guide):
+        if not LIST_MARK.match(text):
+            under = bool(FEATURE_HEAD.fullmatch(text.strip("[]【】<>#*: ")))
+        elif under and not REQUEST_WORDS.search(text) and not MISSION_END.search(text):
+            spans.append((s, e))
+    for c in [c for c in kept if ai_judgment(c) and any(s <= c["guide_quote"]["start"] < e for s, e in spans)]:
+        _drop(kept, dropped, c, FEATURE_LINE, "제품 장점만 적힌 줄이에요")
+
+
+# 제목에 넣으라는 말 (2026-12-17): 키워드 칸이나 "제목에 … 넣어 주세요" 같은 말. 이런 말이 하나도 없는 가이드의 제목 키워드는
+# AI가 글 제목 예시에서 골라낸 것이라 버려요. "제목 예시"라는 말은 넣으라는 말이 아니에요
+TITLE_ASK = re.compile(r"키워드|검색어|(?:제목|타이틀)(?!\s*(?:예시|예\s*[:：)]))")
+TITLE_SAMPLE = re.compile(r"(?:예시|참고|샘플)\s*(?:제목|타이틀)")
+
+
+def drop_made_title_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    if TITLE_ASK.search(TITLE_SAMPLE.sub("", guide)):
+        return
+    for c in [c for c in kept if c.get("source") != "rule" and (c["type"] == "title_keyword" or (c["type"] == "keyword_count" and c["params"].get("scope") == "title"))]:
+        _drop(kept, dropped, c, NO_TITLE_ASK, "가이드에 키워드 칸도 제목에 넣으라는 말도 없어요")
+
+
 def conveyed_lines(guide: str, kept: list[dict]) -> None:
     lines = _guide_lines(guide)
     for c in kept:
@@ -1877,6 +1983,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
                 dropped.append({"code": why.code, "reason": str(why), "type": clip(safe.get("type")),
                                 "label": clip(safe.get("label")), "quote": clip(safe.get("quote"))})
     blocks = apply_fixed(guide, kept, dropped, form)
+    drop_made_title_keywords(guide, kept, dropped)
     for cond in kept:            # 고정 칸 밖에서 AI가 뽑은 제목 키워드도 가이드 문장으로 기준을 정해요 (고정 칸은 코드가 읽은 기준)
         q = cond["guide_quote"]
         outside_blocks = cond.get("source") != "rule" and not any(q["start"] < be and bs < q["end"] for bs, be in blocks)
@@ -1896,6 +2003,9 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     fill_gaps(guide, kept, dropped)          # 협찬 문구 바로잡기 → 협찬 표시·글자 수 메우기 (코드가 가이드 원문에서)
     described_disclosure(guide, kept)        # "…임을 알려 주세요"의 조각은 글자 그대로 찾지 않아요
     conveyed_lines(guide, kept)              # "…강조"·"…어필"·"…소개" 줄은 꼭 넣을 문구가 아니라 판단 항목
+    if shape != "gangnam":                   # 이 형식의 "가이드라인" 칸은 아래 gangnam_guideline_outside가 봐요
+        group_missions(guide, kept, dropped, blocks)
+    drop_feature_lines(guide, kept, dropped)
     blocks = blocks + add_title_name(guide, kept, dropped)      # 제목에 상품명·가게 이름을 넣으라는 줄 (이름 자리 항목은 코드가 하나로)
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)

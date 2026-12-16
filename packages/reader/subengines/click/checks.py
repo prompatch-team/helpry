@@ -315,7 +315,7 @@ def offered(titles: list[dict]) -> list[dict]:
 
 
 def first_of(titles: list[dict]) -> dict:
-    """추천 제목의 첫째로 만든 click.title. 고칠 자리가 있으면 [예시]로 시작해요. 추천이 없으면 비우고 직접 써 달라고 알려요."""
+    """추천 제목의 첫째로 만든 click.title. 고칠 자리가 있으면 [예시]로 시작해요. 질문형뿐이라 비웠으면 직접 써 달라고 알려요."""
     if not titles:
         return {"text": None, "locked": False, "source": "guess", "note": NO_TITLE}
     return {"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None}
@@ -453,8 +453,9 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
-    titles = [] if ctx.locked["title"] else offered(recommended(data, ctx))
-    first = common.slot("", ctx, ctx.locked["title"], title=True) if ctx.locked["title"] else first_of(titles)
+    found = [] if ctx.locked["title"] else recommended(data, ctx)
+    titles = offered(found)
+    first = first_of(titles) if found else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
     click = {"title": first, "titles": titles,
              "first_lines": preview(data, ctx),
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",

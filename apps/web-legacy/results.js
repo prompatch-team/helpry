@@ -341,7 +341,7 @@ const titleMarks = (text, marks) => [...new Set(marks || [])].filter(p => p && t
 // 독자 엔진 결과의 추천 제목 → [{ text, marks: [글귀] }]. 가이드가 제목을 정했거나 옛 추천(0.2)이면 비어 있어요
 const titlesOf = r => { const c = r && r.click; return c && c.title && !c.title.locked && Array.isArray(c.titles)
   ? c.titles.map(t => ({ text: t.text, marks: (t.marks || []).map(m => t.text.slice(m.start, m.end)) })) : []; };
-// 추천 제목을 하나도 못 만들었을 때의 안내 (2026-12-17 카티 결정: 첫째 자리를 비우고 블로거가 직접 써요). 추천이 있거나 가이드가 제목을 정했으면 비어 있어요
+// 질문형만 남아 추천 제목을 비웠을 때의 안내 (2026-12-17 카티 결정: 블로거가 직접 써요). 초안의 제목 칸에서만 보여 줘요. 추천이 있거나 가이드가 제목을 정했으면 비어 있어요
 const titleAsk = r => { const t = r && r.click && r.click.title; return t && !t.locked && !t.text && !titlesOf(r).length ? t.note || '' : ''; };
 function markedText(text, marks) {
   const spans = titleMarks(text, marks).map(p => [text.indexOf(p), p.length]).sort((a, b) => a[0] - b[0]);
@@ -480,7 +480,6 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
       return h('li', { 'data-slot': key }, rec(key), h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ',
         titlePicker('reader-title', picks, now, { copy, change, fresh: text => fresh(text, before.titles) }), seen);
     }
-    if (key === 'title' && titleAsk(r)) return h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), titleAsk(r));
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
     return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ',

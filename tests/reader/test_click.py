@@ -337,6 +337,8 @@ class FewTitles1217(unittest.TestCase):
         long = f"{self.a}을 하러 간 날, {self.b}에서 앞치마를 두르고 물레 앞에 나란히 앉아 머그컵을 빚은 이야기"
         self.assertEqual(self.titles([*asks, long])[0][0], long)
         self.assertEqual(checks.offered([{"text": self.fact, "marks": []}]), [])
+        none = self.titles([self.vague])[1]["click"]["title"]
+        self.assertEqual((none["text"], none["note"]), (None, None))                    # 하나도 못 받았으면 전처럼 안내 없이 비어 있어요
         fixed = run(Fake(answer(title="", more_titles=[])), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]["title"]
         self.assertTrue(fixed["locked"])                                                # 가이드가 제목을 정했으면 그 안내 그대로예요
 

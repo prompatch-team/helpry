@@ -17,7 +17,7 @@ import re
 
 from packages.checker import phrases
 from . import client
-from .extract import _flat, find_quote, is_penalty, model_name
+from .extract import MAX_ASK, _flat, find_quote, is_penalty, model_name
 
 SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
@@ -81,7 +81,7 @@ def qualitative(conditions: dict) -> list[dict]:
 
 def question(c: dict) -> str:
     p = c.get("params") or {}
-    return str(p.get("question") or p.get("category") or p.get("after") or c.get("label") or "")[:200]
+    return str(p.get("question") or p.get("category") or p.get("after") or c.get("label") or "")[:MAX_ASK]
 
 
 def scope() -> str:

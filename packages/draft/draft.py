@@ -392,9 +392,7 @@ def model_name(model: str | None = None) -> str:
     return (model or os.environ.get(MODEL_ENV, "").strip()) or DEFAULT_MODEL
 
 
-def thinking_off(model: str) -> dict:
-    """생각을 끄는 값. claude-sonnet-5-5는 {"type": "disabled"}를 받지 않아서(400) "between_tools"를 써요 (claude-api 문서, 2026-11-29)."""
-    return {"type": "between_tools"} if model.startswith("claude-sonnet-5-5") else {"type": "disabled"}
+thinking_off = client.thinking_off      # 조건 뽑기와 같은 값이에요
 
 
 def as_data(text: str) -> str:

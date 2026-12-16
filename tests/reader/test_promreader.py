@@ -78,6 +78,12 @@ class Axes(unittest.TestCase):
         self.assertEqual(decide(product="솔빛", words=(), guide="그림 수업이에요")["industry"]["kind"], "교육·강의")
         self.assertEqual(decide(product="무명", words=(), guide="")["industry"]["kind"], "기타")
 
+    def test_other_visits_get_visit_slots_and_other_shipments_keep_the_old_ones(self):
+        """#292 완료 확인: 기타 업종 방문 가이드는 "써 본 과정" 같은 제품 칸을 받아 흐릿했어요. 방문이면 찾아가고 받는 차례 칸을 줘요."""
+        self.assertIs(pr.slots_of("기타", "visit"), pr.OTHER_VISIT)
+        self.assertIs(pr.slots_of("기타", "ship"), pr.OTHER)
+        self.assertIs(pr.slots_of("음식점", "visit"), pr.INDUSTRY["음식점"])
+
 
 class Assembly(unittest.TestCase):
     def test_every_type_industry_and_lock_keeps_the_guide(self):

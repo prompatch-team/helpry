@@ -2883,3 +2883,43 @@ class GuideFacts1211(unittest.TestCase):
         self.assertEqual(notes("예약하고 감", "- 하루 전 예약 필수예요.\n- 당일 예약 불가예요."), [])     # 예약을 받는 가이드의 "당일 예약 불가"
         self.assertEqual(notes("금요일 7시에 예약하고 감", "예약은 전화로 받아요."), [])      # 예약을 받는 가이드
         self.assertEqual(notes(""), [])
+
+
+class AiTone(unittest.TestCase):
+    """#342 초안 AI 말투 줄이기: 피할 표현 목록 파일, 요청에 싣기, 걸린 수 세기."""
+
+    def test_the_list_file_has_known_industries_and_no_repeats(self):
+        from packages.reader import promreader
+        kinds = {*promreader.INDUSTRY, promreader.OTHER[0]}
+        self.assertLessEqual(set(draft.TONE) - {"공통"}, kinds)
+        for kind, phrases in draft.TONE.items():
+            self.assertTrue(all(isinstance(p, str) and p.strip() == p and p for p in phrases), kind)
+            self.assertEqual(len(phrases), len(set(phrases)), kind)
+            if kind != "공통":
+                self.assertFalse(set(phrases) & set(draft.TONE["공통"]), kind)      # 공통에 있으면 업종 목록에 또 두지 않아요
+
+    def test_the_request_carries_common_and_industry_phrases(self):
+        body = draft.build_request(DOC, CARD, product="노을빛식당", guide_text="점심 메뉴와 식당 방문 후기를 써 주세요")["messages"][0]["content"]
+        avoid = body.split("<avoid_phrases>")[1].split("</avoid_phrases>")[0]
+        self.assertIn("한눈에 들어", avoid)
+        self.assertIn("입안 가득", avoid)                    # 음식점 목록
+        self.assertNotIn("필수템", avoid)                    # 생활용품 목록은 안 실어요
+        self.assertIn("<avoid_phrases>", draft.SYSTEM_PROMPT)
+        self.assertIn("말투 카드가 먼저", draft.SYSTEM_PROMPT)
+
+    def test_hits_count_spacing_variants_but_not_guide_words_or_card_lines(self):
+        doc = json.loads(json.dumps(DOC))
+        doc["conditions"].append(cond("c98", "required_phrase", phrase="재방문 의사 있어요", scope="body"))
+        made = {"title": "", "blocks": [
+            block("text", part(EX + "메뉴가 한눈에들어오는 판이었어요.", "example"), part(EX + "전반적으로 좋았어요.", "example")),
+            block("text", part("재방문 의사 있어요.", "guide")),                          # 가이드 안내 문장
+            block("text", part(EX + "다음에도 재방문 의사 있어요.", "example")),          # 가이드가 정한 문구 안이에요
+            block("text", part("오늘도 행복한 시간 보내세요", "style")),                  # 말투 카드의 마무리 줄
+        ]}
+        self.assertEqual(draft.tone_hits(made, doc, "음식점"), {"한눈에 들어": 1, "전반적으로": 1})
+
+    def test_make_leaves_the_count_on_the_result(self):
+        answer = {"title": "하늘계단 카페 창가 자리", "blocks": [block("text", part("창가 자리가 한눈에 들어왔어요.", "example"), part("라떼를 시켰어요.", "example"))]}
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
+            made = draft.make(DOC, CARD, guide_text="카페 방문 후기")
+        self.assertEqual(made["tone_hits"], 1)

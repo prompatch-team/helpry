@@ -1008,10 +1008,13 @@
     $('top-voice').click();
     ok('머리의 "내 말투 카드 N장"에 쌓인 장수가 보이고, 누르면 말투 카드 칸이 펴지며 그리로 초점이 감', cardCount && $('voice').open
       && document.activeElement === q('#voice > summary') && await until(() => clearOfBar(q('#voice > summary'))));
-    ok('합친 말투 카드는 갈래 일곱의 칩으로 보이고, 제목 습관은 대괄호·끝맺음·이모지를 모으고 제목 글자는 없음',
-      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관,태그 습관'
-      && all('#voice-card .chip').length >= 5 && all('#voice-card .voice-group')[5].textContent.includes('대괄호 [ ]로 시작')
-      && all('#voice-card .voice-group')[5].textContent.includes('끝맺음 "솔직 후기"') && !$('voice-card').textContent.includes('봄날'));
+    // 찾은 것이 없는 갈래는 빼요 (#330: "없음" 칸). 갈래 차례는 그대로예요
+    const groupNames = all('#voice-card .voice-group-name').map(e => e.textContent), titleGroup = all('#voice-card .voice-group')[groupNames.indexOf('제목 습관')];
+    ok('합친 말투 카드는 찾은 갈래만 차례대로 칩으로 보이고 "없음" 칩은 없으며, 제목 습관은 대괄호·끝맺음·이모지를 모으고 제목 글자는 없음',
+      groupNames.join() === ['끝맺음', '자주 쓰는 인사·마무리', '이모지·웃음 습관', '문장 길이·문단', '자주 쓰는 표현', '제목 습관', '태그 습관'].filter(n => groupNames.includes(n)).join()
+      && ['끝맺음', '제목 습관', '태그 습관'].every(n => groupNames.includes(n)) && !all('#voice-card .chip').some(e => e.textContent === '없음')
+      && all('#voice-card .chip').length >= 5 && !!titleGroup && titleGroup.textContent.includes('대괄호 [ ]로 시작')
+      && titleGroup.textContent.includes('끝맺음 "솔직 후기"') && !$('voice-card').textContent.includes('봄날'));
     q('#voice-list [data-voice-drop]').click();
     ok('카드 옆 "지우기"를 누르면 그 카드가 지워지고 저장소에도 남지 않음', await until(() => !$('voice-list')) && !!$('voice-empty')
       && !localStorage.getItem('pp.voices') && !localStorage.getItem('pp.style'));

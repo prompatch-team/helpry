@@ -140,21 +140,24 @@ const PromPatchVoice = (() => {
   const rowLine = x => [x.at ? Calendar.say(x.at) : '전에 만든 카드', `문장 ${x.card.sentence_length.median}자쯤`,
     x.card.endings.length ? `어미 ${x.card.endings.slice(0, 2).map(e => e.form).join('·')}` : '', x.card.marks.emoji_per_100 ? '이모지 씀' : '이모지 안 씀']
     .filter(Boolean).join(' · ');
-  // 합친 카드를 한눈에: 갈래마다 작은 칩 (2026-12-02 카티 결정. 값이 없는 칩은 "없음")
+  // 합친 카드를 한눈에: 갈래마다 작은 칩 (2026-12-02 카티 결정). 찾은 것이 없는 갈래는 빼요 (#330: "없음" 칸이 크게 나왔어요)
   function groups(card) {
     const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`;
+    const shown = card.endings.slice(0, 3);      // 본문 이모지는 전체 이모지와 같으면 한 번만 보여요 (#330)
+    // 어미 칩과 같은 몫을 말하는 끝 글자 칩은 빼요 ("니다 29%"와 "끝 글자 다 29%". #330)
+    const tails = (card.tails || []).slice(0, 2).filter(t => !shown.some(e => e.form.endsWith(t.form) && pct(e).endsWith(pct(t).slice(t.form.length))));
     return [
-      ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`),
+      ['끝맺음', [...shown.map(pct), ...tails.map(e => `끝 글자 ${pct(e)}`),
         m.period_per_100 == null ? '' : `마침표 ${per100(m.period_per_100)}`]],
       ['자주 쓰는 인사·마무리', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
       ['이모지·웃음 습관', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []),
-        m.emoji_body_per_100 == null ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
+        m.emoji_body_per_100 == null || m.emoji_body_per_100 === m.emoji_per_100 ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
       ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
       ['제목 습관', titleChips(card)],
       ['태그 습관', tagChips(card)],
-    ].map(([name, chips]) => [name, chips.filter(Boolean)]);
+    ].map(([name, chips]) => [name, chips.filter(Boolean)]).filter(([, chips]) => chips.length);
   }
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
   function titleChips(card) {
@@ -180,7 +183,7 @@ const PromPatchVoice = (() => {
     h('h3', { id: 'voice-card-title', text: '초안에 쓰는 말투' }),
     h('div', { class: 'voice-groups' }, groups(card).map(([name, chips]) => h('div', { class: 'voice-group' },
       h('p', { class: 'voice-group-name', text: name }),
-      h('ul', { class: 'chips' }, (chips.length ? chips : ['없음']).map(text => h('li', { class: 'chip', text })))))));
+      h('ul', { class: 'chips' }, chips.map(text => h('li', { class: 'chip', text })))))));
 
   function view() {
     return h('details', { class: 'fold voice', id: 'voice' },

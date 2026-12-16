@@ -111,6 +111,7 @@ MAX_CONDITIONS = 80       # 조건 개수
 MAX_ITEMS = 50            # 조건 하나의 키워드·태그·금지어 개수
 MAX_ITEMS_TOTAL = 400     # 조건 전체의 키워드·태그·금지어 개수
 MAX_ITEM_CHARS = 200      # 키워드·문구 하나의 글자 수
+MAX_ASK_CHARS = 1000      # judgment의 물음만 따로: 한 칸의 미션 줄을 묶은 글이에요 (packages/extractor/extract.py의 MAX_ASK보다 작으면 안 돼요)
 MAX_FEEDBACK_BYTES = 5_000_000
 MAX_FEEDBACK_ITEMS = 40   # "결과가 이상해요" 한 번에 고를 수 있는 항목 수
 FEEDBACK_REASONS = ("verdict", "advice", "other")      # 판정이 틀렸어요, 조언이 안 맞아요, 기타
@@ -219,12 +220,13 @@ def require_small(conditions: dict) -> None:
     if len(conditions["conditions"]) > MAX_CONDITIONS:
         raise Problem(413, "가이드 항목이 너무 많아요.")
     for cond in conditions["conditions"]:
-        for value in cond["params"].values():
+        for key, value in cond["params"].items():
+            longest = MAX_ASK_CHARS if (cond["type"], key) == ("judgment", "question") else MAX_ITEM_CHARS
             items = value if isinstance(value, list) else [value]
             if len(items) > MAX_ITEMS:
                 raise Problem(413, "가이드 항목 하나에 키워드가 너무 많아요.")
             total += len(items) if isinstance(value, list) else 0
-            if any(isinstance(v, str) and len(v) > MAX_ITEM_CHARS for v in items):
+            if any(isinstance(v, str) and len(v) > longest for v in items):
                 raise Problem(413, "키워드나 문구가 너무 길어요.")
             if any(isinstance(v, (dict, list)) for v in items):
                 raise Problem(422, BROKEN)

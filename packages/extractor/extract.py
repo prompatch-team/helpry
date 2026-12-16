@@ -218,7 +218,7 @@ MAX_VALUE = 100           # 키워드·문구·표기 하나의 글자 수
 MAX_QUOTE = 400           # 인용 문구 글자 수
 MAX_LABEL = 80            # 라벨 글자 수
 MAX_NOTE = 120            # 풀어 쓴 설명(물음, 사진 내용 등) 글자 수
-MAX_ASK = 400             # 한 칸의 미션 줄을 묶은 물음의 글자 수 (줄을 모두 실어요)
+MAX_ASK = 1000            # 한 칸의 미션 줄을 묶은 물음의 글자 수. 넘으면 자르지 않고 다음 조건에 이어 담아요 (서버의 MAX_ASK_CHARS와 같이 고쳐요)
 MAX_MIN = 1_000_000       # 기준 숫자
 MAX_DROPPED = 100
 
@@ -1391,10 +1391,25 @@ def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, li
             run, between, wide = [], [], 0
         if mission:
             run.append(ln)
-        elif near and not PHOTO_WORD.search(text) and not MISSION_NOT.search(text):
+        elif near and len(text) <= MAX_QUOTE and not PHOTO_WORD.search(text) and not MISSION_NOT.search(text):
             between.append(ln)
         last = ln
     return out
+
+
+ASK_HEAD = "가이드의 이 내용을 글에 적었는가: "
+
+
+def ask_parts(rows: list) -> list[list]:
+    """미션 줄들을 물음 하나(MAX_ASK)에 들어가는 만큼씩 나눠요. 줄은 자르거나 빼지 않아요 (줄 하나는 MAX_QUOTE까지라 늘 들어가요)."""
+    parts, size = [], 0
+    for row in rows:
+        size += len(" / ") + len(row[2])
+        if not parts or size > MAX_ASK:
+            parts.append([])
+            size = len(ASK_HEAD) + len(row[2])
+        parts[-1].append(row)
+    return parts
 
 
 def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
@@ -1410,15 +1425,16 @@ def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: li
         rows = sorted([*run, *(ln for ln in between if any(inside(c, [ln]) for c in mine))])      # 사이에 낀 줄은 AI가 조건으로 낸 것만 실어요
         for c in mine[1:]:
             _drop(kept, dropped, c, SAME_BLOCK_MISSION, "같은 칸의 글쓰기 미션 줄과 한 조건으로 묶었어요")
-        said = [LIST_MARK.sub("", text) for _, _, text in rows]
-        first = MISSION_END.sub("", LIST_MARK.sub("", run[0][2])).rstrip()
-        one = {"type": "judgment", "label": f"{first[:MAX_LABEL - 12]} 등 {len(rows)}가지", "countable": False,
-               "params": {"question": f"가이드의 이 내용을 글에 적었는가: {' / '.join(said)}"[:MAX_ASK]},
-               "guide_quote": {"text": guide[run[0][0]:run[0][1]], "start": run[0][0], "end": run[0][1]}, "source": "rule"}
-        if mine:
-            mine[0].update(one)
-        else:
-            kept.append({"id": "", **one})
+        for i, part in enumerate(ask_parts(rows)):
+            start, end, text = part[0]
+            first = MISSION_END.sub("", LIST_MARK.sub("", text)).rstrip()
+            one = {"type": "judgment", "label": first[:MAX_LABEL - 12] + (f" 등 {len(part)}가지" if len(part) > 1 else ""), "countable": False,
+                   "params": {"question": ASK_HEAD + " / ".join(LIST_MARK.sub("", t) for _, _, t in part)},
+                   "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"}
+            if mine and i == 0:
+                mine[0].update(one)
+            else:
+                kept.append({"id": "", **one})
 
 
 # 장점만 적힌 칸: 이 제목 아래의 요청 말 없는 글머리 줄을 AI가 조건으로 내면 버려요 (2026-12-17)

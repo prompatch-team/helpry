@@ -1645,7 +1645,7 @@ class WebShell(unittest.TestCase):
         app = read("app.js")
         self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
         self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
-        self.assertIn("h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),", app)
+        self.assertIn("h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, '초안 만들기'),", app)
         maker = app[app.index("async function makeDraft()"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
         self.assertLess(maker.index("if (!draftReady()) {"), maker.index("await VAULT.save("))          # 이미 읽은 가이드면 다시 읽지 않아요
         self.assertLess(maker.index("await VAULT.save("), maker.index("confirmAi("))
@@ -1679,7 +1679,7 @@ class WebShell(unittest.TestCase):
         pick = app[app.index("async function choose(what)"):app.index("// 세부 항목 점검 동의")]
         self.assertIn("if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');", pick)
         bar = app[app.index("function chooseBar("):app.index("function viewInput()")]
-        self.assertIn("one('choose-check', [h('span', { class: 'long', text: '가이드 지켰는지 ' }), '점검하기'], 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),", bar)
+        self.assertIn("one('choose-check', '점검하기', 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),", bar)
         self.assertIn("one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY),", bar)
         self.assertIn("const CHECK_WHY = '내 글이 가이드 항목을 지켰는지 봐요.', DRAFT_WHY = '가이드에 맞춘 초안을 AI로 만들어요.';", app)
         self.assertIn("'aria-disabled': off ? 'true' : null, onclick: () => choose(what) }, label),", bar)      # 꺼진 단추도 초점을 받고, 누르면 까닭 줄을 읽어 줘요
@@ -1713,7 +1713,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("overflow-y: auto; scrollbar-gutter: stable;", read("style.css"))
         self.assertIn(".bar { position: sticky; bottom: 0;", read("style.css"))              # 할 일 단추는 화면 아래 막대에 붙어 있어요 (웹과 확장 모두, 2026-12-07)
         self.assertIn("main > .bar { grid-column: 1 / -1; }", read("style.css"))
-        self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
+        self.assertIn("const backButton = () => button('← 가이드로', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("ext: getExtension(), shelf: shelfBox() }), chooseBar()];", app)      # "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
         self.assertIn("  return VAULT ? [shelfBox(), h('div', { class: 'page', id: 'page' }, page), chooseBar()] : [page, chooseBar()];", app)          # 확장 패널도 같은 막대예요
         self.assertIn("      editorHead(),", web)                                           # 편집 머리 (리릭님 화면)

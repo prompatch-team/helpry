@@ -184,7 +184,7 @@ const PromPatchVoice = (() => {
 
   function view() {
     return h('details', { class: 'fold voice', id: 'voice' },
-      h('summary', { text: items.length ? `내 말투 카드 ${items.length}장` : '내 말투 카드' }),
+      h('summary', { text: `내 말투 카드 ${items.length}장` }),
       h('p', { class: 'hint', text: '점검하거나 초안을 만들면 넣은 글로 카드가 쌓여요.' }),
       h('p', { class: 'hint', id: 'voice-mine', text: '내 글이 아니면 지워 주세요.' }),
       TABS ? button('내 말투로 등록', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,

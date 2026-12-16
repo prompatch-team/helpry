@@ -412,9 +412,9 @@
 
   // ── 1. 처음 화면: 두 칸과 아래 막대의 두 단추 ──
   // 2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 두 단추가 늘 있어요. 숫자 칸은 없어요 (사진 수는 결과 화면에서 물어요. 2026-12-13)
-  ok('처음 화면에는 가이드·원고 두 칸이 있고, 아래 막대에 "가이드 지켰는지 점검하기"와 "초안 만들기" 두 단추가 늘 있음',
+  ok('처음 화면에는 가이드·원고 두 칸이 있고, 아래 막대에 "점검하기"와 "초안 만들기" 두 단추가 늘 있음',
     all('.pair textarea').length === 2 && all('#choose-bar button').map(b => b.id).join() === 'choose-check,choose-draft' && $('camp-head').contains($('clear-fields'))
-    && $('choose-check').textContent === '가이드 지켰는지 점검하기' && $('choose-draft').textContent === '초안 만들기'
+    && $('choose-check').textContent === '점검하기' && $('choose-draft').textContent === '초안 만들기'
     && $('main').lastElementChild === $('choose-bar') && getComputedStyle($('choose-bar')).position === 'sticky' && !$('check')
     && all('.work input[type="number"], .work select').length === 0);
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
@@ -446,7 +446,7 @@
       && !!q('[data-campaign="cselftest1"]')));
     // 머리의 단추 (2026-12-07 카티 결정: 위쪽 탭과 왼쪽 메뉴를 없앴어요): 보관함 N개 · 내 말투 카드. 예시 모드에는 크롬 확장 단추가 없어요
     ok('머리에 보관함·말투 카드 단추가 있고 위쪽 탭과 왼쪽 메뉴는 없으며, 예시로 해 보기·로그인·알림·프로필은 없음', all('#tabs .top-btn').map(b => b.id).join() === 'side-vault,top-voice'
-      && $('side-vault').textContent === '보관함 1개' && $('top-voice').textContent === '내 말투 카드' && !q('#tabs .tab, .web-side, .web-toggles, #fold-side, #fold-shelf')
+      && $('side-vault').textContent === '보관함 1개' && $('top-voice').textContent === '내 말투 카드 0장' && !q('#tabs .tab, .web-side, .web-toggles, #fold-side, #fold-shelf')
       && !$('new-campaign') && !!$('clear-fields') && !$('try-sample') && !$('onboard-open')
       && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
     // 좁은 창(휴대폰 너비)에서는 보관함이 접힌 채로 시작하고, 넓은 창(PC)에서는 펴져 있어요. 접어도 화면에는 있어요 (찾는 말과 고른 표시가 그대로)
@@ -759,7 +759,7 @@
       ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 노란 [예시] 둘. 오른쪽에 초안을 점검한 결과와 남은 일 칩(본인 경험으로 적을 곳·사진·직접 확인할 것·조언. 고칠 것은 없음). 아래 막대에 메모 칸',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.' && !$('draft-ai-mark').hasAttribute('data-level')
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
-        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '← 입력으로 돌아가기' && !$('to-side')
+        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '← 가이드로' && !$('to-side')
         // 남은 일 (2026-12-07 카티 결정): 초안 옆 목록 위의 칩이에요 (좁은 화면에서는 칩만 초안 위). 0인 칩은 없고, 처음에는 첫 칩의 묶음만 보여요
         && !$('draft-progress') && (realMedia('(max-width: 1080px)').matches ? q('.draft-proof > .draft-main').firstElementChild === $('draft-groups') : $('draft-check').contains($('draft-groups'))) && all('#draft-groups .group-chip').map(b => b.dataset.group).join() === 'examples,photos,look,advice-list'
         && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '본인 경험으로 적을 곳 1문단|사진 2개|직접 확인할 것 1개|조언 2개'
@@ -940,7 +940,7 @@
         // 만든 초안이 있는 캠페인을 보관함에서 눌러 다시 열면 초안 화면으로 바로 가요 (2026-12-06). 맨 위에 "입력으로 돌아가기"가 있어요
         q('#vault .vault-name[aria-pressed="true"]').click();
         await settle();
-        const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '← 입력으로 돌아가기' && document.activeElement === $('draft-page-title');
+        const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '← 가이드로' && document.activeElement === $('draft-page-title');
         const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
         $('draft-memo-go').click();
         const reasked = await until(() => !!$('ban-ok-go')) && !$('product-ask') && calls === 1;      // 이름·검색어 창은 캠페인마다 한 번이라 다시 묻지 않아요 (2026-12-15)
@@ -1742,7 +1742,7 @@
   // ── 5. 다른 예시들 ──
   $('reset').click();
   await settle();
-  ok('새로 점검하면 두 칸이 비고 처음 화면으로', S.view === 'input' && $('guide').value === '' && $('draft').value === '');
+  ok('새 캠페인을 누르면 두 칸이 비고 처음 화면으로', S.view === 'input' && $('guide').value === '' && $('draft').value === '');
   await run('sample-1');
   ok('예시 1 (글만 붙여 넣은 원고): 안내 없이 고칠 곳 4개, 숫자를 이미 넣었으면 더 묻지 않음',
     !$('mock-banner') && $('summary').textContent.startsWith('고칠 것 4개 ·') && !$('needs'));
@@ -1923,7 +1923,7 @@
     $('draft-go-result').click();
     const fromResult = await until(() => !!$('product-ask')) && S.view === 'result';
     await passAll();
-    ok('결과 화면의 "이 가이드로 초안 만들기"는 확인 창을 하나씩 지난 뒤 초안 결과 화면을 보여 줌 (예시 모드는 만들 수 없다고 알려 줌)',
+    ok('결과 화면의 "초안 만들기"는 확인 창을 하나씩 지난 뒤 초안 결과 화면을 보여 줌 (예시 모드는 만들 수 없다고 알려 줌)',
       fromResult && await until(() => S.view === 'draft' && !!$('draft-fail')) && !!$('draft-box') && $('draft-fail').textContent.includes('체험용 예시'));
     $('back-input').click();
     await settle();
@@ -1933,7 +1933,7 @@
     const reopened = S.view === 'draft' && !!$('draft-fail');
     $('back-input').click();
     await settle();
-    ok('초안 결과 화면의 "입력으로 돌아가기"는 적은 가이드와 글을 그대로 두고, 처음 화면의 "만든 초안 보기"로 다시 열 수 있음', keptFields && reopened);
+    ok('초안 결과 화면의 "← 가이드로"는 적은 가이드와 글을 그대로 두고, 처음 화면의 "만든 초안 보기"로 다시 열 수 있음', keptFields && reopened);
     type($('guide'), S.guide + '\n지어낸 한 줄');
     ok('가이드를 고치면 "만든 초안 보기" 대신 "가이드가 바뀌었어요" 한 줄이 보이고 보관함 칸은 그대로 있음', !$('draft-open') && $('vault').tagName === 'SECTION' && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();

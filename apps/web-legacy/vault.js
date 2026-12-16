@@ -249,7 +249,7 @@ const PromPatchVault = (() => {
     view(pickedId) {
       const all = list();
       return h('section', { class: 'sheet input-sheet vault', id: 'vault', 'aria-labelledby': 'vault-label' },
-        h('p', { class: 'sheet-label', id: 'vault-label', text: '캠페인 보관함' }),
+        h('p', { class: 'sheet-label', id: 'vault-label', text: '보관함' }),
         all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
         fileTools(),

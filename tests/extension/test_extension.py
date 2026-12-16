@@ -233,7 +233,7 @@ HARNESS = r"""
   const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
   const type = v => { $('guide').value = v; $('guide').dispatchEvent(new Event('input')); };
   const aiDefault = S.ai;
-  // 2026-12-07 카티 결정: 고르는 창 없이 아래 막대의 "가이드 지켰는지 점검하기"를 누르면 편집 중인 글을 읽고 동의 창이 떠요 (동의 창은 2026-12-04).
+  // 2026-12-07 카티 결정: 고르는 창 없이 아래 막대의 "점검하기"를 누르면 편집 중인 글을 읽고 동의 창이 떠요 (동의 창은 2026-12-04).
   // 이 시험은 AI 확인을 끄고 "점검 시작"을 눌러요
   const go = async () => {
     $('choose-check').click();
@@ -431,7 +431,7 @@ class InBrowser(unittest.TestCase):
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
         # 2026-12-08: 사진에서 확인할 것과 조언은 있을 때만 요약에 들어가요
         self.assertRegex(got["summary"], SUMMARY)
-        self.assertEqual(got["edit"], "다시 점검")
+        self.assertEqual(got["edit"], "다시 점검하기")
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)
@@ -556,7 +556,7 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
-  // 아래 막대의 "가이드 지켰는지 점검하기"(편집 중인 글을 읽은 뒤) → 동의 창 (2026-12-04. 고르는 창은 2026-12-07에 없앴어요)
+  // 아래 막대의 "점검하기"(편집 중인 글을 읽은 뒤) → 동의 창 (2026-12-04. 고르는 창은 2026-12-07에 없앴어요)
   // 동의 창을 취소하면 입력 화면에 남아요 (적은 가이드는 그대로)
   const toInput = () => { if (S.view !== 'input' && $('back-input')) $('back-input').click(); };
   const consent = async () => { toInput(); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };

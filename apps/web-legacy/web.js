@@ -77,7 +77,7 @@ const PromPatchWeb = (() => {
     search.value = find;
     search.addEventListener('input', () => { find = search.value; redrawList(); });
     return h('section', { class: 'shelf', id: 'vault', 'aria-labelledby': 'vault-label' },
-      h('h2', { id: 'vault-label', text: '캠페인 보관함' }),
+      h('h2', { id: 'vault-label', text: '보관함' }),
       VAULT.all().length ? [h('label', { class: 'find' }, icon('search'), search),
         h('div', { class: 'shelf-bar' }, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` }))] : null,
       h('div', { id: 'shelf-body' }, shelfList()),
@@ -87,7 +87,7 @@ const PromPatchWeb = (() => {
   // 편집 머리의 제목 (2026-12-11 카티 결정): 넣어 둔 캠페인 이름 → 이름 칸에 적은 이름 → 가이드 첫 줄 차례예요 (보관함·대시보드와 같은 이름)
   const headTitle = (c, guide) => {
     const line = String(guide || '').split(/\r?\n/).map(s => s.trim()).find(s => s && !/^[-*#\s]+$/.test(s));
-    return (c && c.name) || VAULT.typed() || (line || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인 가이드';
+    return (c && c.name) || VAULT.typed() || (line || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인';
   };
   // 아직 넣지 않은 캠페인에서 가이드나 이름 칸을 고치면 편집 머리의 제목만 바꿔요 (화면을 다시 그리지 않아서 칸의 초점이 그대로예요).
   // vault.js의 이름 칸도 불러서 전역에 둬요 (확장 패널에는 편집 머리가 없어서 이 함수도 없어요)
@@ -103,7 +103,7 @@ const PromPatchWeb = (() => {
     const dueText = c && c.deadline ? `· ${Calendar.say(c.deadline)} 마감` : '· 마감일 미정';
     return h('div', { class: 'editor-head', id: 'camp-head' },
       h('div', { class: 'editor-head-left' },
-        button('← 대시보드', 'link editor-back', showDashboard, { id: 'editor-back' }),
+        button('← 대시보드로', 'link editor-back', showDashboard, { id: 'editor-back' }),
         h('span', { class: 'editor-badge', text: '편집 중인 캠페인' }),
         h('h1', { id: 'page-title', class: 'editor-title', tabindex: '-1', text: titleText }),
         h('span', { class: 'editor-due', text: dueText }),
@@ -229,7 +229,7 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'draft-stack' },
       h('section', { class: 'draft-box quick-draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title' },
         h('div', { class: 'draft-box-head' },
-          h('h2', { id: 'draft-box-title', text: '초안' })),
+          h('h2', { id: 'draft-box-title', text: '가이드' })),
         h('p', { class: 'hint quick-draft-lead', text: '가이드를 넣고 초안을 만들어 보세요.' }),
         area,
         err,

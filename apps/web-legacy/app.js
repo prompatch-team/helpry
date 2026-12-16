@@ -212,7 +212,7 @@ function topButtons() {
   nav.replaceChildren(...tidy([
     VAULT ? h('button', { type: 'button', class: 'top-btn', id: 'side-vault', 'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },
       `보관함 ${VAULT.all().length}개`) : null,
-    VOICE ? h('button', { type: 'button', class: 'top-btn', id: 'top-voice', onclick: openVoice }, long('내 '), '말투', long(' 카드'), cards ? ` ${cards}장` : null) : null,
+    VOICE ? h('button', { type: 'button', class: 'top-btn', id: 'top-voice', onclick: openVoice }, long('내 '), '말투', long(' 카드'), ` ${cards}장`) : null,
     SOURCE || Api.mock ? null : h('button', { type: 'button', class: 'top-btn', id: 'side-ext', 'aria-haspopup': 'dialog', onclick: () => {
       if (S.view !== 'input') show('input');
       const box = $('get-ext');
@@ -362,7 +362,7 @@ function chooseBar(...more) {
     h('p', { class: `hint choose-why${help === why ? ' why-on' : ''}`, id: `${id}-why`, 'aria-live': 'polite', text: help }));
   // 좁은 화면에서는 "점검하기"만 보여요 (style.css의 .long)
   return h('div', { class: 'bar choose-bar', id: 'choose-bar' },
-    one('choose-check', [h('span', { class: 'long', text: '가이드 지켰는지 ' }), '점검하기'], 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),
+    one('choose-check', '점검하기', 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),
     one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY), wordsLink(),
     more);
 }
@@ -553,7 +553,7 @@ function campLine(...more) {
     due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)));
 }
 // 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
-const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
+const backButton = () => button('← 가이드로', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
@@ -724,7 +724,6 @@ function viewDraft() {
   const head = campLine(h('h1', { id: 'draft-page-title', tabindex: '-1', text: title }));
   head.classList.add('draft-head');
   if (head.querySelector('#camp-name')) head.querySelector('#camp-name').remove();
-  head.querySelector('#back-input').textContent = '← 입력으로 돌아가기';
   return [
     head,
     reader && readerBar(reader),
@@ -742,7 +741,7 @@ function banTop() {
   return d && Draft.banMarked(d, S.doc) ? Draft.aiMark(d, S.doc, 'check-ban-mark') : null;
 }
 function withCheckButton(bar, made) {
-  if (bar && made && !SOURCE && Draft.current()) bar.append(button('이 초안으로 점검', 'quiet', checkThisDraft, { id: 'draft-to-check' }));
+  if (bar && made && !SOURCE && Draft.current()) bar.append(button('이 초안으로 점검하기', 'quiet', checkThisDraft, { id: 'draft-to-check' }));
   return bar;
 }
 
@@ -1490,10 +1489,10 @@ function viewResult() {
     // 아래 막대 (2026-12-07): 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
     h('div', { class: 'bar result-bar', id: 'result-bar' },
       // 좁은 화면에서는 "다시 점검"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
-      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 점검'),
+      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '고치고 ' }), '다시 점검하기'),
       // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
-      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'), wordsLink(),
-      button('새로 점검', 'quiet', () => {
+      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, '초안 만들기'), wordsLink(),
+      button('새 캠페인', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null, campaign: null, draftStale: false,
           aiState: 'idle', aiMsg: '', edits: {},

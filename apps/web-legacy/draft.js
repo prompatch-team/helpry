@@ -200,7 +200,7 @@ const Draft = (() => {
   // 이름 창. words: 검색어 칸도 같이 보여요. 캠페인마다 처음 "초안 만들기"를 누를 때와 "검색어 바꾸기"를 누를 때예요 (2026-12-15 카티 결정). 비워도 넘어가요
   async function askName(at, opener, words) {
     const box = words ? h('input', { type: 'text', id: 'draft-words', class: 'title-input', autocomplete: 'off', maxlength: '200', 'aria-describedby': 'draft-words-help', value: at.words() }) : null;
-    const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', lines: ['가이드와 다르면 고쳐 주세요.'], opener,
+    const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', opener,      // 안내는 칸 아래 한 줄(PRODUCT_HELP·PRODUCT_NEED)만 (#330: 못 찾았을 때 "고쳐 주세요"와 부딪혔어요)
       body: [productBox('draft-product', at), box && h('div', { class: 'need' }, h('label', { for: 'draft-words', text: '검색어 (비워도 돼요)' }),
         h('div', { class: 'words-row' }, box, h('a', { class: 'link', id: 'words-trend', href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기' })),
         h('p', { class: 'hint', id: 'draft-words-help', text: '글에 더 넣고 싶은 검색어를 쉼표로 나눠 적어요.' }))], ok: { label: words ? '다음' : '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
@@ -238,7 +238,7 @@ const Draft = (() => {
   async function make(card, tools) {
     error = '';
     said = null;
-    busy = tools.prepare ? '글 설계를 먼저 만들고 있어요.' : DRAFT_BUSY;
+    busy = tools.prepare ? '글 설계를 받으면 바로 초안을 써요.' : DRAFT_BUSY;      // 위 줄이 "글 설계를 만들고 있어요"라서 같은 말을 되풀이하지 않아요 (#330)
     tools.redraw();
     const mine = turn;
     try {

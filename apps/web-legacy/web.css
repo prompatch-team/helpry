@@ -351,8 +351,7 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
 .dashboard-page { min-height: calc(100vh - 96px); padding: clamp(28px, 4vw, 48px) 0 clamp(56px, 7vw, 96px); background: #FFFFFF; }
 .dashboard-wrap { width: min(1160px, calc(100% - 32px)); margin: 0 auto; }
 .dashboard-banner { padding: 24px 28px; border: 1px solid #DCE8FE; border-radius: 20px; background: linear-gradient(180deg, #F7FBFF 0%, #F4F9FF 100%); }
-.dashboard-banner-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 16px; }
-.progress-ring { display: grid; width: 54px; height: 54px; place-items: center; border: 5px solid #E2E8F0; border-right-color: var(--c-promo); border-bottom-color: var(--c-promo); border-radius: 50%; background: #FFFFFF; color: var(--c-text); font-size: 13px; font-weight: 800; }
+.dashboard-banner-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 .dashboard-banner-copy h1 { font-size: 18px; }
 .dashboard-banner-copy p { margin-top: 4px; color: #6B7280; font-size: 13.5px; }
 .dashboard-continue { min-height: 42px; padding-inline: 20px; border-color: var(--c-promo); border-radius: 12px; background: var(--c-promo); font-size: 14px; }
@@ -382,6 +381,7 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
 .dashboard-quick-actions button:hover { border-color: #D5DEE8; background: #EEF2F6; color: var(--c-text); transform: translateY(-1px); }
 .dashboard-quick-actions button > span { font-size: 22px; line-height: 1; color: #9CA3AF; }
 .dashboard-quick-actions button > strong { font-size: 14.5px; font-weight: 600; }
+.dashboard-quick-actions button > small { font-size: 12.5px; color: #6B7280; }
 .dashboard-campaign-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
 .dashboard-empty { grid-column: 1 / -1; padding: var(--s-7); border: 1px dashed #D5DCE4; border-radius: 18px; color: var(--c-text-2); text-align: center; }
 .dashboard-campaign-card { display: flex; flex-direction: column; min-height: 138px; justify-content: space-between; gap: 10px; padding: 22px 24px; border: 1px solid #E5E8EB; border-radius: 18px; background: #FFFFFF; color: var(--c-text); text-align: left; transition: all 0.16s ease; }
@@ -414,7 +414,7 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
   .landing-cta { min-height: 52px; padding: 0 28px; }
   .dashboard-page { padding-top: 20px; }
   .dashboard-banner { padding: 20px; border-radius: 16px; }
-  .dashboard-banner-head { grid-template-columns: 54px minmax(0, 1fr); gap: 12px; }
+  .dashboard-banner-head { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .dashboard-continue { grid-column: 1 / -1; width: 100%; }
   .dashboard-tools { width: 100%; }
   .dashboard-search { flex: 1 1 100%; }
@@ -440,3 +440,8 @@ html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
   .w-card .vault-save .title-input { min-width: 0; }      /* 이름 칸과 저장 단추를 한 줄에 */
   .work .intro h1, .web-page h1 { font-size: 24px; }
 }
+
+/* 단계 표시 (#330): 가이드 → 초안 → 점검. 지금 단계만 진하게 */
+.steps { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; color: #9CA3AF; font-size: 13px; }
+.steps li + li::before { content: "→"; margin-right: 6px; color: #CBD5E1; }
+.steps li.on { color: var(--c-text); font-weight: 700; }

@@ -104,11 +104,12 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'editor-head', id: 'camp-head' },
       h('div', { class: 'editor-head-left' },
         button('← 대시보드로', 'link editor-back', showDashboard, { id: 'editor-back' }),
-        h('span', { class: 'editor-badge', text: '편집 중인 캠페인' }),
+        c || String(S.guide || '').trim() ? h('span', { class: 'editor-badge', text: '편집 중인 캠페인' }) : null,      // 빈 새 화면에는 없어요 (#330)
         h('h1', { id: 'page-title', class: 'editor-title', tabindex: '-1', text: titleText }),
         h('span', { class: 'editor-due', text: dueText }),
         dday ? h('span', { class: 'editor-dday', id: 'dday', text: dday }) : null),
       h('div', { class: 'editor-head-actions' },
+        stepLine('가이드'),
         button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })));
   }
 
@@ -258,6 +259,8 @@ function refreshDashboard() {
   const campaigns = typeof VAULT === 'object' && VAULT ? VAULT.all() : [];
   const query = (document.getElementById('dashboard-search')?.value || '').trim().toLowerCase();
   count.textContent = `총 ${campaigns.length}개`;
+  const go = document.getElementById('dashboard-continue');
+  if (go) go.textContent = campaigns.length ? '계속 작성하기' : '새 캠페인 시작하기';      // 처음 온 사람은 이어 쓸 글이 없어요 (#330)
   if (toneCount) toneCount.textContent = `${typeof VOICE === 'object' && VOICE ? VOICE.list().length : 0}장`;
   const filtered = campaigns.filter(c => !query || (c.name || '').toLowerCase().includes(query));
   list.replaceChildren();

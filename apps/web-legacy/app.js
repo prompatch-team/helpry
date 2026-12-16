@@ -228,7 +228,7 @@ function campHead() {
   return h('div', { class: 'camp-head', id: 'camp-head' },
     h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) }),
       h('details', { class: 'camp-edit', id: 'camp-edit' }, h('summary', { text: '마감일 고치기 · 캘린더 · 지우기' }), VAULT.tools(c))),
-    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
+    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: Calendar.past(c.deadline) ? '리뷰 마감' : '리뷰 마감까지' }), dday) : null);
 }
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c, toDraft) {
@@ -539,6 +539,12 @@ async function choose(what) {
   if (S.chooseWhy) return $('choose-check') && $('choose-check').focus();      // 까닭은 단추 아래 한 줄에 있어요
   return askCheck();
 }
+// 단계 표시 (#330): 가이드 → 초안 → 점검. 지금 단계에 aria-current를 둬요. 웹에서만 그려요 (확장 패널은 좁아서요)
+const STEPS = ['가이드', '초안', '점검'];
+function stepLine(now) {
+  return WEBUI ? h('ol', { class: 'steps', id: 'steps', 'aria-label': '단계' },
+    ...STEPS.map(s => h('li', { class: s === now ? 'on' : null, 'aria-current': s === now ? 'step' : null, text: s }))) : null;
+}
 // 점검 결과·초안 결과 화면 맨 위의 한 줄 (2026-12-07): 입력으로 돌아가기 | 캠페인 이름 | D-day | 마감일과 캘린더. more는 그 화면의 제목 같은 것이에요.
 // 마감일은 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
 function campLine(...more) {
@@ -548,8 +554,9 @@ function campLine(...more) {
   return h('div', { class: 'result-head camp-line' },
     backButton(),
     name ? h('p', { class: 'camp-name', id: 'camp-name', text: name }) : null,
-    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), ' ', dday) : null,
+    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: Calendar.past(due.day) ? '리뷰 마감' : '리뷰 마감까지' }), ' ', dday) : null,
     more,
+    stepLine(S.view === 'draft' ? '초안' : '점검'),
     due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)));
 }
 // 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
@@ -1418,7 +1425,7 @@ function viewResult() {
   const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
     photoHolds.length ? { id: 'photo-check', label: `사진에서 확인할 것 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
     adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null,
-    { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
+    { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드 원문' }].filter(Boolean);      // 개수 칩과 헷갈리지 않게 (#330)
   const tabs = groupChips('result', '결과 묶음', chips);
 
   return [

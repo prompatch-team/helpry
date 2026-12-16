@@ -99,6 +99,8 @@ const keptRows = (entries, row) => KEPT_HEADS.flatMap(([kind, name]) => {
 
 // 같은 말을 하는 항목끼리 묶어요. 차례는 처음 나온 대로. 점검 결과와 초안 결과의 "직접 확인할 것"이 같이 써요. entries: [{ r }]
 const noteOf = r => String(r.note || r.label || '');
+// 카드 위 작은 이름(label)이 이미 기준("1,000자 이상")이면 문장 안 괄호의 " · 가이드 1,000자 이상"은 빼요 (#330: 기준을 두 번 말했어요)
+const sayOf = r => noteOf(r).replace(/ · 가이드 ([^()]+?)\)/, (all, rule) => String(r.label || '').replace(/\s/g, '').includes(rule.replace(/\s/g, '')) ? ')' : all);
 function sameNote(entries) {
   const lists = new Map();
   for (const e of entries) { const k = noteOf(e.r); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(e); }
@@ -252,7 +254,7 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, changed = f
     : whole ? h('span', { class: 'num whole', text: '글 전체' }) : null,
   h('span', { class: 'card-text' },
     h('span', { class: 'label', text: r.label }),
-    plain ? null : h('strong', { class: 'say', text: noteOf(r) }),
+    plain ? null : h('strong', { class: 'say', text: sayOf(r) }),
     quote ? h('q', { class: 'guide-quote', text: quote }) : null,
     hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
     tagRow(changed && h('span', { class: 'tag changed', text: '지난번과 달라졌어요' })))];

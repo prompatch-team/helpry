@@ -17,10 +17,13 @@
     if (plain) dt.setData('text/plain', plain);
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   };
-  // 처음에는 랜딩이 떠요 (리릭님 화면). 블로거처럼 "시작하기" → "계속 작성하기"를 눌러 점검 화면을 열고 시작해요
+  // 처음에는 랜딩이 떠요 (리릭님 화면). 블로거처럼 "시작하기" → "새 캠페인 시작하기"를 눌러 점검 화면을 열고 시작해요
   const landingFirst = !!q('.landing') && !q('.landing').hidden && $('main').hidden;
-  if (q('[data-open-dashboard]')) { q('[data-open-dashboard]').click(); q('[data-open-app]').click(); }
-  ok('처음에는 랜딩이 보이고, "시작하기" → "계속 작성하기"로 점검 화면이 열림', landingFirst && q('.landing').hidden && $('dashboard').hidden && !$('main').hidden);
+  if (q('[data-open-dashboard]')) q('[data-open-dashboard]').click();
+  const goLabel = $('dashboard-continue') ? $('dashboard-continue').textContent : '';
+  if (q('[data-open-app]')) q('[data-open-app]').click();
+  ok('처음에는 랜딩이 보이고, "시작하기" → "새 캠페인 시작하기"(캠페인이 없을 때. #330)로 점검 화면이 열림',
+    landingFirst && q('.landing').hidden && $('dashboard').hidden && !$('main').hidden && (!q('.landing') || goLabel === '새 캠페인 시작하기'));
   // 캠페인 이름 (2026-12-11 카티 결정): 편집 머리의 제목은 이름 칸에 적은 이름이 먼저이고, 없으면 가이드 첫 줄이에요. 가이드를 고쳐도 적은 이름이 남아요.
   // 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 적은 이름으로 바뀌어 보관함·대시보드에 같은 이름이 보여요
   if ($('vault-name') && $('page-title')) {
@@ -1144,12 +1147,12 @@
   // 네 묶음 (2026-12-08 카티 결정): 사진에서 확인할 것과 조언은 0이면 칩도 요약도 없어요
   const groupN = k => allItems().inside.filter(([, r]) => groupOf(r) === k).length;
   const photoN = groupN('photo'), adviceN = groupN('advice') + all('#advice > [data-tip]').length, extraN = (photoN ? 1 : 0) + (adviceN ? 1 : 0);
-  ok('요약 숫자가 칩이고 (고칠 것 N · 사진에서 확인할 것 N · 직접 확인할 것 N · 조언 N · 잘 지킨 것 N · 가이드) 고칠 것 수와 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
+  ok('요약 숫자가 칩이고 (고칠 것 N · 사진에서 확인할 것 N · 직접 확인할 것 N · 조언 N · 잘 지킨 것 N · 가이드 원문) 고칠 것 수와 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
     $('summary').textContent.startsWith(`고칠 것 ${fix}개 · `) && $('summary').textContent.includes('직접 확인할 것 ') && $('summary').textContent.includes(' · 잘 지킨 것 ')
     && all('#summary .sum').length === 3 + extraN && all('#summary .sep').length === 2 + extraN && $('summary').classList.contains('offscreen')
     && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : '', 'kept', 'guide'].filter(Boolean).join()
     && adviceN > 0 && chip('advice').textContent === `조언 ${adviceN}` && chip('fix').textContent === `고칠 것 ${fix}`
-    && !chip('rec') && chip('guide').textContent === '가이드' && chip('fix').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix'
+    && !chip('rec') && chip('guide').textContent === '가이드 원문' && chip('fix').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix'
     && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)

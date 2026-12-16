@@ -92,6 +92,9 @@ class InputLimits(ServerCase):
         many = ["키워드%d" % i for i in range(server.MAX_ITEMS + 1)]
         self.assertEqual(check([cond("keyword_count", {"keywords": many, "min": 1})]), 413)
         self.assertEqual(check([cond("keyword_count", {"keywords": ["가" * (server.MAX_ITEM_CHARS + 1)], "min": 1})]), 413)
+        asked = lambda kind, n: check([cond(kind, {"question": "가" * n})])                 # 묶은 미션이 들어가는 judgment의 물음만 한도가 따로예요
+        self.assertEqual([asked("judgment", server.MAX_ASK_CHARS), asked("judgment", server.MAX_ASK_CHARS + 1)], [200, 413])
+        self.assertEqual(asked("outside_draft", server.MAX_ITEM_CHARS + 1), 413)
         spread = [cond("keyword_count", {"keywords": many[:50], "min": 1}, f"c{i}") for i in range(9)]     # 9 × 50 > 400
         self.assertEqual(check(spread), 413)
         self.assertEqual(check([cond("judgment", {"question": "가"}, f"c{i}") for i in range(server.MAX_CONDITIONS + 1)]), 413)

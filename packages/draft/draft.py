@@ -1918,17 +1918,24 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     empty = sum(1 for b in blocks if b["kind"] == "photo" and not scene_of(b))
     used += [scene_of(b) for b in blocks if b["kind"] == "photo" and scene_of(b)]
     n = 0
+    # 글 꼴의 찍을 사진(told)은 겪은 차례예요. 빈 자리에는 앞 사진 자리가 쓴 장면보다 뒤의 장면만 줘요
+    # (#292 완료 확인: 쓰고 난 뒤쪽 빈 자리에 "상자와 구성"이 들어가 앞 장면으로 되돌아갔어요)
+    told_at = lambda sc: max((j for j, t in enumerate(told) if sc and (same(t) in same(sc) or same(sc) in same(t))), default=-1)
+    last = -1
     for i, b in enumerate(blocks):
         if b["kind"] != "photo":
             blanks = 0
             continue
         n += 1
         scene = scene_of(b)
+        if scene:
+            last = max(last, told_at(scene.removeprefix(f"{COVER} - ")))
         if not scene:
             head = next((x["text"] for x in reversed(blocks[:i]) if x["kind"] == "text" and len(x["parts"]) == 1 and is_head(x["text"])), "")
             must = [s for s in subjects if fresh(s)]
             head = "" if NOT_SCENE.search(head) else unmark(head)
-            scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told if fresh(s)), "")
+            scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told[last + 1:] if fresh(s)), "")
+            last = max(last, told_at(scene))
             if not scene and id(b) not in again and n > 1 and told:
                 scene = f"{BLANK_MARK} 장면"            # 추천 장면을 다 쓰고도 남은 자리: 블로거가 채워요
             if not scene and id(b) in again:

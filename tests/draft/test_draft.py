@@ -2762,6 +2762,16 @@ class Quality1211(unittest.TestCase):
         self.assertIsNone(draft.merge_keyword("물레방아 찻집 | 대추차 맛", "생강 대추차"))    # 구분 기호 바로 뒤
         self.assertEqual(draft.merge_keyword("물레방아 대추차 한 잔", "대추차 추천"), "물레방아 대추차 추천 한 잔")
 
+    def test_a_blank_photo_spot_gets_a_scene_after_the_ones_above_it(self):
+        """#292 완료 확인 (2026-12-16): 사용 장면 사진 뒤의 빈 자리에 "상자와 구성"이 들어가 앞 장면으로 되돌아갔어요.
+        글 꼴의 찍을 사진은 겪은 차례라서, 빈 자리에는 위의 사진이 쓴 장면보다 뒤의 장면만 줘요. 없으면 빈칸 장면이에요."""
+        shots = [{"scene": s} for s in ("상자와 구성", "설치하는 모습", "쓰는 장면", "손질하는 모습")]
+        photo = lambda t: {"kind": "photo", "text": t, "parts": []}
+        blocks = [photo("[사진]"), photo("[사진: 쓰는 장면]"), photo("[사진]"), photo("[사진]")]
+        draft.name_photos(blocks, {"conditions": []}, shots)
+        self.assertEqual([b["text"] for b in blocks], ["[사진 1: 대표로 쓸 사진 - 상자와 구성]", "[사진 2: 쓰는 장면]",
+                                                      "[사진 3: 손질하는 모습]", "[사진 4: ○○ 장면]"])
+
     def test_same_photo_scene_is_not_used_twice(self):
         """한 초안 안에서 같은 사진 장면을 다시 쓰지 않아요: 다음 후보로, 없으면 ○○ 장면 (A9). 가이드 사진 대상은 여러 장이어도 그대로예요."""
         blocks = [{"kind": "photo", "text": "[사진 1: 대추차 한 잔]", "parts": []}, {"kind": "photo", "text": "[사진 2: 찻집 마당]", "parts": []},

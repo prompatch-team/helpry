@@ -358,6 +358,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
     out += click_checks.check_keyword(data, ctx)
     out += click_checks.check_tacked(data, ctx)            # 제목 끝에 이어 붙인 키워드 (2026-12-11). 다시 부르기만 해요 (build)
     out += click_checks.check_length(data, ctx)            # 제목 길이 조언의 범위 (2026-12-13). 다시 부르기만 해요 (build)
+    out += click_checks.check_short(data, ctx)             # 보여 줄 제목이 셋이 안 될 때 (2026-12-17). 다시 부르기만 해요 (build)
     out += click_checks.check_press(data, ctx)             # 기자단 (2026-12-10). 다시 부르기만 해요 (build)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
     out += click_checks.check_preview_reason(data, ctx, usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
@@ -435,7 +436,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
-            and click_checks.TACKED not in p and click_checks.LENGTH not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
+            and click_checks.TACKED not in p and click_checks.LENGTH not in p and click_checks.SHORT not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
     parts = order_checks.given(data, ctx)          # 안쪽 말을 빼기 전에 읽어요 (칸 이름은 코드가 준 이름이에요, #292)
     data = inner_words.without(data, lambda text: find_inner(text, ctx.known))
     readers = icp_checks.build(data, ctx)
@@ -594,7 +595,7 @@ def again_titles(ctx: Ctx, model: str, old: dict, now: dict) -> None:
         fix = [*click_checks.check_keyword(data, ctx), *short,
                f"title에 새로 들어온 고를 이유 '{cut(fresh[0], 40)}'{josa(cut(fresh[0], 40), '이가')} 보이게, 앞 답과 다른 제목으로 다시 써 주세요" if fresh else "추천 제목을 다시 써 주세요"]
     if new and seen():
-        titles = click_checks.merge(old["click"]["titles"], click_checks.fitting(new, ctx), keys)
+        titles = click_checks.offered(click_checks.merge(old["click"]["titles"], click_checks.fitting(new, ctx), keys))
         now["click"] |= {"titles": titles, "title": click_checks.first_of(titles)}
 
 

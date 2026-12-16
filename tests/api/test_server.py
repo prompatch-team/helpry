@@ -643,8 +643,9 @@ class Browser(unittest.TestCase):
         self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요")
         self.assertEqual(failed, [])
         self.assertGreaterEqual(int(report.group(2)), 17)                                      # 4단계 시험 7개 포함
-        # 2026-12-07: 점검하면 글 방향 추천을 자동으로 받아요. 가짜 독자 엔진이 예시 가이드 1·2에 한 번씩 답했어요 (진짜 AI로는 가지 않아요: reader_faked)
-        self.assertEqual(fake_reader.calls, 2)
+        # 2026-12-07: 점검하면 글 방향 추천을 자동으로 받아요. 가짜 독자 엔진이 예시 가이드 1·2에 답했어요 (진짜 AI로는 가지 않아요: reader_faked).
+        # 2에는 제목을 하나도 주지 않아서 한 번 더 불러요 (2026-12-17 카티 결정: 추천 제목이 셋보다 적으면 한 번 더)
+        self.assertEqual(fake_reader.calls, 3)
         self.assertIn("추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌", dom)
         # 2026-12-04: 점검하기를 누르면 먼저 묻고 기본은 켬 ("예시로 해 보기"는 뺐어요). 2026-12-05: 고르는 창에서 점검을 고르면 가운데 동의 창이 떠요
         self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "AI로 확인하기"가 기본으로 켜져 있음', dom)

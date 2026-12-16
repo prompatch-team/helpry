@@ -612,6 +612,8 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // titles: 받은 추천의 제목 셋 (2026-12-06 밤). 초안의 제목 칸에서 하나 골라요. 추천이 없거나 가이드가 제목을 정했으면 비어 있어요
   titles: () => titlesOf(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
+  // titleAsk: 추천 제목을 못 만들었으면 "직접 써 주세요" 한 줄. 초안 제목 칸을 비워 둬요 (2026-12-17 카티 결정)
+  titleAsk: () => titleAsk(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
   // checkTitle: 고르거나 고친 제목을 코드로만 다시 봐요 (2026-12-06 밤. AI로 가지 않아요). 걸린 것 목록을 주고, 못 받으면 null이에요
   checkTitle: title => {
     const g = readerGuide(), w = readerKeywords();

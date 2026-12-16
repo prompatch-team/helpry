@@ -845,6 +845,12 @@
           && $('draft-examples-title').textContent === '본인 경험으로 적을 곳 1문단' && $('draft-title-copy').textContent === '제목 복사');
       }
       {
+        // 추천 제목을 하나도 못 만들었으면 (2026-12-17 카티 결정): 안내 한 줄을 보여 줘요. 추천이 있거나 가이드가 제목을 정했으면 안내가 없어요
+        const none = { text: null, locked: false, source: 'guess', note: '제목을 직접 써 주세요.' };
+        ok('추천 제목이 없으면 직접 써 달라고 알리고, 추천이 있거나 가이드가 제목을 정했으면 알리지 않음', titleAsk({ click: { title: none, titles: [] } }) === none.note
+          && titleAsk({ click: { title: none, titles: [{ text: '지어낸 제목', marks: [] }] } }) === '' && titleAsk({ click: { title: { ...none, locked: true }, titles: [] } }) === '' && titleAsk(null) === '');
+      }
+      {
         // 제목 다시 점검 (2026-12-06 밤 카티 결정): 제목을 고치면 제목 쪽만 서버의 코드로 다시 봐요 (여기서는 가짜 답). 걸린 것은 "직접 확인할 것"에 붙고, 고치면 없어져요
         const realCheck = Api.titleCheck, before = $('draft-title-text').value, asked = [];
         const miss = { code: 'keyword', label: '제목 키워드', status: 'missing', note: "제목에 '지어낸 백반'이 없어요. 넣어 주세요." };
@@ -977,6 +983,30 @@
         S.extra.title = '';
         show('draft', 'draft-page-title');
         await settle();
+      }
+      {
+        // 추천 제목이 없을 때의 초안 (2026-12-17 카티 결정): 제목 칸을 비우고 직접 써 달라고 알려요. 서버가 준 제목과 그 제목을 본 줄은 쓰지 않고, 적으면 그 제목이 초안 제목이에요
+        const keptReader = S.reader, realCheck = Api.titleCheck, none = { text: null, locked: false, source: 'guess', note: '제목을 직접 써 주세요.' };
+        Api.titleCheck = async () => ({ version: '0.2', items: [] });
+        S.reader = { guide: readerGuide(), result: { version: '0.6', model: 'claude-haiku-5-5', readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', source: 'guide' }],
+          reasons: [{ text: '매일 새로 무친 반찬', source: 'guide' }], search: { words: [], note: null }, click: { title: none, cover_photo: { ...none, note: null }, titles: [] },
+          read_to_end: { order: [], locked: false, note: null }, hypothesis: { sentence: null, links: {}, grade: 'tentative' }, to_check: [], failed: null } };
+        await pickDraft();
+        const blank = await until(() => !!$('draft-title-ask')) && $('draft-title-text').value === '' && $('draft-title-ask').textContent === none.note && !$('draft-title-picks');
+        // 비어 있을 때 다시 보기로 추천이 오면 그 첫째가 초안 제목이에요
+        Draft.retitle(draftTools(), () => [{ text: '새로 받은 제목', marks: [] }]);
+        const filled = Draft.titleText(Draft.current()) === '새로 받은 제목';
+        await pickDraft();
+        await until(() => !!$('draft-title-ask'));
+        const own = $('draft-title-text');
+        if (own) { own.value = '내가 쓴 제목'; own.dispatchEvent(new Event('input')); own.dispatchEvent(new Event('change')); }
+        const gone = !$('draft-title-ask');
+        Draft.retitle(draftTools(), kept => [{ text: kept ? kept.text : '덮어쓴 제목', marks: [] }]);      // 적은 제목은 덮어쓰지 않아요
+        render();
+        ok('추천 제목이 없으면 초안의 제목 칸을 비우고 직접 써 달라고 알림. 적으면 초안 제목이 되고 안내가 없어짐',
+          blank && filled && gone && Draft.titleText(Draft.current()) === '내가 쓴 제목' && $('draft-title-text').value === '내가 쓴 제목' && !$('draft-title-ask'));
+        S.reader = keptReader;
+        Api.titleCheck = realCheck;
       }
       Api.draft = realDraft;
       S.doc.conditions = S.doc.conditions.filter(c => !['c97', 'c95', 'c94'].includes(c.id));

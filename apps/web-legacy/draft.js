@@ -143,18 +143,18 @@ const Draft = (() => {
   }
   // 다듬거나 늘린 초안에 옮길 제목 쪽 칸. 기다리는 동안 제목이 바뀌었으면(고르기, 다시 보기) 지금 것을 써요
   const titlePart = d0 => {
-    const d = made.draft, out = d.title === d0.title ? {} : { title: d.title };
-    for (const k of ['title_marks', 'title_left', 'title_picks', 'title_mine']) if (d[k]) out[k] = d[k];
+    const d = made.draft, out = d.title === d0.title && !d.title_ask ? {} : { title: d.title };
+    for (const k of ['title_marks', 'title_left', 'title_picks', 'title_mine', 'title_ask']) if (d[k]) out[k] = d[k];
     return out;
   };
   // 블로거가 고르거나 고친 초안 제목 (없으면 null). title_mine이 없던 초안은 첫째와 다르면 고른 것으로 봐요
   function titleKept() {
     const d = made && made.draft, picks = (d && d.title_picks) || [];
-    return picks.length && (d.title_mine || titleNow(d).text !== picks[0].text) ? titleNow(d) : null;
+    return d && (picks.length || d.title_ask) && (d.title_mine || (picks.length && titleNow(d).text !== picks[0].text)) ? titleNow(d) : null;
   }
   // 글 설계를 다시 봐서 추천 제목이 바뀌었을 때 (2026-12-12 카티 결정): 고르거나 고친 제목은 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
   function retitle(tools, pick) {
-    const d = made && made.draft, kept = titleKept(), picks = d && d.title_picks ? pick(kept) : [];
+    const d = made && made.draft, kept = titleKept(), picks = d && (d.title_picks || d.title_ask) ? pick(kept) : [];
     if (!picks.length) return;
     made = { ...made, draft: { ...d, title_picks: picks, ...(kept ? {} : { title: picks[0].text, title_marks: picks[0].marks }) } };
     tools.keep(made.draft, memo);
@@ -251,11 +251,12 @@ const Draft = (() => {
       }
       const reader = readerPart(tools);                // 받은 글 설계를 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       // 추천 제목 셋도 보낼 때의 것을 초안에 둬요 (2026-12-11 감자님: 받는 동안이나 뒤에 카드를 다시 만들면 제목 칸과 번호표가 바뀌었어요)
-      const picks = tools.titles ? tools.titles() : [];
+      const picks = tools.titles ? tools.titles() : [], ask = tools.titleAsk ? tools.titleAsk() : '';      // ask: 추천 제목이 없으면 제목 칸을 비우고 직접 써 달라고 알려요 (2026-12-17)
       const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
       // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
-      made = { kind: 'ai', draft: picks.length ? { ...got, title_marks: picks[0].marks, title_picks: picks } : got };
+      made = { kind: 'ai', draft: picks.length ? { ...got, title_marks: picks[0].marks, title_picks: picks }
+        : ask ? { ...got, title: '', title_left: [], title_ask: ask } : got };
       tools.event('draft_make');
       tools.keep(made.draft, memo);
     } catch (why) {
@@ -333,11 +334,13 @@ const Draft = (() => {
           : titlePicker('draft-title', d.title_picks || (tools.titles ? tools.titles() : []), titleNow(d), { copy: tools.copy, change: (text, marks, picked) => {
             if (!text) return;
             made = { ...made, draft: { ...made.draft, title: text, title_marks: marks, title_mine: true } };
+            const told = document.getElementById('draft-title-ask');
+            if (told) told.remove();
             tools.keep(made.draft, memo);
             if (typeof titleInBar === 'function') titleInBar(text);
             if (picked) redraw();
             recheckTitle(tools, text);
-          } })), topCopy),
+          } }), d.title_ask && !titleNow(d).text ? h('p', { class: 'hint', id: 'draft-title-ask', text: d.title_ask }) : null), topCopy),
       topSaid,
       body(d, keywordsOf(doc)));
     // 경험 메모 칸 (2026-12-07 카티 결정: 초안 화면의 아래 막대. 12/6에는 초안 바로 아래였어요). 적은 메모는 칸을 떠날 때 이 캠페인에 같이 둬요.

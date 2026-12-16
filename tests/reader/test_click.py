@@ -153,9 +153,9 @@ class Click(unittest.TestCase):
         fake = Fake(answer(more_titles=[*plain, vague]))
         out = run(fake, product_name="노을빛백반")
         self.assertEqual(([t["text"] for t in out["click"]["titles"]], out["failed"], len(fake.calls)), ([first, *plain], None, 1))
-        # 보통 제목이 모자라도 두루뭉술한 질문형은 쓰지 않아요: 둘만 보여 주고 다시 부르지 않아요
+        # 보통 제목이 모자라도 두루뭉술한 질문형은 쓰지 않아요: 한 번 더 불러 보고 그래도 모자라면 둘만 보여 줘요 (2026-12-17. 전에는 다시 부르지 않았어요)
         short = Fake(answer(more_titles=[plain[0], vague]))
-        self.assertEqual(([t["text"] for t in run(short, product_name="노을빛백반")["click"]["titles"]], len(short.calls)), ([first, plain[0]], 1))
+        self.assertEqual(([t["text"] for t in run(short, product_name="노을빛백반")["click"]["titles"]], len(short.calls)), ([first, plain[0]], 2))
         # 키워드와 제품 이름의 낱말은 가이드에 있어도 사실로 세지 않아요
         self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 백반, 어땠을까요?", ctx))
         self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 한번 볼까요?", ctx))      # "한번"은 숫자가 아니에요
@@ -284,6 +284,63 @@ class Click(unittest.TestCase):
         last = measure.measure(SAMPLES / "answers")[-1]
         self.assertTrue(last.startswith("click 맞물림: 사례 5개"), last)
         self.assertIn("가설 깨진 말 0개", last)
+
+
+class FewTitles1217(unittest.TestCase):
+    """2026-12-17: 추천 제목이 하나만 뜨고 두루뭉술한 질문형이 초안 제목이 된 일. 제목 키워드가 길고 두 개인 지어낸 가이드예요."""
+
+    a, b = "해오름동 도자기 만들기 체험", "물빛공방 커플 원데이클래스"
+    guide = ("물빛공방 원데이클래스 체험단\n[제공 내역]\n2인 이용권 (2시간, 머그컵 1개 만들기, 앞치마 대여)\n[제목 키워드]\n"
+             f"{a}, {b}\n두 키워드를 모두 제목에 넣어 주세요\n[작성 안내]\n- 구운 컵은 3주 뒤 택배로 받아요\n- 물레로 컵을 빚는 과정을 적어 주세요")
+    doc = {"version": "0.4", "campaign_type": "체험", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True,
+           "params": {"keywords": [a, b], "min": 1, "pick": "each"}, "guide_quote": {"text": "", "start": 0, "end": 0}}]}
+    ctx = reader.Ctx(doc, {"guide_text": guide, "product_name": "물빛공방"})
+    plain = [f"{b}에서 머그컵을 빚은 {a} 기록", f"{a}을 {b}로 해 본 2시간", f"둘이 앞치마 두르고 빚은 컵, {a}과 {b} 이야기"]
+    fact = f"{a}에서 {b}로 빚은 컵은 언제 받을까요?"
+    vague = f"{a}, {b}에서 물레로 빚은 머그컵은 어땠을까요?"
+
+    def titles(self, *calls):
+        fake = Fake(*(answer(title=x[0], more_titles=list(x[1:])) for x in calls))
+        out = run(fake, guide=self.guide, conditions=self.doc, product_name="물빛공방", title_length={"min": 20, "max": 60})
+        return [t["text"] for t in out["click"]["titles"]], out, fake
+
+    def test_a_question_that_asks_no_fact_is_vague_even_with_guide_words(self):
+        for end in ("어땠을까요?", "어떨까요?", "괜찮을까요?", "어떨까", "어땠을까요", "어떤가요?", "좋을까요?"):
+            self.assertTrue(checks.vague_question(f"{self.a} {self.b} 머그컵 2시간 {end}", self.ctx), end)
+        for title in (self.fact, f"{self.a} {self.b} 머그컵은 어디에 두면 좋을까요?", f"{self.b} {self.a}는 2시간이면 충분할까요?", self.plain[0]):
+            self.assertFalse(checks.vague_question(title, self.ctx), title)
+        self.assertTrue(checks.is_question(self.fact.rstrip("?")))                      # 물음표 없이 "…까요"로 끝나도 질문형이에요
+
+    def test_keywords_tacked_after_a_finished_sentence(self):
+        for title in (f"2시간 동안 빚어 보니 어땠을까요? {self.a}와 {self.b}", f"머그컵 빚은 날, {self.a}, {self.b}", f"머그컵을 빚어 봤어요 {self.b} 후기",
+                      f"구운 컵은 언제 올까요 {self.a}과 {self.b}", f"머그컵 빚은 이야기 | {self.a} {self.b}"):
+            self.assertIsNotNone(checks.tacked(title, self.ctx), title)
+        for title in (*self.plain, self.fact, f"머그컵 빚은 {self.a}와 {self.b}", f"{self.a}와 {self.b}", f"{self.a}, {self.b} 후기"):
+            self.assertIsNone(checks.tacked(title, self.ctx), title)
+
+    def test_short_lists_are_filled_from_one_more_call(self):
+        tack = f"물레 앞에 앉아 보니 어땠을까요? {self.a}와 {self.b}"
+        got, out, fake = self.titles([self.vague, tack, self.plain[0], self.fact], [self.plain[1], tack, self.vague, self.plain[2]])
+        self.assertIn("쓸 수 있는 추천 제목이 2개뿐이에요", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+        self.assertEqual((len(fake.calls), len(got)), (2, 3))
+        self.assertNotIn(checks.SHORT, out["failed"] or "")
+        self.assertEqual(got[-1], self.fact)                                            # 질문형은 앞 답의 것을 써요
+        self.assertTrue(set(got[:2]) <= set(self.plain))
+        self.assertEqual(checks.check_short(answer(title=self.plain[0], more_titles=[*self.plain[1:], self.fact]), self.ctx), [])          # 셋을 채웠으면 다시 부르지 않아요
+
+    def test_a_question_never_becomes_the_first_title(self):
+        got, out, fake = self.titles([self.vague, self.fact])
+        self.assertEqual((len(fake.calls), got), (2, []))
+        self.assertEqual(out["click"]["title"], {"text": None, "locked": False, "source": "guess", "note": checks.NO_TITLE})
+        # 길이가 맞는 것이 질문형뿐이면 길이가 벗어난 보통 제목을 첫째에 둬요
+        asks = [self.fact, f"{self.a}과 {self.b}는 2시간이면 충분할까요?"]
+        long = f"{self.a}을 하러 간 날, {self.b}에서 앞치마를 두르고 물레 앞에 나란히 앉아 머그컵을 빚은 이야기"
+        self.assertEqual(self.titles([*asks, long])[0][0], long)
+        self.assertEqual(checks.offered([{"text": self.fact, "marks": []}]), [])
+        none = self.titles([self.vague])[1]["click"]["title"]
+        self.assertEqual((none["text"], none["note"]), (None, None))                    # 하나도 못 받았으면 전처럼 안내 없이 비어 있어요
+        fixed = run(Fake(answer(title="", more_titles=[])), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]["title"]
+        self.assertTrue(fixed["locked"])                                                # 가이드가 제목을 정했으면 그 안내 그대로예요
 
 
 if __name__ == "__main__":
@@ -423,7 +480,7 @@ class TitleLength(unittest.TestCase):
 
 class TackedKeyword1211(unittest.TestCase):
     """2026-12-11: 추천 제목 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 덩그러니 붙인 꼴이 나왔어요.
-    까닭을 붙여 한 번 다시 부르고, 그래도 그러면 그 제목을 빼요. 빼서 셋 밑으로 줄면 그대로 둬요. 지어낸 가이드예요."""
+    까닭을 붙여 한 번 다시 부르고, 그래도 그러면 그 제목을 빼요. 지어낸 가이드예요."""
 
     ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE})
     good = ["점심시간이 짧은 직장인의 시장 백반 맛집", "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?"]
@@ -436,7 +493,7 @@ class TackedKeyword1211(unittest.TestCase):
                       "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?", "바다 보이는 시장 백반 맛집"):
             self.assertIsNone(checks.tacked(title, self.ctx), title)
 
-    def test_tacked_title_is_asked_again_then_dropped_only_if_three_remain(self):
+    def test_tacked_title_is_asked_again_and_always_dropped(self):
         bad = "반찬이 매일 바뀌어요, 시장 백반 맛집"
         fake = Fake(answer(more_titles=[bad, self.good[1]]), answer(more_titles=["반찬이 매일 바뀌는 시장 백반 맛집", self.good[1]]))
         out = run(fake)
@@ -444,14 +501,13 @@ class TackedKeyword1211(unittest.TestCase):
         self.assertIn("이어 붙이지", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
         self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
         self.assertIsNone(out["failed"])
-        # 다시 불러도 그러면: 빼면 셋 밑이라 그대로 둬요 (못 넘은 기준으로 적지 않아요)
+        # 다시 불러도 그러면 셋 밑으로 줄어도 빼요 (2026-12-17 카티 결정. 전에는 남겼어요. 못 넘은 기준으로 적지 않아요)
         still = Fake(answer(more_titles=[bad, self.good[1]]))
         out = run(still)
-        self.assertEqual((len(still.calls), len(out["click"]["titles"]), out["failed"]), (2, 3, None))
+        self.assertEqual((len(still.calls), [t["text"] for t in out["click"]["titles"]], out["failed"]), (2, ["시장 백반 맛집에서 반찬 여섯 가지 점심", self.good[1]], None))
         # 넷을 받아 깨끗한 셋이 남으면 다시 부르지 않고 그 제목만 빼요
         four = Fake(answer(more_titles=[bad, self.good[0], self.good[1]]))
         out = run(four)
         self.assertEqual(len(four.calls), 1)
         self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
         self.assertEqual(len(out["click"]["titles"]), 3)
-

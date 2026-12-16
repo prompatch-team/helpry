@@ -78,11 +78,14 @@ def too_many(title: str) -> str | None:
     return next((w for w in dict.fromkeys(draft.title_words(title)) if flat.count(w) > REPEAT_MAX), None)
 
 
-RECEIVED_MAX = 6                         # AI가 더 줘도 여기까지만 봐요 (걸린 제목과 넘치는 질문형을 빼고 셋을 채우려고)
+RECEIVED_MAX = 8                         # 여기까지만 봐요: 두 번 받은 답의 제목 넷씩 (pooled)
+
+
+ASKS = re.compile(r"[?？]|까요(?![가-힣])|[을될할쓸볼떨올갈]까\s*$")      # AI가 물음표 없이 "…있을까요"로 끝내기도 해요 (2026-12-17)
 
 
 def is_question(title: str) -> bool:
-    return "?" in title or "？" in title
+    return bool(ASKS.search(title))
 
 
 TITLES_ASKED = 4                         # AI에는 넷을 받아요 (2026-12-06 밤 카티 결정): 보통 제목 셋과 질문형 하나. 화면에는 셋을 골라 보여 줘요
@@ -92,10 +95,19 @@ GENERIC = {"후기", "리뷰", "방문", "방문기", "체험", "체험단", "�
            "보니", "어떤", "어떻게", "무엇", "정말", "진짜", "과연", "얼마나", "직접", "실제", "실제로", "내용", "장점", "특징", "이유", "매력"}
 
 
+# 사실을 묻지 않는 물음 꼴 (2026-12-17 카티 결정): 가이드 낱말이나 숫자가 들어 있어도 두루뭉술한 질문형이에요
+# ponytail: 낱말 무늬예요 (우리 기준). 다른 꼴이 보이면 늘려요
+NO_FACT_ASK = re.compile(r"(?:어떨|어땠을|어떠할|어떠했을)까|어떤가요|어땠나요|어때요|괜찮(?:을까|았을까|은가요|나요)|궁금하(?:다면|신가요|세요|시죠)|느낀\s*점은\s*무엇")
+GOOD_ASK = re.compile(r"(?:좋|만족스러)(?:을까|울까|은가요|운가요)|쓸\s*만(?:할까|한가요)")      # "어디에 두면 좋을까요"처럼 무엇을 묻는지 있으면 괜찮아요
+ASK_WHAT = re.compile(r"어디|언제|누구|누가|무엇|뭐|뭘|몇|어느|무슨|왜|어떤|어떻게")
+
+
 def vague_question(title: str, ctx: common.Ctx) -> bool:
-    """두루뭉술한 질문형 (2026-12-06 밤 카티 결정): 물음인데 숫자도 없고, 가이드에 있는 낱말(제목에 꼭 넣을 키워드와 제품 이름 말고)도 없어요."""
+    """두루뭉술한 질문형 (2026-12-06 밤 카티 결정): 물음인데 사실을 묻는 꼴이 아니거나, 숫자도 없고 가이드에 있는 낱말(제목에 꼭 넣을 키워드와 제품 이름 말고)도 없어요."""
     if not is_question(title):
         return False
+    if NO_FACT_ASK.search(title) or (GOOD_ASK.search(title) and not ASK_WHAT.search(title)):
+        return True
     # 키워드와 제품 이름은 사실이 아니에요: 메인 키워드뿐 아니라 가이드의 다른 키워드와 그 안의 낱말("아침 선식"의 "선식")도 세지 않아요
     keys = [w for c in ctx.conditions.get("conditions") or [] if c.get("type") in ("title_keyword", "keyword_count")
             for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str)]
@@ -162,32 +174,47 @@ def title_marks(text: str, data: dict, ctx: common.Ctx) -> list[dict]:
 
 
 # 메인 키워드를 제목 끝에 덩그러니 이어 붙인 꼴 (2026-12-11): 키워드가 맨 끝이고 바로 앞이 구분 기호이거나 문장이 이미 끝났을 때만이에요 (좁게. 우리 기준).
-# 까닭을 붙여 한 번 다시 부르고(check_tacked), 그래도 그러면 그 제목을 빼요. 빼서 셋 밑으로 줄면 그대로 둬요 (recommended)
+# 그 제목은 늘 빼요 (2026-12-17 카티 결정. 전에는 셋 밑으로 줄면 뒤에 남겼어요). 셋이 안 되면 까닭을 붙여 한 번 다시 불러요 (check_tacked)
+# "…어땠을까요? 키워드A와 키워드B"처럼 여럿을 이어 붙인 것과, 끝난 문장 뒤의 "키워드 후기"도 같은 꼴이에요
 TACKED = "이어 붙이지"
 TACK_BEFORE = re.compile(r"(?:[,·|/\-–—]|(?:요|니다|[었았했였]다|한다)[.!?~]*|[!?])$")
 
 
+TACK_JOIN = re.compile(r"(?:(?:와|과|및|랑|이랑|하고)|[\s,·/|&+])\s*$")
+TACK_TAIL = re.compile(r"\s*(?:(?:솔직\s*)?(?:후기|리뷰|추천))?[\s.!~?]*$")
+ENDED = re.compile(r"(?:(?:요|니다|까|[었았했였]다|한다)[.!~]*|[!?？])[\s,]*$")
+
+
+def keywords_of(ctx: common.Ctx) -> set[str]:
+    """제목에 꼭 넣을 키워드와 가이드의 제목 키워드."""
+    return {w for g in title_musts(ctx) for w in g if w} | {w for c in ctx.conditions.get("conditions") or [] if c.get("type") == "title_keyword"
+                                                           for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and not draft.blank_word(w)}
+
+
 def tacked(text: str, ctx: common.Ctx) -> str | None:
-    """제목 끝에 이어 붙인 메인 키워드 (없으면 None)."""
+    """제목 끝에 이어 붙인 키워드 (없으면 None). 끝에서부터 키워드를 하나씩 떼며 그 앞이 끝난 문장이나 구분 기호인지 봐요."""
     text = (text or "").rstrip()
-    for w in sorted({w for g in title_musts(ctx) for w in g if w}, key=len, reverse=True):
-        if text.endswith(w) and TACK_BEFORE.search(text[:-len(w)].rstrip()):
-            return w
+    words = sorted(keywords_of(ctx), key=len, reverse=True)
+    for rest, before in ((text, TACK_BEFORE), (TACK_TAIL.sub("", text), ENDED)):      # 뒤에 "후기"가 붙었으면 끝난 문장 뒤일 때만이에요
+        while w := next((w for w in words if rest.endswith(w)), None):
+            rest = rest[:-len(w)].rstrip()
+            if before.search(rest):
+                return w
+            joined = TACK_JOIN.sub("", rest).rstrip()
+            rest = joined if any(joined.endswith(x) for x in words) else ""
     return None
 
 
 def stuck(text: str, ctx: common.Ctx) -> bool:
     """가이드 키워드 둘이 띄어쓰기나 쉼표만 사이에 두고 나란히 붙은 제목 (2026-12-11 카티 결정: 키워드를 이어 붙인 꼴).
     초안 점검과 같은 함수예요 (draft.stuck_keywords). 키워드 + 가게 이름은 기본 틀이라 보지 않아요."""
-    words = {w for g in title_musts(ctx) for w in g} | {w for c in ctx.conditions.get("conditions") or [] if c.get("type") == "title_keyword"
-                                                      for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and not draft.blank_word(w)}
-    return draft.stuck_keywords(text, sorted(words - {ctx.product}))
+    return draft.stuck_keywords(text, sorted(keywords_of(ctx) - {ctx.product}))
 
 
 def check_tacked(data: dict, ctx: common.Ctx) -> list[str]:
-    """보여 줄 추천 제목에 이어 붙인 꼴이 남았을 때만 다시 불러요. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build)."""
+    """이어 붙인 제목을 빼서 셋이 안 되거나, 보여 줄 제목에 키워드가 나란히 붙은 것이 남았을 때만 다시 불러요. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build)."""
     shown = [] if ctx.locked["title"] else recommended(data, ctx)
-    if not any(tacked(t["text"], ctx) or stuck(t["text"], ctx) for t in shown):
+    if not any(stuck(t["text"], ctx) for t in shown) and (ctx.locked["title"] or len(shown) >= TITLES_MAX or not any(tacked(t, ctx) for t in titles_of(data))):
         return []
     return [f"title 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 {TACKED} 마세요. 키워드 둘을 띄어쓰기나 쉼표만 두고 나란히 붙이지도 마세요: "
             "키워드마다 문장의 다른 자리에 넣어 한 문장으로 써 주세요"]
@@ -222,9 +249,21 @@ def check_length(data: dict, ctx: common.Ctx) -> list[str]:
     return [f"{LENGTH}가 벗어난 title이 있어요 ({said}). 네 제목 모두 {length_ask(ctx)} 짧은 제목은 가이드의 사실이나 고를 이유를 더 담아 늘리고, 긴 제목은 덜 중요한 말을 빼요"]
 
 
+# 보여 줄 제목이 셋보다 적으면 한 번 더 불러 두 답에서 채워요 (2026-12-17 카티 결정)
+SHORT = "쓸 수 있는 추천 제목"
+
+
+def check_short(data: dict, ctx: common.Ctx) -> list[str]:
+    """걸린 제목을 빼서 셋이 안 될 때. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build). more_titles가 없는 옛 답은 보지 않아요."""
+    if ctx.locked["title"] or "more_titles" not in data or (n := len(recommended(data, ctx))) >= TITLES_MAX:
+        return []
+    return [f"{SHORT}이 {n}개뿐이에요: title과 more_titles를 앞 답과 다른 제목 네 개로 다시 써 주세요. 질문형은 마지막 하나만이고, "
+            "'어떨까요', '어땠을까요', '괜찮을까요'로 묻지 말고 가이드에 있는 사실 하나를 물어요"]
+
+
 def pooled(data: dict, other: dict | None, ctx: common.Ctx) -> dict:
-    """다시 받은 답에도 길이가 벗어난 제목이 있으면 다른 답의 제목을 뒤에 이어 같이 골라요."""
-    if not other or not check_length(data, ctx):
+    """다시 받은 답에도 길이가 벗어난 제목이 있거나 쓸 제목이 셋이 안 되면 다른 답의 제목을 뒤에 이어 같이 골라요."""
+    if not other or not (check_length(data, ctx) or check_short(data, ctx)):
         return data
     titles = titles_of(data) + titles_of(other)
     return {**data, "title": titles[0], "more_titles": sorted(titles[1:], key=lambda t: not draft.title_fits(t, ctx.title_goal)),
@@ -232,9 +271,9 @@ def pooled(data: dict, other: dict | None, ctx: common.Ctx) -> dict:
 
 
 def fitting(titles: list[dict], ctx: common.Ctx) -> list[dict]:
-    """길이가 맞는 제목만. 둘이 안 되면 벗어난 제목도 뒤에 남겨요."""
+    """길이가 맞는 제목만. 둘이 안 되거나 질문형뿐이면 벗어난 제목도 뒤에 남겨요 (첫째에 둘 보통 제목이 있어야 해요. 2026-12-17)."""
     good = [t for t in titles if draft.title_fits(t["text"], ctx.title_goal)]
-    return good if len(good) >= TITLES_LEAST else good + [t for t in titles if t not in good]
+    return good if len(good) >= TITLES_LEAST and offered(good) else good + [t for t in titles if t not in good]
 
 
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
@@ -250,8 +289,9 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
-    # 키워드를 끝에 이어 붙이거나 나란히 붙인 제목은 빼요. 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
-    clean = [t for t in out if not tacked(t["text"], ctx) and not stuck(t["text"], ctx)]
+    # 키워드를 끝에 이어 붙인 제목은 늘 빼요 (2026-12-17). 나란히 붙인 제목은 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
+    out = [t for t in out if not tacked(t["text"], ctx)]
+    clean = [t for t in out if not stuck(t["text"], ctx)]
     return shown(fitting(clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean], ctx))
 
 
@@ -266,8 +306,18 @@ def shown(out: list[dict]) -> list[dict]:
     return picked + spare + asks[:1]
 
 
+NO_TITLE = "추천할 제목을 만들지 못했어요. 제목을 직접 써 주세요."
+
+
+def offered(titles: list[dict]) -> list[dict]:
+    """블로거에게 줄 추천 제목. 보통 제목이 하나도 없으면 비워요: 첫째가 초안 제목이라 질문형을 첫째에 두지 않아요 (2026-12-17 카티 결정)."""
+    return titles if any(not is_question(t["text"]) for t in titles) else []
+
+
 def first_of(titles: list[dict]) -> dict:
-    """추천 제목의 첫째로 만든 click.title. 고칠 자리가 있으면 [예시]로 시작해요."""
+    """추천 제목의 첫째로 만든 click.title. 고칠 자리가 있으면 [예시]로 시작해요. 질문형뿐이라 비웠으면 직접 써 달라고 알려요."""
+    if not titles:
+        return {"text": None, "locked": False, "source": "guess", "note": NO_TITLE}
     return {"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None}
 
 
@@ -403,9 +453,9 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
-    titles = [] if ctx.locked["title"] else recommended(data, ctx)
-    first = (first_of(titles) if titles
-             else common.slot("", ctx, ctx.locked["title"], title=True))
+    found = [] if ctx.locked["title"] else recommended(data, ctx)
+    titles = offered(found)
+    first = first_of(titles) if found else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
     click = {"title": first, "titles": titles,
              "first_lines": preview(data, ctx),
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",

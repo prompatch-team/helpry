@@ -62,6 +62,17 @@ INDUSTRY = {
 }
 OTHER = ("기타", "story", [("첫인상", "처음 받은(본) 모습"), ("써 본 과정", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")],
          [("첫인상", "처음 받은(본) 모습"), ("쓰는 법", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")])
+# 사전에 없는 업종을 가서 쓸 때 (#292 완료 확인 2026-12-16: 안경원·꽃집 글이 고르자마자 받아 쓰는 장면으로 건너뛰었어요).
+# 가게에 가서 고르고 받는 차례예요 (우리 기준). 받아서 쓰는 기타 업종은 OTHER 그대로예요
+OTHER_VISIT = ("기타", "story",
+               [("예약과 찾아가기", "가게 앞과 입구"), ("상담과 고르기", "고르는 장면"), ("받거나 해 본 과정", "받는 장면"), ("받고 난 뒤", "받은 모습"),
+                ("좋았던 점", "고를 이유가 보이는 장면")],
+               [("상담과 고르기", "고르는 장면"), ("받은 것", "받은 모습"), ("시간과 예약", "가게 앞과 입구"), ("좋았던 점", "고를 이유가 보이는 장면")])
+
+
+def slots_of(kind: str | None, meet: str | None) -> tuple:
+    """업종 사전의 줄. 사전에 없으면 가서 쓰는 글은 OTHER_VISIT, 아니면 OTHER예요."""
+    return INDUSTRY.get(kind) or (OTHER_VISIT if meet == "visit" else OTHER)
 # 가서 쓸 때만 있는 블록 (2026-12-10 감사: 배달 도시락에 들어가는 길·자리·계산 틀이 나왔어요). 받아서 쓰면 빼고 "받은 모습"을 앞에 둬요
 VISIT_ONLY = {"들어가는 길", "가는 길", "자리", "계산", "머문 시간", "오래 머물기", "기다림과 시간", "체크인", "체크아웃", "위치와 주차"}
 GOT = ("받은 모습", "받은 포장과 구성")
@@ -187,7 +198,7 @@ def axes(ind: dict, conditions: dict, ai: dict) -> list[dict]:
             quote = ai.get(f"{axis}_quote") or None
             out.append(say(axis, ai[axis], "ai", "가이드 문장을 보고 정했어요" if quote else "가이드와 읽을 사람을 보고 정했어요", quote))
         elif axis == "shape":
-            out.append(say(axis, (INDUSTRY.get(ind["kind"]) or OTHER)[1], "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요"))
+            out.append(say(axis, slots_of(ind["kind"], ind.get("meet"))[1], "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요"))
         else:
             out.append(say(axis, SPARE[axis], "code", "아직 정하지 못해서 흔한 쪽으로 뒀어요"))
     return out
@@ -214,7 +225,7 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     # 초안의 사진 자리와 같은 함수예요. 가이드에 전체 장수가 없으면 대상 사진에 대표 사진 한 장을 더한 수보다는 많게 (대상 장수는 전체 장수가 아니에요)
     photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
     total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
-    _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
+    _, _, story, criteria = slots_of(ind["kind"], ind["meet"])
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
     picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]
     if ind["meet"] != "visit":
@@ -311,8 +322,9 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
 def candidates(conditions: dict, guide: str, product: str, words: list[str]) -> dict[str, list[str]]:
     """엔진 5에 미리 주는 칸 이름 후보 (#292). AI를 부르기 전이라 업종은 가이드로만 정해요 (만나는 방식은 아직 몰라서 받은 모습도 넣어요).
     겪은 차례 칸은 업종 사전의 차례 그대로예요. 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
-    kind = industry(guide, product, words, None)["kind"]
-    _, _, story, criteria = INDUSTRY.get(kind) or OTHER
+    ind = industry(guide, product, words, None)
+    kind = ind["kind"]
+    _, _, story, criteria = slots_of(kind, ind["meet"])
     keep = lambda rows: [n for n, _ in rows if n not in OPTIONAL or offered(n, guide)]
     common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS)]
     lived = [GOT[0], *keep(story)] if GOT[0] not in dict(story) else keep(story)
@@ -355,7 +367,7 @@ def arrange(typed: dict, names: list[str]) -> dict:
             inserted += 1
     shape = next((a["side"] for a in typed.get("axes") or [] if a["axis"] == "shape"), None)
     if shape == "story":
-        _, _, story, _ = INDUSTRY.get((typed.get("industry") or {}).get("kind")) or OTHER
+        _, _, story, _ = slots_of((typed.get("industry") or {}).get("kind"), (typed.get("industry") or {}).get("meet"))
         lived = {GOT[0], *dict(story)}
         is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
         if [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:

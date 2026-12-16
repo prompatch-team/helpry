@@ -36,7 +36,7 @@ class InnerWords(unittest.TestCase):
     def test_every_name_in_the_tables_is_sorted_into_a_list(self):
         """이름표나 블록을 새로 더하면 막을 말인지 흔한 말인지 꼭 정해야 해요. 안 정하면 여기서 실패해요."""
         table = {x for a in names.AXES.values() for k, v in a.items() for x in ([v] if k == "title" else [v[1]])} | set(inner_words.TYPE_NAMES)
-        industry = {n for _, _, story, criteria in [*promreader.INDUSTRY.values(), promreader.OTHER] for n, _ in [*story, *criteria]}
+        industry = {n for _, _, story, criteria in [*promreader.INDUSTRY.values(), promreader.OTHER, promreader.OTHER_VISIT] for n, _ in [*story, *criteria]}
         doc = conds("시장 백반 맛집")
         for read, time, cons, meet in itertools.product(("skim", "full"), ("now", "save"), (True, False), ("visit", "ship")):
             got = promreader.assemble({"kind": "음식점", "meet": meet, "claims": "none"}, {"shape": "story", "read": read, "time": time}, doc, {"first": "x"}, "", "", cons)

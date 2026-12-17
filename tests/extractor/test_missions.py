@@ -109,7 +109,7 @@ class Missions(unittest.TestCase):
         self.assertIn(ban, [c["guide_quote"]["text"] for c in got])
         self.assertEqual([c["label"].endswith("등 2가지") for c in got].count(True), 1)
         self.assertEqual(build("- 매장 소개\n- 메뉴 소개\n- 주차 소개")[0], [])                    # 칸 이름 같은 짧은 줄
-        self.assertEqual(build("- 물레로 컵을 빚는 과정을 소개해 주세요")[0], [])                # 한 줄은 AI 답 그대로예요
+        self.assertEqual([c["label"] for c in build("- 물레로 컵을 빚는 과정을 소개해 주세요")[0]], ["물레로 컵을 빚는 과정을 소개해 주세요"])      # 한 줄은 묶지 않고, AI가 빠뜨렸으면 그 줄만 항목으로 (2026-12-17)
 
 
 class MadeTitleKeywords(unittest.TestCase):

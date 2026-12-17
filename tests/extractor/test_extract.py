@@ -118,6 +118,14 @@ GUIDE = (
 )
 
 
+LEFT = "직접 확인할 가이드 항목"          # AI가 빠뜨린 요구 줄을 코드가 띄운 안내의 이름 (2026-12-17 안전망)
+
+
+def rows(doc: dict) -> list[tuple]:
+    """조건마다 (종류, 가이드 문장). 코드가 더한 것까지 모두."""
+    return [(c["type"], c["guide_quote"]["text"]) for c in doc["conditions"]]
+
+
 class Samples(unittest.TestCase):
     """LLM이 예시와 같은 내용을 냈을 때, 코드가 위치를 계산해 contracts 예시와 같은 조건 목록을 만드는지."""
 
@@ -171,7 +179,7 @@ class QuoteCheck(unittest.TestCase):
         real = said("photo_count", "사진은 12장 이상 올려 주세요.", "사진 12장", min=12)
         made_up = said("video_count", "동영상을 1개 이상 넣어 주세요.", "동영상", min=1)
         doc, dropped = ex.extract(GUIDE, llm=fake([made_up, real]))
-        self.assertEqual([c["type"] for c in checked(doc)], ["photo_count"])
+        self.assertEqual([(c["type"], c.get("source")) for c in checked(doc)], [("photo_count", None), ("judgment", "rule")])     # 4번 줄은 AI가 안 내서 코드가 항목으로 (2026-12-17)
         self.assertEqual(len(dropped), 1)
         self.assertEqual(dropped[0]["code"], ex.QUOTE_NOT_FOUND)
         self.assertEqual((dropped[0]["type"], dropped[0]["label"]), ("video_count", "동영상"))
@@ -180,14 +188,16 @@ class QuoteCheck(unittest.TestCase):
     def test_positions_are_code_points_counted_by_code(self):
         quote = "사진은 12장 이상 올려 주세요."
         doc, _ = ex.extract(GUIDE, llm=fake([said("photo_count", quote, min=12)]))
-        q = doc["conditions"][0]["guide_quote"]
+        (c,) = from_ai(doc)
+        q = c["guide_quote"]
         self.assertEqual((q["start"], q["end"]), (GUIDE.index(quote), GUIDE.index(quote) + len(quote)))
         self.assertEqual(list(GUIDE)[q["start"]:q["end"]], list(quote))   # 앞에 이모지가 있어도 1글자로 셈
 
     def test_spacing_difference_is_fixed_to_the_original_text(self):
         doc, dropped = ex.extract(GUIDE, llm=fake([said("judgment", "창가 자리 사진을 꼭 넣어 주세요.", question="창가 자리 사진이 있는가")]))
         self.assertEqual(dropped, [])
-        q = doc["conditions"][0]["guide_quote"]
+        (c,) = from_ai(doc)
+        q = c["guide_quote"]
         self.assertEqual(q["text"], "창가 자리  사진을   꼭 넣어 주세요.")
         self.assertEqual(GUIDE[q["start"]:q["end"]], q["text"])
 
@@ -224,7 +234,7 @@ class QuoteCheck(unittest.TestCase):
         ok = said("keyword_count", quote, keywords=["솔바람 찻집"], min=3)
         bad = said("keyword_count", quote, keywords=["솔바람 카페"], min=3)
         doc, dropped = ex.extract(GUIDE, llm=fake([ok, bad]))
-        self.assertEqual(len(checked(doc)), 1)
+        self.assertEqual([(c["type"], c.get("source")) for c in checked(doc)], [("keyword_count", None), ("judgment", "rule")])
         self.assertIn('"솔바람 카페"가 가이드 원문에 없어요', dropped[0]["reason"])
         self.assertEqual(dropped[0]["code"], ex.VALUE_NOT_IN_GUIDE)
 
@@ -235,7 +245,8 @@ class QuoteCheck(unittest.TestCase):
         def params(guide, kind, q, **fields):
             doc, dropped = ex.extract(guide, llm=fake([said(kind, q, **fields)]))
             self.assertEqual(dropped, [])
-            return doc["conditions"][0]["params"]
+            (c,) = from_ai(doc)
+            return c["params"]
 
         self.assertNotIn("needs_review", params(GUIDE, "photo_count", quote, min=12))
         self.assertEqual(params(GUIDE, "photo_count", quote, min=20), {"min": 20, "needs_review": True})
@@ -251,7 +262,7 @@ class QuoteCheck(unittest.TestCase):
         raw = [said("새로운종류", "사진은 12장 이상 올려 주세요."), said("length", "사진은 12장 이상 올려 주세요."),
                said("keyword_count", "사진은 12장 이상 올려 주세요."), "조건이 아님", said("photo_count", "")]
         doc, dropped = ex.extract(GUIDE, llm=fake(raw))
-        self.assertEqual((checked(doc), len(dropped)), ([], 5))
+        self.assertEqual(([(c["source"], c["guide_quote"]["text"][:2]) for c in checked(doc)], len(dropped)), ([("rule", "4.")], 5))      # AI 것은 하나도 안 남고, 4번 줄은 코드가 (2026-12-17)
         self.assertEqual([d["code"] for d in dropped], [ex.SCHEMA_INVALID] * 4 + [ex.QUOTE_NOT_FOUND])
         doc, dropped = ex.extract(GUIDE, llm=lambda g: "JSON 객체가 아님")
         self.assertEqual((doc["conditions"], dropped), ([], []))
@@ -259,7 +270,8 @@ class QuoteCheck(unittest.TestCase):
     def test_same_condition_twice_is_kept_once(self):
         c = said("photo_count", "사진은 12장 이상 올려 주세요.", min=12)
         doc, dropped = ex.extract(GUIDE, llm=fake([c, dict(c)]))
-        self.assertEqual((len(doc["conditions"]), len(dropped)), (1, 1))
+        self.assertEqual((len(from_ai(doc)), len(dropped)), (1, 1))
+        self.assertEqual([t for t, _ in rows(doc)], ["judgment", "photo_count", "judgment", "judgment"])       # AI가 안 낸 1·3·4번 줄은 코드가 하나씩
 
 
 class DecidedByCode(unittest.TestCase):
@@ -311,7 +323,7 @@ class DecidedByCode(unittest.TestCase):
         raw = [said("banned_terms", "'특효' 단어는 쓰지 말아 주세요.", terms=["특효"]),
                said("photo_count", "사진은 12장 이상 올려 주세요.", min=12)]
         doc, _ = ex.extract(GUIDE, llm=fake(raw))
-        self.assertEqual([(c["id"], c["type"]) for c in doc["conditions"]], [("c1", "photo_count"), ("c2", "banned_terms")])
+        self.assertEqual([(c["id"], c["type"]) for c in doc["conditions"]], [("c1", "judgment"), ("c2", "photo_count"), ("c3", "banned_terms"), ("c4", "judgment")])
 
     def test_length_is_suggested_only_when_the_guide_has_none(self):
         """가이드에 글자 수가 없으면 AI가 정한 길이를 조건 목록에 따로 실어요 (2026-12-13 카티 결정). 조건이 아니고, 코드는 범위만 봐요."""
@@ -362,7 +374,7 @@ class Compare(unittest.TestCase):
                      ("outside_draft", "원고 밖 (세지 않음)"), ("disclosure", "같음")):
             self.assertIn(pair, got)
         self.assertEqual(cmp.summary(rows), {"같음": 5, "값이 다름": 1, "인용 범위가 다름": 1, "놓침": 1,
-                                             "더 뽑음": 1, "원고 밖 (세지 않음)": 1})
+                                             "더 뽑음": 2, "원고 밖 (세지 않음)": 1})      # 놓친 지도 줄은 안내로 띄워서 "더 뽑음"이 하나 늘어요 (2026-12-17)
         self.assertIn("| 놓침 | map |", cmp.table(rows))
 
 
@@ -542,8 +554,9 @@ class Notices(unittest.TestCase):
         # 인용이 가이드 문장과 닮았지만 글자가 달라요 (띄어쓰기·따옴표 차이가 아님)
         changed = said("photo_count", "사진은 12장 이상 꼭 올려 주시기 바랍니다.", "사진 12장", min=12)
         doc, dropped = ex.extract(GUIDE, llm=fake([changed]))
-        self.assertEqual((checked(doc), dropped[0]["code"]), ([], ex.QUOTE_NOT_FOUND))
-        (n,) = notices(doc)
+        self.assertEqual(([c["guide_quote"]["text"][:2] for c in checked(doc)], dropped[0]["code"]), (["4."], ex.QUOTE_NOT_FOUND))      # 4번 줄은 코드가 만든 항목 (2026-12-17)
+        one, n, three = notices(doc)                       # 1·3번 줄은 AI가 안 낸 줄의 안내
+        self.assertEqual((one["guide_quote"]["text"][:2], three["guide_quote"]["text"][:2]), ("1.", "3."))
         self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "직접 확인할 가이드 항목", False))
         self.assertEqual(n["params"], {"question": "가이드의 이 부분을 다시 읽고 확인해 주세요", "unverified": True})
         self.assertEqual(n["guide_quote"]["text"], "2. 사진은 12장 이상 올려 주세요.")       # 코드가 찾은 가이드의 줄
@@ -551,7 +564,8 @@ class Notices(unittest.TestCase):
 
     def test_notice_without_a_line_when_nothing_in_the_guide_looks_like_it(self):
         doc, dropped = ex.extract(GUIDE, llm=fake([said("video_count", "동영상을 1개 이상 넣어 주세요.", "동영상", min=1)]))
-        (n,) = notices(doc)
+        n, *left = notices(doc)
+        self.assertEqual([x["guide_quote"]["text"][:2] for x in left], ["1.", "2.", "3."])      # AI가 안 낸 줄의 안내 (2026-12-17)
         self.assertEqual(n["guide_quote"], {"text": "", "start": 0, "end": 0})
         self.assertEqual(n["params"], {"question": ex.NOTICE_QUESTION_NO_LINE, "unverified": True})
 
@@ -566,7 +580,7 @@ class Notices(unittest.TestCase):
     def test_one_notice_per_line_and_a_cap(self):
         same_line = [said("length", "2. 사진은 12장 이상 올려 주세요.", f"엉뚱한 조건 {i}") for i in range(5)]
         doc, dropped = ex.extract(GUIDE, llm=fake(same_line))
-        self.assertEqual((len(dropped), len(notices(doc))), (5, 1))
+        self.assertEqual((len(dropped), [n["guide_quote"]["text"][:2] for n in notices(doc)]), (5, ["1.", "2.", "3."]))      # 2번 줄의 안내는 하나. 1·3번은 AI가 안 낸 줄 (2026-12-17)
         guide = "\n".join(f"{i}번 줄에는 조건 문장이 하나 들어 있어요 {i * 7919}" for i in range(40))
         many = [said("length", line, "숫자 없는 글자 수") for line in guide.splitlines()]
         doc, dropped = ex.extract(guide, llm=fake(many))
@@ -582,8 +596,10 @@ class Notices(unittest.TestCase):
         request = json.loads((ROOT / "packages/contracts" / "check-request.example.json").read_text(encoding="utf-8"))
         request["photo_count"] = 12
         result = engine.check(doc, request)
-        self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 1})
-        hold = next(r for r in result["results"] if r["status"] == "hold")
+        self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 4})      # AI가 안 낸 1·3·4번 줄도 늘 판단 보류예요 (2026-12-17)
+        holds = [r for r in result["results"] if r["status"] == "hold"]
+        self.assertEqual([r["label"] for r in holds], ["직접 확인할 가이드 항목 (동영상)", LEFT, LEFT, "창가 자리 사진을 꼭 넣어 주세요."])
+        hold = holds[0]
         self.assertEqual(hold["label"], "직접 확인할 가이드 항목 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
         self.assertIn("확인해 주세요", hold["note"])
         self.assertNotIn("셀 수 없는", hold["note"])
@@ -597,8 +613,10 @@ class Notices(unittest.TestCase):
             ("3) ‘특효’ 단어는 쓰지 말아 주세요.", "'특효' 단어는 쓰지 말아 주세요."),                           # 번호가 다름, 따옴표 종류
         ):
             doc, dropped = ex.extract(guide, llm=fake([said("judgment", quote, question="물음")]))
-            self.assertEqual((dropped, notices(doc)), ([], []), quote)
-            q = doc["conditions"][0]["guide_quote"]
+            (c,) = from_ai(doc)
+            q = c["guide_quote"]
+            other = ["2. '특효' 단어는 쓰지 말아 주세요."] if "3회" in want else []          # AI가 안 낸 줄만 안내로 (2026-12-17)
+            self.assertEqual((dropped, [n["guide_quote"]["text"] for n in notices(doc)]), ([], other), quote)
             self.assertEqual((q["text"], guide[q["start"]:q["end"]]), (want, want))
         # 글자가 다르면 지금처럼 버리고(안내는 남김), 키워드 같은 값은 여전히 글자 그대로 있어야 해요
         doc, dropped = ex.extract(guide, llm=fake([said("judgment", "'특효' 단어는 쓰지 마세요.", question="물음"),
@@ -632,7 +650,7 @@ class Notices(unittest.TestCase):
 
 
 RP_GUIDES = ["guide-sample-2.md"] + [f"guide-0{n}.md" for n in range(3, 8)]
-EMPTY = {"campaign_type": "모름", "conditions": []}
+EMPTY = {"campaign_type": None, "conditions": []}          # 서버가 AI 없이 고정 칸만 먼저 읽을 때 주는 값
 
 
 def rule_made(doc: dict) -> list[dict]:
@@ -727,8 +745,9 @@ class FixedFields(unittest.TestCase):
         photo = next(c for c in doc["conditions"] if c["type"] == "photo_count")
         self.assertEqual((photo["params"], photo.get("source")), ({"min": 15}, None))     # needs_review를 달지 않아요
         self.assertEqual(dropped, [])
-        self.assertEqual(len(doc["conditions"]), 9)                                       # 나머지 7개는 코드가 만들었어요
-        self.assertEqual(len(rule_made(doc)), 7)
+        self.assertEqual([n["guide_quote"]["text"][:2] for n in notices(doc)], ["1.", "2.", "3."])      # AI가 안 낸 안내 줄 셋은 "직접 확인할 가이드 항목"으로 (2026-12-17)
+        self.assertEqual(len(doc["conditions"]), 12)                                      # 나머지 10개는 코드가 만들었어요
+        self.assertEqual(len(rule_made(doc)), 10)
 
     def test_no_double_condition_when_the_ai_quotes_another_line_of_the_same_field(self):
         """AI가 안내 줄이 아니라 키워드 줄을 인용해도 같은 조건으로 봐요 (실제로 나온 경우)."""
@@ -751,11 +770,12 @@ class FixedFields(unittest.TestCase):
         disclosure = next(c for c in doc["conditions"] if c["type"] == "disclosure")
         self.assertEqual((disclosure["params"], disclosure["source"], disclosure["guide_quote"]["text"]),
                          ({"phrase": None, "position": "top"}, "rule", line))
-        self.assertEqual(notices(doc), [])
+        self.assertEqual([n["guide_quote"]["text"][:2] for n in notices(doc)], ["1.", "3.", "4."])      # 대가성 줄의 안내는 없고, AI가 안 낸 줄만 (2026-12-17)
         # 고정 칸 모양이 아닌 가이드에서도 그 줄에서 협찬 표시를 메우니(2026-12-03), 같은 줄의 안내는 띄우지 않아요 (2026-12-04 밤)
         plain = "체험단 안내\n" + line + "\n사진은 3장 이상 넣어주세요."
         doc, _ = ex.build(plain, {"campaign_type": "체험", "conditions": [said("required_phrase", line, position="top")]})
-        self.assertEqual(([c["params"] for c in doc["conditions"] if c["type"] == "disclosure"], notices(doc)), ([{"phrase": None, "position": "top"}], []))
+        self.assertEqual(([c["params"] for c in doc["conditions"] if c["type"] == "disclosure"], [n["guide_quote"]["text"] for n in notices(doc)]),
+                         ([{"phrase": None, "position": "top"}], ["사진은 3장 이상 넣어주세요."]))          # AI가 안 낸 사진 줄만 (2026-12-17)
 
     def test_link_with_address_and_mission_link_are_still_one(self):
         """AI가 주소 있는 링크만 냈어도, 코드가 읽은 "링크 삽입"과 하나로 합쳐져요."""
@@ -781,7 +801,8 @@ class FixedFields(unittest.TestCase):
         near = said("required_phrase", "공정위 대가성 문구는 반드시 리뷰 맨 아래에 기재해주세요.", "지어낸 문장")
         doc, dropped = ex.build(guide, {"campaign_type": "기자단", "conditions": [near]})
         self.assertEqual([d["code"] for d in dropped], [ex.QUOTE_NOT_FOUND])
-        self.assertEqual([n["guide_quote"]["text"] for n in notices(doc)], ["공정위 대가성 문구는 반드시 리뷰 상단에 기재해주세요."])
+        self.assertEqual([n["guide_quote"]["text"] for n in notices(doc) if "공정위" in n["guide_quote"]["text"]], ["공정위 대가성 문구는 반드시 리뷰 상단에 기재해주세요."])
+        self.assertEqual([n["guide_quote"]["text"][:2] for n in notices(doc)], ["공정", "1.", "3.", "4."])     # 나머지는 AI가 안 낸 줄 (2026-12-17)
 
     def test_contract_example_4_is_what_the_code_builds(self):
         """예시 4: 고정 칸 8개는 코드가 만들고(source: rule), 확인하지 못한 조건 하나는 안내로 남아요."""
@@ -803,7 +824,8 @@ class FixedFields(unittest.TestCase):
             said("banned_terms", "1. 질병 이름은 직접 언급하지 말아주세요.", terms=["지어낸 금지어"]),
             said("length", "가이드에 없는 지어낸 문장", min=500)]})
         # 낱말 없는 금지 줄은 코드가 만든 글 내용 항목, 줄을 못 찾은 조건은 안내예요 (2026-12-11)
-        self.assertEqual((len(rule_made(doc)), len(notices(doc))), (9, 1))
+        # AI가 안 낸 줄: 해시태그는 코드가 만든 항목, 2·3번은 안내예요 (2026-12-17)
+        self.assertEqual((len(rule_made(doc)), [n["guide_quote"]["text"][:2] for n in notices(doc)]), (12, ["", "2.", "3."]))
         jsonschema.validate(doc, schema)
 
 
@@ -1143,7 +1165,9 @@ class FormDetection(unittest.TestCase):
 
     def test_general_form_turns_off_fixed_fields(self):
         doc = ex.build(REVU, {"campaign_type": "체험", "conditions": []}, form=ex.GENERAL)[0]
-        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")])     # 고정 칸은 안 읽고, 글자 수 줄만 메워요
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")] + [("judgment", "rule")] * 3)     # 고정 칸은 안 읽고, 글자 수 줄만 메워요
+        self.assertEqual([n["guide_quote"]["text"] for n in notices(doc)],      # AI가 안 낸 요구 줄은 안내로 (2026-12-17)
+                         ["- 위 키워드를 글 제목에 넣어 주세요.", "- 위 키워드 중 1개 이상을 선택하여 총 5회 이상 써 주세요.", "- 위 링크를 글에 넣어 주세요."])
         self.assertEqual(ex.masked(REVU, ex.GENERAL), REVU)
 
 
@@ -1248,14 +1272,15 @@ class SameLineJudgment(unittest.TestCase):
 
     def test_without_a_countable_condition_on_the_line_nothing_is_dropped(self):
         doc, dropped = self.build(said("judgment", "사진은 15장 이상 올려 주세요", "사진을 성의 있게", question="성의 있게 올렸는가"))
-        self.assertEqual(len(doc["conditions"]), 1)
+        self.assertEqual([(c["label"], c.get("source")) for c in doc["conditions"]], [("사진을 성의 있게", None), ("매장 분위기를 솔직하게 적어 주세요.", "rule")])
         self.assertEqual(dropped, [])
 
     def test_switch_off_keeps_everything(self):
         with mock.patch.object(ex, "DROP_SAME_LINE_JUDGMENT", False):
             doc, _ = self.build(said("photo_count", "사진은 15장 이상 올려 주세요", "사진 15장", min=15),
                                 said("judgment", "사진은 15장 이상 올려 주세요", "사진을 성의 있게", question="성의 있게 올렸는가"))
-        self.assertEqual(len(doc["conditions"]), 2)
+        self.assertEqual([(c["label"], c.get("source")) for c in doc["conditions"]],
+                         [("사진 15장", None), ("사진을 성의 있게", None), ("매장 분위기를 솔직하게 적어 주세요.", "rule")])
 
 
 class NoiseRules(unittest.TestCase):
@@ -1290,14 +1315,14 @@ class NoiseRules(unittest.TestCase):
         self.assertEqual([(c["type"], c["label"]) for c in from_ai(doc)], [("judgment", "기한"), ("judgment", "협찬 문구")])
         self.assertEqual(dropped, [])
         self.assertTrue(all(ex.is_penalty(c) for c in from_ai(doc)))
-        self.assertEqual(judge.qualitative(doc), [])
+        self.assertEqual([c["label"] for c in judge.qualitative(doc)], ["가게 분위기를 솔직하게 적어 주세요."])      # AI가 안 낸 줄을 코드가 만든 항목뿐 (2026-12-17)
 
     def test_r4_pet_is_not_a_penalty(self):
         from packages.extractor import judge
         doc, dropped = self.build(self.GUIDE, self.judgment("반려동물과 함께 찍은 사진을 한 장 넣어 주세요", "반려동물 사진"))
         self.assertEqual(([c["label"] for c in from_ai(doc)], dropped), (["반려동물 사진"], []))
-        self.assertFalse(ex.is_penalty(doc["conditions"][0]))
-        self.assertEqual([c["label"] for c in judge.qualitative(doc)], ["반려동물 사진"])       # AI에 물어요
+        self.assertFalse(ex.is_penalty(from_ai(doc)[0]))
+        self.assertEqual([c["label"] for c in judge.qualitative(doc)], ["가게 분위기를 솔직하게 적어 주세요.", "반려동물 사진"])       # AI에 물어요
 
     def test_r3_same_quote_with_different_content_keeps_both(self):
         quote = "매장 외관 사진을 넣고, 직원이 친절했는지도 적어 주세요"
@@ -1326,8 +1351,7 @@ class NoiseRules(unittest.TestCase):
     def test_rules_leave_code_notices_alone(self):
         """R7·R4·R3은 AI가 낸 조건에만 써요. 인용을 못 찾은 조건의 "직접 다시 봐 주세요" 안내(인용 0글자)는 남아요."""
         doc, dropped = self.build(self.GUIDE, said("judgment", "가이드에 없는 문장", "없는 문장", question="물음"))
-        self.assertEqual(len(notices(doc)), 1)
-        self.assertEqual(notices(doc)[0]["guide_quote"]["text"], "")
+        self.assertEqual([n["guide_quote"]["text"][:8] for n in notices(doc)], ["", "사진은 15장 ", "반려동물과 함께", "매장 외관 사진"])      # 뒤의 셋은 AI가 안 낸 줄 (2026-12-17)
         self.assertEqual([d["code"] for d in dropped], [ex.QUOTE_NOT_FOUND])
 
     def test_r8b_gangnam_guideline_judgments_become_outside_draft(self):

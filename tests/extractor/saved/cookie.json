@@ -1,0 +1,829 @@
+{
+ "guide": "달보드레 쿠키 상자 체험단\n※ 새 매장을 알리려고 여는 체험입니다.\n\n키워드\n제목 키워드: 달보드레 쿠키, 답례 쿠키, 수제 쿠키 상자\n- 키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.\n\n[필수 컷]\n- 쿠키 상자 및 포장 끈\n- 쿠키 전체 및 속 단면 컷\n- 배송 상자 촬영 금지\n\n[내용]\n1. 봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음\n2. 전화 한 통으로 선물 주문이 된다는 점 강조\n3. 손잡이 가방이 같이 와서 따로 싸지 않고 건네기 좋은 구성\n4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)\n5. 버터 향이 진하고 많이 달지 않은 맛이 특징\n\n- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.\n- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.\n- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.\n- 꼼꼼하고 성실한 후기 부탁해요.\n",
+ "key": {
+  "must": [
+   {
+    "id": "m1",
+    "kind": "제목키워드",
+    "lines": [
+     5,
+     6
+    ],
+    "keywords": [
+     "달보드레 쿠키",
+     "답례 쿠키",
+     "수제 쿠키 상자"
+    ]
+   },
+   {
+    "id": "m2",
+    "kind": "본문키워드",
+    "lines": [
+     5,
+     6
+    ],
+    "min": 4
+   },
+   {
+    "id": "m3",
+    "kind": "제목이름",
+    "lines": [
+     6
+    ]
+   },
+   {
+    "id": "m4",
+    "kind": "사진",
+    "lines": [
+     9
+    ],
+    "thing": "쿠키 상자"
+   },
+   {
+    "id": "m5",
+    "kind": "사진",
+    "lines": [
+     9
+    ],
+    "thing": "끈"
+   },
+   {
+    "id": "m6",
+    "kind": "사진",
+    "lines": [
+     10
+    ],
+    "thing": "전체"
+   },
+   {
+    "id": "m7",
+    "kind": "사진",
+    "lines": [
+     10
+    ],
+    "thing": "단면"
+   },
+   {
+    "id": "m8",
+    "kind": "사진금지",
+    "lines": [
+     11
+    ]
+   },
+   {
+    "id": "m9",
+    "kind": "묶음",
+    "lines": [
+     14,
+     15,
+     16,
+     18
+    ],
+    "heads": [
+     13
+    ]
+   },
+   {
+    "id": "m10",
+    "kind": "사진",
+    "lines": [
+     17
+    ]
+   },
+   {
+    "id": "m11",
+    "kind": "사진수",
+    "lines": [
+     20
+    ],
+    "min": 12
+   },
+   {
+    "id": "m12",
+    "kind": "동영상",
+    "lines": [
+     20
+    ]
+   },
+   {
+    "id": "m13",
+    "kind": "사진금지",
+    "lines": [
+     21
+    ]
+   },
+   {
+    "id": "m14",
+    "kind": "금지",
+    "lines": [
+     22
+    ]
+   }
+  ],
+  "no": [
+   {
+    "line": 23,
+    "why": "기준 없는 당부"
+   }
+  ],
+  "amb": [],
+  "out": [
+   {
+    "line": 2,
+    "why": "안내"
+   }
+  ]
+ },
+ "answers": [
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 중 1개 포함",
+     "quote": "키워드 중 1개를 선택하여",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드 4번 이상",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "min": 4,
+     "pick": "any",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 상자 및 포장 끈 사진",
+     "quote": "- 쿠키 상자 및 포장 끈",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 상자 및 포장 끈"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 전체 및 속 단면 사진",
+     "quote": "- 쿠키 전체 및 속 단면 컷",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 전체 및 속 단면"
+    },
+    {
+     "type": "judgment",
+     "label": "배송 상자 사진 금지",
+     "quote": "- 배송 상자 촬영 금지",
+     "count_spaces": "unspecified",
+     "question": "배송 상자를 촬영하지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 첨부",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "주문 화면 캡처 사진 첨부",
+     "quote": "4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)",
+     "count_spaces": "unspecified",
+     "question": "주문 화면 캡처 사진이 첨부되었는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "다른 손님 얼굴이 나오지 않게 촬영",
+     "quote": "- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "사진에 다른 손님 얼굴이 나오지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "경쟁 가게와 비교 금지",
+     "quote": "- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "count_spaces": "unspecified",
+     "question": "경쟁 가게와 비교하는 내용이 없는가?"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 1개",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드 4번 이상",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "min": 4,
+     "pick": "any",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 상자 및 포장 끈 사진",
+     "quote": "- 쿠키 상자 및 포장 끈",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 상자 및 포장 끈",
+     "about": "photo"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 전체 및 속 단면 사진",
+     "quote": "- 쿠키 전체 및 속 단면 컷",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 전체 및 속 단면",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "배송 상자 사진 금지",
+     "quote": "- 배송 상자 촬영 금지",
+     "count_spaces": "unspecified",
+     "question": "배송 상자를 촬영하지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "봄 꽃잎 쿠키 여섯 가지 묶음 소개",
+     "quote": "1. 봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음",
+     "count_spaces": "unspecified",
+     "question": "봄 꽃잎 모양 쿠키 여섯 가지 묶음을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "전화 주문 강조",
+     "quote": "2. 전화 한 통으로 선물 주문이 된다는 점 강조",
+     "count_spaces": "unspecified",
+     "question": "전화 한 통으로 선물 주문이 된다는 점을 강조했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손잡이 가방 구성 설명",
+     "quote": "3. 손잡이 가방이 같이 와서 따로 싸지 않고 건네기 좋은 구성",
+     "count_spaces": "unspecified",
+     "question": "손잡이 가방이 함께 와서 건네기 좋은 구성이라는 점을 언급했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "주문 화면 캡처 사진 첨부",
+     "quote": "4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "주문 화면 캡처",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "버터 향과 덜 단 맛 설명",
+     "quote": "5. 버터 향이 진하고 많이 달지 않은 맛이 특징",
+     "count_spaces": "unspecified",
+     "question": "버터 향이 진하고 많이 달지 않은 맛이라는 점을 언급했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 첨부",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "다른 손님 얼굴 나오지 않게 촬영",
+     "quote": "- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "사진에 다른 손님 얼굴이 나오지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "경쟁 가게 비교 금지",
+     "quote": "- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "count_spaces": "unspecified",
+     "question": "경쟁 가게와 비교하는 내용이 없는가?"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 1개 이상",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드 4번 이상",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "min": 4,
+     "pick": "any",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "쿠키 상자 및 포장 끈 사진",
+     "quote": "- 쿠키 상자 및 포장 끈",
+     "count_spaces": "unspecified",
+     "question": "쿠키 상자 및 포장 끈이 찍힌 사진이 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "쿠키 전체 및 속 단면 사진",
+     "quote": "- 쿠키 전체 및 속 단면 컷",
+     "count_spaces": "unspecified",
+     "question": "쿠키 전체 및 속 단면이 찍힌 사진이 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "banned_terms",
+     "label": "배송 상자 사진 금지",
+     "quote": "- 배송 상자 촬영 금지",
+     "terms": [
+      "배송 상자"
+     ],
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 1개 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "다른 손님 얼굴이 나오지 않게 촬영",
+     "quote": "- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "다른 손님 얼굴이 사진에 나오지 않는가?",
+     "about": "photo"
+    },
+    {
+     "type": "banned_terms",
+     "label": "경쟁 가게 비교 금지",
+     "quote": "- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "꼼꼼하고 성실한 후기",
+     "quote": "- 꼼꼼하고 성실한 후기 부탁해요.",
+     "count_spaces": "unspecified",
+     "question": "후기가 꼼꼼하고 성실하게 작성되었는가?"
+    }
+   ],
+   "suggested_chars": 0
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 중 1개 포함",
+     "quote": "제목 키워드: 달보드레 쿠키, 답례 쿠키, 수제 쿠키 상자",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드 4번 이상",
+     "quote": "- 키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "min": 4,
+     "pick": "any",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 상자 및 포장 끈 사진",
+     "quote": "- 쿠키 상자 및 포장 끈",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 상자 및 포장 끈"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 전체 및 속 단면 사진",
+     "quote": "- 쿠키 전체 및 속 단면 컷",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 전체 및 속 단면"
+    },
+    {
+     "type": "judgment",
+     "label": "배송 상자 사진 금지",
+     "quote": "- 배송 상자 촬영 금지",
+     "count_spaces": "unspecified",
+     "question": "배송 상자를 촬영하지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "봄 꽃잎 모양 쿠키 여섯 가지 묶음 소개",
+     "quote": "1. 봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음",
+     "count_spaces": "unspecified",
+     "question": "봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음을 언급했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "전화 한 통 선물 주문 강조",
+     "quote": "2. 전화 한 통으로 선물 주문이 된다는 점 강조",
+     "count_spaces": "unspecified",
+     "question": "전화 한 통으로 선물 주문이 된다는 점을 강조했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손잡이 가방 포함 구성 언급",
+     "quote": "3. 손잡이 가방이 같이 와서 따로 싸지 않고 건네기 좋은 구성",
+     "count_spaces": "unspecified",
+     "question": "손잡이 가방이 함께 와서 따로 싸지 않고 건네기 좋은 구성이라고 언급했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "주문 화면 캡처 사진 첨부",
+     "quote": "4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "주문 화면 캡처"
+    },
+    {
+     "type": "judgment",
+     "label": "버터 향과 덜 단 맛 특징 언급",
+     "quote": "5. 버터 향이 진하고 많이 달지 않은 맛이 특징",
+     "count_spaces": "unspecified",
+     "question": "버터 향이 진하고 많이 달지 않은 맛이 특징이라고 언급했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 첨부",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "다른 손님 얼굴 노출 금지",
+     "quote": "- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "사진에 다른 손님 얼굴이 나오지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "경쟁 가게 비교 금지",
+     "quote": "- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "count_spaces": "unspecified",
+     "question": "경쟁 가게와 비교하는 내용이 없는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "꼼꼼하고 성실한 후기 작성",
+     "quote": "- 꼼꼼하고 성실한 후기 부탁해요.",
+     "count_spaces": "unspecified",
+     "question": "꼼꼼하고 성실한 후기로 작성했는가?"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 1개 이상",
+     "quote": "제목 키워드: 달보드레 쿠키, 답례 쿠키, 수제 쿠키 상자",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드와 가게 이름을 각 4번 이상",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "min": 4,
+     "pick": "each",
+     "scope": "title_and_body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 상자 및 포장 끈 사진 포함",
+     "quote": "- 쿠키 상자 및 포장 끈",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 상자 및 포장 끈",
+     "about": "photo"
+    },
+    {
+     "type": "photo_count",
+     "label": "쿠키 전체 및 속 단면 사진 포함",
+     "quote": "- 쿠키 전체 및 속 단면 컷",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "쿠키 전체 및 속 단면",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "배송 상자 사진 촬영 금지",
+     "quote": "- 배송 상자 촬영 금지",
+     "count_spaces": "unspecified",
+     "question": "배송 상자를 촬영하지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "봄 신상 꽃잎 쿠키 여섯 가지 묶음 소개",
+     "quote": "1. 봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음",
+     "count_spaces": "unspecified",
+     "question": "봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "전화 한 통으로 선물 주문 가능함을 강조",
+     "quote": "2. 전화 한 통으로 선물 주문이 된다는 점 강조",
+     "count_spaces": "unspecified",
+     "question": "전화 한 통으로 선물 주문이 된다는 점을 강조했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손잡이 가방 동봉 구성 소개",
+     "quote": "3. 손잡이 가방이 같이 와서 따로 싸지 않고 건네기 좋은 구성",
+     "count_spaces": "unspecified",
+     "question": "손잡이 가방이 함께 와서 건네기 좋은 구성임을 소개했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "주문 화면 캡처 사진 첨부",
+     "quote": "4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "주문 화면 캡처",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "버터 향과 덜 단 맛을 특징으로 소개",
+     "quote": "5. 버터 향이 진하고 많이 달지 않은 맛이 특징",
+     "count_spaces": "unspecified",
+     "question": "버터 향이 진하고 많이 달지 않은 맛이 특징이라고 소개했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 첨부",
+     "quote": "- 사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "사진에 다른 손님 얼굴이 나오지 않게 촬영",
+     "quote": "- 다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "사진에 다른 손님의 얼굴이 나오지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "경쟁 가게와 비교하지 않기",
+     "quote": "- 경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "count_spaces": "unspecified",
+     "question": "경쟁 가게와 비교하는 내용을 쓰지 않았는가?"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 1개 이상",
+     "quote": "제목 키워드: 달보드레 쿠키, 답례 쿠키, 수제 쿠키 상자",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 키워드와 가게 이름을 각각 4번씩",
+     "quote": "키워드와 가게 이름을 제목과 본문에 4번씩 넣어 주세요.",
+     "keywords": [
+      "달보드레 쿠키",
+      "답례 쿠키",
+      "수제 쿠키 상자",
+      "달보드레"
+     ],
+     "min": 4,
+     "pick": "each",
+     "scope": "title_and_body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "쿠키 상자 및 포장 끈 사진",
+     "quote": "쿠키 상자 및 포장 끈",
+     "count_spaces": "unspecified",
+     "question": "쿠키 상자 및 포장 끈 사진이 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "쿠키 전체 및 속 단면 사진",
+     "quote": "쿠키 전체 및 속 단면 컷",
+     "count_spaces": "unspecified",
+     "question": "쿠키 전체 및 속 단면 사진이 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "배송 상자 사진 금지",
+     "quote": "배송 상자 촬영 금지",
+     "count_spaces": "unspecified",
+     "question": "배송 상자 사진이 없는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "봄 꽃잎 모양 쿠키 여섯 가지 묶음 소개",
+     "quote": "1. 봄에 새로 나온 꽃잎 모양 쿠키 여섯 가지 묶음",
+     "count_spaces": "unspecified",
+     "question": "봄 꽃잎 모양 쿠키 여섯 가지 묶음을 글에 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "전화 한 통 선물 주문 강조",
+     "quote": "2. 전화 한 통으로 선물 주문이 된다는 점 강조",
+     "count_spaces": "unspecified",
+     "question": "전화 한 통으로 선물 주문이 된다는 점을 글에서 강조했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손잡이 가방 구성 소개",
+     "quote": "3. 손잡이 가방이 같이 와서 따로 싸지 않고 건네기 좋은 구성",
+     "count_spaces": "unspecified",
+     "question": "손잡이 가방이 함께 오는 구성을 글에서 다루었는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "주문 화면 캡처 사진 첨부",
+     "quote": "4. 주문 화면 캡처 사진을 꼭 첨부(링크는 선택)",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "주문 화면 캡처"
+    },
+    {
+     "type": "judgment",
+     "label": "버터 향과 담백한 맛 특징 소개",
+     "quote": "5. 버터 향이 진하고 많이 달지 않은 맛이 특징",
+     "count_spaces": "unspecified",
+     "question": "버터 향이 진하고 많이 달지 않은 맛을 글에서 설명했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "사진 12장 이상",
+     "quote": "사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 12,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "video_count",
+     "label": "움짤 또는 동영상 첨부",
+     "quote": "사진은 12장 이상 넣고, 움짤 또는 동영상도 첨부해 주세요.",
+     "min": 1,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "다른 손님 얼굴 나오지 않게 촬영",
+     "quote": "다른 손님 얼굴이 사진에 나오지 않게 찍어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "사진에 다른 손님 얼굴이 나오지 않는가?",
+     "about": "photo"
+    },
+    {
+     "type": "banned_terms",
+     "label": "경쟁 가게 비교 금지",
+     "quote": "경쟁 가게와 비교하는 내용은 쓰지 말아 주세요.",
+     "scope": "body",
+     "count_spaces": "unspecified",
+     "category": "경쟁 가게 비교"
+    }
+   ],
+   "suggested_chars": 1500
+  }
+ ]
+}

@@ -64,10 +64,11 @@ SAME_PARAMS = "SAME_PARAMS"                    # R9: 종류와 기준이 똑같�
 SAME_QUOTE_JUDGMENT = "SAME_QUOTE_JUDGMENT"    # R3: 같은 가이드 문장에서 이름과 물음까지 같은 셀 수 없는 조건의 두 번째부터
 NO_TITLE_ASK = "NO_TITLE_ASK"                  # 가이드에 키워드 칸도 제목에 넣으라는 말도 없는데 AI가 낸 제목 키워드 (글 제목 예시에서 골라낸 것)
 FEATURE_LINE = "FEATURE_LINE"                  # 제품 특징·장점 칸의 장점만 적힌 줄
+OPTIONAL_LINE = "OPTIONAL_LINE"                # 하지 않아도 된다는 줄, 기준 없는 당부, 안내 주소 줄
 SAME_BLOCK_MISSION = "SAME_BLOCK_MISSION"      # 한 칸의 글쓰기 미션 줄들은 조건 하나로 묶어요 (둘째부터)
 DROP_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED, MISSION_KEYWORD_LINE,
               DUP_EXACT_PHRASE, DUPLICATE, FIXED_FIELD, SAME_LINE_COUNTABLE, SHORT_QUOTE, SAME_PARAMS, SAME_QUOTE_JUDGMENT,
-              NO_TITLE_ASK, SAME_BLOCK_MISSION, FEATURE_LINE)
+              NO_TITLE_ASK, SAME_BLOCK_MISSION, FEATURE_LINE, OPTIONAL_LINE)
 # 셀 수 있는 조건과 같은 가이드 줄에서 나온 AI의 셀 수 없는 조건(judgment)은 버려요 (2026-11-28, 저장된 응답 48개로 잼: docs/metrics.md)
 DROP_SAME_LINE_JUDGMENT = True
 
@@ -374,7 +375,7 @@ def apply_photo_subject(kept: list[dict]) -> None:
 GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
 # "동영상 또는 움짤 1개 이상": 둘 중 하나면 돼요. 동영상 수 + 움짤 수로 봐요 (#124). "동영상, 움짤 각 1개"처럼 쉼표로 이은 말은 둘 다라서 넣지 않아요
 GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/|or)\s*(?:움짤|gif|움직이는\s*(?:사진|이미지))"
-                          r"|(?:움짤|gif)(?:\s*\([^)\n]{0,10}\))?\s*(?:또는|혹은|이나|/)\s*(?:동)?영상", re.I)
+                          r"|(?:움짤|gif)(?:\s*\([^)\n]{0,10}\))?\s*(?:또는|혹은|이나|/|or)\s*(?:동)?영상", re.I)
 # 해시태그 개수: "해시태그 5개 이상", "태그는 최소 5개", "5개 이상의 해시태그" (#83). 이하·최대·범위는 읽지 않아요
 # ponytail: 이 세 모양만 봐요. "다섯 개"나 "5~10개"는 지금처럼 판단 보류예요
 TAG_COUNT = (re.compile(r"태그[^\d\n.,#]{0,10}?(?:최소\s*)?(?P<n>\d+)\s*개\s*이상"),
@@ -409,7 +410,7 @@ def make_condition(guide: str, rc: dict) -> dict:
     if kind == "judgment" and rc.get("about") == "photo" and PHOTO_WORD.search(quote):
         params["about"] = "photo"
     # "동영상 또는 움짤 1개 이상 포함해 주세요"의 포함은 넣으라는 말이에요. 숫자 앞의 포함("움짤 포함 10장")만 사진 수로 봐요
-    either = GIF_OR_VIDEO.search(quote) and not re.search(r"포함[^\d\n]{0,10}\d", quote)
+    either = GIF_OR_VIDEO.search(quote) and not re.search(r"포함[^\d\n]{0,10}\d", quote) and not (kind == "photo_count" and (params.get("min") or 1) > 1 and re.search(r"사진[^\n]{0,12}\d+\s*장", quote))
     if kind in ("photo_count", "video_count") and (either or GIF_COUNT.search(quote) and "포함" not in quote):
         # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 점검 요청의 움짤 수(gif_count)로 봐요
         kind, params = "photo_count", {"min": params.get("min", 1), "gif": True, **({"include_video": True} if either else {})}
@@ -626,11 +627,14 @@ def ai_ban(guide: str, conds: list[dict] | tuple = ()) -> dict:
 CONDITIONAL = re.compile(r"(할|하실|하는|쓸|쓰실|적을|넣을)\s*경우|(언급|표기|작성|사용|기재)\s*시(?=에|엔|는|,|\s|$)|(쓸|쓰실|적을|적으실|넣을|[가-힣]+할|[가-힣]+하실)\s*때")
 
 
+VAGUE_ASK = re.compile(r"정성|성의|성실|다양|예쁘|예쁜|이쁘|자세|많이|넉넉|풍부|충분|퀄리티|고화질|선명|꼼꼼")
+
+
 def drop_same_line_judgments(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     """셀 수 있는 조건이 이미 나온 가이드 줄에서 AI가 덧붙인 셀 수 없는 조건(judgment)을 버려요.
     예: "사진 15장 이상" 줄에서 사진 수 조건과 함께 "사진을 성의 있게"를 또 뽑은 것. 코드가 읽은 조건(source: rule)과
     확인하지 못한 조건 안내(unverified)는 건드리지 않아요. 버린 것은 버린 목록에 남아 화면 안내로 보여요.
-    ponytail: 줄 단위로만 봐요. 한 줄에 셀 수 있는 요구와 셀 수 없는 요구가 둘 다 진짜인 가이드면 셀 수 없는 쪽을 잃어요."""
+    2026-12-17: 이름이 기준 없는 당부("정성껏", "다양하게")일 때만 버려요. 전에는 모두 버려서, 한 줄에 요구가 여럿인 가이드의 진짜 조건을 잃었어요."""
     lines = [(s, e) for s, e, _ in _guide_lines(guide)]
 
     def on(c: dict) -> set[int]:
@@ -639,7 +643,7 @@ def drop_same_line_judgments(guide: str, kept: list[dict], dropped: list[dict]) 
 
     countable = set().union(*[on(c) for c in kept if c["countable"]] or [set()])
     for c in [c for c in kept if c["type"] == "judgment" and c.get("source") != "rule"
-              and not c["params"].get("unverified") and on(c) & countable]:
+              and not c["params"].get("unverified") and (VAGUE_ASK.search(c["label"]) or "연락처" in c["label"]) and on(c) & countable]:      # 연락처는 add_contact가 하나로 만들어요
         kept.remove(c)
         if len(dropped) < MAX_DROPPED:                    # 버린 목록의 상한은 build()와 같아요
             dropped.append({"code": SAME_LINE_COUNTABLE, "reason": "같은 가이드 줄에서 셀 수 있는 조건이 이미 나왔어요",
@@ -1031,6 +1035,8 @@ def _revu(guide: str, lines: list) -> list:
             last = lines[min(i + REVU_EXTRA_LINES - (1 if same_line else 0), len(lines) - 1)]
             found.append(({"type": "outside_draft", "label": "추가 안내 사항",      # 생성형 AI 금지는 이름에 넣지 않아요: 칸에 그 문장이 없는 가이드도 있어요 (ai_ban이 문장으로 판단)
                            "what": "추가 안내사항"}, lines[i], (start, last[1])))
+            # 접은 칸은 AI에 가려서 보내요. 그 안의 "…단독 촬영 필수" 줄은 사진 조건이라 코드가 읽어요 (2026-12-17)
+            found += [(shot_item(ln[2]), ln, ln[:2]) for ln in lines[i + 1:] if ln[0] <= last[0] and photo_ask(ln[2])]
     return found
 
 
@@ -1089,12 +1095,13 @@ def _gangnam(guide: str, lines: list) -> list:
 # 칸 이름이 한 줄에 혼자 오고 아래에 값이 와요. "키워드 정보"는 한 줄에 키워드 하나(띄어쓰기 없음, 횟수 말은 없음),
 # "체험단 미션 (블로그)"는 "- 15장 이상", "- 1,000자", "- 지도 첨부", "- 동영상 or GIF", "- 공정위 표기" 같은 짧은 줄이에요.
 # 그 밖의 자유 글(★…★ 줄, 번호 소제목)은 AI가 봐요
-RN_HEADS = ("체험단 일정", "제공서비스/물품", "방문 주소", "방문 및 예약 안내", "기자단 안내", "키워드 정보", "체험단 미션 (블로그)",
-            "공정위 문구(배너)")
+RN_HEADS = ("체험단 일정", "제공서비스/물품", "방문 주소", "방문 및 예약 안내", "기자단 안내", "키워드 정보", "체험단 미션 (블로그)", "체험단 미션",
+            "공정위 문구(배너)", "플레이스 URL", "복사")        # "복사"는 키워드 목록 끝의 단추 글자예요 (2026-12-17)
 # 키워드 한 줄: 쉼표로 나눈 낱말들. 키워드 안 띄어쓰기는 그대로예요 (2026-12-11 품질 7회차: 띄어 쓴 키워드에서 멈춰서 AI만 믿었어요)
 RN_KEYWORD = re.compile(r"[^\s,:][^,:]{0,28}[^\s,:.]")
 RN_SENTENCE = re.compile(r"(?:요|다|니다)\s*[.!]?$|https?://")
 RN_KEYWORD_LINES = 10
+RN_OTHER_LINES = 5
 RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어요 ("- 키워드"는 위 키워드 칸을 쓰라는 말이라 따로 만들지 않아요)
     (re.compile(r"(?P<n>\d[\d,]*)\s*자(?:\s*이상)?"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
@@ -1102,7 +1109,7 @@ RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어�
     (re.compile(r"지도\s*(?:첨부|삽입)?"), lambda m: {"type": "map", "label": "지도 넣기"}),
     (re.compile(r"동영상\s*(?:or|또는|/)\s*gif", re.I), lambda m: {"type": "video_count", "label": "동영상이나 움짤 1개 이상", "min": 1}),
     (re.compile(r"동영상\s*(?:첨부)?"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
-    (re.compile(r"공정위\s*(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "협찬 문구", "position": ""}),
+    (re.compile(r"공정위\s*(?:문구\s*)?(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "협찬 문구", "position": ""}),
     (re.compile(r"링크\s*(?:첨부|삽입)?"), lambda m: {"type": "link", "label": "링크 넣기", "min": 1}),
 )
 
@@ -1119,18 +1126,28 @@ def _reviewnote(guide: str, lines: list) -> list:
             rows = []
             for line in lines[i + 1:i + 1 + RN_KEYWORD_LINES]:
                 items = [w.strip() for w in line[2].split(",")]
-                if _key(line[2]) in RN_HEADS or not all(RN_KEYWORD.fullmatch(w) and not RN_SENTENCE.search(w) and w.count(" ") <= 3 for w in items):
+                if _key(line[2]) in RN_HEADS or mission_name(line[2]) or not all(RN_KEYWORD.fullmatch(w) and not RN_SENTENCE.search(w) and w.count(" ") <= 3 for w in items):
                     break
                 rows.append(line)
             if rows:
                 words = list(dict.fromkeys(" ".join(w.split()) for r in rows for w in r[2].split(",")))
                 found.append(({"type": "keyword_count", "label": "본문에 키워드 1개 이상", "keywords": words,
                                "min": 1, "pick": "any", "scope": "body"}, rows[0], (start, rows[-1][1])))
-        elif key.replace(" ", "") == "체험단미션(블로그)":
+        elif key.replace(" ", "") in ("체험단미션(블로그)", "체험단미션"):
+            # 미션 줄은 "- 15장 이상"이거나 글머리 없이 "15장 이상"만 와요. 글머리 없는 꼴은 미션 이름이 아닌 줄에서 끝나요 (방문 리뷰의 "1장 이상"은 블로그 조건이 아니에요)
             for line in lines[i + 1:i + 1 + RP_MISSION_LINES]:
-                if not line[2].startswith("-"):
-                    break
                 item = line[2].lstrip("-").strip()
+                if line[2] == item and OTHER_REVIEW.fullmatch(item):
+                    # 같은 칸에 이어지는 다른 리뷰의 미션("방문 리뷰" 아래의 장수·글자 수)은 블로그 글 밖이에요
+                    last = line
+                    for nxt in lines[lines.index(line) + 1:][:RN_OTHER_LINES]:
+                        if len(nxt[2]) > 10 or nxt[2].startswith("-"):
+                            break
+                        last = nxt
+                    found.append(({"type": "outside_draft", "label": item, "what": item}, line, (line[0], last[1])))
+                    break
+                if line[2] == item and item != "블로그" and not mission_name(item):
+                    break
                 hit = next(((make, m) for pattern, make in RN_MISSIONS if (m := pattern.fullmatch(item))), None)
                 if hit:
                     found.append((hit[0](hit[1]), line, line[:2]))
@@ -1192,7 +1209,19 @@ NO_CONS_LABEL = "부정적인 내용 쓰지 않기"
 MAP_BOTTOM = re.compile(r"하단|맨\s*아래|맨\s*끝|글\s*끝|아래쪽|마지막")
 
 
+MAP_WORD = re.compile(r"지도|플레이스|장소\s*(?:첨부|삽입|태그)|위치\s*(?:첨부|삽입|태그|표시)|map", re.I)
+MAP_ONLY_NOT = re.compile(r"연락처|전화|찾아오|가는\s*길|영업|주차|리뷰에|제목")
+
+
 def tidy_maps(kept: list[dict]) -> None:
+    for c in kept:
+        q = c["guide_quote"]["text"]
+        if c["type"] == "map" and c.get("source") != "rule" and not MAP_WORD.search(q) and re.search(r"소개|설명|안내|적어|언급", q):
+            # "공방 위치랑 전화번호 알려 주기"는 지도를 붙이라는 말이 아니라 글로 적으라는 말이에요
+            c.update(type="judgment", countable=False, params={"question": f"글에 이 내용을 적었는가: {_bare(q)}"[:MAX_NOTE]})
+        elif (c["type"] in ("required_phrase", "judgment") and c.get("source") != "rule" and "지도" in q and re.search(r"기재|첨부|삽입|넣어|필수", q)
+              and not MAP_ONLY_NOT.search(q) and "지도" in c["label"] and not CONTACT_NOT.search(q)):
+            c.update(type="map", countable=True, params={"position": None})
     for c in kept:
         if c["type"] == "link" and not c["params"].get("url") and "지도" in c["guide_quote"]["text"] and "링크" not in c["guide_quote"]["text"]:
             c["type"], c["params"] = "map", {"position": None}
@@ -1258,7 +1287,7 @@ VISIT_LABEL = "방문 때 할 일"
 # 문구가 서술어 없이 끝나고 바로 뒤에 "임을", "이라는"이 오면 가이드가 내용을 설명한 말이에요 ("…받은 상품임을 알려 주세요")
 DESCRIBED = re.compile(r"\s*['\"‘’“”」』]?\s*(?:임을|이라는|라는|이란|이라고|라고|인\s*것을)")
 PREDICATE_END = re.compile(r"(?:다|요|죠|음|함|니다)[.!~]?\s*$")
-TITLE_NAME_WORDS = r"상품명|제품명|매장명|업체명|가게명|브랜드명|상호명?|업장명|가게\s*이름|매장\s*이름|상품\s*이름|제품\s*이름"
+TITLE_NAME_WORDS = r"상품명|제품명|매장명|업체명|가게명|브랜드명|상호명?|업장명|가게\s*이름|매장\s*이름|상품\s*이름|제품\s*이름|[가-힣]{2,4}\s+이름"
 TITLE_NAME = re.compile(rf"제목[^\n]{{0,15}}?(?P<a>{TITLE_NAME_WORDS})|(?P<b>{TITLE_NAME_WORDS})[^\n]{{0,15}}?제목")
 TITLE_NAME_ASK = re.compile(r"필수|꼭|반드시|넣|포함|기재|적어|들어가|빠지지")
 TITLE_NAME_NOT = re.compile(r"넣지|쓰지|적지|말아|마세요|금지|빼\s*주|제외|경우|다면|시에는")      # "언급할 경우"는 넣으라는 말이 아니에요
@@ -1336,7 +1365,7 @@ def add_title_name(guide: str, kept: list[dict], dropped: list[dict]) -> list[tu
 # AI가 이런 줄에서 꼭 넣을 문구를 내면 판단 항목으로 바꿔요. 문구를 그대로 넣으라는 말이 있는 줄은 그대로예요
 CONVEY = re.compile(r"^\s*['\"‘’“”]?\s*(?:(?:이?라는|다는|인|한)?\s*(?:점|것|부분|내용)?\s*(?:을|를|이|가|은|는|도|임을|함을)?\s*)?"
                     r"(?:꼭\s*|잘\s*|많이\s*|적극\s*)?(?:강조|어필|소개|부각)")
-CONVEY_END = re.compile(r"(?:강조|어필|소개|부각)\s*(?:해\s*주세요|해\s*주시면[^\n]*|부탁\s*드[^\n]*|해\s*주시길[^\n]*|하기|해요|합니다)?\s*[.!~]*\s*$")
+CONVEY_END = re.compile(r"(?:강조|어필|소개|부각|(?:점|것|내용)(?:을|를)?\s*(?:꼭\s*|필수\s*|필수로\s*|자연스럽게\s*)?(?:추가|언급))\s*(?:해\s*주세요|해\s*주시면[^\n]*|부탁\s*드[^\n]*|해\s*주시길[^\n]*|하기|해요|합니다)?\s*[.!~]*\s*$")
 CONVEY_WORDS = re.compile(r"문구|그대로|넣어|기재|포함|적어|표기|써\s*주")
 
 
@@ -1353,47 +1382,96 @@ QUOTES = "'\"‘’“”「」『』"
 # 칸 제목이 "강조사항"이거나 소제목이 상품 문구 같아도, 줄이 "…소개", "…작성해 주세요"처럼 할 일로 끝나면 미션이에요. 장점만 적힌 줄은 아니에요.
 # AI가 이런 칸을 통째로 빠뜨리거나 줄마다 따로 낼 때가 있어서, 이어진 미션 줄 둘부터 코드가 칸마다 judgment 하나로 맞춰요 (인용은 첫 미션 줄).
 # ponytail: 줄 끝의 말로만 봐요 (우리 기준). 다른 말로 끝나는 미션은 전처럼 AI 답 그대로예요
-MISSION_END = re.compile(r"(?:(?:소개|작성|설명|서술|언급|묘사|비교|공유)\s*(?:(?:해|하여)\s*(?:주세요|주십시오|주시면[^\n]*|주시길[^\n]*)|부탁\s*드[^\n]*|하기|할\s*것|합니다)?"
-                         r"|(?:적어|써|알려)\s*(?:주세요|주십시오))\s*[.!~]*$")
+MISSION_END = re.compile(r"(?:(?:소개|작성|설명|서술|언급|묘사|비교|공유|강조|어필|부각|추가|안내|추천|표현|포함)\s*(?:(?:해|하여)\s*(?:주세요|주십시오|주시면[^\n]*|주시길[^\n]*)|부탁\s*드[^\n]*|하기|할\s*것|합니다)?"
+                         r"|(?:적어|써|알려)\s*(?:주세요|주십시오))\s*(?:\([^)\n]*\))?\s*[.!~]*$")
 # 다른 조건, 글 밖의 일, AI로 쓴 글을 막는 말이 든 줄과 두 문장짜리 줄은 묶지 않아요
 MISSION_NOT = re.compile(r"키워드|제목|태그|링크|지도|문구|연락처|신청|영수증|예약|등록|제출|업로드|협찬|체험단|금지|않도록|않게|이렇게|아래|다음|윗\s*줄|첫\s*(?:줄|문단|문장)|상단|하단|맨\s*위"
                          r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|[.!?]\s+\S|\d\s*[자회번장]")
-LIST_MARK = re.compile(r"^[•·▪■●○◆\-–*✓✔☑]\s*")
+ROW_MARK = re.compile(r"^[•·▪■●○◆\-–*✓✔☑]\s*")
 MISSION_LEAST = 2
 
 
-def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, list]]:
-    """미션 줄이 둘 이상인 칸마다 (바로 위 소제목 줄, 미션 줄들, 사이에 낀 줄들).
-    칸은 미션 줄 사이보다 큰 빈 줄에서 끊겨요. 사진 줄, 같은 글머리 줄, 소제목과 빈 줄로 나뉜 문단 안의 줄은 사이에 끼어도 끊지 않아요."""
-    out, head, run, between = [], None, [], []
-    gap = lambda a, b: guide.count("\n", a[1], b[0]) if a and b else 0
-    last, wide, para = None, 0, False
-    for ln in [*lines, None]:
-        text = ln[2] if ln else ""
-        ends = bool(ln) and len(text) <= MAX_QUOTE and bool(MISSION_END.search(text))
-        mission = ends and not MISSION_NOT.search(text) and len(_flat(LIST_MARK.sub("", text))[0]) > SHORT_QUOTE_MAX
-        step = gap(last, ln)
-        if run and ln and last is not run[0]:
-            wide = wide or step
-        near = bool(run) and bool(ln) and (last is run[0] or step <= wide)
-        if run and last is run[0]:
-            wide = step
-        if near and not mission and not (ends or PHOTO_WORD.search(text) or (LIST_MARK.match(text) and LIST_MARK.match(run[0][2])) or (para and step <= 1)):
+# 묶음에 싣는 줄 (2026-12-17 정답지): 같은 목록이면 요청 말이 없는 줄("한국어 설명서가 들어 있다는 점", "혼자 쓰기 좋은 크기")도 그 미션이에요.
+# 다른 조건의 줄(MISSION_NOT), 막는 줄, 사진 줄, 괄호나 "※"로 시작하는 덧붙임 줄은 싣지 않아요
+MEMBER_NOT = re.compile(r"키워드|제목|태그|링크|지도|연락처|신청|영수증|등록|제출|업로드|협찬|체험단|금지|불가\s*[.!]*$|않도록|않게|마세요|말아|삼가|지양|https?:"
+                        r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|\d\s*(?:자|회|번|장|개)\s*(?:이상|이내|내외|정도)|수정\s*요청|^[(※\[]|^[^\s:：]{1,8}(?:\s[^\s:：]{1,6})?\s*[:：]|연출|정성|(?<![가-힣])성의|성실|꼼꼼")
+# "아래 세 가지를 글에 언급" 같은 줄: 이 줄 아래의 목록은 줄마다 요청 말이 없어도 모두 미션이에요. 키워드·장면을 늘어놓는 줄은 아니에요
+HEAD_ASK = re.compile(r"(?:아래|다음|하기|밑)[^\n]{0,15}(?:내용|사항|점|포인트|특징|장점)[^\n]{0,40}(?:강조|언급|포함|어필|소개|녹여|담아|작성|적어|써)")
+HEAD_ASK_NOT = re.compile(r"키워드|사진|촬영|장면|제목|태그|금지|않|마세요")
+MEMBER_LEAST = 3                  # 미션 말로 끝나는 줄이 하나뿐인 목록은 이만큼은 있어야 묶어요 (우리 기준)
+
+
+REQUEST_END = re.compile(r"(?:소개|작성|설명|언급|강조|안내|공유)\s*(?:해|하여)\s*주(?:세요|십시오)\s*[.!~]*$")
+
+
+def _mark_kind(text: str) -> str:
+    if re.match(r"#{1,4}\s|\[[^\]]*\]\s*$", text):
+        return "제목"
+    m = ROW_MARK.match(text) or re.match(r"\d{1,2}[.)]\s*", text)
+    return "" if not m else "1" if m[0][0].isdigit() else m[0].strip()
+
+
+def line_lists(guide: str, lines: list) -> list[tuple[tuple | None, list]]:
+    """이어진 줄의 목록마다 (바로 위 소제목 줄, 줄들). 글머리표가 바뀌거나, 목록 안 줄 사이보다 큰 빈 줄에서 끊어요.
+    글머리 없는 목록 바로 아래에 붙고 뒤로 크게 떨어진 짧은 줄은 다음 목록의 소제목이에요. 덧붙임 줄("(…)", "※ …")은 목록을 끊지 않아요."""
+    gaps = [guide.count("\n", a[1], b[0]) for a, b in zip(lines, lines[1:])] + [0]
+    kinds = [_mark_kind(ln[2]) for ln in lines]
+    lists: list[list[int]] = []
+    for i, ln in enumerate(lines):
+        rows = lists[-1] if lists else []
+        before = gaps[i - 1] if i else 0
+        own = [j for j in rows if lines[j][2][0] not in "(※"]
+        first = kinds[own[0]] if own else None
+        step = gaps[rows[0]] if len(rows) > 1 else before
+        near = bool(rows) and before <= max(step, 1)
+        if near and (len(rows) == 1 or not kinds[i]) and before > 1 and 0 < gaps[i] < before and lines[i + 1][2][0] not in "(※":
+            near = False                         # 앞의 빈 줄이 뒤보다 커요: 여기서 새 목록이 시작돼요
+        if near and ln[2][0] not in "(※" and not (kinds[i] == first or (first == "1" and kinds[i] == "-")):
             near = False
-        if not near:
-            if len(run) >= MISSION_LEAST:
-                out.append((head, run, between))
-            if not mission:
-                head = ln if ln and not REQUEST_WORDS.search(text) else None
-            elif run:
-                head = None
-            para = gap(last, ln) > 1
-            run, between, wide = [], [], 0
-        if mission:
-            run.append(ln)
-        elif near and len(text) <= MAX_QUOTE and not PHOTO_WORD.search(text) and not MISSION_NOT.search(text):
-            between.append(ln)
-        last = ln
+        if near and kinds[i] == "-" and first == "1" and len(own) == 1 and len(lines[own[0]][2]) <= HEAD_MAX:
+            near = False
+        if near and not kinds[i] and before < gaps[i] > 2 and _is_head(ln[2]):
+            near = False
+        if near:
+            rows.append(i)
+        else:
+            lists.append([i])
+    out = []
+    for prev, rows in zip([[], *lists], lists):
+        loose = len(prev) == 1 or len(prev) > 1 and gaps[prev[-1] - 1] > max(gaps[rows[0]], 1)      # 빈 줄로 띄운 줄들: 마지막 줄이 이 목록의 소제목이에요
+        if len(prev) > 1 and loose and REQUEST_END.search(lines[prev[-1]][2]) and len(rows) > 1 and not kinds[rows[0]]:
+            rows.insert(0, prev.pop())                # 소제목과 목록 사이의 "…을 소개해 주세요"는 그 목록의 첫 미션이에요
+        alone = loose and (_is_head(lines[prev[0]][2]) or HEAD_ASK.search(lines[prev[0]][2]) or len(lines[prev[0]][2]) <= HEAD_MAX)
+        out.append((lines[prev[0]] if alone else None, [lines[i] for i in rows]))
+    return out
+
+
+def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, list]]:
+    """글쓰기 미션 목록마다 (소제목 줄, 묶을 줄들, 목록의 모든 줄). 소제목이 아래 내용을 적으라는 말이면 목록의 줄이 모두 미션이에요."""
+    out, shown = [], {ln[0] for ln in shot_rows(guide, lines)}
+    for head, rows in line_lists(guide, lines):
+        if head and FEATURE_HEAD.fullmatch(head[2].strip("[]【】<>#*: ")):
+            continue
+        title = head[2] if head else ""
+        told = bool(HEAD_ASK.search(title)) and not HEAD_ASK_NOT.search(title) or bool(HEAD_ASK.search(rows[0][2]) and not HEAD_ASK_NOT.search(rows[0][2]) and len(rows) > 1)
+        bare = lambda ln: _flat(ROW_MARK.sub("", ln[2]))[0]
+        fits = [ln for ln in rows if len(ln[2]) <= MAX_QUOTE and len(bare(ln)) > SHORT_QUOTE_MAX and not MEMBER_NOT.search(ln[2]) and not PENALTY.search(ln[2])
+                and not OPTIONAL.search(ln[2]) and not OUTSIDE_LINE.search(ln[2]) and (MISSION_END.search(ln[2]) or not SENTENCE_TAIL.search(ln[2]))      # 요청이 아닌 설명 문장은 빼요
+                and not photo_ask(ln[2]) and ln[0] not in shown and not HEAD_ASK.search(ln[2])]
+        # 글머리가 없는 글은 다른 말이 끼면 거기서 끊어요 (가이드 문장들이 이어진 것일 수 있어요)
+        if not _mark_kind(rows[0][2]) and not told:
+            parts = [[]]
+            for ln in rows:
+                if ln in fits:
+                    parts[-1].append(ln)
+                elif not photo_ask(ln[2]) and ln[2][0] not in "(※":
+                    parts.append([])
+        else:
+            parts = [fits]
+        for fits in parts:
+            asked = [ln for ln in fits if MISSION_END.search(ln[2]) and (told or not MISSION_NOT.search(_bare(ln[2])))]
+            if len(fits) >= MISSION_LEAST and (told or len(asked) >= MISSION_LEAST or asked and len(fits) >= MEMBER_LEAST):
+                out.append((head, fits, rows))
     return out
 
 
@@ -1415,26 +1493,335 @@ def ask_parts(rows: list) -> list[list]:
 def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
     lines = _guide_lines(guide)
     spans = other_review_spans(lines)
-    for head, run, between in mission_blocks(guide, lines):
-        start, end = run[0][0], run[-1][1]
-        inside = lambda c, rows: any(s <= c["guide_quote"]["start"] < e for s, e, _ in rows)
-        if (any(bs < end and start < be for bs, be in blocks) or any(_not_blog(lines, spans, s) for s, _, _ in run)
-                or any(c["type"] == "outside_draft" and inside(c, run) for c in kept)):
+    for head, rows, _ in mission_blocks(guide, lines):
+        on = lambda c, ln: ln[0] <= c["guide_quote"]["start"] < ln[1]
+        told = bool(head and HEAD_ASK.search(head[2]))
+        # 코드가 읽은 칸, 블로그 글이 아닌 부분, AI가 글 밖의 일이나 다른 종류(사진, 막는 말 …)로 낸 줄은 묶지 않아요
+        rows = [ln for ln in rows if not any(bs < ln[1] and ln[0] < be for bs, be in blocks) and not _not_blog(lines, spans, ln[0])
+                and not any(on(c, ln) and not told_in_text(c, ln[2], told) for c in kept)]
+        if len(rows) < MISSION_LEAST:
             continue
-        mine = [c for c in kept if ai_judgment(c) and not named_ban(c) and c["params"].get("about") != "photo" and inside(c, [*run, *between, *([head] if head else [])])]
-        rows = sorted([*run, *(ln for ln in between if any(inside(c, [ln]) for c in mine))])      # 사이에 낀 줄은 AI가 조건으로 낸 것만 실어요
+        mine = [c for c in kept if any(on(c, ln) and told_in_text(c, ln[2], told) for ln in [*rows, *([head] if head else [])])]
         for c in mine[1:]:
             _drop(kept, dropped, c, SAME_BLOCK_MISSION, "같은 칸의 글쓰기 미션 줄과 한 조건으로 묶었어요")
         for i, part in enumerate(ask_parts(rows)):
             start, end, text = part[0]
-            first = MISSION_END.sub("", LIST_MARK.sub("", text)).rstrip()
+            first = MISSION_END.sub("", ROW_MARK.sub("", text)).rstrip()
             one = {"type": "judgment", "label": first[:MAX_LABEL - 12] + (f" 등 {len(part)}가지" if len(part) > 1 else ""), "countable": False,
-                   "params": {"question": ASK_HEAD + " / ".join(LIST_MARK.sub("", t) for _, _, t in part)},
+                   "params": {"question": ASK_HEAD + " / ".join(ROW_MARK.sub("", t) for _, _, t in part)},
                    "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"}
             if mine and i == 0:
+                mine[0].pop("extra_quotes", None)
                 mine[0].update(one)
             else:
                 kept.append({"id": "", **one})
+
+
+def told_in_text(c: dict, line: str, told: bool = False) -> bool:
+    """글에 적을 내용을 말한 AI 조건인지: 셀 수 없는 글 조건, 또는 줄의 내용을 "꼭 넣을 문구"로 낸 것 (글자 그대로 넣으라는 줄은 아니에요)."""
+    if c.get("source") == "rule" or named_ban(c):
+        return False
+    if ai_judgment(c):
+        return told or c["params"].get("about") != "photo"
+    return c["type"] == "required_phrase" and c["params"].get("scope") != "title" and not WRITE_VERBATIM.search(line) and not any(q in line for q in QUOTES)
+
+
+# ── 사진 줄 (2026-12-17 정답지): 찍을 것마다 조건 하나 ──
+# AI가 "겉면 및 안쪽 촬영"을 하나로 내거나, "촬영컷" 제목 아래의 줄을 글 조건으로 내요. 사진 줄인지, 몇 가지를 찍는지는 코드가 줄 모양으로 봐요.
+# ponytail: 줄 끝의 말과 짧은 제목으로만 봐요 (우리 기준). "전/후", "거실·방"처럼 빗금이나 가운뎃점으로 이은 것은 한 장면으로 둬요
+SCENE_END = re.compile(r"(?:모습|장면)(?:을|이|도)?\s*(?:(?:꼭|함께|같이|잘|자연스럽게)\s*)*(?:넣어|담아|담기|보여|보이게|나오게|필수|촬영|찍어)[^.\n]{0,14}[.!~]*$")
+PHOTO_END = re.compile(r"(?:촬영|컷|샷|캡[처쳐]|사진|이미지)(?:\s*(?:으로|을|를|로))?\s*(?:꼭\s*|필수\s*)?(?:\(?필수\)?|(?:로\s*)?(?:첨부|삽입|포함|넣어|보여|올려|사용|찍어|담아|촬영)?\s*(?:해\s*주세요|주세요|하기|필수(?:입니다|예요)?|부탁\s*드[^\n]*)?)\s*[.!~]*$")
+PHOTO_NOT = re.compile(r"체험\s*및|미션|STEP|금지|불가|않|마세요|말아|삼가|영수증|제출|등록|수정\s*요청|초상권|신청|동의|활용|전달|이메일|지도|키워드|작성|적어|소개|설명|\d\s*(?:장|컷)")
+PHOTO_HEAD = re.compile(r"(?:컷|촬영|이미지|사진)(?:\s*(?:가이드|안내|목록|미션|필수|구성|예시))?\s*[\])】>)]*\s*$|장면을?\s*(?:담|넣|찍)")
+
+
+def photo_ask(text: str) -> bool:
+    """무엇을 찍을지 정한 줄인지 (장수만 말한 줄, 막는 줄, 글로 적으라는 줄은 아니에요)."""
+    said = re.sub(r"^콘텐츠\s*작성\s*시|\s*\([^)]*\)\s*$", "", _bare(text))
+    return any((PHOTO_END.search(s) or SCENE_END.search(s)) and not PHOTO_NOT.search(s) and len(_flat(s)[0]) > 4 for s in SENTENCE_END.split(said))
+
+
+def photo_head(text: str) -> bool:
+    """찍을 것을 늘어놓는 칸의 제목 줄인지: "[필수 컷]", "3. 촬영 안내", "이렇게 찍어 주세요 (필수 사진)"."""
+    bare = _lead(text)[1] if text else ""
+    return len(_flat(bare)[0]) > 2 and (bare[0] in "[【<" or bool(PHOTO_HEAD_SAYS.search(bare))) and len(bare) <= HEAD_MAX and bool(PHOTO_HEAD.search(bare)) and not re.search(r"\d", bare) and not PHOTO_NOT.search(bare)
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"^(?:[^\w\s\"'“”‘’(\[【<#]+\s*|\d{1,2}[.)]\s+)+", "", text).strip()
+
+
+SHOT_ROWS = 10
+PHOTO_HEAD_SAYS = re.compile(r"가이드|안내|목록|필수|중요|꼭|미션|아래|다음")
+
+
+def shot_rows(guide: str, lines: list) -> list[tuple]:
+    """사진 칸("[필수 컷]" 같은 제목)의 줄들: 다음 칸 제목이나 큰 빈 줄 앞까지. 막는 줄과 장수·덧붙임 줄은 빼요."""
+    out = []
+    for i, head in enumerate(lines):
+        if not photo_head(head[2]):
+            continue
+        for j in range(i + 1, min(i + 1 + SHOT_ROWS, len(lines))):
+            text, gap = lines[j][2], guide.count("\n", lines[j - 1][1], lines[j][0])
+            if gap > 1 and (j > i + 1 or gap > 3) or text[0] in "[【<" or _mark_kind(text) == (_mark_kind(head[2]) or "머리") or len(text) > MAX_QUOTE:
+                break
+            if not PHOTO_NOT.search(text) and len(_flat(_bare(text))[0]) > 4 and (photo_ask(text) or not SENTENCE_TAIL.search(text)):
+                out.append(lines[j])
+    return out
+
+
+def shot_item(text: str) -> dict:
+    said = re.sub(r"\s+", " ", _bare(text)).strip()[:MAX_NOTE - 12]
+    return {"type": "judgment", "label": said[:MAX_LABEL], "question": f"{re.sub(r' *사진$', '', said)} 사진이 있는가", "about": "photo"}
+
+
+JOINS = (re.compile(r"\s+및\s+|\s*,\s*"), re.compile(r"(?:와|과)\s+(?!함께|같이|비교|어울)"))
+SHOT_TAIL = re.compile(r"\s*(?:을|를)?\s*(?:간단히\s*|꼭\s*|모두\s*)?(?:사진(?:으로|을|를)?|촬영|첨부|필수|보여|찍어|담아|넣어|해)?\s*(?:첨부|삽입|포함|촬영|보여|올려|담아)?\s*(?:해\s*주세요|주세요|필수)?\s*[.!~]*$")
+
+
+def shots(text: str) -> list[str]:
+    """한 줄이 말한 찍을 것들. 나눌 수 없으면 빈 목록."""
+    said = re.sub(r"\([^)]*\)", "", _bare(text))
+    said = re.split(r"\s*(?:을|를)?\s*\d+\s*장", said)[0]
+    if re.search(r"\s등\s", said):
+        return []
+    # 풀어 쓴 장면("실을 감고 매듭을 짓는 모습")과 한 글자 조각은 나누지 않아요
+    for join in JOINS:
+        parts = [p.strip() for p in join.split(SHOT_TAIL.sub("", said))]
+        if 2 <= len(parts) <= 4 and not any(not 2 <= len(_flat(p)[0]) <= 40 or re.search(r"[가-힣](?:을|를|이|가|은|는|에서|하며|면서)\s", p) and not parts[0].endswith(("사진", "컷")) for p in parts):
+            return parts
+    return []
+
+
+OWN_SHOT = re.compile(r"직접\s*(?:찍은|촬영한)[^.\n]{0,12}(?:사진|이미지)[^.\n]{0,10}(?:사용|올려|넣어)|모습\s*(?:꼭\s*)?필수")      # "직접 찍은 사진을 써 주세요", "…하는 모습 필수"
+PHOTO_ASKED = re.compile(r"촬영|찍|캡[처쳐]|사진[이에을]")
+COUNTED_SHOTS = re.compile(r"(?:을|를)\s*\d+\s*장[^\n]*(?:촬영|찍어|담아)")
+
+
+def split_shots(guide: str, kept: list[dict]) -> None:
+    """사진 줄의 AI 조건을 사진 조건으로 맞추고, 한 줄에 찍을 것이 여럿인데 조건이 하나면 나눠요. 사진 칸의 줄을 AI가 빠뜨렸으면 코드가 더해요."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    listed = {ln[0] for ln in shot_rows(guide, lines)}
+    missions = mission_blocks(guide, lines)
+    told = {ln[0] for _, fits, _ in missions for ln in fits}          # 글에 적을 내용으로 묶는 줄은 "사진"이라는 낱말이 있어도 글 조건이에요
+    asked = listed | {ln[0] for _, _, rows in missions for ln in rows if photo_ask(ln[2])}
+    asked |= {ln[0] for ln in lines if photo_ask(ln[2]) and OWN_SHOT.search(ln[2])}      # AI가 빠뜨렸을 때 코드가 더하는 줄
+    for ln in lines:
+        start, end, text = ln
+        here = start in listed
+        mine = [c for c in kept if start <= c["guide_quote"]["start"] < end and c.get("source") != "rule"]
+        if (not (here or photo_ask(text) or PHOTO_WORD.search(text) or any(PHOTO_ASKED.search(str(c["params"].get("question"))) for c in mine))
+                or start in told or _not_blog(lines, spans, start)):
+            continue
+        if any(c["type"] == "outside_draft" for c in mine):
+            if start not in asked or any(c["type"] != "outside_draft" for c in mine):
+                continue
+            kept[:] = [c for c in kept if not any(c is k for k in mine)]      # 미션 목록 안의 사진 줄은 글 밖의 일이 아니에요
+            mine = []
+        if here or photo_ask(text):
+            for c in mine:
+                if not here and not photo_ask(c["guide_quote"]["text"]):
+                    continue
+                if ai_judgment(c):
+                    c["params"]["about"] = "photo"
+                elif c["type"] == "photo_count" and not c["params"].get("subject") and not c["params"].get("gif") and not re.search(r"\d", text):
+                    c["params"]["subject"], c["countable"] = _bare(text)[:MAX_NOTE], False      # 장수를 말하지 않은 줄이라 전체 장수 조건이 아니에요
+                elif c["type"] == "required_phrase":
+                    c.update(type="judgment", countable=False, params={k: v for k, v in shot_item(text).items() if k in ("question", "about")})
+            if start in asked and not mine and not any(q["start"] < end and start < q["end"] for c in kept for q in (c["guide_quote"], *c.get("extra_quotes", []))):
+                kept.append(_rule(guide, ln, shot_item(text)))
+                kept[-1]["params"]["about"] = "photo"          # 줄에 "사진"이라는 말이 없어도 사진 칸의 줄이에요
+                mine = [kept[-1]]
+        for c in [c for c in mine if not SENTENCE_END.search(text)]:      # 물음이 사진을 말하는 글 조건 ("간판이 보이지 않게 촬영했는가")
+            if ai_judgment(c) and PHOTO_ASKED.search(c["params"]["question"]) and not POST_ASK.search(text):
+                c["params"]["about"] = "photo"
+        # "겉면 및 안쪽을 12장 이상 촬영": 장수 조건만 있으면 무엇을 찍을지도 조건으로 남겨요
+        if COUNTED_SHOTS.search(text) and mine and not any(c["params"].get("about") == "photo" or c["params"].get("subject") for c in mine):
+            for part in shots(text):
+                kept.append(_rule(guide, ln, {"type": "judgment", "label": f"{part} 사진"[:MAX_LABEL], "question": f"{part} 사진이 있는가", "about": "photo"}))
+            continue
+        photo = [c for c in mine if c["params"].get("about") == "photo" or c["type"] == "photo_count" and c["params"].get("subject")]
+        parts = shots(text) if len(photo) == 1 else []
+        if parts and not (re.search(r"\d\s*장", text) and not photo[0]["params"].get("subject")):
+            for i, part in enumerate(parts):
+                one = photo[0] if i == 0 else {**photo[0], "params": dict(photo[0]["params"])}
+                one["params"].update({"subject": part} if one["type"] == "photo_count" else {"question": f"{part} 사진이 있는가"})
+                one["label"] = f"{part} 사진"[:MAX_LABEL]
+                if i:
+                    kept.append(one)
+
+
+# ── 줄 모양으로 보는 것 (2026-12-17 정답지) ──
+# ponytail: 모두 낱말 꼴로만 봐요 (우리 기준). 목록 밖 꼴은 AI 답 그대로예요
+OPTIONAL = re.compile(r"지\s*않(?:아|으셔)도\s*(?:됩|돼|되|괜찮|좋|무방)|안\s*[가-힣]{1,4}도\s*(?:됩|돼|되|괜찮)|선택\s*사항")     # 하지 않아도 되는 것은 조건이 아니에요
+VAGUE_LINE = re.compile(r"(?:꼼꼼|성실|정성|성의)[^\n,]{0,20}(?:포스팅|리뷰|후기|작성|글)\S*\s*부탁[^\n]*$")                        # 기준이 없는 당부
+# 신청·결제·동의·운영 안내: 글에서 볼 수 없는 일이라 "원고 밖"이에요
+OUTSIDE_LINE = re.compile(r"(?:신청|지원)\s*(?:을\s*)?(?:부탁|바랍|해\s*주세요)|동의(?:하시는|하신|해\s*주신)\s*분|수정\s*요청이?\s*있을|(?:체험|캠페인|체험단)\s*입니다\s*[.!]*$"
+                          r"|본인\s*부담|양해\s*(?:부탁|바랍)|책임지지\s*않|(?:결제|구매)[^\n]{0,20}(?:부탁|주셔야)|전달\s*(?:부탁|해\s*주)|이메일\s*[:：]|후기를\s*작성합니다|필수\s*확인\s*$|당일\s*예약|예약\s*(?:문의|부탁)|일정\s*조율|방문\s*후\s*체험|체험\s*진행|부담(?:입니다|이에요|예요)?\s*[.!]*$|포토\s*리뷰|영수증|마이\s*페이지")
+TITLE_LINE = re.compile(r"\[[^\]\n]{2,15}\]\s*[^\n]*(?:후기|추천|리뷰)")                                                       # 글 제목 예시
+GUIDE_LINK = re.compile(r"가이드\s*[:：]?\s*https?://")                                                                      # 안내 글로 가는 주소 줄
+FACE_LINE = re.compile(r"(?:얼굴|초상권)[^\n]{0,40}(?:노출되지|나오지|보이지|찍히지)\s*(?:않|말)")
+FACE_LABEL = "다른 사람 얼굴이 나오지 않게"
+BAN_LINE = re.compile(r"(?:표현|내용|문장|문구)[은을는이]?\s[^\n.]{0,20}?(?:(?:쓰지|옮기지|넣지|적지)\s*(?:말아|마세요|마시)|삼가|지양|피해\s*주|쓸\s*수\s*없)"
+                      r"|(?:소개|표현|언급)하지\s*(?:말아|마세요)|(?:넣|쓰|적)으?(?:시)?면\s*(?:절대\s*)?안\s*(?:돼|되|됩)")
+
+
+def _cited(kept: list[dict], ln: tuple) -> list[dict]:
+    """이 줄을 인용한 조건들."""
+    return [c for c in kept if any(q["start"] < ln[1] and ln[0] < q["end"] for q in (c["guide_quote"], *c.get("extra_quotes", [])))]
+
+
+def drop_plain_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    """AI가 조건으로 낸 줄 가운데 조건이 아닌 것: 선택 줄, 기준 없는 당부, 안내 주소 줄. 선택 줄의 "쓰면 안 되는 말"도 여기서 버려요."""
+    lines = _guide_lines(guide)
+    for c in [c for c in kept if c.get("source") != "rule" and c["type"] not in ("outside_draft", "length", "photo_count", "video_count")]:
+        said = c["guide_quote"]["text"]
+        line = _line_of(lines, c["guide_quote"]["start"])
+        if OPTIONAL.search(said) and not re.search(r"주세요|주십시오|필수", said):
+            _drop(kept, dropped, c, OPTIONAL_LINE, "하지 않아도 된다고 한 줄이에요")
+        elif c["type"] == "link" and re.search(r"링크[는은]?\s*선택", line):
+            _drop(kept, dropped, c, OPTIONAL_LINE, "링크는 선택이라고 한 줄이에요")
+        elif c["type"] == "link" and "배너" in line and not re.search(r"링크|주소|URL|https?", line, re.I):
+            _drop(kept, dropped, c, DUPLICATE, "배너 줄은 배너 항목으로 봐요")
+        elif ai_judgment(c) and VAGUE_LINE.search(line):
+            _drop(kept, dropped, c, OPTIONAL_LINE, "기준이 없는 당부예요")
+        elif ai_judgment(c) and TITLE_LINE.match(line) and not REQUEST_WORDS.search(line):
+            _drop(kept, dropped, c, OPTIONAL_LINE, "글 제목 예시예요")
+        elif GUIDE_LINK.search(line) and c["type"] in ("judgment", "disclosure", "required_phrase"):
+            _drop(kept, dropped, c, OPTIONAL_LINE, "안내 글로 가는 주소 줄이에요")
+
+
+def move_outside_lines(guide: str, kept: list[dict]) -> None:
+    """신청·결제·동의·운영 안내 줄에서 나온 셀 수 없는 조건은 "원고 밖"으로 옮겨요. 부정적인 내용을 막는 말이 같이 있으면 그대로 둬요."""
+    lines = _guide_lines(guide)
+    for c in kept:
+        line = _line_of(lines, c["guide_quote"]["start"])
+        if c["type"] == "judgment" and c.get("source") != "rule" and OUTSIDE_LINE.search(line) and not phrases.NO_CONS.search(line) and not named_ban(c):
+            c.update(type="outside_draft", countable=False, params={"what": c["label"]})
+
+
+def add_asked_lines(guide: str, kept: list[dict], blocks: list[tuple[int, int]]) -> None:
+    """AI가 어느 조건으로도 내지 않은 줄 가운데 모양이 분명한 것: 다른 사람 얼굴, 막은 표현, "동영상 또는 움짤 첨부"."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    for ln in lines:
+        text = ln[2]
+        if len(text) > MAX_QUOTE or any(bs < ln[1] and ln[0] < be for bs, be in blocks) or _not_blog(lines, spans, ln[0]):
+            continue
+        if FACE_LINE.search(text) and not _cited(kept, ln):
+            kept.append(_rule(guide, ln, {"type": "judgment", "label": FACE_LABEL, "question": "사진에 다른 사람의 얼굴이 나오지 않는가", "about": "photo"}))
+        elif BAN_LINE.search(text) and not re.search(r"협찬|광고|대가성|공정위", text) and not _cited(kept, ln) and not AI_WORD.search(text) and not PHOTO_WORD.search(text):
+            kept.append(content_ban(guide, ln[0], ln[1]))
+        elif (GIF_OR_VIDEO.search(text) and re.search(r"첨부|삽입|넣어|포함|필수", text) and not re.search(TOLD_NOT, text)
+              and not any(c["type"] == "video_count" or c["params"].get("gif") for c in kept)):
+            kept[:] = [c for c in kept if not (ai_judgment(c) and re.search(r"움짤|동영상", c["label"]) and ln[0] <= c["guide_quote"]["start"] < ln[1])]
+            kept.append(_rule(guide, ln, {"type": "photo_count", "label": "동영상이나 움짤 1개 이상", "min": 1, "gif": True, "include_video": True}))
+
+
+# ── 키워드 줄 ──
+QUOTED = r"['\"‘’“”]([^'\"‘’“”\n]{2,30})['\"‘’“”]"
+QUOTED_KEYWORDS = re.compile(rf"(?P<a>{QUOTED}(?:\s*(?:와|과|,|및)?\s*{QUOTED}){{0,9}})\s*(?:이?라는\s*)?(?:키워드)?(?:를|을)\s*(?:(?:본문|글)에\s*|자연스럽게\s*|꼭\s*|모두\s*|중심으로\s*)*(?:넣어|녹여|포함)")
+KEYWORD_PLACE = re.compile(r"키워드|검색어|업체명|매장명|상호|상품명|제품명")
+TIMES = re.compile(r"(?P<n>\d+)\s*(?:회|번)")
+
+
+def keyword_list(kept: list[dict]) -> list[str]:
+    """가이드의 키워드 목록: 코드가 읽은 칸의 것, 없으면 AI가 옮긴 제목·본문 키워드 가운데 가장 긴 것."""
+    lists = [(c.get("source") == "rule", len(c["params"]["keywords"]), c["params"]["keywords"]) for c in kept
+             if c["type"] in ("title_keyword", "keyword_count") and c["params"].get("keywords")
+             and not any(KEYWORD_PLACE.search(k) for k in c["params"]["keywords"])]
+    return max(lists, key=lambda x: x[:2])[2] if lists else []
+
+
+def fix_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    """키워드를 가리키기만 하는 줄("키워드와 매장 이름을 제목과 본문에 5번씩")과 따옴표로 묶은 키워드 줄 (2026-12-17).
+    AI가 목록을 못 옮겨 버렸거나, 제목 쪽만 내고 본문 쪽을 빠뜨린 것을 가이드의 키워드 목록으로 채워요."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    words = keyword_list(kept)
+    for ln in lines:
+        text = ln[2]
+        if len(text) > MAX_QUOTE or _not_blog(lines, spans, ln[0]):
+            continue
+        here = _cited(kept, ln)
+        m = QUOTED_KEYWORDS.search(text)
+        if m and "제목" not in text and not phrases.DISCLOSURE_TERMS[0] in text and ("키워드" in text or m["a"].count("'") + m["a"].count("‘") >= 1):
+            quoted = list(dict.fromkeys(w.strip() for w in re.findall(QUOTED, m["a"]) if w.strip() not in (",", "와", "과")))
+            each = [c for c in here if c["type"] == "keyword_count" and c.get("source") != "rule" and len(c["params"]["keywords"]) == 1]
+            if len(each) > 1 and len({c["params"]["min"] for c in each}) == 1 and {c["params"]["keywords"][0] for c in each} == set(quoted):
+                each[0]["params"].update(keywords=quoted, pick="each")       # 낱말마다 따로 낸 것은 한 줄의 조건 하나예요
+                for c in each[1:]:
+                    _drop(kept, dropped, c, DUPLICATE, "같은 줄의 키워드라 하나로 합쳤어요")
+            if quoted and not any(c["type"] == "keyword_count" for c in here):
+                for c in [c for c in here if c["type"] == "title_keyword" and c.get("source") != "rule"]:
+                    _drop(kept, dropped, c, DUPLICATE, "본문에 넣을 키워드 줄이에요")
+                for c in [c for c in here if c["type"] == "required_phrase" or ai_judgment(c) and "키워드" in c["label"] and len(text) - len(m.group()) < 20]:
+                    _drop(kept, dropped, c, DUPLICATE, "본문에 넣을 키워드 줄이에요")
+                kept.append(_rule(guide, ln, {"type": "keyword_count", "label": "본문에 정해진 키워드 넣기", "keywords": quoted, "min": 1,
+                                              "pick": "any" if CHOOSE.search(text) else "each", "scope": "body"}))
+            continue
+        if not words or "키워드" not in text or not re.search(r"넣|포함|입력|기재|삽입|추가|태그", text) or _soft(text, re.search("키워드", text)) or re.search(r"금지|않|마세요|위반", text):
+            continue
+        for c in [c for c in here if c.get("source") != "rule" and c["type"] in ("title_keyword", "keyword_count") and c["params"].get("keywords")]:
+            if all(KEYWORD_PLACE.search(k) for k in c["params"]["keywords"]):
+                c["params"]["keywords"] = words                      # "업체명"만 옮긴 것: 이름은 add_title_name이 따로 봐요
+        body = re.search(r"본문|내용", text)
+        n = next((int(m["n"]) for m in TIMES.finditer(text, body.start()) if 1 <= int(m["n"]) <= 50), None) if body else None
+        counted = [c for c in kept if c["type"] == "keyword_count" and c["params"].get("scope") != "title"]
+        if body and "포스팅 내용" not in text and not any(c in here for c in counted) and (n and not any(c["params"]["min"] == n for c in counted) or not counted):
+            kept.append(_rule(guide, ln, {"type": "keyword_count", "label": f"본문 키워드 {n or 1}번 이상", "keywords": words, "min": n or 1, "scope": "body", "pick": body_rule(text, words)}))
+            kept[-1]["params"].pop("needs_review", None)
+            here = _cited(kept, ln)
+        many = next((c for c in _cited(kept, ln) if c["type"] == "keyword_count" and c["params"]["min"] > 1 and c["params"]["keywords"] == words), None)
+        once = next((c for c in kept if c.get("source") == "rule" and c["type"] == "keyword_count" and c["params"]["min"] == 1 and c["params"]["keywords"] == words), None)
+        if many and once:                                        # 키워드 칸(횟수 말 없음)과 횟수를 말한 줄은 같은 조건이에요
+            kept.remove(once)
+            many.setdefault("extra_quotes", []).append(once["guide_quote"])
+        if re.search(r"제목", text) and body and not any(c["type"] == "title_keyword" for c in kept):
+            kept.append(_rule(guide, ln, {"type": "title_keyword", "label": "제목에 키워드", "keywords": words, "pick": title_rule(text, words)[1]}))
+        if re.search(r"#?태그\s*(?:영역|입력란|칸)?\s*에|키워드를?\s*태그", text) and not any(c["type"] == "hashtag" for c in kept):
+            kept.append(_rule(guide, ln, {"type": "hashtag", "label": "태그에 키워드 넣기", "tags": [w.lstrip("#") for w in words], "pick": "any" if CHOOSE.search(text) else "each"}))
+
+
+TITLE_QUOTED = re.compile(rf"제목에(?:는|도)?\s*{QUOTED}[^.\n]{{0,30}}?(?:넣어|포함|기재|적어)")
+
+
+def add_title_quoted(guide: str, kept: list[dict]) -> None:
+    """"제목에는 '무언가'를 넣어 주세요"를 AI가 빠뜨렸으면 제목 키워드로 (2026-12-17)."""
+    for ln in _guide_lines(guide):
+        m = TITLE_QUOTED.search(ln[2]) if len(ln[2]) <= MAX_QUOTE else None
+        if m and not re.search(TOLD_NOT, ln[2][m.start():m.end() + 8]) and not any(c["type"] in ("title_keyword", "required_phrase", "exact_phrase", "judgment") and "제목" in c["label"] + ln[2] for c in _cited(kept, ln)):
+            kept.append(_rule(guide, ln, {"type": "title_keyword", "label": "제목에 꼭 넣을 말", "keywords": [m.group(1)], "pick": "any"}))
+
+
+def fix_kinds(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    """종류가 어긋난 AI 조건 (2026-12-17): 적으라는 표기는 꼭 넣을 문구, 보기로 든 문구는 적을 내용, "#협찬"은 협찬 표시예요."""
+    lines = _guide_lines(guide)
+    for c in [c for c in kept if c.get("source") != "rule"]:
+        p, line = c["params"], _line_of(lines, c["guide_quote"]["start"])
+        if c["type"] == "exact_phrase" and p.get("allowed") and not p.get("forbidden") and not CONDITIONAL.search(line) and re.search(r"(?:옮겨\s*)?(?:적어|넣어)\s*주", line):
+            c.update(type="required_phrase", params={"phrase": p["allowed"], "scope": p.get("scope", "body")})
+        elif c["type"] == "required_phrase" and (at := line.find(p["phrase"])) >= 0 and EXAMPLE_AFTER.match(line[at + len(p["phrase"]):]) and not any(w in p["phrase"] for w in phrases.DISCLOSURE_TERMS):
+            c.update(type="judgment", countable=False, params={"question": f"글에 이 내용을 적었는가: {_bare(line)}"[:MAX_QUOTE]})
+        elif c["type"] == "required_phrase" and "링크" in p["phrase"] and re.search(r"링크[^\n]{0,12}(?:첨부|삽입|포함|넣어)", line):
+            if any(k["type"] == "link" for k in kept):
+                _drop(kept, dropped, c, DUPLICATE, "링크 조건이 이미 있어요")
+            else:
+                c.update(type="link", countable=True, params={"min": 1, "url": None})
+        elif c["type"] == "hashtag" and p.get("tags") and all(tag.lstrip("#") in ("협찬", "광고", "제공") for tag in p["tags"]):
+            said = next((k for k in kept if k["type"] == "disclosure"), None)
+            if said and said["params"].get("phrase"):
+                _drop(kept, dropped, c, DUPLICATE, "협찬 표시가 이미 있어요")
+            elif said:
+                said["params"]["phrase"] = p["tags"][0]
+                _drop(kept, dropped, c, DUPLICATE, "협찬 표시에 합쳤어요")
+            else:
+                c.update(type="disclosure", params={"phrase": p["tags"][0], "position": "top" if TOP_PLACE.search(line) else None})
+        elif c["type"] == "banned_terms" and re.search(r"(?:촬영|사진|컷)\s*(?:은|는)?\s*(?:금지|불가)", line):
+            c.update(type="judgment", countable=False, params={"question": f"이 사진이 없는가: {_bare(line)}"[:MAX_NOTE], "about": "photo"})
+        elif c["type"] == "banned_terms" and _ban_span(line, False):
+            _drop(kept, dropped, c, DUPLICATE, "생성형 AI를 막은 줄이에요 (ai_ban이 봐요)")
 
 
 # 장점만 적힌 칸: 이 제목 아래의 요청 말 없는 글머리 줄을 AI가 조건으로 내면 버려요 (2026-12-17)
@@ -1444,12 +1831,33 @@ FEATURE_HEAD = re.compile(r"(?:(?:제품|상품|메뉴|매장|서비스)\s*)?(?:
 def drop_feature_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     under, spans = False, []
     for s, e, text in _guide_lines(guide):
-        if not LIST_MARK.match(text):
+        if not ROW_MARK.match(text):
             under = bool(FEATURE_HEAD.fullmatch(text.strip("[]【】<>#*: ")))
         elif under and not REQUEST_WORDS.search(text) and not MISSION_END.search(text):
             spans.append((s, e))
     for c in [c for c in kept if ai_judgment(c) and any(s <= c["guide_quote"]["start"] < e for s, e in spans)]:
         _drop(kept, dropped, c, FEATURE_LINE, "제품 장점만 적힌 줄이에요")
+
+
+def rescue_phrases(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    """AI가 줄의 내용을 "꼭 넣을 문구"나 "표기"로 냈는데 문구가 비었거나 원문과 달라 버린 것 (2026-12-17). 인용한 줄은 진짜라서,
+    "다시 읽어 주세요" 안내 대신 그 줄의 내용을 적었는지 보는 글 조건으로 남겨요. 물음에는 가이드 줄만 실어요 (AI가 쓴 글자는 싣지 않아요)."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    for d in [d for d in dropped if d["code"] in (VALUE_NOT_IN_GUIDE, SCHEMA_INVALID) and d.get("type") in ("required_phrase", "exact_phrase")]:
+        found = find_quote(guide, d.get("quote") or "")
+        ln = found and next((ln for ln in lines if ln[0] <= found[0] < ln[1]), None)
+        if (not ln or len(ln[2]) > MAX_QUOTE or not POST_ASK.search(ln[2]) and not CONVEY_END.search(ln[2]) and not MISSION_END.search(ln[2]) or _disclosure_ask(ln[2])
+                or _not_blog(lines, spans, ln[0]) or RESCUE_NOT.search(ln[2]) or any(c["guide_quote"]["start"] < found[1] and found[0] < c["guide_quote"]["end"] for c in kept)):
+            continue
+        said = " ".join(guide[found[0]:found[1]].split())
+        dropped.remove(d)
+        kept.append({"id": "", "type": "judgment", "label": ROW_MARK.sub("", said)[:40], "countable": False,
+                     "params": {"question": f"글에 이 내용을 적었는가: {ROW_MARK.sub('', said)}"[:MAX_QUOTE]},
+                     "guide_quote": {"text": guide[found[0]:found[1]], "start": found[0], "end": found[1]}})
+
+
+RESCUE_NOT = re.compile(r"제목|키워드|띄어쓰기|예약\s*(?:시|문의)|링크|금지|마세요|말아|신청|동의")
 
 
 # 제목에 넣으라는 말 (2026-12-17): 키워드 칸이나 "제목에 … 넣어 주세요" 같은 말. 이런 말이 하나도 없는 가이드의 제목 키워드는
@@ -1524,7 +1932,7 @@ def contradictions(guide: str, lines: list, form: str | None, found: list) -> li
 
 
 # 사진 장수 범위 "15~20장", "15-20장" → 셀 수 있는 사진 조건에 상한(max)을 넣어요. 같은 줄에 "영상"이 있으면 동영상도 장수에 넣어요
-PHOTO_RANGE = re.compile(r"(?P<lo>\d+)\s*[~∼〜\-]\s*(?P<hi>\d+)\s*장")
+PHOTO_RANGE = re.compile(r"(?P<lo>\d+)\s*장?\s*[~∼〜\-]\s*(?P<hi>\d+)\s*장")
 
 
 def apply_photo_range(guide: str, kept: list[dict]) -> None:
@@ -1589,7 +1997,7 @@ ITEM_MARKS = ("-", "*", "•", "·")    # 목록 항목의 표시. 이 표시가
 SENTENCE_TAIL = re.compile(r"[.!?]$|(?:니다|세요|어요|아요|해요|예요|에요)\)?$")
 HEAD_MAX = 30                    # 제목 줄로 보는 길이
 SECTION_MAX_LINES = 12           # 이 줄 수 안에 부분의 끝이 안 보이면 부분으로 보지 않아요 (애매하면 블로그 조건으로 남겨요)
-DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(?:문구|표기)|(?:스폰서|협찬)\s*배너|배너.{0,30}(?:붙여|삽입|첨부|올려)"
+DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(?:문구|표기)|(?:스폰서|협찬)\s*배너|배너.{0,30}(?:붙여|삽입|첨부|올려)|배너\s*필수"
                             r"|(?:협찬|광고)\s*(?:문구|표기|표시)")
 # "협찬받은 글이라는 걸 밝히는 문장은 꼭 넣어 주세요", "광고임을 밝혀 주세요", "제공받았다는 내용을 적어 주세요" (2026-12-04 밤)
 DISCLOSURE_SAY = (r"(?:협찬|광고|대가|제공\s*받|지원\s*받)[^.\n]{0,15}?(?=밝히|밝혀|명시|고지|알려|알리)"     # 하라는 말 앞에서 끝내요 ("밝히지 않아도"를 하지 말라는 줄로 보게)
@@ -1660,7 +2068,7 @@ def other_review_spans(lines: list) -> list[tuple[int, int]]:
             i += 1
             continue
         # 제목 줄에 표시가 있으면, 같은 표시가 붙은 다음 줄은 제목 줄이 아니어도 옆 항목이에요 ("5) 방문자 리뷰" 다음의 "6) …")
-        ends = lambda t: bool(mark and _lead(t)[0] == mark) or (
+        ends = lambda t: not mission_name(t) and bool(mark and _lead(t)[0] == mark) or not mission_name(t) and (
             _is_head(t) and (_lead(t)[0] == mark or _lead(t)[0] != body or bool(BLOG_WORD.search(t) and not OTHER_REVIEW.search(t))))
         j = i + 1
         while j < len(lines) and j - i <= SECTION_MAX_LINES and not ends(lines[j][2]):
@@ -1707,7 +2115,7 @@ def _disclosure_ask(text: str) -> bool:
     """협찬 표시를 하라는 줄인지. 하지 말라는 줄과 과장 광고 얘기는 아니에요. 빠뜨리지 말라는 줄은 하라는 줄이에요."""
     text = EXAGGERATED.sub("", text)
     m = DISCLOSURE_ASK.search(text)
-    if not m:
+    if not m or GUIDE_LINK.search(text):         # "공정위 문구 가이드: https://…"는 안내 글로 가는 주소예요
         return False
     return not re.match(rf"[^.,\n]{{0,25}}?(?:{TOLD_NOT})", text[m.end():]) or bool(TOLD_MUST.search(text))
 
@@ -1853,6 +2261,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
 # AI가 낸 조건을 확인하지 못해 버렸으면, 조건표에 "직접 봐 주세요" 안내를 조건 하나로 남겨요 (점검에서는 판단 보류).
 # 안내에는 코드가 가이드에서 찾은 줄만 실어요. AI가 쓴 인용이나 라벨은 싣지 않아요.
 
+DISCLOSURE_HEAD = re.compile(r"[\[(]?\s*(?:공정위|협찬|대가성)\s*(?:문구|표기|표시|배너)\s*(?:[(\[]\s*배너\s*[)\]])?\s*[\])]?")
 NOTICE_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED)
 NOTICE_LABEL = "직접 확인할 가이드 항목"
 # 값이 비어서 버린 조건(SCHEMA_INVALID)은 안내 이름 뒤에 무슨 조건이었는지 붙여요 (2026-12-03). 화면(apps/web-legacy/app.js의 TYPE)과 같은 이름이에요.
@@ -1923,6 +2332,17 @@ def locate_line(guide: str, lines: list, quote, line_pairs: list | None = None) 
     return best, False
 
 
+FAMILY = {"video_count": ("video_count", "photo_count"), "title_keyword": ("title_keyword",), "keyword_count": ("keyword_count",), "link": ("link",), "map": ("map",),
+          "hashtag": ("hashtag",), "length": ("length",)}
+
+
+def _answered(kept: list[dict], kind: str | None, span: tuple[int, int]) -> bool:
+    """버린 조건과 같은 종류의 조건이 그 줄을 이미 인용했는지 (동영상은 "움짤 또는 동영상"도 같은 조건이에요)."""
+    return any(c["type"] in FAMILY.get(kind, ()) and (kind != "video_count" or c["type"] == "video_count" or c["params"].get("gif"))
+               and not (kind == "title_keyword" and all(KEYWORD_PLACE.search(k) for k in c["params"].get("keywords") or []))
+               and any(q["start"] < span[1] and span[0] < q["end"] for q in (c["guide_quote"], *c.get("extra_quotes", []))) for c in kept)
+
+
 def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
     lines = _guide_lines(guide)
     line_pairs: list = []
@@ -1936,15 +2356,30 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
         if exact and d.get("code") == SCHEMA_INVALID and d.get("type") in ("required_phrase", "exact_phrase", "disclosure") and any(
                 c["type"] == "disclosure" and c["guide_quote"]["start"] < span[1] and span[0] < c["guide_quote"]["end"] for c in kept):
             continue                      # 같은 줄에서 협찬 표시 항목이 이미 나왔어요
+        if not span and (d.get("type") == "outside_draft" or d.get("type") in ("title_keyword", "keyword_count") and any(c["type"] == d["type"] for c in kept)):
+            continue                      # 가이드에 없는 글 밖 조건이나 같은 종류의 조건이 이미 있는 것은 볼 곳이 없어요 (2026-12-17)
+        if exact and d.get("type") in ("required_phrase", "disclosure") and (GUIDE_LINK.search(guide[span[0]:span[1]]) or DISCLOSURE_HEAD.fullmatch(guide[span[0]:span[1]].strip()) or re.search(r"배너", guide[span[0]:span[1]])) and any(
+                c["type"] == "disclosure" or c["params"].get("banner") for c in kept):
+            continue                      # 협찬 표시 칸의 제목 줄과 안내 주소 줄: 협찬 표시 항목이 이미 있어요
         key = span or (d.get("type") if d.get("type") in TYPES else None)
         if key in seen or len(seen) >= MAX_NOTICES:
             continue
         seen.add(key)
         start, end = span or (0, 0)
         kind = KIND_NAMES.get(d.get("type")) if d.get("code") == SCHEMA_INVALID else None
+        if span and OPTIONAL.search(guide[span[0]:span[1]]) and not re.search(r"주세요|주십시오|필수", guide[span[0]:span[1]]):
+            continue                      # 하지 않아도 된다는 줄은 조건이 아니에요 (2026-12-17)
+        if span and (_answered(kept, d.get("type"), span) or any(c.get("source") == "rule" and c["params"].get("about") == "photo" for c in _cited(kept, span))):
+            continue                      # 같은 줄의 그 조건을 코드나 다른 조건이 이미 담았어요 (2026-12-17)
         if d.get("type") == "banned_terms" and span:
-            kind = banned_kind(guide[start:end])
             line = guide[start:end]
+            if OUTSIDE_LINE.search(line) and not re.search(TOLD_NOT, line) and not phrases.NO_CONS.search(line):
+                continue                  # 막는 말이 없는 안내 줄이에요
+            if PHOTO_WORD.search(line) and phrases.NO_CONS.search(line):      # 나쁜 말과 사진을 같이 막은 줄은 글 내용을 막은 줄이에요 (2026-12-17)
+                if not any(phrases.NO_CONS.search(c["guide_quote"]["text"]) for c in kept):
+                    kept.append(content_ban(guide, start, end))
+                continue
+            kind = banned_kind(line)
             # 막은 낱말 없이 내용을 막은 줄: 안내 대신 글 내용 항목 (같은 줄의 내용 항목이 있으면 그것으로 돼요).
             # 인용이 닮기만 했으면 부정적인 내용 줄일 때만이에요 (그 줄인지 코드가 무늬로 알아봐요)
             if not PHOTO_WORD.search(line) and not banned_words(line) and (exact or phrases.NO_CONS.search(line)):
@@ -2000,6 +2435,8 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
                                 "label": clip(safe.get("label")), "quote": clip(safe.get("quote"))})
     blocks = apply_fixed(guide, kept, dropped, form)
     drop_made_title_keywords(guide, kept, dropped)
+    drop_plain_lines(guide, kept, dropped)   # 선택 줄과 기준 없는 당부
+    fix_kinds(guide, kept, dropped)
     for cond in kept:            # 고정 칸 밖에서 AI가 뽑은 제목 키워드도 가이드 문장으로 기준을 정해요 (고정 칸은 코드가 읽은 기준)
         q = cond["guide_quote"]
         outside_blocks = cond.get("source") != "rule" and not any(q["start"] < be and bs < q["end"] for bs, be in blocks)
@@ -2018,6 +2455,10 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     visit_lines_outside(guide, kept)         # 방문 때 할 일 줄의 꼭 넣을 문구는 글 밖 조건으로 (협찬 바로잡기보다 먼저: "체험단"이 든 말이 많아요)
     fill_gaps(guide, kept, dropped)          # 협찬 문구 바로잡기 → 협찬 표시·글자 수 메우기 (코드가 가이드 원문에서)
     described_disclosure(guide, kept)        # "…임을 알려 주세요"의 조각은 글자 그대로 찾지 않아요
+    fix_keywords(guide, kept, dropped)       # 키워드를 가리키기만 하는 줄, 따옴표로 묶은 키워드 줄
+    add_title_quoted(guide, kept)
+    rescue_phrases(guide, kept, dropped)     # 문구가 원문과 달라 버린 "꼭 넣을 문구"는 그 줄의 글 조건으로
+    split_shots(guide, kept)                 # 사진 줄: 찍을 것마다 조건 하나
     conveyed_lines(guide, kept)              # "…강조"·"…어필"·"…소개" 줄은 꼭 넣을 문구가 아니라 판단 항목
     if shape != "gangnam":                   # 이 형식의 "가이드라인" 칸은 아래 gangnam_guideline_outside가 봐요
         group_missions(guide, kept, dropped, blocks)
@@ -2025,6 +2466,8 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     blocks = blocks + add_title_name(guide, kept, dropped)      # 제목에 상품명·가게 이름을 넣으라는 줄 (이름 자리 항목은 코드가 하나로)
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
+    add_asked_lines(guide, kept, blocks)     # 얼굴 노출, 막은 표현, 동영상 또는 움짤 줄을 AI가 놓쳤으면 항목으로
+    move_outside_lines(guide, kept)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
     add_contact(guide, kept)                 # 연락처를 소개해 달라는 줄을 AI가 놓쳤거나 같은 줄 규칙으로 버렸으면 항목으로 (2026-12-11)

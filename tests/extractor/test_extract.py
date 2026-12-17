@@ -651,7 +651,8 @@ class FixedFields(unittest.TestCase):
         doc, _ = ex.build(self.read("guide-sample.md"), EMPTY)
         # 고정 칸은 읽지 않아요. 글자 수 줄과 협찬 표시 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, tests/extractor/test_fill_gaps.py).
         # 협찬 표시는 "제공받아 작성한 글입니다 문구를 넣어 주세요"처럼 협찬 문구라는 말 없이 요구해도 메워요 (2026-12-04 밤)
-        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule"), ("disclosure", "rule")])
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule"), ("disclosure", "rule"), ("judgment", "rule")])
+        self.assertIn("비교하는 내용은 넣지 말아", doc["conditions"][-1]["guide_quote"]["text"])      # 막은 내용 줄도 코드가 메워요 (2026-12-17)
         # 칸 이름이 하나뿐이면 이 형식으로 보지 않아요
         self.assertEqual(ex.read_fixed("리뷰어 미션\n링크 삽입\n1,000자 이상"), [])
 
@@ -1169,8 +1170,9 @@ class BodyRule(unittest.TestCase):
         guide = f"본문 키워드: 솔빛 소금빵, 연남동 빵집, 연남동 디저트\n{line}\n# 태그에는 위 키워드를 전부 달아 주세요.\n"
         ai = {"campaign_type": "체험", "conditions": [{"type": "keyword_count", "label": "본문 키워드 3회", "min": 3, "pick": "each",
               "keywords": ["솔빛 소금빵", "연남동 빵집", "연남동 디저트"], "quote": line}]}
-        (kw,) = ex.build(guide, ai)[0]["conditions"]
+        kw, tags = ex.build(guide, ai)[0]["conditions"]
         self.assertEqual(kw["params"]["pick"], "any")
+        self.assertEqual((tags["type"], tags["params"]["pick"], len(tags["params"]["tags"])), ("hashtag", "each", 3))      # 태그 줄은 따로 조건이에요 (2026-12-17)
         from packages.checker import engine
         out = engine.check({"version": "0.4", "conditions": [kw]}, {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": None,
                            "draft_text": "솔빛 소금빵을 샀어요. 솔빛 소금빵이 따뜻했어요. 또 솔빛 소금빵을 살래요.", "links": [], "hashtags": [], "media": []})
@@ -1402,8 +1404,10 @@ class PhotoSubjectAndAbout(unittest.TestCase):
 
     def test_about_is_only_for_judgments_and_only_photo(self):
         got = self.build(said("judgment", "밝고 따뜻한 분위기의 사진으로 올려 주세요.", question="사진이 밝은가", about="video"),
+                         said("judgment", "매장 분위기를 글로 언급해 주세요.", question="분위기를 적었는가", about="video"),
                          said("photo_count", "사진은 15장 이상 올려 주세요.", min=15, about="photo"))
-        self.assertNotIn("about", got["밝고 따뜻한 분위기의 사진으로 올려 주세요."]["params"])
+        self.assertNotIn("about", got["매장 분위기를 글로 언급해 주세요."]["params"])
+        self.assertEqual(got["밝고 따뜻한 분위기의 사진으로 올려 주세요."]["params"]["about"], "photo")      # 사진 줄은 AI가 말하지 않아도 코드가 붙여요 (2026-12-17)
         self.assertNotIn("about", got["사진은 15장 이상 올려 주세요."]["params"])
 
     def test_prompt_and_answer_shape_know_about(self):

@@ -72,6 +72,13 @@ class MissionCount(unittest.TestCase):
         twins = built(TWINS)["conditions"][0]
         self.assertEqual(draft.missions_left(twins, made("교재에 든 부록의 알찬 구성이 좋아요.")), [TWINS[0], TWINS[2]])      # 옆 줄과 같은 낱말만으로는 세지 않아요
 
+    def test_the_whole_item_never_leaves_for_one_mission(self):
+        """묶은 조건에 "코드가 만든 조건" 표시(source)가 있든 없든 같아요. 전에는 표시가 없으면 첫 미션만 담아도 항목이 통째로 빠졌어요."""
+        for doc in (DOC, {**DOC, "conditions": [{k: v for k, v in ITEM.items() if k != "source"}]}):
+            row, = listed(SAID[0], doc=doc)
+            self.assertIn("6개 중 5개 남음", row["label"])
+            self.assertEqual(listed(*SAID, doc=doc), [])
+
     def test_check_without_ai_lists_every_mission(self):
         r, = checked("\n".join([HELLO, *SAID]))["results"]
         self.assertEqual(r["status"], "hold")
@@ -93,6 +100,12 @@ class MissionCount(unittest.TestCase):
         mixed = f"{SAID[0]} [예시] {SAID[1]} {SAID[2]}\n" + "\n".join(SAID[3:])           # 한 문단에 예시가 섞인 초안
         (r,), _ = judge.judge(DOC, mixed, llm=fake(range(6)))
         self.assertEqual([x in r["note"] for x in LINES], [False, True, False, False, False, False])
+
+    def test_other_conditions_still_look_at_the_whole_line_for_examples(self):
+        plain = {**DOC, "conditions": [{**ITEM, "params": {"question": "교재를 소개했는가"}}]}
+        llm = lambda request: ({"results": [{"id": ITEM["id"], "status": "kept", "quote": SAID[0], "reason": "소개했어요"}]}, None)
+        (r,), _ = judge.judge(plain, f"{SAID[0]} [예시] 재미있었어요.", llm=llm)
+        self.assertEqual((r["status"], r["note"]), ("hold", judge.CHECK_YOURSELF))
 
     def test_one_request_and_no_change_without_missions(self):
         llm = fake(range(6))

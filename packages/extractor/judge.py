@@ -80,6 +80,7 @@ def with_missions(schema: dict) -> dict:
     return schema
 
 
+LINE_STOP = re.compile(r"\n")
 SENTENCE_STOP = re.compile(r"\n|[.!?~…]\s+")      # 문장이 끝나는 자리
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
 CHECK_YOURSELF = "직접 확인해 주세요"
@@ -187,14 +188,15 @@ def as_result(c: dict, status: str, reason: str, spans: list[dict]) -> dict:
             "note": reason or CHECK_YOURSELF, "draft_spans": spans}
 
 
-def evidence(draft_text: str, quote: str) -> tuple[dict | None, bool]:
-    """근거 문장이 원고에 있는 자리와, 그것이 초안의 [예시] 문장인지. 원고에 없으면 (None, False).
-    [예시]는 문장마다 붙어요. 한 문단에 가이드를 옮긴 문장과 섞여 있어서 줄이 아니라 그 문장만 봐요."""
+def evidence(draft_text: str, quote: str, stop: re.Pattern = LINE_STOP) -> tuple[dict | None, bool]:
+    """근거 문장이 원고에 있는 자리와, 그 줄이 초안의 [예시] 문장인지. 원고에 없으면 (None, False).
+    묶은 미션은 stop에 SENTENCE_STOP을 줘서 줄이 아니라 그 문장만 봐요: 초안은 한 문단에 가이드를 옮긴 문장과 [예시] 문장이 섞여 있어요."""
     at = find_quote(draft_text, quote)
     if at is None:
         return None, False
-    start = max((m.end() for m in SENTENCE_STOP.finditer(draft_text, 0, at[0])), default=0)
-    return {"start": at[0], "end": at[1]}, EXAMPLE_TAG in draft_text[start:at[1]]
+    start = max((m.end() for m in stop.finditer(draft_text, 0, at[0])), default=0)
+    after = at[1] if stop is SENTENCE_STOP else draft_text.find("\n", at[0]) if "\n" in draft_text[at[0]:] else len(draft_text)
+    return {"start": at[0], "end": at[1]}, EXAMPLE_TAG in draft_text[start:after]
 
 
 def count_missions(lines: list[str], said, draft_text: str) -> tuple[str, str, list[dict]] | None:
@@ -207,7 +209,7 @@ def count_missions(lines: list[str], said, draft_text: str) -> tuple[str, str, l
     for n, line in enumerate(lines, 1):
         m = answers.get(n) or {}
         quote = str(m.get("quote") or "").strip()
-        span, example = evidence(draft_text, quote) if m.get("status") == "kept" and quote else (None, False)
+        span, example = evidence(draft_text, quote, SENTENCE_STOP) if m.get("status") == "kept" and quote else (None, False)
         if span is None or example:
             left.append(line)
         elif span not in spans:

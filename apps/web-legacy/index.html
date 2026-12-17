@@ -17,161 +17,168 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="theme-color" content="#F5F6F9">
+    <meta name="theme-color" content="#F6F7F9">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="web.css">
+    <link rel="stylesheet" href="design.css">
 </head>
 
-<body class="landing-first">
-    <header class="top">
-        <div class="top-in">
-            <a class="brand" href="index.html" aria-label="Helpry 처음 화면">
-                <!-- Helpry 로고 -->
-<svg viewBox="0 0 38 38" class="brand-symbol" aria-hidden="true" focusable="false">
-  <path d="M8 5h22a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H16l-8 6v-6a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z" fill="var(--c-promo)"/>
-  <path d="m22 10 5 5-9 9h-5v-5l9-9Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m20 12 5 5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
-</svg><span class="brand-name">Helpry</span><!-- /로고 -->
-                <span class="tagline">체험단 글 교정지</span>
-            </a>
-            <nav class="marketing-nav" aria-label="서비스 소개">
-                <a href="#landing-about">서비스 소개</a>
-                <a href="#landing-features">주요 기능</a>
-                <button class="marketing-nav-link" type="button" data-open-dashboard>리뷰 작성하기</button>
-                <button class="marketing-nav-cta" type="button" data-open-dashboard>시작하기</button>
-            </nav>
-            <nav class="tabs" id="tabs" aria-label="큰 메뉴"></nav>
-            <p class="mode" id="mode" hidden></p>
-        </div>
-    </header>
+<body>
+<div class="landing" id="landing-top">
+<header class="l-head">
+<div class="l-wrap l-bar l-head-in">
+<a class="l-brand" href="index.html" aria-label="Helpry 처음 화면"><!-- Helpry 로고 --><svg viewBox="0 0 32 32" width="34" height="34" class="brand-symbol" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#03C75A"/><path d="M10 21.5 19.5 12l2.5 2.5L12.5 24H10z" fill="#FFFFFF"/><path d="M20.5 11 22 9.5l2.5 2.5L23 13.5z" fill="#FFFFFF"/></svg><span class="brand-name">Helpry</span><!-- /로고 --></a>
+<nav class="l-nav-links l-head-nav">
+<a href="#how">사용 방법</a><a href="#ext">크롬 확장</a>
+</nav>
+<a class="l-pill l-pri l-cta-top" href="#campaigns" data-open-dashboard>시작하기</a>
+</div>
+</header>
 
-    <div class="landing" id="landing-top">
-        <section class="landing-hero" aria-labelledby="landing-title">
-            <div class="landing-wrap">
-                <div class="landing-copy">
-                    <p class="eyebrow">체험단 글을 위한 가이드 점검</p>
-                    <h1 id="landing-title">네이버 블로그 리뷰,<br>올리기 전에 가이드와 맞춰 봐요</h1>
-                    <p class="landing-lead">가이드와 내 글을 비교해 빠진 것을 찾아 드려요.<br>초안의 예시 문장은 본인 경험으로 바꿔 써요.</p>
-                    <button class="primary landing-cta" type="button" data-open-dashboard>무료로 시작하기</button>
-                </div>
+<section class="l-hero l-hero-pad">
+<div class="l-wrap">
+<h1 class="l-hero-title">네이버 블로그 리뷰,<br>올리기 전에 가이드와 맞춰 봐요</h1>
+<p class="l-sub l-hero-text">체험단 가이드를 붙여 넣으면 초안을 써 주고, <br>다 쓴 글이 가이드를 지켰는지 점검해 줘요.</p>
+<div class="l-ctas l-cta-row">
+<a class="l-pill l-pri l-cta-main" href="#campaigns" data-open-dashboard>무료로 시작하기</a>
+<a class="l-pill l-sec2 l-cta-ext" href="#ext">크롬 확장 설치</a>
+</div>
 
-                <figure class="landing-preview-stage">
-                    <img class="landing-preview-reference" src="assets/landing-reference.png" alt="Helpry 리뷰 편집기 미리보기와 주변의 말풍선, 별점, 하트 장식" />
-                </figure>
-            </div>
-            <div class="landing-wrap landing-proof" aria-label="서비스 특징">
-                <span>빠진 것과 그 자리를 글 위에 표시</span>
-                <span>키워드와 글자 수를 정확하게 확인</span>
-                <span>초안의 예시는 본인 경험으로 바꿔 쓰기</span>
-            </div>
-        </section>
+<figure class="l-shot-box l-shot-fig">
+<div class="l-shot" aria-label="점검 결과 화면">
+<div class="l-shot-top">
+<div class="l-shot-crumb"><span class="l-crumb-up">내 캠페인</span><span class="l-crumb-up">/</span><b class="l-shot-name">OOO 카페 체험단</b><span class="l-shot-due">마감까지 <b class="l-shot-days">3일</b></span></div>
+<ol class="l-stp l-shot-steps">
+<li class="l-step-done"><span class="l-dot-done">✓</span>가이드</li>
+<li class="l-step-line" aria-hidden="true"></li>
+<li class="l-step-done"><span class="l-dot-done">✓</span>초안</li>
+<li class="l-step-line" aria-hidden="true"></li>
+<li class="l-step-now"><span class="l-dot-now">3</span>점검</li>
+</ol>
+</div>
+<div class="l-inner l-shot-in">
+<div class="l-sumc l-shot-sum">
+<div><p class="l-sum-title">2곳만 고치면 제출해도 돼요</p><p class="l-sum-text">가이드 조건 11개 중 9개를 통과했어요.</p></div>
+<div class="l-cnt"><div><b class="l-c-fix">2</b><span>고칠 것</span></div><div><b class="l-c-look">4</b><span>확인할 것</span></div><div><b class="l-c-ok">9</b><span>통과</span></div></div>
+</div>
+<div class="l-cols l-shot-cols">
+<div class="l-post l-shot-post">
+<p class="l-post-title">해변 OOO 카페, 창가에서 바다 보며 라떼 한 잔</p>
+<div class="l-doc">
+<p>이 글은 OOO 카페에서 음료를 제공받아 작성했습니다.</p>
+<p>창가 자리에 앉으니까 바다가 바로 한눈에 들어오더라고요. 마침 오전에 방문했더니 채광이 쫙 들어와서 사진도 훨씬 예쁘게 잘 나왔어요.</p>
+<p>시그니처 라떼 가격은 <span class="l-mk"><b>1</b>○○원</span>이에요. 먹어보니 우유 맛이 꽤 고소하고 진한 편이었고, 단맛은 적당히 덜해서 깔끔하게 마시기 좋았어요.</p>
+<p class="l-m0"><span class="l-mk"><b>2</b>[사진] 사진 13장</span></p>
+</div>
+</div>
+<div class="l-shot-side l-side-card">
+<div class="l-side-tabs"><span class="l-tab l-tab-on">고칠 것 2</span><span class="l-tab">사진에서 확인 2</span><span class="l-tab">통과 9</span></div>
+<div class="l-side-list">
+<div class="l-item"><span class="l-no">1</span><div><b>라떼 가격을 적어 주세요</b><p>가이드에 메뉴 가격을 1개 이상 넣으라고 했어요.</p></div></div>
+<div class="l-item"><span class="l-no">2</span><div><b>사진이 2장 모자라요</b><p>지금 13장이고, 가이드는 15장 이상이에요.</p></div></div>
+</div>
+<div class="l-side-foot"><span class="l-side-ask">판정이 틀린 것 같나요?</span><span class="l-pill l-sec l-side-btn">결과가 이상해요</span></div>
+</div>
+</div>
+</div>
+</div>
+<figcaption class="l-caption">* 실제 점검 화면 예시예요</figcaption>
+</figure>
+</div>
+</section>
 
-        <section class="landing-section" id="landing-about" aria-labelledby="landing-about-title">
-            <div class="landing-wrap">
-                <div class="landing-section-heading">
-                    <p class="eyebrow">서비스 소개</p>
-                    <h2 id="landing-about-title">가이드와 내 글을 나란히 봐요</h2>
-                    <p>무엇을 놓쳤는지, 글의 어디를 고치면 되는지 보여 줘요.</p>
-                </div>
-                <div class="landing-card-grid">
-                    <article class="landing-card">
-                        <span class="landing-card-icon" aria-hidden="true">01</span>
-                        <h3>항목마다 비교</h3>
-                        <p>키워드, 글자 수, 링크를 가이드와 하나씩 비교해요.</p>
-                    </article>
-                    <article class="landing-card">
-                        <span class="landing-card-icon" aria-hidden="true">02</span>
-                        <h3>고칠 자리 표시</h3>
-                        <p>고칠 곳과 직접 확인할 곳을 글 위에 표시해요.</p>
-                    </article>
-                    <article class="landing-card">
-                        <span class="landing-card-icon" aria-hidden="true">03</span>
-                        <h3>내 경험으로 완성</h3>
-                        <p>초안의 예시 문장은 본인 경험으로 바꿔 써요.</p>
-                    </article>
-                </div>
-            </div>
-        </section>
+<section class="l-sec-pad l-how-bg" id="how">
+<div class="l-wrap">
+<h2 class="l-how-t l-how-title">사용 방법</h2>
+<ol class="l-tl">
+<li><span class="l-dot">1</span><h3>가이드 넣기</h3><p>캠페인 가이드를 붙여 넣어요.</p></li>
+<li><span class="l-dot">2</span><h3>글 설계</h3><p>누가 읽을지 정하고<br>제목과 차례를 잡아요.</p></li>
+<li><span class="l-dot">3</span><h3>초안</h3><p>내 블로그 말투로<br>초안을 써 줘요.</p></li>
+<li><span class="l-dot">4</span><h3>제출 전 점검</h3><p>빠진 조건을<br>글 위에 표시해요.</p></li>
+</ol>
+</div>
+</section>
 
-        <section class="landing-section landing-features" id="landing-features" aria-labelledby="landing-features-title">
-            <div class="landing-wrap landing-feature-layout">
-                <div class="landing-section-heading landing-section-heading-left">
-                    <p class="eyebrow">이용 방법</p>
-                    <h2 id="landing-features-title">세 단계로 점검해요</h2>
-                    <p>가이드와 내 글만 있으면 바로 점검할 수 있어요.</p>
-                    <button class="quiet landing-secondary-cta" type="button" data-open-dashboard>점검 화면으로 이동 <span aria-hidden="true">→</span></button>
-                </div>
-                <ol class="landing-steps">
-                    <li><span>1</span>
-                        <div>
-                            <h3>가이드 붙여 넣기</h3>
-                            <p>체험단에서 받은 가이드를 그대로 붙여 넣어요.</p>
-                        </div>
-                    </li>
-                    <li><span>2</span>
-                        <div>
-                            <h3>내 글 붙여 넣기</h3>
-                            <p>쓴 글을 넣고 점검을 시작해요.</p>
-                        </div>
-                    </li>
-                    <li><span>3</span>
-                        <div>
-                            <h3>결과 확인하기</h3>
-                            <p>빠진 것과 고칠 자리를 확인해요.</p>
-                        </div>
-                    </li>
-                </ol>
-            </div>
-        </section>
-    </div>
+<section class="l-sec-pad">
+<div class="l-wrap l-feat">
+<div>
+<h2 class="l-h2">[예시] 문장만<br>내 경험으로 바꾸면 돼요</h2>
+<p class="l-lead">직접 가 봐야 쓸 수 있는 문장은 표시해 두고,<br>가이드에 없는 내용은 비워 둬요.</p>
+</div>
+<div class="l-shot" aria-label="초안 화면">
+<div class="l-plan-head">글 설계</div>
+<div class="l-strip l-plan-row">
+<div class="l-plan l-no-line"><p>읽을 사람</p><b>주말에 바다 보러 가는 커플</b></div>
+<div class="l-plan"><p>고를 이유</p><b>창가에서 바다가 보여요</b></div>
+<div class="l-plan"><p>글 차례</p><b>가는 길, 자리, 메뉴, 총평</b></div>
+</div>
+<div class="l-doc l-plan-doc">
+<p class="l-plan-title">해변 OOO 카페, 창가에서 바다 보며 라떼 한 잔</p>
+<p>창가 자리에서 바다가 바로 보여요. <span class="l-ex"><b>1</b>[예시] 오전에 가면 햇빛이 들어와 사진이 잘 나와요.</span></p>
+<p>시그니처 라떼는 <span class="l-blank">○○원</span>이에요. <span class="l-ex"><b>2</b>[예시] 우유 맛이 진하고 단맛은 적었어요.</span></p>
+</div>
+</div>
+</div>
+</section>
 
-    <section class="dashboard-page" id="dashboard" aria-labelledby="dashboard-title" hidden>
-        <div class="dashboard-wrap">
-            <section class="dashboard-banner">
-                <div class="dashboard-banner-head">
-                    <div class="progress-ring" aria-label="준비 단계 0/3"><span>0/3</span></div>
-                    <div class="dashboard-banner-copy">
-                        <h1 id="dashboard-title">첫 캠페인을 시작해 볼까요?</h1>
-                        <p>가이드를 넣으면 초안을 만들고, 내 글을 넣으면 점검해요.</p>
-                    </div>
-                    <button class="primary dashboard-continue" type="button" data-open-app>계속 작성하기</button>
-                </div>
-                <div class="dashboard-benefits">
-                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">⌕</span><div><h2>가이드 항목을 찾고</h2><p>필수 키워드와 강조 사항을 확인해요</p></div></article>
-                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">≋</span><div><h2>내 글과 비교하고</h2><p>빠진 것과 고칠 자리를 살펴봐요</p></div></article>
-                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">✳</span><div><h2>필요한 부분을 다듬어요</h2><p>초안의 예시를 내 경험으로 바꿔요</p></div></article>
-                </div>
-            </section>
+<section class="l-sec-pad l-tint" id="ext">
+<div class="l-wrap l-feat l-ext-feat">
+<div class="l-ext-box l-shot l-ext-grid" aria-label="크롬 확장 화면">
+<div class="l-ext-editor l-ext-pad" aria-hidden="true">
+<div class="l-ext-tools"><span class="l-ext-tool"></span><span class="l-ext-tool"></span><span class="l-ext-tool"></span><span class="l-ext-tool"></span></div>
+<p class="l-ext-title">해변 OOO 카페, 창가에서 바다 보며 라떼 한 잔</p>
+<p class="l-ext-text">창가 자리에 앉으니까 바다가 바로 한눈에 들어오더라고요. 시그니처 라떼 가격은 ○○원이에요.</p>
+<div class="l-ext-pic"></div>
+</div>
+<div class="l-ext-side">
+<p class="l-ext-brand"><svg class="l-logo" width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#03C75A"/><path d="M10 21.5 19.5 12l2.5 2.5L12.5 24H10z" fill="#FFFFFF"/></svg>헬프리</p>
+<p class="l-ext-sum">2곳만 고치면 돼요</p>
+<div class="l-ext-list">
+<div class="l-item l-ext-item"><span class="l-no">1</span><b class="l-ext-item-t">라떼 가격을 적어 주세요</b></div>
+<div class="l-item l-ext-item"><span class="l-no">2</span><b class="l-ext-item-t">사진이 2장 모자라요</b></div>
+</div>
+</div>
+</div>
+<div class="l-first">
+<h2 class="l-h2">네이버 에디터 옆에서<br>바로 점검해요</h2>
+<p class="l-lead">글을 쓰던 화면에서 버튼 한 번이면 돼요.</p>
+<a class="l-pill l-sec l-ext-btn" href="extension.zip" data-get-ext>크롬 확장 받기</a>
+</div>
+</div>
+</section>
 
-            <section class="dashboard-campaigns" aria-labelledby="campaign-list-title">
-                <div class="dashboard-toolbar">
-                    <div class="dashboard-heading"><h2 id="campaign-list-title">내 캠페인 리스트</h2><span id="dashboard-campaign-count">총 0개</span></div>
-                    <div class="dashboard-tools">
-                        <label class="dashboard-search"><span aria-hidden="true">⌕</span><span class="offscreen">캠페인 검색</span><input id="dashboard-search" type="search" placeholder="캠페인 검색"></label>
-                        <button class="quiet dashboard-tone" type="button" data-open-app>내 말투 카드 <strong id="dashboard-tone-count">0장</strong></button>
-                    </div>
-                </div>
+<footer class="l-foot">
+<div class="l-wrap">
+<div class="l-fgrid l-foot-grid">
+<nav aria-label="서비스"><p class="l-fh">서비스</p><a class="l-fl" href="#campaigns" data-open-dashboard>내 캠페인</a><a class="l-fl" href="#voice-card" data-open-voice>말투 카드</a><a class="l-fl" href="extension.zip" data-get-ext>크롬 확장</a></nav>
+<nav aria-label="고객 지원"><p class="l-fh">고객 지원</p><a class="l-fl" href="mailto:ka7@helpry.net">문의하기</a></nav>
+<nav aria-label="정책"><p class="l-fh">정책</p><a class="l-fl l-foot-strong" href="privacy.html">개인정보 처리방침</a></nav>
+</div>
+<div class="l-foot-legal">
+<p class="l-m0">운영 PromPatch 팀 <span class="l-foot-sep" aria-hidden="true">|</span> 문의 ka7@helpry.net</p>
+<p class="l-foot-line">© 2026 PromPatch. All rights reserved.</p>
+</div>
+</div>
+</footer>
+</div>
 
-                <div class="dashboard-quick-actions" aria-label="빠른 시작">
-                    <button type="button" data-quick-draft><span aria-hidden="true">ϟ</span><strong>초안 만들기</strong></button>
-                    <button type="button" data-new-campaign><span aria-hidden="true">＋</span><strong>새 캠페인</strong></button>
-                    <button type="button" data-load-sample><span aria-hidden="true">↥</span><strong>예시로 해 보기</strong></button>
-                </div>
-
-                <div class="dashboard-campaign-list" id="dashboard-campaign-list" aria-live="polite">
-                    <p class="dashboard-empty">저장한 캠페인이 없어요. 새 캠페인을 시작해 보세요.</p>
-                </div>
-            </section>
-        </div>
-    </section>
-
-    <main id="main" tabindex="-1" hidden></main>
-
-    <footer class="foot">
-        <p class="notice">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다.</p>
-        <p>붙여 넣은 글은 저장하지 않습니다. 가이드와 말투 카드, 만든 초안은 이 브라우저 안에만 보관하며, 가이드는 항목을 찾기 위해 AI 서비스로 전송합니다. <a class="link" href="privacy.html">개인정보 안내</a></p>
-    </footer>
+<div class="d-shell" id="shell" hidden>
+<aside class="d-side">
+<a class="d-brand" href="index.html" aria-label="Helpry 처음 화면"><svg viewBox="0 0 32 32" width="30" height="30" class="brand-symbol" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#03C75A"/><path d="M10 21.5 19.5 12l2.5 2.5L12.5 24H10z" fill="#FFFFFF"/><path d="M20.5 11 22 9.5l2.5 2.5L23 13.5z" fill="#FFFFFF"/></svg><span class="brand-name">Helpry</span></a>
+<nav class="d-nav" id="tabs" aria-label="메뉴"></nav>
+<p class="d-mode" id="mode" hidden></p>
+<a class="d-legal" href="privacy.html">개인정보 처리방침</a>
+</aside>
+<div class="d-main">
+<div class="d-mtop"><a class="d-b" href="index.html" aria-label="Helpry 처음 화면"><svg viewBox="0 0 32 32" width="30" height="30" class="d-logo" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#03C75A"/><path d="M10 21.5 19.5 12l2.5 2.5L12.5 24H10z" fill="#FFFFFF"/><path d="M20.5 11 22 9.5l2.5 2.5L23 13.5z" fill="#FFFFFF"/></svg><span class="brand-name">Helpry</span></a><nav class="d-mnav" aria-label="메뉴 (좁은 화면)"><button type="button" class="d-link" data-open-dashboard>내 캠페인</button><button type="button" class="d-link" data-open-voice>말투 카드</button></nav></div>
+<main id="main" tabindex="-1"></main>
+<footer class="foot">
+<p class="notice">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다.</p>
+<a href="privacy.html">개인정보 처리방침</a>
+</footer>
+</div>
+</div>
 
     <script src="analyze.js"></script>
     <script src="mock-data.js"></script>

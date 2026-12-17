@@ -70,6 +70,7 @@ STATIC = {
     "index.html": ("index.html", "text/html; charset=utf-8"),
     "style.css": ("style.css", "text/css; charset=utf-8"),
     "web.css": ("web.css", "text/css; charset=utf-8"),               # 웹 화면의 새 모양 (2026-12-01 시안. 확장 패널은 쓰지 않아요)
+    "design.css": ("design.css", "text/css; charset=utf-8"),         # 새 화면 모양 (2026-12-16 시안. 웹과 확장 패널이 같이 써요)
     "web.js": ("web.js", "text/javascript; charset=utf-8"),          # 웹 화면의 틀: 위쪽 탭, 왼쪽 메뉴, 보관함 목록
     "analyze.js": ("analyze.js", "text/javascript; charset=utf-8"),
     "mock-data.js": ("mock-data.js", "text/javascript; charset=utf-8"),
@@ -92,6 +93,8 @@ STATIC = {
     "assets/landing-reference.png": ("assets/landing-reference.png", "image/png"),      # 랜딩 페이지의 편집기 미리보기 그림
     "fonts/Pretendard-Regular.subset.woff2": ("fonts/Pretendard-Regular.subset.woff2", "font/woff2"),
     "fonts/Pretendard-Bold.subset.woff2": ("fonts/Pretendard-Bold.subset.woff2", "font/woff2"),
+    "fonts/NotoSansKR.subset.woff2": ("fonts/NotoSansKR.subset.woff2", "font/woff2"),
+    "fonts/OFL-NotoSansKR.txt": ("fonts/OFL-NotoSansKR.txt", "text/plain; charset=utf-8"),
     "fonts/OFL-Pretendard.txt": ("fonts/OFL-Pretendard.txt", "text/plain; charset=utf-8"),
     # PromReader 캐릭터 그림 16장 (2026-12-06 카티 결정). 네 글자 이름 그대로예요 (packages/reader/promreader_names.py의 글자와 같은지는 시험이 봐요)
     **{f"assets/promreader/{''.join(c)}.png": (f"assets/promreader/{''.join(c)}.png", "image/png") for c in itertools.product("QT", "GP", "VM", "JB")},

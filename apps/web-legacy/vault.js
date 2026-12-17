@@ -19,7 +19,7 @@ const PromPatchVault = (() => {
   const KEEP_WITHOUT_DEADLINE = 60;   // 일. 마감일을 모르는 캠페인은 넣은 날부터 (우리 기준)
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
   let items = {};                     // id → 캠페인
-  let name = '', note = '', fileNote = '', busy = false;
+  let name = '', day = null, note = '', fileNote = '', busy = null, failed = null;      // day: 아직 넣지 않은 캠페인의 마감 칸에서 직접 고른 날 (null이면 가이드에서 읽은 날). failed: 웹에서 분석하지 못한 가이드와 까닭
   const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style', VOICES_KEY = 'pp.voices';     // 내보낸 파일의 표시, 합친 말투 카드와 쌓인 카드 자리 (voice.js의 KEY·LIST와 같아요)
   const MAX_FILE = 5 * 1024 * 1024;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -53,31 +53,37 @@ const PromPatchVault = (() => {
     // 보관함에서 연 캠페인(id로 찾은 것)은 이름 칸이 없는 화면이라 바꾸지 않아요 (적어 두고 다른 캠페인을 열어 점검해도 그 이름이 그대로예요)
     const opened = !!(id && items[id]);
     const named = name.trim() && !opened ? { name: Array.from(name.trim()).slice(0, 30).join('') } : {};
-    if (!opened) name = '';
-    items[c.id] = { ...c, ...now, ...named };
+    const dated = day !== null && !opened ? { deadline: day || null, deadlineFrom: 'manual' } : {};      // 마감 칸에서 직접 고른 날 (2026-12-16)
+    if (!opened) { name = ''; day = null; }
+    items[c.id] = { ...c, ...now, ...named, ...dated };
     await save();
     return c.id;
   }
 
   // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 ("초안 만들기"를 고르면 확인 창으로 이어요)
+  // 웹의 "가이드 분석" (2026-12-16): AI가 끝까지 못 읽으면 넣지 않고 멈춰서 까닭을 보여 줘요 (web.js의 condCard). 확장은 전처럼 코드가 읽은 것만이라도 넣어요
   async function put(done) {
     const guide = currentGuide();
+    if (busy === guide) return;
     if (!guide.trim()) { note = '가이드를 붙여 넣어 주세요.'; return render(); }
-    busy = true;
-    note = '가이드를 읽고 있어요. 조금 걸릴 수 있어요.';
+    busy = guide;
+    failed = null;
+    note = '';
     render();
     let got, full = true;
     try {
       try { got = await Api.extract(guide); }
-      catch { got = await Api.extract(guide, { ai: false }); full = false; }      // 나머지를 못 읽었으면 점검할 때 다시 읽어요
+      catch (why) { if (Store.web) throw why; got = await Api.extract(guide, { ai: false }); full = false; }      // 나머지를 못 읽었으면 점검할 때 다시 읽어요
+      if (!got) throw new Error('체험용 예시에서는 예시 가이드만 분석할 수 있어요.');
     } catch (why) {
-      busy = false;
-      note = why.message;
+      if (busy === guide) busy = null;
+      if (Store.web) failed = { guide, text: why.message }; else note = why.message;
       return render();
     }
-    busy = false;
-    note = '';
-    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, edits: {}, gone: [], last: null });
+    if (busy === guide) busy = null;
+    const known = Object.values(items).some(c => c.guide === guide);      // 다시 분석: 지난 결과와 고른 키워드는 그대로 둬요
+    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, ...(known ? {} : { edits: {}, gone: [], last: null }) });
+    if (currentGuide() !== guide) return render();       // 그새 다른 캠페인으로 갔으면 넣어 두기만 해요
     openSaved(items[id]);
     if (typeof done === 'function') done();
   }
@@ -205,27 +211,72 @@ const PromPatchVault = (() => {
     forgetSaved(id);
   }
 
-  // 고른 캠페인의 도구: 마감일 고치기, 캘린더, 지우는 날, 지우기 (캠페인 머리에 붙어요. app.js의 campHead)
-  function tools(c) {
-    const date = h('input', { type: 'date', id: `due-${c.id}`, value: c.deadline || '', 'aria-label': `${c.name} 마감일` });
+  // 이름이나 마감일만 고쳐요 (화면은 부른 쪽이 다시 그려요)
+  async function edit(id, patch) {
+    if (!items[id]) return;
+    items[id] = { ...items[id], ...patch };
+    await save();
+  }
+
+  // 웹의 가이드 넣기 화면 (2026-12-16 시안): 이름 칸과 마감 칸. 넣어 둔 캠페인이면 바로 고치고, 아직이면 적어 뒀다가 넣을 때 써요
+  const fieldsId = () => document.getElementById('guide-day');
+  const guessed = () => Calendar.deadline(currentGuide()) || '';
+  function fields(pickedId) {
+    const c = pickedId && items[pickedId];
+    const input = h('input', { type: 'text', id: 'vault-name', class: 'd-inp', autocomplete: 'off', maxlength: '30', placeholder: '비우면 가이드 첫 줄' });
+    const date = h('input', { type: 'date', id: 'guide-day', class: 'd-inp' });
+    input.value = c ? c.name : name;
+    date.value = c ? c.deadline || '' : day !== null ? day : guessed();
+    input.addEventListener('input', () => { if (!c) { name = input.value; retitle(); } });
+    input.addEventListener('change', async () => { if (c && input.value.trim()) { await edit(c.id, { name: input.value.trim() }); render(); } });
     date.addEventListener('change', async () => {
-      items[c.id] = { ...c, deadline: date.value || null, deadlineFrom: 'manual' };
-      await save();
+      if (!c) { day = date.value; return; }
+      await edit(c.id, { deadline: date.value || null, deadlineFrom: 'manual' });
       render();
     });
-    return h('div', { class: 'vault-tools' },
-      h('label', { class: 'hint', for: `due-${c.id}`, text: c.deadline ? '마감일' : '마감일을 골라 주세요' }), date,
-      c.deadline ? Calendar.buttons(c.name, c.deadline) : null,
-      h('span', { class: 'hint', text: `${Calendar.say(dropDay(c))}에 지워져요` }),
-      button('지우기', 'link', () => remove(c.id), { 'data-drop': c.id }));
+    return h('div', { class: 'd-fields', id: 'guide-fields' }, h('label', { class: 'd-field' }, '캠페인 이름', input), h('label', { class: 'd-field' }, '리뷰 마감', date));
   }
+  // 가이드를 고치면 마감 칸도 그 가이드에서 읽은 날로 (직접 고른 날이 있으면 그대로)
+  function guessDay() {
+    if (fieldsId() && day === null) fieldsId().value = guessed();
+  }
+  // 가이드를 읽는 동안의 로딩 (확장의 "내 캠페인에 넣기" 아래와 점검 결과 위. 웹의 "가이드 분석"은 web.js)
+  const READ_STEPS = ['가이드 읽기', '지킬 항목 찾기', '항목 정리하기'];
+
+  // 고른 캠페인의 도구: 마감일 고치기, 캘린더, 지우는 날, 지우기 (캠페인 머리에 붙어요. app.js의 campHead)
+  function toolParts(c) {
+    const date = h('input', { type: 'date', id: `due-${c.id}`, value: c.deadline || '', 'aria-label': `${c.name} 마감일` });
+    date.addEventListener('change', async () => {
+      await edit(c.id, { deadline: date.value || null, deadlineFrom: 'manual' });
+      render();
+    });
+    return { due: [h('label', { class: 'hint', for: `due-${c.id}`, text: c.deadline ? '마감일' : '마감일을 골라 주세요' }), date],
+      gone: h('span', { class: 'hint', text: `${Calendar.say(dropDay(c))}에 지워져요` }),
+      drop: (label, cls) => button(label, cls, () => remove(c.id), { 'data-drop': c.id }) };
+  }
+  function tools(c) {
+    const p = toolParts(c);
+    return h('div', { class: 'vault-tools' }, p.due, c.deadline ? Calendar.buttons(c.name, c.deadline) : null, p.gone, p.drop('지우기', 'link'));
+  }
+  // 확장 패널: 작은 단추 셋. 누르면 그 아래에 한 칸씩 펴져요. 지우기는 한 번 더 눌러야 지워져요 (2026-12-16)
+  function toolButtons(c) {
+    const p = toolParts(c), small = 'd-btn d-sec d-sm';
+    const all = [['마감일 고치기', p.due], c.deadline ? ['캘린더', [Calendar.buttons(c.name, c.deadline, small, null)]] : null, ['지우기', [p.gone, p.drop('이 캠페인 지우기', small)]]].filter(Boolean)
+      .map(([name, kids], i) => ({ name, box: h('div', { class: 'vault-tools', id: `camp-tool-${i}`, hidden: true }, kids) }));
+    const acts = all.map(({ name, box }) => button(name, small, () => {
+      const open = box.hidden;
+      all.forEach((x, i) => { x.box.hidden = x.box !== box || !open; acts[i].setAttribute('aria-expanded', String(!x.box.hidden)); });
+    }, { 'aria-expanded': 'false', 'aria-controls': box.id }));
+    return h('div', { class: 'camp-tools', id: 'camp-edit' }, h('div', { class: 'camp-acts' }, acts), all.map(x => x.box));
+  }
+  // 캠페인의 주요 항목: 마감일과 조건. 한 줄에 하나씩 보여요
+  const facts = c => h('ul', { class: 'camp-facts' }, [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].map(text => h('li', { text })));
 
   // 인덱스 탭: 마감 차례로 색 넷을 돌려 써요 (t0~t3). 누르면 그 캠페인을 열어요
   function row(c, picked, i) {
     return h('li', { class: `row vault-row t${i % 4}${picked ? ' on' : ''}`, 'data-campaign': c.id },
       button(c.name, 'link vault-name', () => openSaved(c, true), { 'aria-pressed': String(picked) }),
-      h('span', { class: 'tab-dday', 'aria-hidden': 'true', text: Calendar.dday(c.deadline) || 'D-?' }),
-      h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }));
+      c.deadline ? h('span', { class: 'tab-dday' }, Calendar.left(c.deadline).kids) : null, facts(c));
   }
 
   // 가이드를 어디에 얼마나 두는지 한 줄 (보관함 아래에 늘 보여 줘요)
@@ -234,40 +285,39 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, tools, keepNote, addPrint, keepMade, keepEdited, remove,
+    load, keep, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
     made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo, edited? } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
+    reading: () => busy !== null && busy === currentGuide(),      // 분석하는 동안 다른 캠페인을 열면 그 화면은 막지 않아요
+    failure: () => (failed && failed.guide === currentGuide() ? failed.text : ''),      // 지금 가이드를 분석하지 못한 까닭 (고치면 사라져요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
     files: fileTools,         // 파일로 내보내기·가져오기·모두 지우기 단추
     get: id => items[id] || null,
-    // 고른 캠페인의 머리 한 줄: 마감일과 주요 항목 (app.js의 D-day 머리)
-    lineOf: c => [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · '),
 
     // 처음 화면 맨 위: 넣어 둔 캠페인 목록
     view(pickedId) {
       const all = list();
       return h('section', { class: 'sheet input-sheet vault', id: 'vault', 'aria-labelledby': 'vault-label' },
-        h('p', { class: 'sheet-label', id: 'vault-label', text: '캠페인 보관함' }),
+        h('p', { class: 'sheet-label', id: 'vault-label', text: '내 캠페인' }),
         all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
         fileTools(),
         h('p', { class: 'sheet-help', text: keepNote() }));
     },
 
-    // 가이드 칸 아래: 이름 칸과 "보관함에 넣기"
+    // 확장 패널의 가이드 칸 아래: 이름 칸과 "보관함에 넣기" (웹은 위의 fields와 web.js의 "가이드 분석")
     saveRow(pickedId) {
-      if (pickedId) return h('p', { class: 'hint', id: 'vault-picked', text: '보관함에서 고른 캠페인이에요. 가이드를 고치면 새 캠페인으로 넣어요.' });
+      if (pickedId) return h('p', { class: 'hint', id: 'vault-picked', text: '내 캠페인에서 고른 것이에요. 가이드를 고치면 새 캠페인으로 넣어요.' });
       const input = h('input', { type: 'text', id: 'vault-name', class: 'title-input', autocomplete: 'off', maxlength: '30',
         placeholder: '캠페인 이름 (비우면 가이드 첫 줄)', 'aria-label': '캠페인 이름' });
       input.value = name;
-      // 적으면 편집 머리의 제목이 바로 따라와요. 비우면 다시 가이드 첫 줄이에요 (2026-12-11)
-      input.addEventListener('input', () => { name = input.value; if (typeof retitle === 'function') retitle(); });
+      input.addEventListener('input', () => { name = input.value; });
       return h('div', { class: 'vault-save' }, input,
-        // 웹의 새 화면(2026-12-01 시안)에서는 "보관함에 저장"이라고 불러요. 확장 패널은 그대로예요
-        button(typeof PromPatchWeb === 'object' ? '보관함에 저장' : '보관함에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy }),
-        h('p', { class: 'hint', id: 'vault-note', role: 'status', text: note }));
+        button('내 캠페인에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy !== null }),
+        busy ? loadNode('vault', { id: 'vault-note', title: '가이드를 분석하고 있어요', small: true, tag: 'p', steps: READ_STEPS })
+          : h('p', { class: 'hint', id: 'vault-note', role: 'status', text: note }));
     },
   };
 })();

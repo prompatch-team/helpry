@@ -56,11 +56,11 @@ const Calendar = (() => {
     addDays, ics, google,
 
     // "캘린더에 추가"(.ics 내려받기)와 "구글 캘린더에 추가"(새 탭). 마감일을 모르면 부르지 않아요 (버튼이 없어요)
-    buttons(name, due) {
+    buttons(name, due, cls = 'link', between = ' · ') {
       return h('span', { class: 'cal-links' },
-        h('a', { class: 'link', 'data-cal': 'ics', download: `review-deadline-${due}.ics`,
-          href: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics(name, due)), text: '캘린더에 추가' }), ' · ',
-        h('a', { class: 'link', 'data-cal': 'google', href: google(name, due), target: '_blank', rel: 'noopener noreferrer', text: '구글 캘린더에 추가' }));
+        h('a', { class: cls, 'data-cal': 'ics', download: `review-deadline-${due}.ics`,
+          href: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics(name, due)), text: '캘린더에 추가' }), between,
+        h('a', { class: cls, 'data-cal': 'google', href: google(name, due), target: '_blank', rel: 'noopener noreferrer', text: '구글 캘린더에 추가' }));
     },
 
     today: () => day(new Date()),
@@ -84,11 +84,12 @@ const Calendar = (() => {
       return Array.from(first).slice(0, 30).join('') || '이름 없는 캠페인';
     },
 
-    // 마감까지 남은 날 → "D-10", 오늘이면 "D-day", 지났으면 "D+2". 마감일을 모르면 null (2026-11-29, 다이어리 화면의 큰 D-day)
-    dday(due, today = day(new Date())) {
+    // 마감까지 남은 날 { n, kids }: "마감까지 3일", 오늘이면 "오늘 마감", 지났으면 "마감 2일 지남". 마감일을 모르면 null.
+    // 웹과 확장 패널이 같이 써요 (2026-12-16)
+    left(due, today = day(new Date())) {
       if (!due) return null;
       const n = Math.round((Date.parse(due) - Date.parse(today)) / 86400000);
-      return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`;
+      return { n, kids: n > 0 ? ['마감까지 ', h('b', { text: `${n}일` })] : [n === 0 ? h('b', { text: '오늘 마감' }) : `마감 ${-n}일 지남`] };
     },
 
     // '2026-12-05' → '12월 5일'

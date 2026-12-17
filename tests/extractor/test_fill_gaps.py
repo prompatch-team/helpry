@@ -115,7 +115,7 @@ class OtherReviews(unittest.TestCase):
         ((start, end),) = ex.other_review_spans(ex._guide_lines(guide))
         self.assertEqual(guide[start:end], "2. 영수증 리뷰\n- 300자 이상 써 주세요\n- 사진 3장 이상")
         doc, _ = build(guide, said("length", "300자 이상 써 주세요", "영수증 300자", min=300), said("photo_count", "사진 3장 이상", "영수증 사진", min=3))
-        self.assertEqual(kinds(doc), [("length", "1,000자 이상"), ("outside_draft", "영수증 300자"), ("outside_draft", "영수증 사진")])      # 블로그 글자 수는 블로그 부분에서 메워요
+        self.assertEqual(kinds(doc), [("length", "1,000자 이상"), ("outside_draft", "영수증 300자"), ("outside_draft", "영수증 사진"), ("judgment", ex.NOTICE_LABEL)])      # 마지막은 AI가 안 낸 "사진은 10장" 줄 (2026-12-17). 블로그 글자 수는 블로그 부분에서 메워요
         # 번호 붙은 제목 줄 다음의 번호 줄은 제목 줄 모양이 아니어도 옆 항목이에요. 그 줄부터는 다시 블로그 조건이에요
         siblings = "1) 블로그 후기\n- 사진 10장 이상\n2) 지도 앱 방문자 리뷰\n- 100자 이상, 사진 1장 이상\n3) 가격은 글에 적지 말아 주세요\n4) 본문은 1,000자 이상 써 주세요\n"
         ((start, end),) = ex.other_review_spans(ex._guide_lines(siblings))
@@ -138,7 +138,7 @@ class OtherReviews(unittest.TestCase):
             with self.subTest(guide=guide):
                 self.assertEqual(ex.other_review_spans(ex._guide_lines(guide)), [])
                 doc, _ = build(guide, said("length", "본문은 1,000자 이상 써 주세요", "1,000자", min=1000))
-                self.assertEqual(kinds(doc), [("length", "1,000자")])
+                self.assertEqual(kinds(doc), [("length", "1,000자"), ("judgment", ex.NOTICE_LABEL)])       # AI가 안 낸 "사진은 10장" 줄은 안내로 (2026-12-17)
         # 줄이 다른 리뷰와 본문을 같이 말하면 블로그 조건으로 남겨요
         both = "안내\n- 방문자 리뷰와 본문 모두 사진 5장 이상 넣어 주세요\n"
         self.assertEqual(kinds(build(both, said("photo_count", "방문자 리뷰와 본문 모두 사진 5장 이상 넣어 주세요", "사진 5장", min=5))[0]), [("photo_count", "사진 5장")])

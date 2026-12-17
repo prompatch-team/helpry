@@ -107,6 +107,67 @@ def as_data(guide: str) -> str:
     return re.sub(r"<(/?)\s*(guide)", r"<\1 \2", guide, flags=re.IGNORECASE)
 
 
+# ── 붙여 넣은 글 정리 (2026-12-17) ──
+# 화면이나 표에서 복사한 글은 줄마다 빈 줄이 끼고, 줄 앞에 탭이 붙고, 표의 칸이 탭으로 이어져요. 코드 규칙과 AI는 줄 모양을 보니까 먼저 펴요.
+# 글자를 빼거나 탭을 줄바꿈·띄어쓰기·쌍점 하나로 바꾸기만 해요. 그래서 글자마다 원문의 자리를 알고, 인용은 끝에 원문 자리로 되돌려요 (to_source).
+# 이런 흔적이 없는 글은 글자 하나 바꾸지 않아요
+SPACED_PASTE = 20                # 붙어 있는 줄이 스무 곳에 하나도 안 되면 줄마다 빈 줄이 낀 글로 봐요 (우리 기준)
+SPACED_LEAST = 8                 # 줄이 이보다 적은 글은 원래 띄어 쓴 글일 수 있어서 그대로 둬요 (우리 기준)
+BLANKS_MOST = 6                  # 이어진 빈 줄은 이만큼까지만 남겨요 (우리 기준)
+CELL_GAP = re.compile(r"[^\S\n]*\t\s*")
+CELL_MARK = re.compile(r"(?:[^\w\s\"'“”‘’(\[【<]+|\d{1,2}[.)]?)")                 # "•"나 "1."만 든 칸은 뒤 칸과 한 줄이에요
+CELL_VALUE = 15                  # 두 칸짜리 줄의 뒤 칸이 이보다 길면 "이름: 값" 한 줄로 봐요 (우리 기준)
+CELL_HEAD = re.compile(r"키워드(?:\s*복사)?\s*$")                                   # 아래 줄에 값이 오는 칸 이름이에요
+CELL_OPEN = re.compile(r"(?:[가-힣](?:에|에서|를|은|는)|하고|하며|,)$")                 # 말이 끝나지 않은 칸: 문장 가운데에 낀 탭이라 띄어쓰기로 봐요
+
+
+def tidy(guide: str) -> tuple[str, list[int]]:
+    """(편 글, 편 글의 글자마다 원문 자리)."""
+    rows, row, pos = [], [], 0              # 줄마다 [(글자, 원문 자리)]. 마지막 글자는 그 줄의 줄바꿈이에요
+    for raw in guide.split("\n"):
+        at, end = 0, len(raw)
+        if "\t" in raw:
+            at = first = len(raw) - len(raw.lstrip())
+            end = len(raw.rstrip())
+        for gap in CELL_GAP.finditer(raw, at, end) if "\t" in raw else ():
+            cell = raw[at:gap.start()]
+            row += [(ch, pos + at + i) for i, ch in enumerate(cell)]
+            rest = raw[gap.end():end]
+            if CELL_MARK.fullmatch(cell) or CELL_OPEN.search(cell):
+                row.append((" ", pos + gap.start()))
+            elif (at == first and "\t" not in rest and len(rest) > CELL_VALUE and len(cell) <= HEAD_MAX and not CELL_HEAD.search(cell)
+                  and not CELL_MARK.match(rest) and not rest.startswith("http")):
+                row.append((":", pos + gap.start()))
+            else:
+                rows.append([*row, ("\n", pos + gap.start())])
+                row = []
+            at = gap.end()
+        rows.append([*row, *((raw[i], pos + i) for i in range(at, end)), ("\n", pos + len(raw))])
+        row, pos = [], pos + len(raw) + 1
+    full = [i for i, r in enumerate(rows) if any(not ch.isspace() for ch, _ in r)]
+    gaps = [b - a - 1 for a, b in zip(full, full[1:])]
+    spaced = len(full) >= SPACED_LEAST and gaps.count(0) * SPACED_PASTE <= len(gaps)
+    for a, gap in zip(reversed(full[:-1]), reversed(gaps)):
+        keep = (gap - 1) // 2 if spaced and gap else min(gap, BLANKS_MOST)      # 줄마다 줄바꿈이 두 번씩 들어간 글: 빈 줄 n개가 2n+1개로 늘었어요
+        del rows[a + 1 + keep:a + 1 + gap]
+    out = [x for r in rows for x in r][:-1]          # 마지막 줄 뒤에는 줄바꿈이 없어요
+    return "".join(ch for ch, _ in out), [i for _, i in out]
+
+
+def to_source(guide: str, at: list[int], doc: dict) -> None:
+    """편 글로 만든 조건 목록의 인용을 원문의 자리와 글자로 바꿔요."""
+    def back(q: dict) -> dict:
+        if q["end"] <= q["start"]:
+            return q                                  # 볼 줄이 없는 안내
+        s, e = at[q["start"]], at[q["end"] - 1] + 1
+        return {**q, "text": guide[s:e], "start": s, "end": e}
+    for c in doc["conditions"]:
+        c["guide_quote"] = back(c["guide_quote"])
+        if "extra_quotes" in c:
+            c["extra_quotes"] = [back(q) for q in c["extra_quotes"]]
+    doc["ai_ban"]["quotes"] = [back(q) for q in doc["ai_ban"]["quotes"]]
+
+
 # 코드가 이미 읽은 고정 칸은 AI에 보내는 사본에서 이 표시로 바꿔요. AI가 같은 조건을 또 뽑지 않아서 출력이 짧아지고(빨라지고),
 # 원고 밖 칸(추가 안내사항, 리뷰 시 주의사항)을 조건으로 잘못 뽑는 일도 줄어요 (2026-11-27 실제 AI 시험 뒤)
 FIXED_MARK = "〔코드가 읽은 칸〕"
@@ -141,7 +202,7 @@ def build_request(guide: str, form: str | None = None) -> dict:
     claude-haiku-5-5는 temperature 같은 값을 기본값 말고는 받지 않아요(400). 그래서 흔들림은 형식 고정, 생각 끄기,
     코드가 읽은 칸 가리기로 줄여요.
     """
-    text = masked(guide, form)
+    text = masked(tidy(guide)[0], form)
     note = FIXED_NOTE if FIXED_MARK in text else ""
     name = model_name()
     return {
@@ -1018,6 +1079,8 @@ def _revu(guide: str, lines: list) -> list:
         elif REVU_TITLE_HEAD.fullmatch(key) and nxt and ("[" not in nxt[2] or nxt[2].startswith(REQUIRED)):
             # "[필수] 가, 나" 줄 다음에 "[추가] …" 줄이 오기도 해요. [필수] 줄의 키워드만 모두 넣어야 해요
             words = _words(nxt[2].removeprefix(REQUIRED), ",")
+            if any("키워드" in part for w in words for part in w.split("+")[1:]):      # "솔바람 찻집 + 개별 키워드": 뒤쪽은 따로 받는 키워드의 자리예요
+                words = [part.strip() for w in words for part in w.split("+") if part.strip() and "키워드" not in part]
             end_line = nxt                                 # 칸 범위는 아래 "[추가]"·"- 안내" 줄까지 (AI가 안내 줄을 인용해도 같은 칸으로 봐요)
             for line in lines[i + 2:i + 6]:
                 if not line[2].startswith(("-", "[")):
@@ -1279,10 +1342,13 @@ def add_contact(guide: str, kept: list[dict]) -> None:
 
 
 def add_no_cons(guide: str, kept: list[dict]) -> None:
-    if any(isinstance(s, str) and phrases.NO_CONS.search(s) for c in kept for s in (c["label"], c["guide_quote"]["text"])):
-        return
     line = next((ln for ln in _guide_lines(guide) if phrases.NO_CONS.search(ln[2]) and len(ln[2]) <= MAX_QUOTE), None)
-    if line:
+    if any(phrases.NO_CONS.search(c["guide_quote"]["text"]) for c in kept):
+        return
+    named = next((c for c in kept if phrases.NO_CONS.search(c["label"])), None)
+    if named and line and named.get("source") != "rule":
+        named["guide_quote"] = {"text": guide[line[0]:line[1]], "start": line[0], "end": line[1]}      # AI가 옆줄을 인용한 것 (2026-12-17)
+    elif line and not named:
         kept.append(content_ban(guide, line[0], line[1]))
 
 
@@ -1370,7 +1436,7 @@ def add_title_name(guide: str, kept: list[dict], dropped: list[dict]) -> list[tu
 
 # 2026-12-11 카티 결정: "…혜택 강조", "…임을 어필", "…를 소개"는 그 글자를 넣으라는 말이 아니라 그 내용을 드러내라는 말이에요.
 # AI가 이런 줄에서 꼭 넣을 문구를 내면 판단 항목으로 바꿔요. 문구를 그대로 넣으라는 말이 있는 줄은 그대로예요
-CONVEY = re.compile(r"^\s*['\"‘’“”]?\s*(?:(?:이?라는|다는|인|한)?\s*(?:점|것|부분|내용)?\s*(?:을|를|이|가|은|는|도|임을|함을)?\s*)?"
+CONVEY = re.compile(r"^\s*['\"‘’“”]?\s*(?:(?:이?라는|다는|는|인|한)?\s*(?:점|것|부분|내용)?\s*(?:을|를|이|가|은|는|도|임을|함을)?\s*)?"
                     r"(?:꼭\s*|잘\s*|많이\s*|적극\s*)?(?:강조|어필|소개|부각)")
 CONVEY_END = re.compile(r"(?:강조|어필|소개|부각|(?:점|것|내용)(?:을|를)?\s*(?:꼭\s*|필수\s*|필수로\s*|자연스럽게\s*)?(?:추가|언급))\s*(?:해\s*주세요|해\s*주시면[^\n]*|부탁\s*드[^\n]*|해\s*주시길[^\n]*|하기|해요|합니다)?\s*[.!~]*\s*$")
 CONVEY_WORDS = re.compile(r"문구|그대로|넣어|기재|포함|적어|표기|써\s*주")
@@ -1734,7 +1800,7 @@ def drop_plain_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             _drop(kept, dropped, c, OPTIONAL_LINE, "링크는 선택이라고 한 줄이에요")
         elif c["type"] == "link" and "배너" in line and not re.search(r"링크|주소|URL|https?", line, re.I):
             _drop(kept, dropped, c, DUPLICATE, "배너 줄은 배너 항목으로 봐요")
-        elif ai_judgment(c) and VAGUE_LINE.search(line):
+        elif ai_judgment(c) and VAGUE_LINE.search(line) and not REFER_UP.search(line):
             _drop(kept, dropped, c, OPTIONAL_LINE, "기준이 없는 당부예요")
         elif ai_judgment(c) and TITLE_LINE.match(line) and not REQUEST_WORDS.search(line):
             _drop(kept, dropped, c, OPTIONAL_LINE, "글 제목 예시예요")
@@ -1771,6 +1837,154 @@ def add_asked_lines(guide: str, kept: list[dict], blocks: list[tuple[int, int]])
             kept.append(_rule(guide, ln, {"type": "photo_count", "label": "동영상이나 움짤 1개 이상", "min": 1, "gif": True, "include_video": True}))
 
 
+# ── AI가 빠뜨린 요구 줄 (2026-12-17) ──
+# 같은 가이드도 AI가 한 줄을 통째로 빠뜨릴 때가 있어요. 어떤 조건에도 안 잡힌 줄 가운데 무엇을 하라는지 분명한 줄은 코드가 조건으로 만들고,
+# 요구 말은 있는데 분명하지 않은 줄은 "직접 확인할 가이드 항목"으로 띄워요 (add_left_lines).
+# ponytail: 낱말 꼴로만 봐요 (우리 기준). 목록 밖 꼴은 띄우지 못해요
+TAKEN_NOT = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED, SHORT_QUOTE)      # 이 까닭으로 버린 줄은 아직 아무도 맡지 않았어요
+REQUEST = r"(?:주세요|주십시오|주시기\s*바랍|주시길|주시면|부탁|바랍니다)"
+WRITE_LINE = re.compile(rf"(?:소개|작성|설명|서술|언급|묘사|비교|강조|어필|부각|안내|표현|요약|기재|공유|포함)\s*(?:(?:을|를)\s*)?(?:(?:해|하여)\s*)?(?:{REQUEST}|필수)"
+                        rf"|(?:적어|써|녹여|담아)\s*{REQUEST}|(?:혜택|장점|특징|점)\s*(?:강조|어필|소개)\s*$")
+# 다른 조건, 글 밖의 일, 막는 말, 기준 없는 당부가 든 줄
+WRITE_LINE_NOT = re.compile(r"키워드|태그|링크|지도|문구|글자\s*수|\d\s*자\s*이상|사진|영상|촬영|이미지|기간|등록|제출|신청|참고|선정|당첨|체험단|방문|주문|영수증|구매|결제|확인|옵션|캡[처쳐]|문의|전달|연락|예약\s*(?:시|문의|부탁|필수|후)"
+                            r"|않|말고|마세요|말아|금지|불가|AI|맞춤법|띄어쓰기|컷|장면|현장|바로\s*작성|협찬|광고|배너|공정위|원고료|제목|자연스러운\s*(?:리뷰|후기|글|포스팅)|긍정적인|성의|정성|성실|꼼꼼|주소|https?:", re.I)
+REFER_UP = re.compile(rf"위\s*(?:내용|사항|항목|프로그램|체험)[^\n]*(?:촬영|사진|리뷰|포스팅|후기)[^\n]*(?:{REQUEST}|필수)")
+PHOTO_LIMIT = re.compile(r"(?:배열|콜라주|보정|합성|모자이크|스티커\s*처리)[^\n]{0,12}(?:불가|금지|말아|마세요|삼가|지양)|노출\s*(?:안\s*되|되지\s*않)(?:게|도록)|(?:안\s*보이|보이지\s*않)(?:게|도록)"
+                         r"|(?:사진|이미지|촬영|컷)[^\n]{0,30}(?:불가|금지|하지\s*말|마세요)")
+PHOTO_LIMIT_NOT = re.compile(r"체험|예약|방문|신청|당일|현장|옵션|영수증|재촬영|리뷰어|활용\s*(?:될|되)|제출")
+BETWEEN_SHOTS = re.compile(r"사진[^\n()]{0,12}사이[^\n()]{0,12}글[^\n()]{0,6}\d+\s*자[^\n()]{0,4}")
+EARLY_KEYWORD = re.compile(r"키워드[^\n]{0,25}(?:초반|첫\s*(?:문단|부분|줄)|앞부분|서두)[^\n]{0,15}(?:반복|넣|언급|포함|배치)")
+WRITE_WITH_KEYWORD = re.compile(rf"키워드[^\n]{{0,20}}본문[^\n]{{0,12}}(?:작성|포함|넣어|언급)\s*(?:해\s*)?{REQUEST}")
+TAG_PEOPLE = re.compile(rf"(?<!해시)태그\s*해\s*{REQUEST}|(?:계정|사람)\s*태그[^\n]{{0,10}}(?:{REQUEST}|필수)")
+TAGS_ASK = re.compile(r"(?:해시\s*태그|태그)[^\n#]{0,15}(?P<tags>(?:#[^\s#,()]+[\s,]*){2,})\)?[^\n]{0,10}(?:필수|넣어|포함|기재|추가)")
+
+
+def ai_read(raw) -> bool:
+    """AI가 답한 것인지 (답에는 늘 캠페인 종류와 조건 목록이 있어요. 조건이 하나도 없는 답도 답이에요).
+    아니면 AI 없이 고정 칸만 먼저 보여 주는 때라서, 빠뜨린 줄을 따지지 않아요."""
+    return isinstance(raw, dict) and isinstance(raw.get("campaign_type"), str) and isinstance(raw.get("conditions"), list)
+
+
+def taken_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]):
+    """이 자리(시작, 끝, 글자)를 이미 맡은 조건이 있는지 보는 함수: 인용했거나, 묶음의 물음에 실렸거나, 코드가 읽은 칸이거나, 조건이 아니라고 버린 줄."""
+    spans = [(q["start"], q["end"]) for c in kept for q in (c["guide_quote"], *c.get("extra_quotes", [])) if q["end"] > q["start"]]
+    spans += [span for d in dropped if d["code"] not in TAKEN_NOT and (span := find_quote(guide, d.get("quote") or ""))]
+    spans += [b for b in blocks if b[1] > b[0]]
+    told = {_flat(line)[0] for c in kept for line in phrases.missions(c)}
+    return lambda s, e, text: any(a < e and s < b for a, b in spans) or _flat(ROW_MARK.sub("", text).replace(phrases.ASK_JOIN, "/"))[0] in told
+
+
+CAMPAIGN_LINE = re.compile(r"\W{0,3}\[[^\]\n]*(?:블로그|체험단|기자단)[^\]\n]*\]")
+
+
+def title_line(lines: list, i: int, taken) -> bool:
+    """캠페인 이름 줄("[블로그] 가게 이름을 소개해 주세요")이나, 아래 줄들이 이미 조건이 된 칸의 제목 줄("2. 글에 꼭 담아 주세요")인지."""
+    text = lines[i][2]
+    return bool(CAMPAIGN_LINE.match(text)) or (len(text) <= HEAD_MAX and i + 1 < len(lines) and _mark_kind(lines[i + 1][2]) not in ("", _mark_kind(text)) and taken(*lines[i + 1]))
+
+
+def add_missed_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
+    """무엇을 하라는지 분명한데 AI가 빠뜨린 줄: 글에 적을 내용, 사진에서 막은 것, 사진 사이 글, 첫머리의 키워드, 계정 태그, 줄 안의 해시태그."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    taken = taken_lines(guide, kept, dropped, blocks)
+    for i, ln in enumerate(lines):
+        text, after = ln[2], lines[i + 1] if i + 1 < len(lines) else None
+        if len(text) > MAX_QUOTE or _not_blog(lines, spans, ln[0]):
+            continue
+        said = re.sub(r"\s+", " ", _bare(text))
+        between = BETWEEN_SHOTS.search(text)
+        if between and not any("사이" in f'{c["label"]} {c["params"].get("question") or ""}' for c in kept):
+            kept.append(_rule(guide, ln, {"type": "judgment", "label": between.group()[:MAX_LABEL], "question": f"이대로 썼는가: {between.group()}"}))
+            continue
+        if taken(*ln) or title_line(lines, i, taken) or OPTIONAL.search(text) or PENALTY.search(text) or VAGUE_LINE.search(text) and not REFER_UP.search(text):
+            continue
+        one = None
+        tags = TAGS_ASK.search(text)
+        if tags and not TAG_SOME.search(text):
+            one = {"type": "hashtag", "label": "해시태그 모두 넣기", "tags": re.findall(r"#[^\s#,()]+", tags["tags"]), "pick": "each"}
+        elif TAG_PEOPLE.search(text):
+            one = {"type": "judgment", "label": "계정 태그하기", "question": f"가이드가 말한 계정을 태그했는가: {said}"}
+        elif EARLY_KEYWORD.search(text):
+            one = {"type": "judgment", "label": "글 첫머리에 키워드", "question": f"이대로 썼는가: {said}"}
+        elif WRITE_WITH_KEYWORD.search(text) and (not any(c["type"] == "keyword_count" for c in kept) or after and after[2].count(",") > 1 and not taken(*after)):
+            one = {"type": "judgment", "label": "본문에 키워드로 글쓰기", "question": f"이대로 썼는가: {said}"}
+        elif PHOTO_LIMIT.search(text) and not PHOTO_LIMIT_NOT.search(text):
+            one = {"type": "judgment", "label": said[:MAX_LABEL], "question": f"사진이 가이드대로인가: {said}", "about": "photo"}
+        elif photo_ask(text) and re.search(rf"{REQUEST}|필수", text) and len(_bare(text)) > SHORT_QUOTE_MAX:
+            one = shot_item(text)
+        elif REFER_UP.search(text):
+            one = {"type": "judgment", "label": said[:MAX_LABEL], "question": f"글과 사진에 담았는가: {said}"}
+        elif WRITE_LINE.search(text) and not WRITE_LINE_NOT.search(text) and not OUTSIDE_LINE.search(text) and not HEAD_ASK.search(text) and not list_title(text):
+            one = {"type": "judgment", "label": said[:MAX_LABEL], "question": f"글에 이 내용을 적었는가: {said}"}
+        if one:
+            about = one.pop("about", None)
+            kept.append(_rule(guide, ln, one))
+            if about:
+                kept[-1]["params"]["about"] = about
+
+
+# ── 안전망 (2026-12-17 카티 결정) ──
+# 위의 규칙으로도 못 정한 요구 줄: 조건으로 만들지 않고 "직접 확인할 가이드 항목"으로만 띄워요 (점검에서는 늘 판단 보류, AI에도 묻지 않아요).
+# 글·사진 이야기를 하면서 하라거나 하지 말라는 말이 든 줄만이에요. 선택 줄, 원고 밖의 줄, 장점 목록, 칸 제목, 기준 없는 당부는 빼요.
+LEFT_ASK = re.compile(rf"{REQUEST}|요청\s*드|필수|금지|불가|말아|마세요|말\s*것|삼가|지양|않도록|안\s*(?:돼|되|됩)|해야|반드시|꼭"
+                      r"|(?:촬영|작성|첨부|삽입|기재|언급|포함|소개|강조|표기|사용|노출|넣기|하기|할\s*것)\s*[.!~]*$")
+LEFT_POST = re.compile(r"글|본문|제목|포스팅|원고|콘텐츠|컨텐츠|문구|표현|내용|언급|강조|어필|녹여|담아|요약|기재|사진|촬영|영상|움짤|이미지|[가-힣\s]컷|키워드|태그|링크|지도|모자이크|보정|배열|노출|리뷰|후기|소개|주소|단어|용어|표기|연출|모습|장면|점\s*(?:을|도)?\s*추가")
+LEFT_WRITE = re.compile(rf"(?:내용|점|문장|글|본문|포스팅|특징|장점)\S{{0,2}}\s*(?:꼭\s*|반드시\s*|함께\s*|자연스럽게\s*)?(?:넣|적|써|담|녹|언급|강조|소개|설명|기재|추가|안내|어필)"
+                        rf"|(?:소개|언급|강조|어필|설명)\s*(?:해\s*)?{REQUEST}"
+                        rf"|(?:본문|하단|상단|이미지|사진)[^\n]*(?:기재|기입|작성|적어)\s*(?:해\s*)?{REQUEST}")                  # 글에 적으라는 말이 분명하면, 예약·구매 같은 낱말이 있어도 원고 밖의 줄이 아니에요
+LEFT_OUT = re.compile(r"신청|지원|선정|당첨|선발|예약|방문\s*(?:전|시|일|날|후|기간|가능|인원|\d)|결제|구매|주문|쿠폰|체험단(?:분|입|원|은|이)|체험권|체험\s*(?:기간|가능|불가|후|시|일)|영수증|방문자|연락|문의|전화|취소|양해|동의|기간|기한|마감|제출|(?<!사진 )(?<!영상 )(?:등록|업로드)"
+                      r"|이용\s*(?:시|후|불가|가능|안내|부탁|방법|권|약관)|포장\s*(?:불가|가능|주문)|양도|[패페]널티|영업\s*(?:시간|일)|수정\s*(?:요청|부탁|될|이|을)|삭제|비공개|유지\s*(?:해|부탁|필수|기간)|캡[처쳐]|클립|릴스|인스타|페이스북|SNS|활용\s*(?:될|되|가능)|2차|부담|환불|환급|지급|배송|교환|반품|포인트|알림|[가-힣\s]찜|위젯|섭취\s*(?:시|후|방법)|피부\s*(?:에\s*)?(?:이상|트러블|반응)|사용해\s*보|URL을\s*확인|미션이\s*지켜|홍보\s*(?:용|목적)|마케팅|협찬|대가성|공정위|광고\s*(?:문구|표)|\d\s*인(?![가-힣])", re.I)
+LEFT_POINTS = re.compile(r"(?:본문|제목|글|태그)\S{0,3}\s*(?:\S+\s+){0,2}(?:넣|포함|기재|추가)")      # "본문에 자연스럽게 넣어 주세요": 무엇인지는 위의 키워드 칸이 말했어요
+LEFT_VAGUE = re.compile(r"(?:참고|확인|준수|숙지|감사)[^\n]{0,12}$|(?:참고|확인)\s*(?:후|하여|하시|해서|될|되)|자세한\s*(?:내용|사항|안내)|정성|(?<!작)성의|성실|꼼꼼|넉넉|많이|풍부|충분|책임감|멋진|예쁜\s*(?:글|리뷰|포스팅)"
+                        r"|솔직(?:하게|한|히)\s*(?:리뷰|후기|글|포스팅|작성|써|적어)|자연스러운\s*(?:리뷰|후기|글)|긍정적인|지켜\s*주|권장|추천\s*(?:드|합|해\s*드|입니다)|좋아요|좋습니다|좋을\s*것|더\s*좋|가능합니다|가능해요|주셔도|하셔도|예시|예\s*[:：)]|^\W*ex", re.I)
+LEFT_HEAD = re.compile(r"(?:가이드(?:라인)?|안내|사항|미션|포인트|내용|정보|소개|작성|목록|항목|방법|서비스|이미지|요청|설명|컷|구성|후기|리뷰|과정|\(중요\)|\(필수\))\s*[\])】>★☆*:：!~]*$")
+LEFT_TOPICS = (                  # 그 종류의 조건이 이미 있으면, 같은 것을 다시 말한 줄은 띄우지 않아요
+    (re.compile(r"지도|플레이스"), ("map",)), (re.compile(r"링크|URL|주소", re.I), ("link",)), (re.compile(r"영상|움짤|GIF", re.I), ("video_count",)),
+    (re.compile(r"태그"), ("hashtag",)), (re.compile(r"키워드"), ("title_keyword", "keyword_count")), (re.compile(r"키워드[^\n]*제목|제목[^\n]*키워드"), ("title_keyword",)), (re.compile(r"글자|텍스트|\d\s*자\s*이상"), ("length",)),
+    (re.compile(r"\d\s*(?:장|컷)"), ("photo_count",)), (re.compile(r"배너"), ("disclosure",)))
+LEFT_LEAST, LEFT_MOST = 8, 10    # 띄어쓰기 빼고 이보다 짧은 줄은 칸 이름이에요 ("지도 첨부"처럼 LEFT_TOPICS의 말이 든 줄은 짧아도 봐요). 한 가이드에 이만큼까지만 띄워요 (우리 기준)
+
+
+def unclear_ask(text: str) -> bool:
+    """이 줄의 글자만 보고: 글이나 사진에 무엇을 하라거나 하지 말라는 요구인지. 선택 줄, 원고 밖의 줄, 칸 이름, 기준 없는 당부는 아니에요."""
+    long_enough = len(_flat(_bare(text))[0]) >= LEFT_LEAST or any(p.search(text) for p, _ in LEFT_TOPICS)
+    return bool(len(text) <= MAX_QUOTE and long_enough and LEFT_ASK.search(text) and LEFT_POST.search(text)
+                and (LEFT_WRITE.search(text) or not LEFT_OUT.search(text))
+                and not any(p.search(text) for p in (LEFT_VAGUE, LEFT_HEAD, OPTIONAL, OUTSIDE_LINE, PENALTY, VAGUE_LINE)))
+
+
+def add_left_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
+    """어떤 조건에도 안 잡힌 요구 줄을 "직접 확인할 가이드 항목"으로 띄워요."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    ban = [(q["start"], q["end"]) for q in ai_ban(guide, kept)["quotes"]]
+    taken = taken_lines(guide, kept, dropped, [*blocks, *ban])
+    has = {c["type"] for c in kept}
+    has |= {"video_count"} if any(c["params"].get("gif") or c["params"].get("include_video") for c in kept) else set()
+    has |= {"disclosure"} if any(c["params"].get("banner") for c in kept) else set()
+    selling, left = False, 0                 # selling: 장점 목록 칸의 안인지
+    for i, ln in enumerate(lines):
+        text = ln[2]
+        if not ROW_MARK.match(text):
+            selling = bool(FEATURE_HEAD.fullmatch(text.strip("[]【】<>#*: ")))
+        if left >= LEFT_MOST or len(kept) >= MAX_CONDITIONS:
+            break
+        if not unclear_ask(text) or taken(*ln) or _not_blog(lines, spans, ln[0]) or selling and not re.search(REQUEST, text):
+            continue
+        topics = [kinds for pattern, kinds in LEFT_TOPICS if pattern.search(text)]
+        if topics and all(has & set(kinds) for kinds in topics):
+            continue                         # 같은 종류의 조건이 이미 있어요
+        if len(text) <= HEAD_MAX and LEFT_POINTS.match(_bare(text)) and has & {"title_keyword", "keyword_count", "hashtag"}:
+            continue
+        under = any(taken(*row) for row in lines[i + 1:i + 4])
+        if title_line(lines, i, taken) or under and HEAD_ASK.search(text) and not re.search(r"위\s*(?:내용|사항)", text):
+            continue                         # 아래 줄들을 이미 맡은 제목 줄·안내 줄
+        left += 1
+        kept.append(_rule(guide, ln, {"type": "judgment", "label": NOTICE_LABEL, "question": NOTICE_QUESTION}))
+        kept[-1]["params"]["unverified"] = True
+
+
 # ── 키워드 줄 ──
 QUOTED = r"['\"‘’“”]([^'\"‘’“”\n]{2,30})['\"‘’“”]"
 QUOTED_KEYWORDS = re.compile(rf"(?P<a>{QUOTED}(?:\s*(?:와|과|,|및)?\s*{QUOTED}){{0,9}})\s*(?:이?라는\s*)?(?:키워드)?(?:를|을)\s*(?:(?:본문|글)에\s*|자연스럽게\s*|꼭\s*|모두\s*|중심으로\s*)*(?:넣어|녹여|포함)")
@@ -1787,6 +2001,9 @@ def keyword_list(kept: list[dict]) -> list[str]:
     return max(lists, key=lambda x: x[:2])[2] if lists else []
 
 
+ALL_KEYWORD_TAGS = re.compile(r"태그[^\n]{0,15}키워드[^\n]{0,6}(?:모두|전부)|키워드[^\n]{0,6}(?:모두|전부)[^\n]{0,12}태그")
+
+
 def fix_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     """키워드를 가리키기만 하는 줄("키워드와 매장 이름을 제목과 본문에 5번씩")과 따옴표로 묶은 키워드 줄 (2026-12-17).
     AI가 목록을 못 옮겨 버렸거나, 제목 쪽만 내고 본문 쪽을 빠뜨린 것을 가이드의 키워드 목록으로 채워요."""
@@ -1798,6 +2015,10 @@ def fix_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
         if len(text) > MAX_QUOTE or _not_blog(lines, spans, ln[0]):
             continue
         here = _cited(kept, ln)
+        for c in here if words and ALL_KEYWORD_TAGS.search(text) and not re.search(r"#(?!해시|태그)[^\s#]{2,}", text) else ():
+            own = ["#" + re.sub(r"\s+", "", w.lstrip("#")) for w in words]
+            if c["type"] == "hashtag" and c.get("source") != "rule" and set(c["params"]["tags"]) > set(own) and all(t in guide for t in set(c["params"]["tags"]) - set(own)):
+                c["params"]["tags"] = own                        # 다른 줄의 "#태그"까지 섞어 옮긴 것: 이 줄은 키워드만 말해요
         m = QUOTED_KEYWORDS.search(text)
         if m and "제목" not in text and not phrases.DISCLOSURE_TERMS[0] in text and ("키워드" in text or m["a"].count("'") + m["a"].count("‘") >= 1):
             quoted = list(dict.fromkeys(w.strip() for w in re.findall(QUOTED, m["a"]) if w.strip() not in (",", "와", "과")))
@@ -2465,7 +2686,11 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
 def build(guide: str, raw: dict, guide_id: str | None = None, form: str | None = None) -> tuple[dict, list[dict]]:
     """LLM이 뽑은 것(raw)을 확인해서 (조건 목록, 버린 목록)으로 만들어요. form: 화면에서 바꾼 가이드 형식(없으면 알아봐요)."""
     try:
-        return _build(guide, raw, guide_id, form)
+        text, at = tidy(guide)
+        doc, dropped = _build(text, raw, guide_id, form)
+        if text != guide:
+            to_source(guide, at, doc)
+        return doc, dropped
     finally:
         _flat.cache_clear()      # 붙여 넣은 가이드는 이 일에만 써요. 끝나면(실패해도) 기억해 둔 글을 지워요
 
@@ -2525,11 +2750,16 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
     add_asked_lines(guide, kept, blocks)     # 얼굴 노출, 막은 표현, 동영상 또는 움짤 줄을 AI가 놓쳤으면 항목으로
+    read = ai_read(raw)
+    if read and shape != "gangnam":
+        add_missed_lines(guide, kept, dropped, blocks)      # 무엇을 하라는지 분명한 줄을 AI가 빠뜨렸으면 항목으로
     move_outside_lines(guide, kept)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
     add_contact(guide, kept)                 # 연락처를 소개해 달라는 줄을 AI가 놓쳤거나 같은 줄 규칙으로 버렸으면 항목으로 (2026-12-11)
     tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
+    if read and shape != "gangnam":          # 이 형식의 "가이드라인" 칸은 원고 밖으로 옮긴 줄이에요
+        add_left_lines(guide, kept, dropped, blocks)         # 맨 끝에: 그래도 아무 조건에도 안 잡힌 요구 줄은 "직접 확인할 가이드 항목"으로
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
         cond["id"] = f"c{i}"

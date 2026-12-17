@@ -55,6 +55,26 @@ class MissionCount(unittest.TestCase):
         lines = ["거실 / 안방 어디에나 어울리는 크기 소개", *LINES[:2]]
         self.assertEqual(len(phrases.missions(built(lines)["conditions"][0])), 3)
 
+    def test_a_title_line_inside_the_list_is_not_a_mission(self):
+        for title in ("글에서 강조 포인트", "후기 작성 내용", "- 필수 미션"):
+            guide = "*글 안내*\n" + "\n".join([title, *(x.replace("소개", "강조") for x in LINES)]) + "\n"
+            asked = [{"type": "judgment", "label": "강조 포인트 반영", "quote": title, "question": "강조 포인트를 적었는가"}]
+            for ai in ([], asked):                                                     # AI가 제목 줄을 따로 내도 조건이 늘지 않아요
+                with self.subTest(title, ai=len(ai)):
+                    doc, _ = ex.build(guide, {"campaign_type": "제품", "product_category": None, "conditions": ai})
+                    self.assertEqual([phrases.missions(c) for c in doc["conditions"]], [[x.replace("소개", "강조") for x in LINES]])
+        for line in ("코스마다 다른 포함 사항", "가게에서 강조하는 육수", "선생님이 알려 주는 매듭 작성법 안내"):      # 무엇을 쓸지 있는 줄은 그대로 미션이에요
+            self.assertFalse(ex.list_title(line), line)
+
+    def test_the_draft_request_asks_for_every_mission(self):
+        sent, = draft.brief(DOC, quotes=True)
+        self.assertEqual((sent["guide_lines"], sent["how"]), (LINES, draft.MISSIONS_HOW))
+        self.assertIn("묶음의 미션 줄을 모두 담아", draft.build_request(DOC, None)["messages"][0]["content"])
+        self.assertNotIn("question", sent["params"])
+        self.assertNotIn("guide_lines", json.dumps(draft.brief(DOC), ensure_ascii=False))      # 코드가 아는 사실을 볼 때는 전과 같아요
+        plain = {**DOC, "conditions": [{**ITEM, "source": "ai", "params": {"question": "교재를 소개했는가"}}]}
+        self.assertNotIn("guide_lines", json.dumps(draft.brief(plain, quotes=True), ensure_ascii=False))
+
     def test_draft_keeps_only_the_missions_not_written(self):
         for n in (0, 1, 2, 5):
             with self.subTest(n):

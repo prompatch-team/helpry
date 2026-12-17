@@ -629,6 +629,11 @@ LINE_HOW = ("guide_line을 그대로 지켜. 넣으라는 내용은 본문에 �
             "쓰지 말라는 내용은 제목과 본문 어디에도 쓰지 마")
 
 
+# 한 칸의 미션을 묶은 항목 (phrases.missions): 첫 줄만이 아니라 줄을 모두 줘요 (2026-12-17 카티 결정)
+MISSIONS_HOW = ("묶음의 미션 줄을 모두 담아: guide_lines의 줄마다 본문에 네 말로 꼭 한 번 넣고, 한 줄도 빼지 마. 비슷한 줄을 썼다고 다른 줄을 건너뛰지 마. "
+                "사실이면 예시가 아니라 from에 guide를 적은 정보 문장으로 쓰고, 느낌이나 경험이면 예시 문장으로 써")
+
+
 def content_words(s: str) -> set[str]:
     return {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s) if w[:2] not in ASK_STOP | MEMO_STOP}
 
@@ -702,6 +707,8 @@ def brief(conditions: dict, quotes: bool = False) -> list[dict]:
             item["how"] = how(c)
         if quotes and has_line(c):
             item.update(how=LINE_HOW, guide_line=c["guide_quote"]["text"])
+        if quotes and phrases.missions(c):
+            item.update(how=MISSIONS_HOW, guide_lines=phrases.missions(c), params={k: v for k, v in params.items() if k != "question"})      # 물음은 같은 줄을 이어 붙인 것이라 빼요
         out.append(item)
     return out
 

@@ -1405,6 +1405,9 @@ MEMBER_NOT = re.compile(r"키워드|제목|태그|링크|지도|연락처|신청
 # "아래 세 가지를 글에 언급" 같은 줄: 이 줄 아래의 목록은 줄마다 요청 말이 없어도 모두 미션이에요. 키워드·장면을 늘어놓는 줄은 아니에요
 HEAD_ASK = re.compile(r"(?:아래|다음|(?<![가-힣] )하기|밑)[^\n]{0,15}(?:내용|사항|점|포인트|특징|장점)[^\n]{0,40}(?:강조|언급|포함|어필|소개|녹여|담아|작성|적어|써)")
 HEAD_ASK_NOT = re.compile(r"키워드|사진|촬영|장면|제목|태그|금지|않|마세요")
+# 목록 안에 낀 칸 제목 줄("글에서 강조 포인트", "후기 작성 내용"): 하라는 말과 칸 이름으로 끝나고 무엇을 쓸지는 없는 줄이에요. 미션으로 싣지 않아요
+LIST_TITLE = re.compile(r"(?:강조|어필|소개|언급|작성|필수|홍보|미션)\s*(?:포인트|사항|내용|항목|미션|가이드|안내)\s*[:：]?\s*(?:\([^)\n]*\))?$")
+LIST_TITLE_MAX = 15               # 띄어쓰기 빼고 이보다 긴 줄은 무엇을 쓸지 적은 줄일 수 있어요 (우리 기준)
 MEMBER_LEAST = 3                  # 미션 말로 끝나는 줄이 하나뿐인 목록은 이만큼은 있어야 묶어요 (우리 기준)
 
 
@@ -1453,6 +1456,11 @@ def line_lists(guide: str, lines: list) -> list[tuple[tuple | None, list]]:
     return out
 
 
+def list_title(text: str) -> bool:
+    bare = ROW_MARK.sub("", text)
+    return len(_flat(bare)[0]) <= LIST_TITLE_MAX and bool(LIST_TITLE.search(bare))
+
+
 def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, list]]:
     """글쓰기 미션 목록마다 (소제목 줄, 묶을 줄들, 목록의 모든 줄). 소제목이 아래 내용을 적으라는 말이면 목록의 줄이 모두 미션이에요."""
     out, shown = [], {ln[0] for ln in shot_rows(guide, lines)}
@@ -1464,7 +1472,7 @@ def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, li
         bare = lambda ln: _flat(ROW_MARK.sub("", ln[2]))[0]
         fits = [ln for ln in rows if len(ln[2]) <= MAX_QUOTE and len(bare(ln)) > SHORT_QUOTE_MAX and not MEMBER_NOT.search(ln[2]) and not PENALTY.search(ln[2])
                 and not OPTIONAL.search(ln[2]) and not OUTSIDE_LINE.search(ln[2]) and (MISSION_END.search(ln[2]) or not SENTENCE_TAIL.search(ln[2]))      # 요청이 아닌 설명 문장은 빼요
-                and not photo_ask(ln[2]) and ln[0] not in shown and not HEAD_ASK.search(ln[2])]
+                and not photo_ask(ln[2]) and ln[0] not in shown and not HEAD_ASK.search(ln[2]) and not list_title(ln[2])]
         # 글머리가 없는 글은 다른 말이 끼면 거기서 끊어요 (가이드 문장들이 이어진 것일 수 있어요)
         if not _mark_kind(rows[0][2]) and not told:
             parts = [[]]
@@ -1500,7 +1508,7 @@ def ask_parts(rows: list) -> list[list]:
 def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
     lines = _guide_lines(guide)
     spans = other_review_spans(lines)
-    for head, rows, _ in mission_blocks(guide, lines):
+    for head, rows, every in mission_blocks(guide, lines):
         on = lambda c, ln: ln[0] <= c["guide_quote"]["start"] < ln[1]
         told = bool(head and HEAD_ASK.search(head[2]))
         # 코드가 읽은 칸, 블로그 글이 아닌 부분, AI가 글 밖의 일이나 다른 종류(사진, 막는 말 …)로 낸 줄은 묶지 않아요
@@ -1508,7 +1516,7 @@ def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: li
                 and not any(on(c, ln) and not told_in_text(c, ln[2], told) for c in kept)]
         if len(rows) < MISSION_LEAST:
             continue
-        mine = [c for c in kept if any(on(c, ln) and told_in_text(c, ln[2], told) for ln in [*rows, *([head] if head else [])])]
+        mine = [c for c in kept if any(on(c, ln) and told_in_text(c, ln[2], told) for ln in [*rows, *([head] if head else []), *(ln for ln in every if list_title(ln[2]))])]      # 칸 제목 줄에서 AI가 낸 조건도 이 묶음이에요
         for c in mine[1:]:
             _drop(kept, dropped, c, SAME_BLOCK_MISSION, "같은 칸의 글쓰기 미션 줄과 한 조건으로 묶었어요")
         for i, part in enumerate(ask_parts(rows)):

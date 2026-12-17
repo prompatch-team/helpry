@@ -8,7 +8,7 @@ LLM은 조건을 뽑기만 해요. 아래는 전부 코드가 해요.
 - 셀 수 있는 조건인지(countable), 가이드 형식(platform)도 코드가 정해요.
 
 이 파일은 가이드 글을 화면이나 로그에 찍지 않아요. 파일에 남기는 것은 cache_dir를 줬을 때뿐이에요
-(개발용 packages/extractor/cache/, 저장소에 올라가지 않음). 서버는 reuse.py를 거쳐 불러요 (가이드 글은 남기지 않아요).
+(개발용 packages/extractor/cache/, 저장소에 올라가지 않음). 서버에서는 cache_dir 없이 불러요.
 """
 from __future__ import annotations
 

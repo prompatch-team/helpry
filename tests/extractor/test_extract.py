@@ -1111,6 +1111,15 @@ class TitleRule(unittest.TestCase):
         self.assertFalse(any(c["params"].get("free") for c in doc["conditions"]))
 
 
+class GroupedAsk(unittest.TestCase):
+    def test_grouped_lines_from_the_ai_are_not_cut(self):
+        """큰 모델은 한 칸의 줄을 물음 하나에 모두 옮겨 적어요. 설명 길이(MAX_NOTE)에서 자르지 않아요."""
+        ask = ex.ASK_HEAD + " / ".join(f"{i}번째로 소개할 나무 그릇의 좋은 점을 적어 주세요" for i in range(1, 9))
+        self.assertGreater(len(ask), ex.MAX_NOTE)
+        self.assertEqual(ex._ask({"question": ask}), ask)
+        self.assertEqual(len(ex._ask({"question": "그릇이 " * 100})), ex.MAX_NOTE)
+
+
 class FasterRequest(unittest.TestCase):
     """2026-11-27: AI가 느린 이유(생각 토큰, 코드가 읽은 칸까지 다시 뽑기)를 줄인 요청."""
 

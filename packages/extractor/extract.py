@@ -22,17 +22,15 @@ from pathlib import Path
 from packages.checker import phrases
 
 from . import client
-from .prompt import OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
+from .prompt import OUTPUT_SCHEMA, TYPES, system_prompt
 
 VERSION = "0.4"
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = Path(__file__).resolve().parent / "cache"
 PRIVATE_CACHE_DIR = CACHE_DIR / "private"     # 실제 가이드(private 샘플)의 AI 결과는 여기에 따로 둬요
-DEFAULT_MODEL = "claude-haiku-5-5"      # 개발 중 기본. .env의 PROMPATCH_MODEL로 바꿔요
+DEFAULT_MODEL = "claude-sonnet-5-5"     # 조건 뽑기의 기본 (2026-12-17 카티 결정). .env의 PROMPATCH_MODEL로 바꿔요
+CHECK_MODEL = "claude-haiku-5-5"        # 셀 수 없는 조건 판단(judge.py)과 사진 확인(photos.py)의 기본. 같은 PROMPATCH_MODEL로 바꿔요
 MODEL_ENV = "PROMPATCH_MODEL"
-PROMPT_VERSION = hashlib.sha256(
-    (SYSTEM_PROMPT + json.dumps(OUTPUT_SCHEMA, ensure_ascii=False, sort_keys=True)).encode("utf-8")
-).hexdigest()[:12]
 
 REVIEWPLACE_HEADS = ("제목키워드", "본문키워드", "캠페인 안내", "리뷰어 미션")
 NOT_COUNTABLE = ("outside_draft", "judgment")
@@ -93,8 +91,13 @@ def load_env(path: Path = ROOT / ".env") -> None:
             os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-def model_name() -> str:
-    return os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
+def model_name(default: str = DEFAULT_MODEL) -> str:
+    return os.environ.get(MODEL_ENV, "").strip() or default
+
+
+def prompt_version() -> str:
+    """지금 모델이 쓰는 지시문과 응답 형식의 지문. 고치면 값이 바뀌어서 저장해 둔 결과를 쓰지 않아요."""
+    return hashlib.sha256((system_prompt(model_name()) + json.dumps(OUTPUT_SCHEMA, ensure_ascii=False, sort_keys=True)).encode("utf-8")).hexdigest()[:12]
 
 
 # ── LLM 부르기 ───────────────────────────────────────────────────────────
@@ -196,7 +199,7 @@ def masked(guide: str, form: str | None = None) -> str:
 
 
 def build_request(guide: str, form: str | None = None) -> dict:
-    """Messages API에 보낼 값. 가이드는 <guide> 태그 안에 자료로만 넣어요.
+    """Messages API에 보낼 값. 가이드는 <guide> 태그 안에 자료로만 넣어요. 지시문은 모델에 맞춰 골라요 (prompt.system_prompt).
 
     속도: 생각(thinking)을 끄고 effort를 낮춰요. 출력은 정해진 JSON 형식(구조화 출력)이라 설명을 쓰지 않아요.
     claude-haiku-5-5는 temperature 같은 값을 기본값 말고는 받지 않아요(400). 그래서 흔들림은 형식 고정, 생각 끄기,
@@ -207,8 +210,8 @@ def build_request(guide: str, form: str | None = None) -> dict:
     name = model_name()
     return {
         "model": name,
-        "max_tokens": 8000,
-        "system": client.cached_system(SYSTEM_PROMPT),      # 지침은 캐시해요 (가이드는 캐시 뒤 messages에)
+        "max_tokens": 8000 if "haiku" in name else 20_000,      # 큰 모델은 묶은 줄을 모두 옮겨 적어서 답이 길어요
+        "system": client.cached_system(system_prompt(name)),      # 지침은 캐시해요 (가이드는 캐시 뒤 messages에)
         "messages": [{"role": "user", "content": f"<guide>\n{as_data(text)}\n</guide>{note}"}],
         "thinking": client.thinking_off(name),
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
@@ -293,6 +296,11 @@ def _text(rc: dict, key: str) -> str:
 def _short(rc: dict, key: str, limit: int = MAX_NOTE) -> str:
     """AI가 풀어 쓴 글: 한 줄로 만들고 길이를 잘라요."""
     return " ".join(_text(rc, key).split())[:limit]
+
+
+def _ask(rc: dict) -> str:
+    """물음. 한 칸의 미션 줄을 묶은 물음은 코드가 묶을 때와 같은 길이(MAX_ASK)까지 둬요. MAX_NOTE에서 자르면 AI가 잘 옮긴 줄이 사라져요."""
+    return _short(rc, "question", MAX_ASK if _text(rc, "question").startswith(ASK_HEAD) else MAX_NOTE)
 
 
 def _list(rc: dict, key: str) -> list[str]:
@@ -385,7 +393,7 @@ PARAMS = {
     },
     "outside_draft": lambda rc: {"what": _short(rc, "what") or _short(rc, "label") or "원고 밖 조건"},
     # banner: 코드가 읽은 체험단 배너 문장에만 붙어요 (AI 답의 banner는 _build가 떼요)
-    "judgment": lambda rc: {"question": _need(_short(rc, "question") or _short(rc, "label"), "물음"),
+    "judgment": lambda rc: {"question": _need(_ask(rc) or _short(rc, "label"), "물음"),
                             **({"banner": "top"} if rc.get("banner") == "top" else {})},
 }
 assert set(PARAMS) == set(TYPES)
@@ -2809,7 +2817,7 @@ def cache_dir_for(guide_file: Path) -> Path:
 def cache_path(cache_dir: Path, guide: str, form: str | None = None) -> Path:
     """열쇠는 AI에 실제로 가는 글(코드가 칸을 가린 글)과 모델·지시문 버전이에요. 가리는 코드가 바뀌면 다시 불러요 (2026-12-10 품질 점검)."""
     sent = build_request(guide, form)["messages"][0]["content"]
-    key = hashlib.sha256("\n".join((model_name(), PROMPT_VERSION, sent)).encode("utf-8")).hexdigest()[:32]
+    key = hashlib.sha256("\n".join((model_name(), prompt_version(), sent)).encode("utf-8")).hexdigest()[:32]
     return Path(cache_dir) / f"{key}.json"
 
 
@@ -2832,6 +2840,6 @@ def extract(guide: str, *, llm=None, cache_dir: Path | None = None, guide_id: st
         if cache_dir is not None:
             path = cache_path(cache_dir, guide, form)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"model": model_name(), "prompt": PROMPT_VERSION, "raw": raw},
+            path.write_text(json.dumps({"model": model_name(), "prompt": prompt_version(), "raw": raw},
                                        ensure_ascii=False, indent=2), encoding="utf-8")
     return build(guide, raw, guide_id, form)

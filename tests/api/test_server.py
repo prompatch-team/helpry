@@ -701,7 +701,8 @@ class Events(ServerCase):
             won = ai_client.cost_krw(usage, "claude-haiku-5-5")
             self.assertEqual(won, round((1500 * 0.10 + 1000 * 0.50 + 4000 * 0.01) / 1e6 * 1400, 3))
             self.assertIsNone(ai_client.cost_krw(usage, "모르는-모델"))
-            self.assertEqual(server.tokens(usage)["cost_krw"], won)
+            self.assertEqual(server.tokens(usage)["cost_krw"], won)                 # 셀 수 없는 조건 판단은 작은 모델의 값
+            self.assertEqual(server.tokens(usage, "claude-sonnet-5-5")["cost_krw"], round((1500 * 2 + 1000 * 10 + 4000 * 0.10) / 1e6 * 1400, 3))
 
     def test_zero_conditions_is_flagged(self):
         request = load("packages/contracts", "check-request.example.json")

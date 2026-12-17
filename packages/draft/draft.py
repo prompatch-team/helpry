@@ -629,19 +629,47 @@ LINE_HOW = ("guide_line을 그대로 지켜. 넣으라는 내용은 본문에 �
             "쓰지 말라는 내용은 제목과 본문 어디에도 쓰지 마")
 
 
+def content_words(s: str) -> set[str]:
+    return {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s) if w[:2] not in ASK_STOP | MEMO_STOP}
+
+
+def said_in(draft: dict) -> list[tuple[set, set, bool]]:
+    """초안 문장마다 (내용 낱말, 숫자, 부정하는 말이 있는지). [예시]와 빈칸이 든 문장은 빼요."""
+    texts = [p["text"] for b in draft.get("blocks") or [] for p in b.get("parts") or []]
+    return [(content_words(t), set(re.findall(r"\d+", t)), bool(AVOID.search(t))) for t in texts if EXAMPLE_MARK not in t and BLANK_MARK not in t]
+
+
+def missions_left(c: dict, draft: dict) -> list[str]:
+    """묶은 미션 가운데 초안에서 아직 못 찾은 줄 (2026-12-17 카티 결정: 하나씩 세요). 묶은 것이 아니면 빈 목록이에요.
+    reflected와 같은 눈으로 보되, 같은 칸의 줄끼리 낱말이 겹쳐서 다른 줄에는 없는 낱말이 하나는 있어야 쓴 것으로 봐요.
+    다른 말로 풀어 쓴 줄은 남아요 (안전한 쪽)."""
+    said, left = said_in(draft), []
+    asks = [extract.MISSION_END.sub("", line) for line in phrases.missions(c)]      # 끝의 "…강조", "…소개해 주세요"는 하라는 말이지 내용이 아니에요
+    wants = [content_words(a) for a in asks]
+    for i, (line, ask, want) in enumerate(zip(phrases.missions(c), asks, wants)):
+        own = want.difference(*(w for j, w in enumerate(wants) if j != i))
+        numbers, no = set(re.findall(r"\d+", ask)), bool(AVOID.search(ask))
+        miss = 0 if LISTED.search(ask) else len(want) // 3          # 어미가 바뀐 낱말("나뉜"과 "나뉘어")만큼 봐줘요 (우리 기준)
+        if DEGREE.search(ask) or len(want) < 2 or not any(len(want - got) <= miss and own & got and numbers <= seen and no == has_no for got, seen, has_no in said):
+            left.append(line)
+    return left
+
+
 def reflected(conditions: dict, draft: dict) -> set[str]:
     """초안 본문에 담긴 셀 수 없는 항목의 id ("직접 확인할 것"에서 빼요. 2026-12-13 카티 결정). 판정은 그대로 판단 보류예요: 여기서 지킴을 만들지 않아요.
     AI 말이 아니라 코드가 봐요: 넣으라고 한 항목의 가이드 문장에서 내용 낱말을 골라, [예시]가 아닌 한 문장에 하나 빼고 다 (늘어놓은 요청이면 모두) 있을 때만이에요.
     숫자는 모두 같아야 해요. [예시]로만 담긴 항목과 쓰지 말라는 항목, 얼마나 썼는지를 보는 항목("중심으로")은 블로거가 볼 일이라 남겨요."""
-    words = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s) if w[:2] not in ASK_STOP | MEMO_STOP}
-    texts = [p["text"] for b in draft.get("blocks") or [] for p in b.get("parts") or []]
-    said = [(words(t), set(re.findall(r"\d+", t))) for t in texts if EXAMPLE_MARK not in t and BLANK_MARK not in t and not AVOID.search(t)]
+    said = [(got, seen) for got, seen, no in said_in(draft) if not no]
     out = set()
     for c in conditions.get("conditions") or []:
+        if phrases.missions(c):                  # 묶은 미션은 첫 줄(guide_quote)만 보지 않고 모두 담았을 때만이에요
+            if not missions_left(c, draft):
+                out.add(c["id"])
+            continue
         quote = (c.get("guide_quote") or {}).get("text") or ""
         if c.get("type") != "judgment" or not has_line(c) or AVOID.search(quote) or DEGREE.search(quote):
             continue
-        want, numbers = words(quote), set(re.findall(r"\d+", quote))
+        want, numbers = content_words(quote), set(re.findall(r"\d+", quote))
         miss = 0 if len(want) < 3 or LISTED.search(quote) else 1
         if len(want) >= 2 and any(len(want - got) <= miss and numbers <= seen for got, seen in said):
             out.add(c["id"])
@@ -2688,7 +2716,16 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요.
     가이드가 넣으라고 해서 초안에 담은 항목(reflected)은 빼요. 블로거의 글을 점검할 때는 지금처럼 보여 줘요."""
     done = reflected(conditions, draft) if draft and conditions else set()
-    out = [{"label": r["label"], "status": r["status"], "group": r["group"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
+    wait = {c["id"]: (phrases.missions(c), missions_left(c, draft)) for c in conditions.get("conditions") or [] if phrases.missions(c)} if draft and conditions else {}
+
+    def row(r: dict) -> dict:
+        """묶은 미션은 아직 못 찾은 줄만 보여 줘요: "교재 구성 소개 (6개 중 4개 남음)"."""
+        if r.get("condition_id") not in wait:
+            return {"label": r["label"], "note": r["note"]}
+        every, rest = wait[r["condition_id"]]
+        return {"label": re.sub(r" 등 \d+가지$", "", r["label"]) + f" ({len(every)}개 중 {len(rest)}개 남음)",
+                "note": f"아직 글에서 못 찾은 미션이에요: {phrases.mission_list(rest)}"}
+    out = [{**row(r), "status": r["status"], "group": r["group"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold") and r.get("condition_id") not in done]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)

@@ -58,6 +58,29 @@ OUTPUT_SCHEMA = {
 }
 
 
+# 한 칸의 미션을 묶은 조건(phrases.missions)이 있을 때만 요청에 더해요. 없으면 요청이 전과 같아요 (2026-12-17 카티 결정: 미션을 하나씩 세요).
+# 몇 개를 썼는지와 조건 하나의 판단은 AI에게 묻지 않고 코드가 줄마다의 답으로 정해요
+MISSION_RULE = """[미션] missions가 있는 조건은 missions의 줄마다 따로 판단해서, 답의 missions에 받은 n을 하나도 빼지 말고 적어.
+- 그 줄이 말한 내용이 <draft>에 있으면(다른 말로 써도 돼) "kept", 없으면 "missing", 애매하면 "hold". 같은 조건의 다른 줄을 썼다고 이 줄도 쓴 것으로 보지 마.
+- quote: 그 줄의 내용을 쓴 원고 문장을 글자 그대로. 없으면 빈 글자.
+- missions가 없는 조건은 답의 missions를 빈 목록으로 둬."""
+MISSION_TOKENS = 150                             # 미션 한 줄의 답에 더 두는 토큰 (우리 기준)
+MAX_TOKENS = 4000
+MOST_TOKENS = 16000
+
+
+def with_missions(schema: dict) -> dict:
+    """답 모양에 미션 줄마다의 판단(missions)을 더해요."""
+    schema = json.loads(json.dumps(schema))
+    item = schema["properties"]["results"]["items"]
+    item["properties"]["missions"] = {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["n", "status", "quote"],
+        "properties": {"n": {"type": "integer"}, "status": {"type": "string", "enum": ["kept", "missing", "hold"]}, "quote": {"type": "string"}}}}
+    item["required"] = [*item["required"], "missions"]
+    return schema
+
+
+SENTENCE_STOP = re.compile(r"\n|[.!?~…]\s+")      # 문장이 끝나는 자리
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
 CHECK_YOURSELF = "직접 확인해 주세요"
 NO_QUOTE = "내 글에서 이 내용을 못 찾았어요. 직접 확인해 주세요"
@@ -128,15 +151,19 @@ def as_data(text: str) -> str:
 
 
 def build_request(conds: list[dict], draft_part: str) -> dict:
-    items = [{"id": c["id"], "label": str(c.get("label", ""))[:80], "question": question(c)} for c in conds]
+    lines = {c["id"]: phrases.missions(c) for c in conds}
+    items = [{"id": c["id"], "label": str(c.get("label", ""))[:80],
+              **({"missions": [{"n": n, "text": t} for n, t in enumerate(lines[c["id"]], 1)]} if lines[c["id"]] else {"question": question(c)})} for c in conds]
+    many = sum(map(len, lines.values()))
     content = (f"<conditions>\n{as_data(json.dumps(items, ensure_ascii=False))}\n</conditions>\n"
+               + (f"{MISSION_RULE}\n" if many else "") +
                f"<draft>\n{as_data(draft_part)}\n</draft>")
     return {
         "model": model_name(),
-        "max_tokens": 4000,
+        "max_tokens": min(MAX_TOKENS + MISSION_TOKENS * many, MOST_TOKENS),
         "system": client.cached_system(SYSTEM_PROMPT),
         "messages": [{"role": "user", "content": content}],
-        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
+        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": with_missions(OUTPUT_SCHEMA) if many else OUTPUT_SCHEMA}},
     }
 
 
@@ -155,6 +182,41 @@ def judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = Non
         _flat.cache_clear()      # 붙여 넣은 원고는 이 점검에만 써요. 끝나면(실패해도) 인용 찾기가 기억해 둔 글을 지워요
 
 
+def as_result(c: dict, status: str, reason: str, spans: list[dict]) -> dict:
+    return {"condition_id": c["id"], "label": c["label"], "status": status, "expected": None, "actual": None, "unit": None,
+            "note": reason or CHECK_YOURSELF, "draft_spans": spans}
+
+
+def evidence(draft_text: str, quote: str) -> tuple[dict | None, bool]:
+    """근거 문장이 원고에 있는 자리와, 그것이 초안의 [예시] 문장인지. 원고에 없으면 (None, False).
+    [예시]는 문장마다 붙어요. 한 문단에 가이드를 옮긴 문장과 섞여 있어서 줄이 아니라 그 문장만 봐요."""
+    at = find_quote(draft_text, quote)
+    if at is None:
+        return None, False
+    start = max((m.end() for m in SENTENCE_STOP.finditer(draft_text, 0, at[0])), default=0)
+    return {"start": at[0], "end": at[1]}, EXAMPLE_TAG in draft_text[start:at[1]]
+
+
+def count_missions(lines: list[str], said, draft_text: str) -> tuple[str, str, list[dict]] | None:
+    """묶은 미션의 (판단, 까닭, 근거 자리들). 줄마다 AI가 "kept"라 하고 그 근거 문장이 원고에 있을 때만 쓴 것으로 세요.
+    모두 썼을 때만 kept이고, 하나라도 못 찾았으면 남은 줄을 적어요. AI가 줄마다의 답을 하나도 안 냈으면 None이에요."""
+    answers = {m["n"]: m for m in said if isinstance(m, dict) and isinstance(m.get("n"), int)} if isinstance(said, list) else {}
+    if not answers.keys() & set(range(1, len(lines) + 1)):
+        return None
+    left, spans = [], []
+    for n, line in enumerate(lines, 1):
+        m = answers.get(n) or {}
+        quote = str(m.get("quote") or "").strip()
+        span, example = evidence(draft_text, quote) if m.get("status") == "kept" and quote else (None, False)
+        if span is None or example:
+            left.append(line)
+        elif span not in spans:
+            spans.append(span)
+    if not left:
+        return "kept", f"미션 {len(lines)}개가 모두 보여요", spans
+    return "missing", f"미션 {len(lines)}개 중 {len(left)}개를 못 찾았어요: {phrases.mission_list(left)}", spans
+
+
 def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = None) -> tuple[list[dict], dict]:
     conds = qualitative(conditions)
     info = {"asked": len(conds), "scope": mode or scope(), "usage": None, "unsupported": 0}
@@ -169,23 +231,26 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
         if not isinstance(item, dict) or item.get("id") not in by_id or item["id"] in out:
             continue
         c = by_id[item["id"]]
+        if lines := phrases.missions(c):
+            counted = count_missions(lines, item.get("missions"), draft_text)
+            if counted:
+                status, reason, spans = counted
+                out[c["id"]] = as_result(c, status, reason, spans)
+            continue                             # 줄마다의 답이 없으면 코드로 센 결과(미션 줄을 모두 보여 주는 것)를 그대로 둬요
         status = item.get("status") if item.get("status") in ("kept", "missing", "hold") else "hold"
         reason = str(item.get("reason") or "").strip()[:MAX_REASON]
         quote = str(item.get("quote") or "").strip()
         spans = []
         if quote:
-            at = find_quote(draft_text, quote)
-            if at is None:
+            span, example = evidence(draft_text, quote)
+            if span is None:
                 status, reason = "hold", NO_QUOTE
                 info["unsupported"] += 1
             else:
-                spans = [{"start": at[0], "end": at[1]}]
-                line = draft_text[draft_text.rfind("\n", 0, at[0]) + 1:].split("\n", 1)[0]
-                if EXAMPLE_TAG in line:
+                spans = [span]
+                if example:
                     # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32).
                     # 예시 문장이 남았다는 말은 고칠 것(점검기의 p9)에만 해요 (2026-12-15: 같은 내용은 한 묶음에만)
                     status, reason = "hold", CHECK_YOURSELF
-        out[c["id"]] = {"condition_id": c["id"], "label": c["label"], "status": status, "expected": None,
-                        "actual": None, "unit": None, "note": reason or CHECK_YOURSELF,
-                        "draft_spans": spans}
+        out[c["id"]] = as_result(c, status, reason, spans)
     return [out[c["id"]] for c in conds if c["id"] in out], info

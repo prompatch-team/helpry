@@ -1283,6 +1283,8 @@ def rule_hold(c, p, d):
             return result(c, "hold", NO_CONS_NOTE)
         if c.get("label") == BAN_CONTENT_LABEL:
             return result(c, "hold", BAN_CONTENT_NOTE)
+        if lines := phrases.missions(c):                      # 묶은 미션: 무엇을 볼지 줄마다 적어요. 쓴 줄을 빼는 것은 글 AI(packages/extractor/judge.py)가 본 뒤예요
+            return result(c, "hold", f"미션 {len(lines)}개를 글에 모두 적었는지 확인해 주세요: {phrases.mission_list(lines)}")
     return result(c, "hold", HOLD_NOTES.get(c.get("type"), HOLD_DEFAULT))
 
 

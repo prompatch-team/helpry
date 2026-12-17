@@ -407,7 +407,8 @@ def make_condition(guide: str, rc: dict) -> dict:
         # "#태그"만 든 필수 문구("#가 #나")는 해시태그 조건이에요
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
     params = PARAMS[kind](rc)
-    if kind == "judgment" and rc.get("about") == "photo" and PHOTO_WORD.search(quote):
+    # 줄에 "사진"이라는 낱말이 없어도 AI가 사진이라고 하면 받아요 ("얼굴 공개 필수"). 글에 적으라는 줄과 후기 쓰는 일만 아니에요 (2026-12-17)
+    if kind == "judgment" and rc.get("about") == "photo" and (PHOTO_WORD.search(quote) or not re.search(r"후기|리뷰\s*(?:작성|필수|등록)", quote) and (not MISSION_END.search(quote) or re.search(r"(?:포함|추가)\s*(?:해\s*주세요)?[\s.!~]*$", quote))):
         params["about"] = "photo"
     # "동영상 또는 움짤 1개 이상 포함해 주세요"의 포함은 넣으라는 말이에요. 숫자 앞의 포함("움짤 포함 10장")만 사진 수로 봐요
     either = GIF_OR_VIDEO.search(quote) and not re.search(r"포함[^\d\n]{0,10}\d", quote) and not (kind == "photo_count" and (params.get("min") or 1) > 1 and re.search(r"사진[^\n]{0,12}\d+\s*장", quote))
@@ -751,16 +752,22 @@ def gangnam_guideline_span(guide: str) -> tuple[int, int] | None:
     return (lines[i + 1][0], lines[end - 1][1]) if end > i + 1 else None
 
 
+def set_scene(c: dict, line: str) -> bool:
+    """찍을 것을 정한 줄의 사진 조건인지 (2026-12-17): 사진에서 볼 수 있으니 "원고 밖"으로 옮기지 않아요. "정성껏 찍어 주세요" 같은 당부와 촬영 동의 안내는 아니에요."""
+    return c["params"].get("about") == "photo" and bool(shots(line) or re.search(r"(?:모습|장면)[^\n]{0,15}(?:필수|포함|넣어|담아)", line))
+
+
 def gangnam_guideline_outside(guide: str, kept: list[dict], shape: str | None) -> None:
     """R8b (2026-11-30 카티): 가이드라인 칸 형식의 "가이드라인" 칸 안의 셀 수 없는 조건은 버리지 않고 원고 밖 조건으로 바꿔요.
-    블로거 화면에는 "글 밖에서 확인할 것"으로 그대로 보여요. "직접 봐 주세요" 안내도 바꿔요 (그 칸의 키워드 줄은 코드가
+    무엇을 찍을지 정한 사진 조건만 그대로 둬요 (2026-12-17). 블로거 화면에는 "글 밖에서 확인할 것"으로 그대로 보여요. "직접 봐 주세요" 안내도 바꿔요 (그 칸의 키워드 줄은 코드가
     키워드 칸에서 이미 읽어요). 그래서 add_notices 뒤에 불러요. 코드가 읽은 조건(source: rule)은 그대로 둬요."""
     span = gangnam_guideline_span(guide) if shape == "gangnam" else None
     if not span:
         return
+    lines = _guide_lines(guide)
     for c in kept:
         q = c["guide_quote"]
-        if c["type"] == "judgment" and c.get("source") != "rule" and span[0] <= q["start"] < span[1]:
+        if c["type"] == "judgment" and c.get("source") != "rule" and span[0] <= q["start"] < span[1] and not set_scene(c, _line_of(lines, q["start"])):
             c["type"] = "outside_draft"
             c["params"] = {"what": c["label"]}
 
@@ -1394,9 +1401,9 @@ MISSION_LEAST = 2
 # 묶음에 싣는 줄 (2026-12-17 정답지): 같은 목록이면 요청 말이 없는 줄("한국어 설명서가 들어 있다는 점", "혼자 쓰기 좋은 크기")도 그 미션이에요.
 # 다른 조건의 줄(MISSION_NOT), 막는 줄, 사진 줄, 괄호나 "※"로 시작하는 덧붙임 줄은 싣지 않아요
 MEMBER_NOT = re.compile(r"키워드|제목|태그|링크|지도|연락처|신청|영수증|등록|제출|업로드|협찬|체험단|금지|불가\s*[.!]*$|않도록|않게|마세요|말아|삼가|지양|https?:"
-                        r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|\d\s*(?:자|회|번|장|개)\s*(?:이상|이내|내외|정도)|수정\s*요청|^[(※\[]|^[^\s:：]{1,8}(?:\s[^\s:：]{1,6})?\s*[:：]|연출|정성|(?<![가-힣])성의|성실|꼼꼼")
+                        r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|\d\s*(?:자|회|번|장|개)\s*(?:이상|이내|내외|정도)|수정\s*요청|권장\s*[.!]*$|^[(※\[]|^[^\s:：]{1,8}(?:\s[^\s:：]{1,6})?\s*[:：]|연출|정성|(?<![가-힣])성의|성실|꼼꼼")
 # "아래 세 가지를 글에 언급" 같은 줄: 이 줄 아래의 목록은 줄마다 요청 말이 없어도 모두 미션이에요. 키워드·장면을 늘어놓는 줄은 아니에요
-HEAD_ASK = re.compile(r"(?:아래|다음|하기|밑)[^\n]{0,15}(?:내용|사항|점|포인트|특징|장점)[^\n]{0,40}(?:강조|언급|포함|어필|소개|녹여|담아|작성|적어|써)")
+HEAD_ASK = re.compile(r"(?:아래|다음|(?<![가-힣] )하기|밑)[^\n]{0,15}(?:내용|사항|점|포인트|특징|장점)[^\n]{0,40}(?:강조|언급|포함|어필|소개|녹여|담아|작성|적어|써)")
 HEAD_ASK_NOT = re.compile(r"키워드|사진|촬영|장면|제목|태그|금지|않|마세요")
 MEMBER_LEAST = 3                  # 미션 말로 끝나는 줄이 하나뿐인 목록은 이만큼은 있어야 묶어요 (우리 기준)
 
@@ -1572,25 +1579,51 @@ def shot_rows(guide: str, lines: list) -> list[tuple]:
 
 def shot_item(text: str) -> dict:
     said = re.sub(r"\s+", " ", _bare(text)).strip()[:MAX_NOTE - 12]
-    return {"type": "judgment", "label": said[:MAX_LABEL], "question": f"{re.sub(r' *사진$', '', said)} 사진이 있는가", "about": "photo"}
+    ask = f"가이드가 말한 사진이 있는가: {said}" if SENTENCE_TAIL.search(re.sub(r"\s*\([^)]*\)$", "", said)) else f"{re.sub(r' *사진$', '', said)} 사진이 있는가"
+    return {"type": "judgment", "label": said[:MAX_LABEL], "question": ask, "about": "photo"}
 
 
 JOINS = (re.compile(r"\s+및\s+|\s*,\s*"), re.compile(r"(?:와|과)\s+(?!함께|같이|비교|어울)"))
+SCENE_JOIN = re.compile(r"(?<=모습|장면|사진|\s컷)(?:(?:과|와)\s+(?!함께|같이)|\s*,\s*|\s+및\s+)")
 SHOT_TAIL = re.compile(r"\s*(?:을|를)?\s*(?:간단히\s*|꼭\s*|모두\s*)?(?:사진(?:으로|을|를)?|촬영|첨부|필수|보여|찍어|담아|넣어|해)?\s*(?:첨부|삽입|포함|촬영|보여|올려|담아)?\s*(?:해\s*주세요|주세요|필수)?\s*[.!~]*$")
+
+
+shot_name = lambda part: re.sub(r"\s*사진$", "", part) + " 사진"
 
 
 def shots(text: str) -> list[str]:
     """한 줄이 말한 찍을 것들. 나눌 수 없으면 빈 목록."""
     said = re.sub(r"\([^)]*\)", "", _bare(text))
+    scenes = [p.strip() for p in SCENE_JOIN.split(re.sub(r"^[^,]*(?:아닌|아니라)\s*,\s*", "", said))]
+    scenes[-1] = re.sub(r"(?<=모습|장면|사진|\s컷)(?:을|를|이|가|도|은|는)?(?:\s[^\n]*)?$", "", scenes[-1])
+    if 2 <= len(scenes) <= 4 and all(re.search(r"(?:모습|장면|사진|\s컷)$", p) and len(p) <= 40 for p in scenes):
+        return scenes
+    said = re.sub(r"\s등\s+(?:다양한|여러)\s*(?:시점|각도|구도)[^\n]*$", "", said)      # "가, 나, 다 등 다양한 각도로": 늘어놓은 것이 찍을 것이에요
     said = re.split(r"\s*(?:을|를)?\s*\d+\s*장", said)[0]
     if re.search(r"\s등\s", said):
         return []
     # 풀어 쓴 장면("실을 감고 매듭을 짓는 모습")과 한 글자 조각은 나누지 않아요
     for join in JOINS:
         parts = [p.strip() for p in join.split(SHOT_TAIL.sub("", said))]
-        if 2 <= len(parts) <= 4 and not any(not 2 <= len(_flat(p)[0]) <= 40 or re.search(r"[가-힣](?:을|를|이|가|은|는|에서|하며|면서)\s", p) and not parts[0].endswith(("사진", "컷")) for p in parts):
+        if 2 <= len(parts) <= 4 and not any(not 2 <= len(_flat(p)[0]) <= 40 or SENTENCE_TAIL.search(p) or re.search(r"[가-힣](?:을|를|이|가|은|는|에서|하며|면서)\s", p) and not parts[0].endswith(("사진", "컷")) for p in parts):
             return parts
     return []
+
+
+# "사진 12장 이상 : 겉면, 쓰는 모습(손만 가능) 2컷 이상, 앞면/뒷면 각 1컷": 전체 장수 뒤에 찍을 것을 늘어놓은 줄
+SHOT_LIST = re.compile(r"(?:사진|이미지)\s*\d+\s*장\s*(?:이상)?\s*[:：]\s*(?P<items>\S.*)")
+SHOT_TIMES = re.compile(r"\s*(?P<each>각\s*)?(?P<n>\d+)\s*(?:컷|장)\s*(?:이상|씩)?\s*$")
+
+
+def shot_list(text: str) -> list[tuple[str, int]]:
+    """전체 장수 뒤에 늘어놓은 찍을 것과 장수. 빗금은 "각 1컷"이 붙은 묶음에서만 나눠요. 나눌 수 없으면 빈 목록."""
+    m = SHOT_LIST.search(text)
+    out = []
+    for item in re.split(r"\s*,\s*", re.sub(r"\([^)]*\)", "", m["items"])) if m else []:
+        times = SHOT_TIMES.search(item)
+        name = SHOT_TIMES.sub("", item)
+        out += [(p.strip(), int(times["n"]) if times else 1) for p in (name.split("/") if times and times["each"] else [name])]
+    return out if 2 <= len(out) <= 12 and all(2 <= len(p) <= 40 and 1 <= n <= 50 and not SENTENCE_TAIL.search(p) for p, n in out) else []
 
 
 OWN_SHOT = re.compile(r"직접\s*(?:찍은|촬영한)[^.\n]{0,12}(?:사진|이미지)[^.\n]{0,10}(?:사용|올려|넣어)|모습\s*(?:꼭\s*)?필수")      # "직접 찍은 사진을 써 주세요", "…하는 모습 필수"
@@ -1606,12 +1639,18 @@ def split_shots(guide: str, kept: list[dict]) -> None:
     missions = mission_blocks(guide, lines)
     told = {ln[0] for _, fits, _ in missions for ln in fits}          # 글에 적을 내용으로 묶는 줄은 "사진"이라는 낱말이 있어도 글 조건이에요
     asked = listed | {ln[0] for _, _, rows in missions for ln in rows if photo_ask(ln[2])}
-    asked |= {ln[0] for ln in lines if photo_ask(ln[2]) and OWN_SHOT.search(ln[2])}      # AI가 빠뜨렸을 때 코드가 더하는 줄
+    asked |= {ln[0] for ln in lines if photo_ask(ln[2]) and (OWN_SHOT.search(ln[2]) or ln[2].count("사진") > 1 and shots(ln[2]))}      # AI가 빠뜨렸을 때 코드가 더하는 줄
     for ln in lines:
         start, end, text = ln
         here = start in listed
         mine = [c for c in kept if start <= c["guide_quote"]["start"] < end and c.get("source") != "rule"]
-        if (not (here or photo_ask(text) or PHOTO_WORD.search(text) or any(PHOTO_ASKED.search(str(c["params"].get("question"))) for c in mine))
+        if shot_list(text) and not _not_blog(lines, spans, start):
+            kept[:] = [c for c in kept if not (any(c is k for k in mine) and (ai_judgment(c) or c["params"].get("subject")))]      # AI가 몇 개만 낸 것 대신 모두
+            for part, n in shot_list(text):
+                one = {"type": "photo_count", "label": f"{part} 사진 {n}장 이상", "subject": part, "min": n} if n > 1 else {**shot_item(part), "label": f"{part} 사진"}
+                kept.append(_rule(guide, ln, one))
+            continue
+        if (not (here or photo_ask(text) or PHOTO_WORD.search(text) or any(c["params"].get("about") == "photo" for c in mine) or any(PHOTO_ASKED.search(str(c["params"].get("question"))) for c in mine))
                 or start in told or _not_blog(lines, spans, start)):
             continue
         if any(c["type"] == "outside_draft" for c in mine):
@@ -1639,15 +1678,15 @@ def split_shots(guide: str, kept: list[dict]) -> None:
         # "겉면 및 안쪽을 12장 이상 촬영": 장수 조건만 있으면 무엇을 찍을지도 조건으로 남겨요
         if COUNTED_SHOTS.search(text) and mine and not any(c["params"].get("about") == "photo" or c["params"].get("subject") for c in mine):
             for part in shots(text):
-                kept.append(_rule(guide, ln, {"type": "judgment", "label": f"{part} 사진"[:MAX_LABEL], "question": f"{part} 사진이 있는가", "about": "photo"}))
+                kept.append(_rule(guide, ln, {"type": "judgment", "label": shot_name(part)[:MAX_LABEL], "question": f"{shot_name(part)}이 있는가", "about": "photo"}))
             continue
         photo = [c for c in mine if c["params"].get("about") == "photo" or c["type"] == "photo_count" and c["params"].get("subject")]
         parts = shots(text) if len(photo) == 1 else []
         if parts and not (re.search(r"\d\s*장", text) and not photo[0]["params"].get("subject")):
             for i, part in enumerate(parts):
                 one = photo[0] if i == 0 else {**photo[0], "params": dict(photo[0]["params"])}
-                one["params"].update({"subject": part} if one["type"] == "photo_count" else {"question": f"{part} 사진이 있는가"})
-                one["label"] = f"{part} 사진"[:MAX_LABEL]
+                one["params"].update({"subject": part} if one["type"] == "photo_count" else {"question": f"{shot_name(part)}이 있는가"})
+                one["label"] = shot_name(part)[:MAX_LABEL]
                 if i:
                     kept.append(one)
 
@@ -1658,10 +1697,13 @@ OPTIONAL = re.compile(r"지\s*않(?:아|으셔)도\s*(?:됩|돼|되|괜찮|좋|�
 VAGUE_LINE = re.compile(r"(?:꼼꼼|성실|정성|성의)[^\n,]{0,20}(?:포스팅|리뷰|후기|작성|글)\S*\s*부탁[^\n]*$")                        # 기준이 없는 당부
 # 신청·결제·동의·운영 안내: 글에서 볼 수 없는 일이라 "원고 밖"이에요
 OUTSIDE_LINE = re.compile(r"(?:신청|지원)\s*(?:을\s*)?(?:부탁|바랍|해\s*주세요)|동의(?:하시는|하신|해\s*주신)\s*분|수정\s*요청이?\s*있을|(?:체험|캠페인|체험단)\s*입니다\s*[.!]*$"
-                          r"|본인\s*부담|양해\s*(?:부탁|바랍)|책임지지\s*않|(?:결제|구매)[^\n]{0,20}(?:부탁|주셔야)|전달\s*(?:부탁|해\s*주)|이메일\s*[:：]|후기를\s*작성합니다|필수\s*확인\s*$|당일\s*예약|예약\s*(?:문의|부탁)|일정\s*조율|방문\s*후\s*체험|체험\s*진행|부담(?:입니다|이에요|예요)?\s*[.!]*$|포토\s*리뷰|영수증|마이\s*페이지")
+                          r"|본인\s*부담|양해\s*(?:부탁|바랍)|책임지지\s*않|(?:결제|구매)[^\n]{0,20}(?:부탁|주셔야)|전달\s*(?:부탁|해\s*주)|이메일\s*[:：]|후기를\s*작성합니다|필수\s*확인\s*$|당일\s*예약|예약\s*(?:문의|부탁)|일정\s*조율|방문\s*후\s*체험|체험\s*진행|부담(?:입니다|이에요|예요)?\s*[.!]*$|포토\s*리뷰|영수증|마이\s*페이지"
+                          r"|\d\s*(?:년\s*차|년|세|살|학년|개월)\s*(?:이상|이하|부터)?\s*(?:만\s*)?(?:권장|추천|대상|신청)")      # 신청할 사람의 나이·경력
 TITLE_LINE = re.compile(r"\[[^\]\n]{2,15}\]\s*[^\n]*(?:후기|추천|리뷰)")                                                       # 글 제목 예시
 GUIDE_LINK = re.compile(r"가이드\s*[:：]?\s*https?://")                                                                      # 안내 글로 가는 주소 줄
 FACE_LINE = re.compile(r"(?:얼굴|초상권)[^\n]{0,40}(?:노출되지|나오지|보이지|찍히지)\s*(?:않|말)")
+HIDE_LINE = re.compile(r"(?:정보|번호판?|이름|얼굴)[^.\n]{0,15}가려\s*주")
+HIDE_LABEL = "개인정보가 보이지 않게"
 FACE_LABEL = "다른 사람 얼굴이 나오지 않게"
 BAN_LINE = re.compile(r"(?:표현|내용|문장|문구)[은을는이]?\s[^\n.]{0,20}?(?:(?:쓰지|옮기지|넣지|적지)\s*(?:말아|마세요|마시)|삼가|지양|피해\s*주|쓸\s*수\s*없)"
                       r"|(?:소개|표현|언급)하지\s*(?:말아|마세요)|(?:넣|쓰|적)으?(?:시)?면\s*(?:절대\s*)?안\s*(?:돼|되|됩)")
@@ -1697,7 +1739,7 @@ def move_outside_lines(guide: str, kept: list[dict]) -> None:
     lines = _guide_lines(guide)
     for c in kept:
         line = _line_of(lines, c["guide_quote"]["start"])
-        if c["type"] == "judgment" and c.get("source") != "rule" and OUTSIDE_LINE.search(line) and not phrases.NO_CONS.search(line) and not named_ban(c):
+        if c["type"] == "judgment" and c.get("source") != "rule" and OUTSIDE_LINE.search(line) and not set_scene(c, line) and not phrases.NO_CONS.search(line) and not named_ban(c):
             c.update(type="outside_draft", countable=False, params={"what": c["label"]})
 
 
@@ -1709,7 +1751,9 @@ def add_asked_lines(guide: str, kept: list[dict], blocks: list[tuple[int, int]])
         text = ln[2]
         if len(text) > MAX_QUOTE or any(bs < ln[1] and ln[0] < be for bs, be in blocks) or _not_blog(lines, spans, ln[0]):
             continue
-        if FACE_LINE.search(text) and not _cited(kept, ln):
+        if HIDE_LINE.search(text) and not any(re.search(r"개인\s*정보|가리|가려|가렸", f'{c["label"]} {c["params"].get("question") or ""}') for c in kept):
+            kept.append(_rule(guide, ln, {"type": "judgment", "label": HIDE_LABEL, "question": "사진과 캡처에 이름 같은 개인정보가 보이지 않는가", "about": "photo"}))
+        elif FACE_LINE.search(text) and not _cited(kept, ln):
             kept.append(_rule(guide, ln, {"type": "judgment", "label": FACE_LABEL, "question": "사진에 다른 사람의 얼굴이 나오지 않는가", "about": "photo"}))
         elif BAN_LINE.search(text) and not re.search(r"협찬|광고|대가성|공정위", text) and not _cited(kept, ln) and not AI_WORD.search(text) and not PHOTO_WORD.search(text):
             kept.append(content_ban(guide, ln[0], ln[1]))
@@ -1724,6 +1768,7 @@ QUOTED = r"['\"‘’“”]([^'\"‘’“”\n]{2,30})['\"‘’“”]"
 QUOTED_KEYWORDS = re.compile(rf"(?P<a>{QUOTED}(?:\s*(?:와|과|,|및)?\s*{QUOTED}){{0,9}})\s*(?:이?라는\s*)?(?:키워드)?(?:를|을)\s*(?:(?:본문|글)에\s*|자연스럽게\s*|꼭\s*|모두\s*|중심으로\s*)*(?:넣어|녹여|포함)")
 KEYWORD_PLACE = re.compile(r"키워드|검색어|업체명|매장명|상호|상품명|제품명")
 TIMES = re.compile(r"(?P<n>\d+)\s*(?:회|번)")
+TITLE_INTO_BODY = re.compile(r"제목을\s*(?:본문|내용)")          # "키워드로 만든 제목을 본문에 넣어 주세요": 본문에 넣을 것은 키워드가 아니라 제목이에요
 
 
 def keyword_list(kept: list[dict]) -> list[str]:
@@ -1766,7 +1811,7 @@ def fix_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
         for c in [c for c in here if c.get("source") != "rule" and c["type"] in ("title_keyword", "keyword_count") and c["params"].get("keywords")]:
             if all(KEYWORD_PLACE.search(k) for k in c["params"]["keywords"]):
                 c["params"]["keywords"] = words                      # "업체명"만 옮긴 것: 이름은 add_title_name이 따로 봐요
-        body = re.search(r"본문|내용", text)
+        body = None if TITLE_INTO_BODY.search(text) else re.search(r"본문|내용", text)
         n = next((int(m["n"]) for m in TIMES.finditer(text, body.start()) if 1 <= int(m["n"]) <= 50), None) if body else None
         counted = [c for c in kept if c["type"] == "keyword_count" and c["params"].get("scope") != "title"]
         if body and "포스팅 내용" not in text and not any(c in here for c in counted) and (n and not any(c["params"]["min"] == n for c in counted) or not counted):
@@ -1818,7 +1863,7 @@ def fix_kinds(guide: str, kept: list[dict], dropped: list[dict]) -> None:
                 _drop(kept, dropped, c, DUPLICATE, "협찬 표시에 합쳤어요")
             else:
                 c.update(type="disclosure", params={"phrase": p["tags"][0], "position": "top" if TOP_PLACE.search(line) else None})
-        elif c["type"] == "banned_terms" and re.search(r"(?:촬영|사진|컷)\s*(?:은|는)?\s*(?:금지|불가)", line):
+        elif c["type"] == "banned_terms" and (re.search(r"(?:촬영|사진|컷)\s*(?:은|는)?\s*(?:금지|불가)|촬영하지\s*(?:말|않)", line) or HIDE_LINE.search(c["guide_quote"]["text"])):
             c.update(type="judgment", countable=False, params={"question": f"이 사진이 없는가: {_bare(line)}"[:MAX_NOTE], "about": "photo"})
         elif c["type"] == "banned_terms" and _ban_span(line, False):
             _drop(kept, dropped, c, DUPLICATE, "생성형 AI를 막은 줄이에요 (ai_ban이 봐요)")
@@ -1847,6 +1892,11 @@ def rescue_phrases(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     for d in [d for d in dropped if d["code"] in (VALUE_NOT_IN_GUIDE, SCHEMA_INVALID) and d.get("type") in ("required_phrase", "exact_phrase")]:
         found = find_quote(guide, d.get("quote") or "")
         ln = found and next((ln for ln in lines if ln[0] <= found[0] < ln[1]), None)
+        if ln and photo_ask(ln[2]) and len(ln[2]) <= MAX_QUOTE and not _not_blog(lines, spans, ln[0]) and not _cited(kept, ln):
+            dropped.remove(d)
+            kept.append(_rule(guide, ln, shot_item(ln[2])))       # "가게 앞 사진을 꼭 넣어": 넣을 문구가 아니라 찍을 사진이에요
+            kept[-1]["params"]["about"] = "photo"
+            continue
         if (not ln or len(ln[2]) > MAX_QUOTE or not POST_ASK.search(ln[2]) and not CONVEY_END.search(ln[2]) and not MISSION_END.search(ln[2]) or _disclosure_ask(ln[2])
                 or _not_blog(lines, spans, ln[0]) or RESCUE_NOT.search(ln[2]) or any(c["guide_quote"]["start"] < found[1] and found[0] < c["guide_quote"]["end"] for c in kept)):
             continue

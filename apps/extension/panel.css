@@ -1,10 +1,8 @@
-/* 확장 옆 패널 (폭 약 360px). 2026-12-02: 웹의 새 디자인(fe/web.css)과 같은 색·카드·글꼴로 맞췄어요 (카티 결정).
-   기능과 차례, 문구는 그대로예요. 스타일만 바꿔요. 화면 구조와 공통 모양은 fe/style.css에 있어요.
-   웹의 web.css는 부르지 않아요: 머리(.top-in)·꼬리(.foot) 규칙과 좁은 화면(860px 이하) 규칙이 폭 360의 패널에 늘 걸려서 모양이 바뀌어요
-   (2026-12-02에 붙여서 찍어 보니 머리부터 아래가 달라졌어요. 왼쪽 메뉴 이름은 .web-side로 바꿔서 결과 칸 .side와는 안 겹쳐요).
-   그래서 색 값만 여기에 같은 값으로 적어요 (fe/test_fe.py가 web.css의 값과 같은지 봐요). */
+/* 확장 옆 패널 (폭 약 360~400px). 2026-12-16: 시안 08의 모양이에요. 여러 화면이 같이 쓰는 모양은 design.css, 기본 글과 아래 막대는 style.css에 있고,
+   여기에는 패널에만 있는 것(머리, 캠페인 고르기, 이어진 결과, 가이드 칸)만 둬요.
+   웹의 web.css는 부르지 않아요. 색 값만 여기에 같은 값으로 적어요 (시험이 web.css의 값과 같은지 봐요). */
 :root {
-  --c-bg: #F5F6F9;
+  --c-bg: #F6F7F9;
   --c-surface: #FFFFFF;
   --c-field: #FAFBFD;
   --c-sunken: #F0F3F6;
@@ -14,75 +12,111 @@
   --c-text-2: #4E5968;
   --c-text-3: #5F6877;
   --c-brand: #14453D;
-  --c-brand-hover: #0F3831;
+  --c-brand-hover: #0F3832;
   --c-brand-press: #0C3238;
   --c-brand-wash: #DCE8E5;
   --r-sm: 10px;
   --r-md: 14px;
   --shadow-1: 0 2px 10px rgba(15, 23, 42, .03);
-  --gutter: 12px;
+  --gutter: var(--s-5);
 }
 
-/* 머리 */
-.top { background: var(--c-bg); }
-.top-in { display: flex; align-items: center; gap: var(--s-2); min-height: 52px; }
-.top .brand-symbol { width: 26px; height: 26px; }
-.top .brand-name { font-size: 19px; }
-main { padding-top: var(--s-3); }
+body { background: #FFFFFF; }
+/* 머리와 캠페인 고르기 */
+.top { background: #FFFFFF; border-bottom: 1px solid #E5E8EB; padding: 0; }
+.top-in { min-height: 56px; box-sizing: border-box; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 0 18px; }
+.top .brand-symbol { width: 24px; height: 24px; }
+.top .brand-name { font-size: 16px; font-weight: 800; }
+.x-web { margin-left: auto; font-size: 13px; font-weight: 700; color: #4E5968; text-decoration: none; }
+.x-camp { padding: 16px 18px; border-bottom: 1px solid #E5E8EB; }
+.x-camp label { font-size: 12.5px; font-weight: 700; color: #6B7280; }
+.x-camp select { margin-top: 6px; width: 100%; height: 42px; border: 1px solid #DCE1E7; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 14.5px; background: #FFFFFF; }
+.tabs { display: flex; gap: 8px; margin-top: 10px; }
+.top-btn { min-height: 36px; padding: 0 14px; border: 1px solid #DCE1E7; border-radius: 8px; background: #FFFFFF; color: #333D4B; font: inherit; font-size: 13.5px; font-weight: 700; }
+.top-btn[aria-expanded="true"] { background: #F4FBF7; border-color: #03C75A; }
 
-/* 카드: 보관함, 종이(처음 화면), 내 글(결과), 결과 칸의 카드 */
-.vault, .page, #manuscript, .note-card, .needs, .page > .fold, .page > .onboard {
-  background: var(--c-surface); background-image: none; border: 1px solid var(--c-line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
-}
-.page { padding: var(--s-4); }
-#manuscript { padding: var(--s-4); }
+main { padding: 0; }
+.d-pad, .page { padding: 18px; }
+.d-stack { gap: 18px; }
+/* 카드 안의 카드가 되지 않게, 패널에서는 테두리 없이 이어서 보여요 */
+.d-sumc, .d-card.side, #manuscript, .draft-box, .side > .d-card { border: 0; border-radius: 0; padding: 0; }
+.side > .d-card { border-top: 1px solid #E5E8EB; padding-top: 18px; }
 
-/* 보관함: 한 줄로 넘겨 보는 캠페인 카드 (색 탭 대신). 고른 캠페인은 옅은 초록 */
-.vault { padding: var(--s-3); margin-bottom: var(--s-3); }
-.vault .rows, .vault .vault-files, .vault .sheet-help { margin-top: var(--s-1); }      /* 2026-12-06: 빈 보관함이 처음 화면을 밀어내지 않게 줄 사이를 좁혀요 */
-.page .intro h1 { font-size: var(--t-lg); }
-.page .desk { gap: var(--s-4); margin-top: var(--s-3); }
-.page .vault-save .title-input { flex: 1; min-width: 0; }      /* 이름 칸과 넣기 단추를 한 줄에 */
-.vault .sheet-label { font-size: var(--t-md); color: var(--c-text); }
-.vault-row, .vault-row.t0, .vault-row.t1, .vault-row.t2, .vault-row.t3 {
-  --tab: var(--c-surface); --tab-ink: var(--c-text);
-  background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3);
-}
-.vault-row.on { background: var(--c-brand-wash); border-color: var(--c-brand); color: var(--c-brand); }
-.vault-row.on .vault-name { text-decoration: none; }
-.vault-row .tab-dday { color: var(--c-text-2); }
-.vault-row.on .tab-dday { color: var(--c-brand); }
-.vault-files button.link { color: var(--c-brand); }
+/* 점검 결과 */
+.d-sumc { display: block; }
+.d-sumc .d-ttl { font-size: 18px; }
+.d-sumc .d-lead { font-size: 13px; }
+.d-sumc .d-cnt { display: flex; gap: 20px; margin-top: 10px; font-size: 13px; color: #4E5968; }
+.d-sumc .d-cnt > div { display: flex; align-items: baseline; gap: 4px; }
+.d-sumc .d-cnt b { font-size: 18px; }
+.d-sumc .d-cnt span { margin: 0; font-size: 13px; font-weight: 400; color: #4E5968; }
+.d-wrap:has(> .d-cols-check) > .reader-card { order: 2; }
+.d-cols-check > .side { order: -1; }
+.d-cols-check > #manuscript { border-top: 1px solid #E5E8EB; padding-top: 18px; }
+.group-panel { margin-top: 22px; }
+.group-panel:first-child { margin-top: 0; }
+.side .side-group > h2 { position: static; margin: 0 0 10px; font-size: 13px; font-weight: 700; color: #6B7280; }
+.side .side-group.draft-check > h2 { font-size: 17px; font-weight: 800; color: #191F28; }
+.side > .group-chips { margin-top: 22px; }
+.notes, .rows { gap: 8px; }
+.note-card, .row { padding: 14px; }
+.say { font-size: 14.5px; }
+.label { font-size: 13px; }
+.d-report { margin-top: 18px; padding-top: 14px; }
+.ms-title { font-size: 18px; }
+.manuscript, .d-doc p { font-size: 15px; }
 
-/* 고른 캠페인의 머리와 D-day: 웹과 같이 얇은 선, 초록 D-day */
-.camp-head { border-bottom: 1px solid var(--c-line); padding-bottom: var(--s-3); margin-bottom: var(--s-4); }
-.dday { font-size: 40px; color: var(--c-brand); }
+/* 아래 막대: 할 일 단추 하나가 폭을 다 써요 */
+.bar { padding: 14px 18px; border-top: 1px solid #E5E8EB; background: #FFFFFF; }
+.bar .d-in, .bar .d-acts { width: 100%; padding: 0; }
+.bar .d-acts > .d-btn { flex: 1; }
+.bar .primary, .bar .quiet, .bar .d-btn { min-height: 46px; height: 46px; }
+.choose-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choose-one { display: contents; }
+.choose-bar .primary, .choose-bar .quiet { width: 100%; padding: 0 8px; font-size: 15px; }
+.choose-why { order: 2; grid-column: 1 / -1; font-size: 12.5px; }
+.bar .words-change { order: 3; grid-column: 1 / -1; justify-self: start; }
 
-/* 입력칸: 테두리가 보이는 둥근 칸 */
-.page .paper-input, .page input.title-input, .page .memo-input {
-  background: var(--c-field); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm);
-}
-.page .paper-input:focus, .page input.title-input:focus, .page .memo-input:focus {
-  border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none;
-}
-.page .paper-input { min-height: 9rem; font-size: var(--t-sm); }
-
-/* 두 단추의 아래 막대는 fe/style.css의 .bar예요 (2026-12-07 카티 결정: 아래에 붙여요. 12/6에는 낮은 패널에서 "내 글" 안내 줄을 가려서 붙이지 않았어요).
-   지금 막대는 종이 밖 흐름 안에 있어서, 내리면 안내 줄이 막대 위로 올라와요. 설명 줄은 좁은 화면에서 가려서 막대가 한 줄 높이예요 */
-.page > #draft-open { margin-bottom: var(--s-3); }
-.page .use-ai { color: var(--c-text-2); }
-
-/* 접는 칸(말투 카드, 초안 틀 잡기, 첫 사용 안내)도 종이 위의 작은 카드로 */
-.page > .fold { margin: var(--s-3) 0 0; padding: 0 var(--s-3); border-top: 1px solid var(--c-line); }
-.page > .fold:last-child { border-bottom: 1px solid var(--c-line); }
-.page > .fold > summary { min-height: 48px; }
-.page > .fold[open] { padding-bottom: var(--s-3); }
-.page > .onboard { box-shadow: var(--shadow-1); }
-.page .draft-text { background: var(--c-field); border-radius: var(--r-sm); }
-
-/* 결과 화면: 둥근 카드와 초록 단추 (빨강은 고칠 것에만 그대로) */
-.note-card, .note-card::before { border-radius: var(--r-md); }
-.note-card::before { border-radius: var(--r-md) 0 0 var(--r-md); }
-.needs { padding: var(--s-3); }
-.result-head h1 { letter-spacing: -0.02em; }
-.foot { font-size: var(--t-xs); }
+/* 가이드 넣기와 보관함 */
+.vault { padding: 18px; border-bottom: 1px solid #E5E8EB; }
+.vault .sheet-label { margin-bottom: 10px; }
+.vault-row.on { border-color: #03C75A; background: #F4FBF7; }
+.vault-name { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: #191F28; text-align: left; text-decoration: none; }
+.vault-row .tab-dday { display: block; margin-top: 4px; font-size: 13px; color: #4E5968; }
+.vault-row .camp-facts { margin-top: 2px; }
+.vault-files { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0; font-size: 13px; }
+.sheet-help { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: #6B7280; }
+.intro h1 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.5; }
+.sheet-label { display: block; margin: 0; font-size: 15px; font-weight: 700; color: #191F28; }
+.desk { display: grid; gap: 22px; margin-top: 18px; }
+.paper-input { display: block; width: 100%; min-height: 180px; max-height: 50vh; margin-top: 8px; box-sizing: border-box; border: 1px solid #DCE1E7; border-radius: 12px; padding: 14px 16px; font: inherit; font-size: 15px; line-height: 1.7; color: #191F28; background: #FFFFFF; resize: vertical; }
+.vault-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
+.vault-save .title-input { height: 44px; box-sizing: border-box; border: 1px solid #DCE1E7; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 14.5px; min-width: 0; }
+.vault-save .quiet { min-height: 44px; }
+.vault-save .hint { grid-column: 1 / -1; }
+.paper-input:focus, .vault-save .title-input:focus { border-color: #03C75A; box-shadow: 0 0 0 3px #E8F8EE; outline: 0; }
+.camp-head { margin-top: 14px; }
+.camp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.camp-facts { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.7; color: #6B7280; }
+.camp-acts, .camp-tools .vault-tools, .due-line, .due-line .cal-links, .camp-tools .cal-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.camp-acts, .camp-tools .vault-tools { margin-top: 10px; }
+.camp-tools .d-btn, .due-line .d-btn { height: 34px; padding: 0 12px; font-size: 13px; text-decoration: none; }
+.due-line { flex-basis: 100%; font-size: 13px; color: #6B7280; }
+.camp-name { margin: 0; font-size: 15px; font-weight: 700; }
+.dday { flex: none; margin: 0; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; background: #FFF7ED; font-size: 13px; font-weight: 700; color: #C2410C; }
+.dday b { margin-left: 4px; }
+.dday.late { background: #F2F4F6; color: #4E5968; }
+.result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 18px 18px 0; }
+.page > .fold { margin-top: 18px; }
+.page > .quiet { width: 100%; margin-top: 14px; }
+.voice .d-picks { padding: 8px; }
+.voice .voice-card { padding: 16px; }
+.voice .voice-card > summary { cursor: pointer; }
+.voice .voice-card > summary h2 { display: inline; }
+.voice .d-voice-drop { margin-top: 12px; justify-items: start; }
+.d-pick-count { margin: 10px 16px 2px; }
+.voice .d-trait { display: block; }
+.voice .d-trait dd { margin-top: 8px; }
+.voice .d-none { padding-left: 0; }
+.d-voice-notes { padding: 0; }
+.foot { width: 100%; max-width: none; margin: 0; box-sizing: border-box; padding: 14px 18px; border-top: 1px solid #E5E8EB; font-size: 12.5px; line-height: 1.6; color: #6B7280; }

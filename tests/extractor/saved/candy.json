@@ -1,0 +1,716 @@
+{
+ "guide": "별사탕 공방 체험 안내\n\n1. 방문 전\n- 오시기 이틀 전에 예약 문의 부탁드려요.\n- 주차비는 본인 부담이에요.\n\n2. 글에 꼭 담아 주세요\n★ 아래 세 가지 내용은 빠짐없이 언급해 주세요.\n- 색을 열두 가지 가운데 고를 수 있는 별사탕\n- 아이와 어른이 같이 앉는 넓은 작업대\n- 사진 찍기 좋은 창가 자리\n\n3. 이렇게 찍어 주세요 (필수 사진)\n- 냄비에서 설탕이 끓는 장면\n- 완성한 별사탕을 병에 담는 모습\n(흔들린 사진은 빼 주세요)\n\n4. 글쓰기\n'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.\n제목에는 공방 이름을 꼭 넣어 주세요.\n공방 위치와 연락처를 본문에 소개해 주세요.\n글자 수는 1,200자 이상이에요.\n가격은 적지 않으셔도 괜찮아요.\n\n5. 참고\n- 우리 공방은 손으로만 만들어요\n- 달지 않은 맛\n",
+ "key": {
+  "must": [
+   {
+    "id": "m1",
+    "kind": "묶음",
+    "lines": [
+     9,
+     10,
+     11
+    ],
+    "heads": [
+     7,
+     8
+    ]
+   },
+   {
+    "id": "m2",
+    "kind": "사진",
+    "lines": [
+     14
+    ]
+   },
+   {
+    "id": "m3",
+    "kind": "사진",
+    "lines": [
+     15
+    ]
+   },
+   {
+    "id": "m4",
+    "kind": "본문키워드",
+    "lines": [
+     19
+    ],
+    "keywords": [
+     "별사탕 만들기",
+     "주말 공방"
+    ]
+   },
+   {
+    "id": "m5",
+    "kind": "제목이름",
+    "lines": [
+     20
+    ]
+   },
+   {
+    "id": "m6",
+    "kind": "글",
+    "lines": [
+     21
+    ]
+   },
+   {
+    "id": "m7",
+    "kind": "글자수",
+    "lines": [
+     22
+    ],
+    "min": 1200
+   }
+  ],
+  "no": [
+   {
+    "line": 23,
+    "why": "선택"
+   }
+  ],
+  "amb": [
+   {
+    "line": 16,
+    "why": "사진 당부"
+   },
+   {
+    "line": 26,
+    "why": "장점"
+   },
+   {
+    "line": 27,
+    "why": "장점"
+   }
+  ],
+  "out": [
+   {
+    "line": 4,
+    "why": "예약"
+   },
+   {
+    "line": 5,
+    "why": "비용"
+   }
+  ]
+ },
+ "answers": [
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "별사탕 색 선택 가능 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "글에 색을 열두 가지 가운데 고를 수 있는 별사탕이라는 내용이 담겨 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "글에 아이와 어른이 같이 앉는 넓은 작업대 내용이 담겨 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "창가 사진 좋은 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "글에 사진 찍기 좋은 창가 자리 내용이 담겨 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "설탕 끓는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "count_spaces": "unspecified",
+     "question": "사진에 냄비에서 설탕이 끓는 장면이 들어 있는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "별사탕 병 담는 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "count_spaces": "unspecified",
+     "question": "사진에 완성한 별사탕을 병에 담는 모습이 들어 있는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들린 사진 제외",
+     "quote": "(흔들린 사진은 빼 주세요)",
+     "count_spaces": "unspecified",
+     "question": "사진에 흔들린 사진이 없는가",
+     "about": "photo"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 별사탕 만들기 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 주말 공방 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "제목에 공방 이름 포함",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "scope": "title",
+     "count_spaces": "unspecified",
+     "question": "제목에 공방 이름이 들어 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "scope": "body",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처가 소개되어 있는가"
+    },
+    {
+     "type": "length",
+     "label": "본문 1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "outside_draft",
+     "label": "방문 전 예약 문의",
+     "quote": "오시기 이틀 전에 예약 문의 부탁드려요.",
+     "count_spaces": "unspecified",
+     "what": "방문 전 예약 문의"
+    }
+   ],
+   "suggested_chars": 1200
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "별사탕 색 선택 가능 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "글에 색을 열두 가지 가운데 고를 수 있는 별사탕이라는 내용이 담겨 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "글에 아이와 어른이 같이 앉는 넓은 작업대라는 내용이 담겨 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "창가 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "글에 사진 찍기 좋은 창가 자리라는 내용이 담겨 있는가"
+    },
+    {
+     "type": "photo_count",
+     "label": "설탕 끓이는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "냄비에서 설탕이 끓는 장면"
+    },
+    {
+     "type": "photo_count",
+     "label": "별사탕을 병에 담는 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 별사탕을 병에 담는 모습"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들린 사진 제외",
+     "quote": "흔들린 사진은 빼 주세요",
+     "count_spaces": "unspecified",
+     "question": "사진이 흔들리지 않았는가",
+     "about": "photo"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 별사탕 만들기 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기",
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "title_keyword",
+     "label": "제목에 공방 이름 포함",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 공방"
+     ],
+     "pick": "each",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "scope": "body",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처가 소개되어 있는가"
+    },
+    {
+     "type": "length",
+     "label": "1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "outside_draft",
+     "label": "방문 전 예약 문의",
+     "quote": "오시기 이틀 전에 예약 문의 부탁드려요.",
+     "count_spaces": "unspecified",
+     "what": "방문 전 예약 문의"
+    }
+   ],
+   "suggested_chars": 1200
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "아이와 어른이 같이 앉는 넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "본문에 아이와 어른이 같이 앉는 넓은 작업대를 언급했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "색을 열두 가지 가운데 고를 수 있는 별사탕 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "본문에 색을 열두 가지 가운데 고를 수 있는 별사탕을 언급했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "사진 찍기 좋은 창가 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "본문에 사진 찍기 좋은 창가 자리를 언급했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "냄비에서 설탕이 끓는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "count_spaces": "unspecified",
+     "question": "사진에 냄비에서 설탕이 끓는 장면이 들어 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "완성한 별사탕을 병에 담는 모습 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "count_spaces": "unspecified",
+     "question": "사진에 완성한 별사탕을 병에 담는 모습이 들어 있는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들린 사진 제외",
+     "quote": "흔들린 사진은 빼 주세요",
+     "count_spaces": "unspecified",
+     "question": "사진 중 흔들린 사진이 없는가?",
+     "about": "photo"
+    },
+    {
+     "type": "keyword_count",
+     "label": "'별사탕 만들기', '주말 공방'을 본문에 넣기",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기",
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "title_keyword",
+     "label": "제목에 공방 이름 넣기",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 공방"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처를 본문에 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "scope": "body",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처를 소개했는가?"
+    },
+    {
+     "type": "length",
+     "label": "1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "outside_draft",
+     "label": "방문 전 예약 문의(이틀 전)",
+     "quote": "오시기 이틀 전에 예약 문의 부탁드려요.",
+     "count_spaces": "unspecified",
+     "what": "방문 전 예약 문의"
+    }
+   ],
+   "suggested_chars": 1200
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "별사탕 색 열두 가지 중 선택 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "글에 색을 열두 가지 가운데 고를 수 있는 별사탕이 언급되어 있는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "글에 아이와 어른이 같이 앉는 넓은 작업대가 언급되어 있는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "창가 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "글에 사진 찍기 좋은 창가 자리가 언급되어 있는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "설탕이 끓는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "냄비에서 설탕이 끓는 장면"
+    },
+    {
+     "type": "photo_count",
+     "label": "별사탕을 병에 담는 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 별사탕을 병에 담는 모습"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들리지 않은 사진",
+     "quote": "(흔들린 사진은 빼 주세요)",
+     "count_spaces": "unspecified",
+     "question": "사진이 흔들리지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "title_keyword",
+     "label": "제목에 공방 이름 포함",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 공방"
+     ],
+     "pick": "each",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 별사탕 만들기 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 주말 공방 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처가 소개되어 있는가?"
+    },
+    {
+     "type": "length",
+     "label": "글자 수 1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "banned_terms",
+     "label": "가격 언급 제외 (선택)",
+     "quote": "가격은 적지 않으셔도 괜찮아요.",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "outside_draft",
+     "label": "방문 전 예약 문의",
+     "quote": "오시기 이틀 전에 예약 문의 부탁드려요.",
+     "count_spaces": "unspecified",
+     "what": "예약 문의"
+    }
+   ],
+   "suggested_chars": 1200
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "별사탕 색 선택 가능 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "글에 색을 열두 가지 가운데 고를 수 있는 별사탕이라는 내용이 언급되어 있는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "글에 아이와 어른이 같이 앉는 넓은 작업대가 언급되어 있는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "창가 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "글에 사진 찍기 좋은 창가 자리가 언급되어 있는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "냄비에서 설탕이 끓는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "냄비에서 설탕이 끓는 장면",
+     "about": "photo"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 별사탕을 병에 담는 모습 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 별사탕을 병에 담는 모습",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들린 사진 제외",
+     "quote": "(흔들린 사진은 빼 주세요)",
+     "count_spaces": "unspecified",
+     "question": "사진에 흔들린 사진이 포함되지 않았는가?",
+     "about": "photo"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 '별사탕 만들기' 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 '주말 공방' 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "제목에 공방 이름 포함",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "count_spaces": "unspecified",
+     "question": "제목에 공방 이름이 포함되어 있는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처가 소개되어 있는가?"
+    },
+    {
+     "type": "length",
+     "label": "1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    }
+   ],
+   "suggested_chars": 0
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "별사탕 색 12가지 중 선택 가능 언급",
+     "quote": "색을 열두 가지 가운데 고를 수 있는 별사탕",
+     "count_spaces": "unspecified",
+     "question": "글에 색을 열두 가지 가운데 고를 수 있는 별사탕이라는 내용이 포함되어 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "넓은 작업대 언급",
+     "quote": "아이와 어른이 같이 앉는 넓은 작업대",
+     "count_spaces": "unspecified",
+     "question": "글에 아이와 어른이 같이 앉는 넓은 작업대라는 내용이 포함되어 있는가"
+    },
+    {
+     "type": "judgment",
+     "label": "창가 자리 언급",
+     "quote": "사진 찍기 좋은 창가 자리",
+     "count_spaces": "unspecified",
+     "question": "글에 사진 찍기 좋은 창가 자리라는 내용이 포함되어 있는가"
+    },
+    {
+     "type": "photo_count",
+     "label": "설탕이 끓는 장면 사진",
+     "quote": "냄비에서 설탕이 끓는 장면",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "냄비에서 설탕이 끓는 장면"
+    },
+    {
+     "type": "photo_count",
+     "label": "별사탕을 병에 담는 모습 사진",
+     "quote": "완성한 별사탕을 병에 담는 모습",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 별사탕을 병에 담는 모습"
+    },
+    {
+     "type": "judgment",
+     "label": "흔들린 사진 제외",
+     "quote": "(흔들린 사진은 빼 주세요)",
+     "count_spaces": "unspecified",
+     "question": "흔들린 사진이 포함되어 있지 않은가",
+     "about": "photo"
+    },
+    {
+     "type": "title_keyword",
+     "label": "제목에 공방 이름 포함",
+     "quote": "제목에는 공방 이름을 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 공방"
+     ],
+     "pick": "each",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 '별사탕 만들기' 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "별사탕 만들기"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "keyword_count",
+     "label": "본문에 '주말 공방' 포함",
+     "quote": "'별사탕 만들기', '주말 공방'을 본문에 꼭 넣어 주세요.",
+     "keywords": [
+      "주말 공방"
+     ],
+     "min": 1,
+     "pick": "each",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "judgment",
+     "label": "공방 위치와 연락처 소개",
+     "quote": "공방 위치와 연락처를 본문에 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "본문에 공방 위치와 연락처가 소개되어 있는가"
+    },
+    {
+     "type": "length",
+     "label": "1,200자 이상",
+     "quote": "글자 수는 1,200자 이상이에요.",
+     "min": 1200,
+     "count_spaces": "unspecified"
+    },
+    {
+     "type": "banned_terms",
+     "label": "달지 않은 맛 언급 여부 확인",
+     "quote": "- 달지 않은 맛",
+     "scope": "body",
+     "count_spaces": "unspecified"
+    }
+   ],
+   "suggested_chars": 1200
+  }
+ ]
+}

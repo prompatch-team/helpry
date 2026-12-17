@@ -232,6 +232,21 @@ const MOCK = {
         "end": 298
        },
        "source": "rule"
+      },
+      {
+       "id": "c3",
+       "type": "judgment",
+       "label": "쓰면 안 되는 내용",
+       "countable": false,
+       "params": {
+        "question": "가이드의 \"7. 다른 카페와 비교하는 내용은 넣지 말아 주세요.\" 줄에서 막은 내용을 쓰지 않았는가"
+       },
+       "guide_quote": {
+        "text": "7. 다른 카페와 비교하는 내용은 넣지 말아 주세요.",
+        "start": 358,
+        "end": 387
+       },
+       "source": "rule"
       }
      ]
     },
@@ -241,7 +256,7 @@ const MOCK = {
      "summary": {
       "kept": 1,
       "missing": 1,
-      "hold": 0
+      "hold": 1
      },
      "results": [
       {
@@ -270,6 +285,17 @@ const MOCK = {
         }
        ],
        "group": "kept"
+      },
+      {
+       "condition_id": "c3",
+       "label": "쓰면 안 되는 내용",
+       "status": "hold",
+       "expected": null,
+       "actual": null,
+       "unit": null,
+       "note": "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요",
+       "draft_spans": [],
+       "group": "look"
       }
      ],
      "principles": [
@@ -2799,6 +2825,21 @@ const MOCK = {
       },
       {
        "id": "c5",
+       "type": "judgment",
+       "label": "쓰면 안 되는 내용",
+       "countable": false,
+       "params": {
+        "question": "가이드의 \"1. 질병 이름은 직접 언급하지 말아주세요.\" 줄에서 막은 내용을 쓰지 않았는가"
+       },
+       "guide_quote": {
+        "text": "1. 질병 이름은 직접 언급하지 말아주세요.",
+        "start": 290,
+        "end": 314
+       },
+       "source": "rule"
+      },
+      {
+       "id": "c6",
        "type": "length",
        "label": "1,000자 이상",
        "countable": true,
@@ -2814,7 +2855,7 @@ const MOCK = {
        "source": "rule"
       },
       {
-       "id": "c6",
+       "id": "c7",
        "type": "photo_count",
        "label": "사진 15장 이상",
        "countable": true,
@@ -2829,7 +2870,7 @@ const MOCK = {
        "source": "rule"
       },
       {
-       "id": "c7",
+       "id": "c8",
        "type": "video_count",
        "label": "동영상 첨부",
        "countable": true,
@@ -2844,7 +2885,7 @@ const MOCK = {
        "source": "rule"
       },
       {
-       "id": "c8",
+       "id": "c9",
        "type": "outside_draft",
        "label": "리뷰 등록 기간",
        "countable": false,
@@ -2866,7 +2907,7 @@ const MOCK = {
      "summary": {
       "kept": 6,
       "missing": 1,
-      "hold": 0
+      "hold": 1
      },
      "results": [
       {
@@ -2953,6 +2994,17 @@ const MOCK = {
       },
       {
        "condition_id": "c5",
+       "label": "쓰면 안 되는 내용",
+       "status": "hold",
+       "expected": null,
+       "actual": null,
+       "unit": null,
+       "note": "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요",
+       "draft_spans": [],
+       "group": "look"
+      },
+      {
+       "condition_id": "c6",
        "label": "1,000자 이상",
        "status": "kept",
        "expected": 1000,
@@ -2963,7 +3015,7 @@ const MOCK = {
        "group": "kept"
       },
       {
-       "condition_id": "c6",
+       "condition_id": "c7",
        "label": "사진 15장 이상",
        "status": "kept",
        "expected": 15,
@@ -2974,7 +3026,7 @@ const MOCK = {
        "group": "kept"
       },
       {
-       "condition_id": "c7",
+       "condition_id": "c8",
        "label": "동영상 첨부",
        "status": "kept",
        "expected": 1,
@@ -2985,7 +3037,7 @@ const MOCK = {
        "group": "kept"
       },
       {
-       "condition_id": "c8",
+       "condition_id": "c9",
        "label": "리뷰 등록 기간",
        "status": "hold",
        "expected": null,

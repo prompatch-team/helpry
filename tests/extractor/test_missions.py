@@ -69,7 +69,8 @@ class Missions(unittest.TestCase):
         for head in ("강조사항", "미션", "강조 포인트"):
             guide = ASK.replace("강조사항", head)
             got, _ = build(guide)
-            self.assertEqual([c["type"] for c in got], ["judgment"], head)
+            self.assertEqual([(c["type"], c["params"].get("about")) for c in got], [("judgment", None), ("judgment", "photo")], head)
+            self.assertEqual(got[1]["guide_quote"]["text"], lines(guide, "식탁에")[0])            # 미션 사이의 사진 줄은 따로 남아요
             self.assertEqual(got[0]["guide_quote"]["text"], lines(guide, "처음 잡는")[0])        # 인용은 첫 미션 줄
             for w in ("처음 잡는", "완성할 때까지", "고른 까닭", "다른 점"):
                 self.assertIn(w, got[0]["params"]["question"])
@@ -87,6 +88,9 @@ class Missions(unittest.TestCase):
     def test_each_small_heading_is_its_own_block(self):
         got, _ = build(NOUN, said("judgment", "도안만 보고 컵받침을 완성하는 뜨개 키트", question="키트를 소개하는가"),
                        said("judgment", "도안 카드에 표시하며 손에 익히는 연습", question="연습을 적었는가"))
+        shot = [c["label"] for c in got if c["params"].get("about") == "photo"]
+        self.assertEqual(shot, ["상자 겉면 사진", "안쪽 구성품 사진"])                           # 찍을 것마다 하나
+        got = [c for c in got if c["params"].get("about") != "photo"]
         self.assertEqual([c["guide_quote"]["text"] for c in got], lines(NOUN, "외우지 않고", "실과 코바늘"))      # 소제목을 인용한 항목도 그 칸에 묶여요
         self.assertIn("손에 익히는 연습", got[1]["params"]["question"])                          # AI가 낸 줄은 묶은 뒤에도 남아요
         self.assertNotIn("보풀", got[1]["params"]["question"])

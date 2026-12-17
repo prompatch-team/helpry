@@ -1,0 +1,679 @@
+{
+ "guide": "물레방아 도예 키트 체험단\n\n물레방아 도예 키트로 컵 만드는 과정 소개\n\n상자 겉모습 및 속 구성품 촬영\n흙 종류와 도구 묶음 구성 소개\n반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개\n손으로 흙을 눌러 모양을 잡는 모습 촬영\n처음 만든 컵을 식탁에서 써 본 경험 소개\n\n영상 강의와 함께 만드는 방법 (필수)\n\n물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.\n\n채널에서 물레방아 도예 검색\n강의 가운데 실제로 따라 한 영상 소개\n강의를 보며 흙을 만지는 모습 촬영\n혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명\n\n[꼭 넣을 사진]\n\n강의 화면 캡처\n완성한 컵과 키트 상자를 나란히 놓은 사진\n\n※ 유료 강의의 가격과 할인은 적지 않아도 돼요.\n[주말 취미] 물레방아 도예 키트 추천! 손재주 없어도 컵 하나 완성한 후기\n",
+ "key": {
+  "must": [
+   {
+    "id": "m1",
+    "kind": "묶음",
+    "lines": [
+     6,
+     7,
+     9
+    ],
+    "heads": [
+     3
+    ]
+   },
+   {
+    "id": "m2",
+    "kind": "사진",
+    "lines": [
+     5
+    ],
+    "thing": "겉모습"
+   },
+   {
+    "id": "m3",
+    "kind": "사진",
+    "lines": [
+     5
+    ],
+    "thing": "구성품"
+   },
+   {
+    "id": "m4",
+    "kind": "사진",
+    "lines": [
+     8
+    ]
+   },
+   {
+    "id": "m5",
+    "kind": "묶음",
+    "lines": [
+     13,
+     15,
+     16,
+     18
+    ],
+    "heads": [
+     11
+    ]
+   },
+   {
+    "id": "m6",
+    "kind": "사진",
+    "lines": [
+     17
+    ]
+   },
+   {
+    "id": "m7",
+    "kind": "사진",
+    "lines": [
+     22
+    ]
+   },
+   {
+    "id": "m8",
+    "kind": "사진",
+    "lines": [
+     23
+    ]
+   }
+  ],
+  "no": [
+   {
+    "line": 25,
+    "why": "선택"
+   },
+   {
+    "line": 26,
+    "why": "제목 예시"
+   }
+  ],
+  "amb": [],
+  "out": []
+ },
+ "answers": [
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "만들기 과정(반죽→모양→말리기→색칠) 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기부터 색칠까지의 만들기 과정을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손으로 흙을 눌러 모양 잡는 모습 촬영",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "영상 강의와 함께 만드는 방법 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의 가운데 따라 한 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진 포함",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진 포함",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    },
+    {
+     "type": "outside_draft",
+     "label": "유료 강의 가격·할인 미기재 허용",
+     "quote": "※ 유료 강의의 가격과 할인은 적지 않아도 돼요.",
+     "count_spaces": "unspecified",
+     "what": "기간"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 속 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영해 넣었는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "반죽하기부터 색칠까지 만들기 과정 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기, 모양 잡기, 말리기, 색칠 과정을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "흙을 손으로 눌러 모양 잡는 모습 촬영",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영해 넣었는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "영상 강의와 함께 만드는 방법 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의 가운데 따라 한 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙을 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영해 넣었는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진 포함",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진 포함",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    },
+    {
+     "type": "title_keyword",
+     "label": "제목에 키워드 포함",
+     "quote": "[주말 취미] 물레방아 도예 키트 추천! 손재주 없어도 컵 하나 완성한 후기",
+     "keywords": [
+      "물레방아 도예 키트"
+     ],
+     "pick": "any",
+     "scope": "title",
+     "count_spaces": "unspecified"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 속 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "반죽→모양 잡기→말리기→색칠 과정 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기, 모양 잡기, 말리기, 색칠로 이어지는 만들기 과정을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손으로 흙을 눌러 모양 잡는 모습 촬영",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "물레방아 연습 영상을 함께 보며 만들 수 있는 점 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "채널에서 물레방아 도예 검색",
+     "quote": "채널에서 물레방아 도예 검색",
+     "count_spaces": "unspecified",
+     "question": "채널에서 물레방아 도예를 검색하는 과정을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의 가운데 따라 한 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 활용하면 좋은지 설명했는가?"
+    },
+    {
+     "type": "required_phrase",
+     "label": "영상 강의와 함께 만드는 방법 소개 (필수)",
+     "quote": "영상 강의와 함께 만드는 방법 (필수)",
+     "scope": "body",
+     "count_spaces": "unspecified",
+     "phrase": "영상 강의와 함께 만드는 방법"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 속 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영해 소개했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "반죽하기부터 색칠까지 만드는 과정 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기, 모양 잡기, 말리기, 색칠 순서로 만드는 과정을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "손으로 흙을 눌러 모양 잡는 사진",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "물레방아 연습 영상을 함께 보며 만들 수 있는 점 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "채널에서 물레방아 도예 검색 후 영상 소개",
+     "quote": "채널에서 물레방아 도예 검색",
+     "count_spaces": "unspecified",
+     "question": "채널에서 물레방아 도예를 검색하는 방법을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "따라 한 강의 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가?"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영했는가?",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 활용하면 좋은지 설명했는가?"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    },
+    {
+     "type": "outside_draft",
+     "label": "유료 강의 가격·할인 표기 불필요",
+     "quote": "※ 유료 강의의 가격과 할인은 적지 않아도 돼요.",
+     "count_spaces": "unspecified",
+     "what": "유료 강의 가격·할인 표기 여부"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 속 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영해 넣었는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "만들기 과정 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기, 모양 잡기, 말리기, 색칠 과정을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "손으로 흙을 눌러 모양 잡는 사진",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영해 넣었는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "영상 강의와 함께 만드는 방법 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "강의 가운데 따라 한 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙을 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영해 넣었는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명했는가"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    },
+    {
+     "type": "outside_draft",
+     "label": "유료 강의 가격·할인은 적지 않아도 됨",
+     "quote": "※ 유료 강의의 가격과 할인은 적지 않아도 돼요.",
+     "count_spaces": "unspecified",
+     "what": "유료 강의 가격·할인 표기 면제"
+    }
+   ],
+   "suggested_chars": 1500
+  },
+  {
+   "campaign_type": "체험",
+   "conditions": [
+    {
+     "type": "judgment",
+     "label": "상자 겉모습 및 속 구성품 촬영",
+     "quote": "상자 겉모습 및 속 구성품 촬영",
+     "count_spaces": "unspecified",
+     "question": "상자 겉모습과 속 구성품을 촬영했는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "흙 종류와 도구 묶음 구성 소개",
+     "quote": "흙 종류와 도구 묶음 구성 소개",
+     "count_spaces": "unspecified",
+     "question": "흙 종류와 도구 묶음 구성을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "반죽하기부터 색칠까지 만들기 과정 소개",
+     "quote": "반죽하기 → 모양 잡기 → 말리기 → 색칠로 이어지는 만들기 과정 소개",
+     "count_spaces": "unspecified",
+     "question": "반죽하기, 모양 잡기, 말리기, 색칠의 만들기 과정을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "손으로 흙을 눌러 모양 잡는 모습 촬영",
+     "quote": "손으로 흙을 눌러 모양을 잡는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "손으로 흙을 눌러 모양을 잡는 모습을 촬영했는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "quote": "처음 만든 컵을 식탁에서 써 본 경험 소개",
+     "count_spaces": "unspecified",
+     "question": "처음 만든 컵을 식탁에서 써 본 경험을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "물레방아 연습 영상을 같이 보며 만들 수 있는 점 소개",
+     "quote": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점도 소개해 주세요.",
+     "count_spaces": "unspecified",
+     "question": "물레방아가 올린 연습 영상을 같이 보며 만들 수 있는 점을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "채널에서 물레방아 도예 검색",
+     "quote": "채널에서 물레방아 도예 검색",
+     "count_spaces": "unspecified",
+     "question": "채널에서 물레방아 도예를 검색하는 과정을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "강의 가운데 따라 한 영상 소개",
+     "quote": "강의 가운데 실제로 따라 한 영상 소개",
+     "count_spaces": "unspecified",
+     "question": "강의 가운데 실제로 따라 한 영상을 소개했는가"
+    },
+    {
+     "type": "judgment",
+     "label": "강의를 보며 흙을 만지는 모습 촬영",
+     "quote": "강의를 보며 흙을 만지는 모습 촬영",
+     "count_spaces": "unspecified",
+     "question": "강의를 보며 흙을 만지는 모습을 촬영했는가",
+     "about": "photo"
+    },
+    {
+     "type": "judgment",
+     "label": "혼자 배울 때 강의 활용법 설명",
+     "quote": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명",
+     "count_spaces": "unspecified",
+     "question": "혼자 배울 때 강의를 어떻게 쓰면 좋은지 설명했는가"
+    },
+    {
+     "type": "photo_count",
+     "label": "강의 화면 캡처 사진 포함",
+     "quote": "강의 화면 캡처",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "강의 화면 캡처"
+    },
+    {
+     "type": "photo_count",
+     "label": "완성한 컵과 키트 상자를 나란히 놓은 사진 포함",
+     "quote": "완성한 컵과 키트 상자를 나란히 놓은 사진",
+     "min": 1,
+     "count_spaces": "unspecified",
+     "subject": "완성한 컵과 키트 상자를 나란히 놓은 사진"
+    }
+   ],
+   "suggested_chars": 1500
+  }
+ ]
+}

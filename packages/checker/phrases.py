@@ -131,3 +131,22 @@ CONFLICT = "가이드 안에서 말이 달라요"
 
 def conflicts(cond: dict) -> bool:
     return cond.get("type") == "judgment" and str(cond.get("label") or "").startswith(CONFLICT)
+
+
+# 한 칸의 글쓰기 미션 줄을 묶은 judgment (묶는 것은 packages/extractor/extract.py의 group_missions). 물음 글에서 줄을 다시 꺼내는 곳은 여기 하나예요:
+# 초안의 "직접 확인할 것", 점검기, 글 AI가 같이 써요 (2026-12-17 카티 결정: 미션을 하나씩 세요)
+ASK_HEAD = "가이드의 이 내용을 글에 적었는가: "
+ASK_JOIN = " / "
+
+
+def missions(cond: dict) -> list[str]:
+    """묶은 judgment의 미션 줄들. 묶은 것이 아니면 빈 목록이에요."""
+    asked = (cond.get("params") or {}).get("question")
+    if cond.get("type") != "judgment" or not isinstance(asked, str) or not asked.startswith(ASK_HEAD):
+        return []
+    return [line for line in asked[len(ASK_HEAD):].split(ASK_JOIN) if line.strip()]
+
+
+def mission_list(lines: list[str]) -> str:
+    """화면에 늘어놓을 미션 줄들. 앞 번호와 끝 마침표는 빼고, 줄 안의 마침표는 쉼표로 적어요 (화면이 마침표에서 문장을 나눠요)."""
+    return ASK_JOIN.join(re.sub(r"\.\s+", ", ", re.sub(r"^\d{1,2}[.)]\s*", "", line.strip()).rstrip(". ")) for line in lines)

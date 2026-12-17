@@ -1482,7 +1482,7 @@ def mission_blocks(guide: str, lines: list) -> list[tuple[tuple | None, list, li
     return out
 
 
-ASK_HEAD = "가이드의 이 내용을 글에 적었는가: "
+ASK_HEAD = phrases.ASK_HEAD
 
 
 def ask_parts(rows: list) -> list[list]:
@@ -1515,7 +1515,7 @@ def group_missions(guide: str, kept: list[dict], dropped: list[dict], blocks: li
             start, end, text = part[0]
             first = MISSION_END.sub("", ROW_MARK.sub("", text)).rstrip()
             one = {"type": "judgment", "label": first[:MAX_LABEL - 12] + (f" 등 {len(part)}가지" if len(part) > 1 else ""), "countable": False,
-                   "params": {"question": ASK_HEAD + " / ".join(ROW_MARK.sub("", t) for _, _, t in part)},
+                   "params": {"question": ASK_HEAD + phrases.ASK_JOIN.join(ROW_MARK.sub("", t).replace(phrases.ASK_JOIN, "/") for _, _, t in part)},      # 줄 안의 " / "는 붙여요: 다시 나눌 때 한 줄이게
                    "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"}
             if mine and i == 0:
                 mine[0].pop("extra_quotes", None)

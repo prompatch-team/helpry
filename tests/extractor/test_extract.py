@@ -451,7 +451,7 @@ class CacheAndApi(unittest.TestCase):
             self.assertEqual(len(list(Path(tmp).iterdir())), 1)
             ex.extract(GUIDE + "5. 지도를 넣어 주세요.\n", llm=llm, cache_dir=Path(tmp))
             self.assertEqual(llm.calls, 2)          # 가이드가 바뀌면 다시 불러요
-            with mock.patch.dict(os.environ, {ex.MODEL_ENV: "claude-sonnet-5-5"}):
+            with mock.patch.dict(os.environ, {ex.MODEL_ENV: "claude-haiku-5-5"}):
                 ex.extract(GUIDE, llm=llm, cache_dir=Path(tmp))
             self.assertEqual(llm.calls, 3)          # 모델이 바뀌어도 다시 불러요
 
@@ -482,9 +482,9 @@ class CacheAndApi(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(ex.MODEL_ENV, None)
             req = ex.build_request(GUIDE)
-            self.assertEqual(req["model"], "claude-haiku-5-5")       # 개발 중 기본은 작은 모델
-            os.environ[ex.MODEL_ENV] = "claude-sonnet-5-5"
-            self.assertEqual(ex.build_request(GUIDE)["model"], "claude-sonnet-5-5")
+            self.assertEqual(req["model"], "claude-sonnet-5-5")      # 조건 뽑기의 기본
+            os.environ[ex.MODEL_ENV] = "claude-haiku-5-5"
+            self.assertEqual(ex.build_request(GUIDE)["model"], "claude-haiku-5-5")
         self.assertEqual(req["messages"], [{"role": "user", "content": f"<guide>\n{GUIDE}\n</guide>"}])
         self.assertEqual(req["output_config"]["format"], {"type": "json_schema", "schema": OUTPUT_SCHEMA})
         self.assertFalse({"temperature", "top_p", "top_k", "tool_choice"} & set(req))
@@ -1115,7 +1115,8 @@ class FasterRequest(unittest.TestCase):
     """2026-11-27: AI가 느린 이유(생각 토큰, 코드가 읽은 칸까지 다시 뽑기)를 줄인 요청."""
 
     def test_thinking_off_low_effort_and_smaller_cap(self):
-        req = ex.build_request(GUIDE)
+        with mock.patch.dict(os.environ, {ex.MODEL_ENV: "claude-haiku-5-5"}):
+            req = ex.build_request(GUIDE)
         self.assertEqual(req["thinking"], {"type": "disabled"})
         self.assertEqual(req["output_config"]["effort"], "medium")      # 생각은 끈 채로 한 단계 위 (docs/metrics.md)
         self.assertLessEqual(req["max_tokens"], 8000)

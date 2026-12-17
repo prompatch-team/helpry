@@ -150,10 +150,10 @@ no_real_ai.calls = 0
 @contextlib.contextmanager
 def reader_faked():
     """서버를 띄우는 시험이 같이 써요 (여기와 tests/extension/test_extension.py). 독자 엔진은 가짜 답으로 바꾸고, 그 밖에 가짜로 바꾸지 않은
-    AI 길은 진짜 AI 대신 no_real_ai로 보내요. 독자 엔진 스위치는 내 PC의 환경 값과 상관없이 켜요. 끝날 때 no_real_ai에 온 요청이 있으면 실패예요."""
+    AI 길은 진짜 AI 대신 no_real_ai로 보내요. 뽑은 결과도 저장하지 않아요 (내 PC의 저장소에 남거나 다음 시험이 쓰지 않게). 독자 엔진 스위치는 내 PC의 환경 값과 상관없이 켜요. 끝날 때 no_real_ai에 온 요청이 있으면 실패예요."""
     fake_reader.calls = no_real_ai.calls = 0
     with mock.patch.object(ai_reader, "call_llm", fake_reader), mock.patch.object(ai_client, "call", no_real_ai), \
-            mock.patch.dict(os.environ, {server.READER_ENV: "1"}):
+            mock.patch.object(server, "EXTRACTED", None), mock.patch.dict(os.environ, {server.READER_ENV: "1"}):
         yield
     if no_real_ai.calls:
         raise AssertionError(f"가짜로 바꾸지 않은 AI 요청이 {no_real_ai.calls}번 있었어요. 자동 시험은 AI를 부르지 않아요")
@@ -167,7 +167,7 @@ class ServerCase(unittest.TestCase):
         fake_llm.calls = fake_judge.calls = 0
         fake_judge.status = "kept"
         for target, value in ((ai_extract, ("call_llm", fake_llm)), (ai_judge, ("call_llm", fake_judge)),
-                              (server, ("FEEDBACK_FILE", self.feedback)),
+                              (server, ("FEEDBACK_FILE", self.feedback)), (server, ("EXTRACTED", Path(self.tmp.name) / "extracted")),
                               (server, ("limiters", server.new_limiters()))):
             patcher = mock.patch.object(target, *value)
             patcher.start()
@@ -177,6 +177,29 @@ class ServerCase(unittest.TestCase):
 
     def post(self, path, payload, **kw):
         return self.client.post(path, json=payload, **kw)
+
+
+class SameGuide(ServerCase):
+    """같은 가이드가 다시 오면 AI를 부르지 않고 앞서 뽑은 결과를 써요 (packages/extractor/reuse.py)."""
+
+    def test_second_time_does_not_call_ai(self):
+        guide = text("samples", "guide-sample.md")
+        usage = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+        with mock.patch.object(ai_extract, "last_usage", usage), mock.patch.dict(os.environ, {ai_extract.MODEL_ENV: ""}), captured() as logs:
+            first, again = (self.post("/api/extract", {"guide": guide}) for _ in range(2))
+        self.assertEqual((first.status_code, again.status_code, fake_llm.calls), (200, 200, 1))
+        self.assertEqual(first.json(), again.json())
+        one, two = [e for e in logs.events if e["event"] == "extract"]
+        self.assertEqual((one["store"], two["store"]), ("saved", "reused"))
+        self.assertEqual((one["output_tokens"], two["output_tokens"], two["cost_krw"]), (100, None, None))      # 부르지 않은 번은 비용도 없어요
+        self.assertEqual(one["cost_krw"], round((1000 * 2 + 100 * 10) / 1e6 * 1400, 3))                           # 큰 모델의 값으로
+        (path,) = server.EXTRACTED.iterdir()
+        kept = path.read_text(encoding="utf-8")
+        for line in guide.splitlines():
+            if len(line.strip()) > 3:
+                self.assertNotIn(line.strip(), kept)
+        for word in ("전포동", "모래알"):
+            self.assertNotIn(word, kept + path.name)
 
 
 class Api(ServerCase):
@@ -701,7 +724,8 @@ class Events(ServerCase):
             won = ai_client.cost_krw(usage, "claude-haiku-5-5")
             self.assertEqual(won, round((1500 * 0.10 + 1000 * 0.50 + 4000 * 0.01) / 1e6 * 1400, 3))
             self.assertIsNone(ai_client.cost_krw(usage, "모르는-모델"))
-            self.assertEqual(server.tokens(usage)["cost_krw"], won)
+            self.assertEqual(server.tokens(usage)["cost_krw"], won)                 # 셀 수 없는 조건 판단은 작은 모델의 값
+            self.assertEqual(server.tokens(usage, "claude-sonnet-5-5")["cost_krw"], round((1500 * 2 + 1000 * 10 + 4000 * 0.10) / 1e6 * 1400, 3))
 
     def test_zero_conditions_is_flagged(self):
         request = load("packages/contracts", "check-request.example.json")

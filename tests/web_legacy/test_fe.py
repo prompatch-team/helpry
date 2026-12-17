@@ -278,8 +278,8 @@ class Rules(unittest.TestCase):
         check = server[server.index("async def api_check"):server.index("async def api_judge")]
         self.assertIn('checked("check", conditions, req)', check)
         self.assertIn("engine.check(conditions, req)", server[server.index("def checked("):server.index("@app.get")])
-        self.assertFalse("ai_extract" in check)
-        self.assertEqual(server.count("ai_extract.extract"), 1)
+        self.assertFalse("ai_extract" in check or "ai_reuse" in check)
+        self.assertEqual((server.count("ai_reuse.extract"), server.count("ai_extract.extract"), server.count("ai_extract.call_llm")), (1, 0, 0))
         # "조건의 이름과 판정, 보낸 시각만 저장해요"
         self.assertIn('"at":', server)
         for field in ('"kind"', '"id"', '"type"', '"label"', '"status"', '"reason"'):

@@ -17,7 +17,7 @@ import re
 
 from packages.checker import phrases
 from . import client
-from .extract import MAX_ASK, _flat, find_quote, is_penalty, model_name
+from .extract import CHECK_MODEL, MAX_ASK, _flat, find_quote, is_penalty, model_name
 
 SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
@@ -160,7 +160,7 @@ def build_request(conds: list[dict], draft_part: str) -> dict:
                + (f"{MISSION_RULE}\n" if many else "") +
                f"<draft>\n{as_data(draft_part)}\n</draft>")
     return {
-        "model": model_name(),
+        "model": model_name(CHECK_MODEL),
         "max_tokens": min(MAX_TOKENS + MISSION_TOKENS * many, MOST_TOKENS),
         "system": client.cached_system(SYSTEM_PROMPT),
         "messages": [{"role": "user", "content": content}],

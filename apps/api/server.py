@@ -16,6 +16,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 지키는 것 (.claude/claude-security-guidance.md)
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요 (packages.extractor.client.call). 네이버나 체험단 플랫폼에 접속하지 않아요.
 - 받은 가이드·원고 글은 점검에만 쓰고, 파일·DB·로그에 남기지 않아요. 오류가 나도 오류 종류만 남겨요.
+- 같은 가이드를 다시 읽지 않으려고 조건을 뽑은 결과는 파일에 둬요. 가이드에 있는 글은 빼고 자리만 적어요 (packages/extractor/reuse.py).
 - "판정이 틀렸어요"는 동의한 경우에만, 조건 이름과 판정만 저장해요.
 - 사진 확인으로 받은 사진과 AI가 거기서 읽은 글자도 남기지 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
 - 주고받는 값은 packages/contracts/ 형식으로 확인해요. 길이 한도는 AI를 부르기 전에 확인해요.
@@ -53,6 +54,7 @@ if AI_READY:
     from packages.extractor import extract as ai_extract
     from packages.extractor import judge as ai_judge
     from packages.extractor import photos as ai_photos
+    from packages.extractor import reuse as ai_reuse
     from packages.reader import promreader_names as ai_names
     from packages.reader import reader as ai_reader
     from packages.reader.subengines.click import checks as click_checks
@@ -64,6 +66,7 @@ PUBLIC_URL_ENV = "PROMPATCH_PUBLIC_URL"
 MAX_ZIPS = 4               # 만들어 둔 확장 zip을 기억하는 주소 수 (요청의 주소는 보내는 쪽이 바꿀 수 있어서 주소별로 따로 기억해요)
 EXT_FAILED = "확장 프로그램을 준비하지 못했어요. 잠시 뒤에 다시 해 주세요."
 FEEDBACK_FILE = Path(__file__).resolve().parent / "data" / "feedback.jsonl"   # 저장소에 올라가지 않아요
+EXTRACTED = FEEDBACK_FILE.parent / "extracted"     # 같은 가이드가 다시 오면 쓸 AI 답 (가이드 글은 들어 있지 않아요. packages/extractor/reuse.py)
 # 화면에 필요한 파일만 내보내요 (테스트 파일, 만드는 스크립트, 자체 시험 파일은 내보내지 않아요)
 STATIC = {
     "": ("index.html", "text/html; charset=utf-8"),
@@ -367,13 +370,14 @@ def allow(name: str, request: Request) -> bool:
     return limiters[name].allow(client_ip(request))
 
 
-def tokens(usage) -> dict:
-    """AI 사용량에서 기록할 숫자만. 비용은 토큰 수로 계산한 원 단위 어림값이에요 (packages/extractor/client.py의 PRICES, 환율 설정)."""
+def tokens(usage, model: str | None = None) -> dict:
+    """AI 사용량에서 기록할 숫자만. 비용은 토큰 수로 계산한 원 단위 어림값이에요 (packages/extractor/client.py의 PRICES, 환율 설정).
+    model이 없으면 셀 수 없는 조건 판단의 모델로 계산해요."""
     usage = usage or {}
     return {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
             "cache_read_tokens": usage.get("cache_read_input_tokens"),
             "cache_write_tokens": usage.get("cache_creation_input_tokens"),
-            "cost_krw": ai_client.cost_krw(usage, ai_extract.model_name())}
+            "cost_krw": ai_client.cost_krw(usage, model or ai_extract.model_name(ai_extract.CHECK_MODEL))}
 
 
 def condition_counts(conds: list) -> dict:
@@ -478,15 +482,16 @@ async def api_extract(request: Request):
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
-        # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
-        doc, dropped = await _in_thread(lambda: ai_extract.extract(guide, form=form))
+        # 같은 가이드·모델·지시문이면 앞서 받은 AI 답을 다시 써요. 파일에 가이드 글은 남지 않아요.
+        doc, dropped, store = await _in_thread(ai_reuse.extract, EXTRACTED, guide, form)
     except ai_extract.ExtractError as why:
         log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
         if why.code == ai_client.AI_NO_KEY:
             raise Problem(503, AI_OFF) from None
         raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
-    log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
+    usage = None if store == ai_reuse.REUSED else ai_extract.last_usage
+    log_event("extract", ai_ms=ms(started), **tokens(usage, ai_extract.model_name()), **condition_counts(doc["conditions"]), store=store,
               dropped=ai_extract.drop_counts(dropped))
     require_shape("conditions", doc)
     # form: 가이드 형식 코드(extract.FORM_MARKS의 키, 모르면 null). 화면이 "○○ 가이드로 읽었어요"처럼 보여 줘요
@@ -674,7 +679,7 @@ async def api_draft(request: Request):
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
+    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
               blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))

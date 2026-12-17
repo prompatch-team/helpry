@@ -1931,7 +1931,8 @@ LEFT_ASK = re.compile(rf"{REQUEST}|요청\s*드|필수|금지|불가|말아|마�
                       r"|(?:촬영|작성|첨부|삽입|기재|언급|포함|소개|강조|표기|사용|노출|넣기|하기|할\s*것)\s*[.!~]*$")
 LEFT_POST = re.compile(r"글|본문|제목|포스팅|원고|콘텐츠|컨텐츠|문구|표현|내용|언급|강조|어필|녹여|담아|요약|기재|사진|촬영|영상|움짤|이미지|[가-힣\s]컷|키워드|태그|링크|지도|모자이크|보정|배열|노출|리뷰|후기|소개|주소|단어|용어|표기|연출|모습|장면|점\s*(?:을|도)?\s*추가")
 LEFT_WRITE = re.compile(rf"(?:내용|점|문장|글|본문|포스팅|특징|장점)\S{{0,2}}\s*(?:꼭\s*|반드시\s*|함께\s*|자연스럽게\s*)?(?:넣|적|써|담|녹|언급|강조|소개|설명|기재|추가|안내|어필)"
-                        rf"|(?:소개|언급|강조|어필|설명)\s*(?:해\s*)?{REQUEST}")                  # 글에 적으라는 말이 분명하면, 예약·구매 같은 낱말이 있어도 원고 밖의 줄이 아니에요
+                        rf"|(?:소개|언급|강조|어필|설명)\s*(?:해\s*)?{REQUEST}"
+                        rf"|(?:본문|하단|상단|이미지|사진)[^\n]*(?:기재|기입|작성|적어)\s*(?:해\s*)?{REQUEST}")                  # 글에 적으라는 말이 분명하면, 예약·구매 같은 낱말이 있어도 원고 밖의 줄이 아니에요
 LEFT_OUT = re.compile(r"신청|지원|선정|당첨|선발|예약|방문\s*(?:전|시|일|날|후|기간|가능|인원|\d)|결제|구매|주문|쿠폰|체험단(?:분|입|원|은|이)|체험권|체험\s*(?:기간|가능|불가|후|시|일)|영수증|방문자|연락|문의|전화|취소|양해|동의|기간|기한|마감|제출|(?<!사진 )(?<!영상 )(?:등록|업로드)"
                       r"|이용\s*(?:시|후|불가|가능|안내|부탁|방법|권|약관)|포장\s*(?:불가|가능|주문)|양도|[패페]널티|영업\s*(?:시간|일)|수정\s*(?:요청|부탁|될|이|을)|삭제|비공개|유지\s*(?:해|부탁|필수|기간)|캡[처쳐]|클립|릴스|인스타|페이스북|SNS|활용\s*(?:될|되|가능)|2차|부담|환불|환급|지급|배송|교환|반품|포인트|알림|[가-힣\s]찜|위젯|섭취\s*(?:시|후|방법)|피부\s*(?:에\s*)?(?:이상|트러블|반응)|사용해\s*보|URL을\s*확인|미션이\s*지켜|홍보\s*(?:용|목적)|마케팅|협찬|대가성|공정위|광고\s*(?:문구|표)|\d\s*인(?![가-힣])", re.I)
 LEFT_POINTS = re.compile(r"(?:본문|제목|글|태그)\S{0,3}\s*(?:\S+\s+){0,2}(?:넣|포함|기재|추가)")      # "본문에 자연스럽게 넣어 주세요": 무엇인지는 위의 키워드 칸이 말했어요
@@ -1940,14 +1941,15 @@ LEFT_VAGUE = re.compile(r"(?:참고|확인|준수|숙지|감사)[^\n]{0,12}$|(?:
 LEFT_HEAD = re.compile(r"(?:가이드(?:라인)?|안내|사항|미션|포인트|내용|정보|소개|작성|목록|항목|방법|서비스|이미지|요청|설명|컷|구성|후기|리뷰|과정|\(중요\)|\(필수\))\s*[\])】>★☆*:：!~]*$")
 LEFT_TOPICS = (                  # 그 종류의 조건이 이미 있으면, 같은 것을 다시 말한 줄은 띄우지 않아요
     (re.compile(r"지도|플레이스"), ("map",)), (re.compile(r"링크|URL|주소", re.I), ("link",)), (re.compile(r"영상|움짤|GIF", re.I), ("video_count",)),
-    (re.compile(r"태그"), ("hashtag",)), (re.compile(r"키워드"), ("title_keyword", "keyword_count")), (re.compile(r"글자|텍스트|\d\s*자\s*이상"), ("length",)),
+    (re.compile(r"태그"), ("hashtag",)), (re.compile(r"키워드"), ("title_keyword", "keyword_count")), (re.compile(r"키워드[^\n]*제목|제목[^\n]*키워드"), ("title_keyword",)), (re.compile(r"글자|텍스트|\d\s*자\s*이상"), ("length",)),
     (re.compile(r"\d\s*(?:장|컷)"), ("photo_count",)), (re.compile(r"배너"), ("disclosure",)))
-LEFT_LEAST, LEFT_MOST = 8, 10    # 띄어쓰기 빼고 이보다 짧은 줄은 칸 이름이에요. 한 가이드에 이만큼까지만 띄워요 (우리 기준)
+LEFT_LEAST, LEFT_MOST = 8, 10    # 띄어쓰기 빼고 이보다 짧은 줄은 칸 이름이에요 ("지도 첨부"처럼 LEFT_TOPICS의 말이 든 줄은 짧아도 봐요). 한 가이드에 이만큼까지만 띄워요 (우리 기준)
 
 
 def unclear_ask(text: str) -> bool:
     """이 줄의 글자만 보고: 글이나 사진에 무엇을 하라거나 하지 말라는 요구인지. 선택 줄, 원고 밖의 줄, 칸 이름, 기준 없는 당부는 아니에요."""
-    return bool(len(text) <= MAX_QUOTE and len(_flat(_bare(text))[0]) >= LEFT_LEAST and LEFT_ASK.search(text) and LEFT_POST.search(text)
+    long_enough = len(_flat(_bare(text))[0]) >= LEFT_LEAST or any(p.search(text) for p, _ in LEFT_TOPICS)
+    return bool(len(text) <= MAX_QUOTE and long_enough and LEFT_ASK.search(text) and LEFT_POST.search(text)
                 and (LEFT_WRITE.search(text) or not LEFT_OUT.search(text))
                 and not any(p.search(text) for p in (LEFT_VAGUE, LEFT_HEAD, OPTIONAL, OUTSIDE_LINE, PENALTY, VAGUE_LINE)))
 

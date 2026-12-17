@@ -1165,9 +1165,9 @@ class FormDetection(unittest.TestCase):
 
     def test_general_form_turns_off_fixed_fields(self):
         doc = ex.build(REVU, {"campaign_type": "체험", "conditions": []}, form=ex.GENERAL)[0]
-        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")] + [("judgment", "rule")] * 3)     # 고정 칸은 안 읽고, 글자 수 줄만 메워요
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("judgment", "rule"), ("length", "rule")] + [("judgment", "rule")] * 4)     # 고정 칸은 안 읽고, 글자 수 줄만 메워요
         self.assertEqual([n["guide_quote"]["text"] for n in notices(doc)],      # AI가 안 낸 요구 줄은 안내로 (2026-12-17)
-                         ["- 위 키워드를 글 제목에 넣어 주세요.", "- 위 키워드 중 1개 이상을 선택하여 총 5회 이상 써 주세요.", "- 위 링크를 글에 넣어 주세요."])
+                         ["링크 삽입", "동영상 첨부", "- 위 키워드를 글 제목에 넣어 주세요.", "- 위 키워드 중 1개 이상을 선택하여 총 5회 이상 써 주세요.", "- 위 링크를 글에 넣어 주세요."])
         self.assertEqual(ex.masked(REVU, ex.GENERAL), REVU)
 
 

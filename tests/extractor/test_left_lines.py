@@ -106,7 +106,8 @@ class LeftLines(unittest.TestCase):
     """안전망: 어떤 조건에도 안 잡힌 요구 줄은 "직접 확인할 가이드 항목"으로 띄워요."""
 
     def test_an_ask_nobody_took_is_shown(self):
-        for line in ("지도를 글 맨 아래에 넣어 주세요", "'특효' 단어는 쓰지 말아 주세요", "사진은 12장 이상 올려 주세요", "추천 메뉴 이름을 본문에 꼭 넣어 주세요", "체험한 날짜를 본문에 꼭 기재"):
+        for line in ("지도를 글 맨 아래에 넣어 주세요", "'특효' 단어는 쓰지 말아 주세요", "사진은 12장 이상 올려 주세요", "추천 메뉴 이름을 본문에 꼭 넣어 주세요", "체험한 날짜를 본문에 꼭 기재",
+                     "지도 첨부", "② 사진 하단: 찻집 이름과 문의 방법을 기입해 주세요"):
             with self.subTest(line=line):
                 self.assertEqual(left(build(f"안내\n- {line}\n")), [f"- {line}"])
 
@@ -119,6 +120,10 @@ class LeftLines(unittest.TestCase):
     def test_a_kind_already_read_is_not_repeated(self):
         doc = build("안내\n지도를 넣어 주세요\n- 지도는 글 맨 아래에 꼭 넣어 주세요\n", said("map", "지도를 넣어 주세요", "지도"))
         self.assertEqual(([c["type"] for c in doc["conditions"]], left(doc)), (["map"], []))
+
+    def test_a_title_keyword_line_is_shown_when_only_the_body_one_was_read(self):
+        body, title = "키워드 우롱차를 본문에 3번 넣어 주세요", "- 키워드 중 하나를 제목 맨 앞에 꼭 넣어 주세요"
+        self.assertEqual(left(build(f"안내\n{body}\n{title}\n", said("keyword_count", body, "우롱차", keywords=["우롱차"], min=3))), [title])
 
     def test_no_more_than_the_cap(self):
         guide = "안내\n" + "\n".join(f"- '금지말{i}' 단어는 글에 쓰지 말아 주세요" for i in range(30))

@@ -572,6 +572,41 @@ class Sense(unittest.TestCase):
         self.assertEqual(total, {"심각": 2, "가벼움": 2, "근거 없음": 2, "종류별": {"순서·심각": 2, "연결·가벼움": 2}})
 
 
+class Tone(unittest.TestCase):
+    """채점표의 AI 말투 (packages/draft/draft_eval.py, #342): 개연성과 같은 방식이에요. 근거 문장이 초안에 있는 것만 세요."""
+
+    def test_only_tone_kinds_quoted_from_the_draft_are_counted(self):
+        from packages.draft import draft_eval
+        text = "[제목] 하늘계단 카페\n\n[예시] 결론부터 말하면 마음이 놓였어요.\n\n[예시] 맛도 좋고 자리도 좋고 값도 좋았어요."
+        sent = []
+
+        def llm(request):
+            sent.append(request)
+            return {"problems": [
+                {"kind": "표현", "level": "심각", "quote": "결론부터 말하면 마음이 놓였어요.", "reason": "흔한 말이에요"},
+                {"kind": "셋 묶음", "level": "가벼움", "quote": "[예시] 맛도 좋고 자리도 좋고 값도 좋았어요.", "reason": "셋을 늘어놓아요"},
+                {"kind": "순서", "level": "심각", "quote": "결론부터 말하면 마음이 놓였어요.", "reason": "개연성 종류예요"},      # 버려요
+                {"kind": "꾸밈만", "level": "심각", "quote": "초안에 없는 문장이에요.", "reason": "지어낸 근거"}]}, None
+
+        score, problems, _ = draft_eval.tone(text, llm=llm)
+        self.assertEqual(score, {"심각": 1, "가벼움": 1, "근거 없음": 1, "종류별": {"표현·심각": 1, "셋 묶음·가벼움": 1}})
+        self.assertEqual([p["kind"] for p in problems], ["표현", "셋 묶음"])
+        self.assertIn("AI가 쓴 글처럼", sent[0]["system"][0]["text"])
+        self.assertEqual(sent[0]["output_config"]["format"]["schema"]["properties"]["problems"]["items"]["properties"]["kind"]["enum"], list(draft_eval.TONE_KINDS))
+        self.assertEqual(draft_eval.SENSE_SCHEMA["properties"]["problems"]["items"]["properties"]["kind"]["enum"], list(draft_eval.SENSE_KINDS))      # 개연성 표는 그대로
+
+    def test_saved_text_counts_avoid_phrases_without_the_title(self):
+        from packages.draft import draft_eval
+        saved = "[제목] 결론부터 말하면 좋은 곳\n\n[예시] 결론부터 말하면 마음이 놓였어요.\n\n[사진 1: 입구]"
+        self.assertEqual(draft.tone_hits(draft_eval.as_draft(saved), None, None), {"결론부터 말하면": 1, "마음이 놓였": 1})
+
+    def test_case_files_point_at_existing_conditions(self):
+        """채점 사례 파일의 가이드 항목 경로가 있어야 채점과 다시 재기가 돌아요 (contracts/가 packages/contracts/로 옮겨진 뒤 깨져 있었어요)."""
+        from packages.draft import draft_eval
+        for file in sorted(draft_eval.VOICE.glob("memo-*.json")):
+            self.assertIn("version", draft_eval.conditions_of(json.loads(file.read_text(encoding="utf-8"))), file.name)
+
+
 class Make(unittest.TestCase):
     def test_calls_the_ai_once_and_tidies_the_answer(self):
         calls = []

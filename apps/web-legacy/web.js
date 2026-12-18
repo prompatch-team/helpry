@@ -318,7 +318,7 @@ const PromPatchWeb = (() => {
       h('section', { class: 'w-card' },
         menuOf(VAULT.files()),
         h('p', { class: 'hint', text: VAULT.keepNote() }),
-        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
+        h('p', { class: 'hint', text: '내보낸 파일에는 가이드와 만든 초안, 적은 답, 점검 결과가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
   }
 
   // 어느 칸으로 가는지 보고 입력 화면의 쪽을 골라요 (app.js의 show)

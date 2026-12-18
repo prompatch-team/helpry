@@ -1533,7 +1533,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("const endLoad = () => { if (load) load.stop(); load = null; busy = ''; };", code)
         self.assertIn("forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
-        self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
+        self.assertNotRegex(read("privacy.html"), "메모(?!리)")                                            # 없앤 "메모로 다듬기"와 메모 칸을 안내에도 적지 않아요 (2026-12-18)
+        self.assertIn("질문 창에 적은 답, 글 설계 결과가 전송됩니다.", read("privacy.html"))
         voice = read("voice.js")
         self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
         self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", voice)
@@ -1559,8 +1560,9 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
-                     "마지막으로 만든 초안과 그 아래에 적은 경험 메모, 웹에서",
-                     "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 초안과 메모도 함께 지워집니다.",
+                     "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검에만 쓰고 저장하지 않습니다.",
+                     "파일에는 가이드와 초안, 질문 창에 적은 답, 점검 결과가 들어 있으니",
+                     "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 그 캠페인의 초안, 질문 창에 적은 답, 점검 결과도 함께 지워집니다.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.", '크롬 확장에서 "파일로 내보내기"를 누르면',
                      "다른 사람의 글 화면에서는 버튼이 꺼져 있습니다. 이렇게 읽은 글은 이 기기 밖으로 나가지 않습니다.",
                      "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 값)을 카드나 캠페인과 같이 두고 같이 지웁니다."):

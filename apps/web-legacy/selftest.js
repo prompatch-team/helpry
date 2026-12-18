@@ -1573,6 +1573,9 @@
         layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }], photos: 5,
         shots: [{ scene: '가이드가 정한 대표 사진', count: 1 }] })
       && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);
+    // 같은 글로 다른 캠페인을 점검해요: 캠페인을 바꾸면 앞 글이 비워져서(2026-12-18) 이 시험의 글을 다시 넣어요
+    const post = { draft: S.draft, base: S.base, pasted: S.pasted, pasteInfo: S.pasteInfo, info: S.info, scenario: S.scenario };
+    const openWithPost = (c, ...more) => { openSaved(c, ...more); Object.assign(S, post); };
     // 보관함에서 다시 열면 AI를 다시 부르지 않고 저장한 카드를 보여 줘요. 가이드가 다른 캠페인에는 그 카드가 따라가지 않아요
     const calls = { n: 0 };
     Api.reader = async () => { calls.n++; return fake; };
@@ -1582,7 +1585,7 @@
     await settle();
     const reopened = S.view === 'result' && !!$('reader-who') && !$('reader-ask') && calls.n === 0;
     const other = { ...saved, id: 'cother1', guide: saved.guide + '\n다른 줄', reader: undefined };
-    openSaved(other);
+    openWithPost(other);
     await check();
     await settle();
     const fresh = !$('reader-card') && readerForDraft() === null;
@@ -1597,7 +1600,7 @@
     const asked0 = calls.n, onBefore = Api.readerOn;
     Api.readerOn = () => true;
     S.reader = null;
-    openSaved(VAULT.get(sameId));
+    openWithPost(VAULT.get(sameId));
     await autoReader();                                                   // 점검·초안이 추천을 청하는 길과 같아요
     await settle();
     const oldShown = sameId === saved.id && calls.n === asked0 + 1 && !!S.reader && S.reader.result.version === READER_VERSION
@@ -1606,7 +1609,7 @@
     Api.reader = async () => { calls.n++; return fake; };
     Api.readerOn = onBefore;
     Api.readerOn = realOn;
-    openSaved(saved);
+    openWithPost(saved);
     await check();
     await settle();
     const hiddenOff = !$('reader-card') && readerForDraft() !== null;        // 꺼지면 카드를 그리지 않아요 (둔 것은 지우지 않아요)
@@ -1690,7 +1693,7 @@
         Draft.forget();
         if (back) forgetSaved(back.id);
         await toInput();
-        openSaved(saved);                                                  // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
+        openWithPost(saved);                                               // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
         await check();
         await settle();
       }
@@ -1723,11 +1726,15 @@
     const odd = S.view !== 'result' && !S.res;            // 모양이 다른 결과는 없는 것으로 봐요
     await VAULT.remove(copy);
     const gone = !disk().includes('지어낸 다른 줄');
+    // 글 없이 둔 다른 캠페인의 결과를 열면 앞 캠페인의 글이 내 글 칸에 남지 않아요
+    const mine = { draft: S.draft, base: S.base, pasted: S.pasted, pasteInfo: S.pasteInfo, info: S.info, scenario: S.scenario };
+    Object.assign(S, { campaign: copy, draft: '앞 캠페인의 지어낸 글이에요.' });
     openSaved(VAULT.get(id), true);
-    S.res = res;
+    const clean = S.view === 'result' && S.draft === '' && S.base === null;
+    Object.assign(S, mine, { res });
     show('result');
     await settle();
-    ok('점검 결과는 캠페인에 남아서 저장소에서 다시 읽어 열어도 그대로 보임. 내 글 원문은 저장하지 않고, 모양이 다른 결과는 버리며, 캠페인을 지우면 같이 지워짐', noPost && same && odd && gone);
+    ok('점검 결과는 캠페인에 남아서 저장소에서 다시 읽어 열어도 그대로 보임. 내 글 원문은 저장하지 않고, 모양이 다른 결과는 버리며, 캠페인을 지우면 같이 지워짐. 다른 캠페인의 글은 칸에 남지 않음', noPost && same && odd && clean && gone);
     // 저장이 안 되면 멈추지 않고 한 줄만 알려요
     const put = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new Error('지어낸 저장 실패'); };

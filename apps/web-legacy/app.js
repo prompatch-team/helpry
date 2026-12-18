@@ -275,6 +275,8 @@ function openSaved(c, toDraft) {
     const made = VAULT.made(c.id);
     Object.assign(S, { draft: (made && made.edited) || res.request.draft_text, base: null, pasted: null, pasteInfo: null, info: null, scenario: null, fromDraft: c.id });
     S.extra.title = res.request.title || '';
+  } else if (res && res.saved && was && was !== c.id) {      // 글 없이 둔 결과예요. 앞 캠페인의 글이 내 글 칸에 남아 이 캠페인으로 점검되지 않게 비워요
+    Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null });
   }
   if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');
   else if (toDraft && res) show('result', 'summary');

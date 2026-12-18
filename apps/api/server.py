@@ -629,7 +629,7 @@ async def api_draft(request: Request):
     """AI 말투 초안. 가이드 항목 + 초안 요청(draft-request 0.5) → 초안 결과(draft-result 0.5).
 
     - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
-    - 메모로 다듬기 (2026-12-06 카티 결정): fix 없이 previous와 memo가 오면 지난 초안의 예시 문장을 메모의 경험으로 바꿔요. 한도는 만들기와 같이 써요.
+    - fix 없이 previous만 오면(전에 열어 둔 화면이나 옛 확장의 "메모로 다듬기") 422로 거절하고 새로 고치라고 알려요 (2026-12-18 카티 결정으로 없앴어요).
     - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban). 화면도 버튼을 꺼 두지만 서버가 가이드 글로 다시 판단해서 막아요.
     - 받은 말투 카드·메모와 만든 초안은 저장하지 않아요. 메모는 없어도 돼요 (2026-12-02 저녁). 기록에는 메모 글자 수만 남겨요. 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
@@ -641,6 +641,8 @@ async def api_draft(request: Request):
     if isinstance(req, dict):                                       # 이미 깔린 확장은 없앤 칸(글 길이 고르기, 더 길게 쓰기)을 실을 수 있어요. 막지 않고 버려요 (2026-12-13)
         req = {k: v for k, v in req.items() if k not in ("size", "grow")}
     require_shape("draft-request", req)
+    if req.get("previous") and not req.get("fix"):                  # 없앤 "메모로 다듬기" (2026-12-18)
+        raise Problem(422, BROKEN)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
     require_small(conditions)
     previous = req.get("previous") or {}
@@ -652,21 +654,18 @@ async def api_draft(request: Request):
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
-    rewriting = bool(not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
     if not allow("draft", request):
         log_event("limited", route="draft")
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
+                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
                                 req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
                                 req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
                                 guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
-        if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리나 키워드, 글자 수가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
-            raise Problem(502, "다듬은 초안에서 문단·키워드·글자 수가 줄어서 쓰지 않았어요. 다시 눌러 주세요.") from None
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
@@ -678,7 +677,7 @@ async def api_draft(request: Request):
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
+    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
               blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made)
@@ -732,39 +731,21 @@ async def api_reader(request: Request):
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
-    again = again_job(req.pop("again", None))
     if not allow("reader", request):
         log_event("limited", route="reader")
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
-        if again:
-            made = await _in_thread(ai_reader.again, conditions, {**req, "guide_text": guide_text, **again["facts"]}, again["keep"])
-        else:
-            made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
+        made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
     except ai_client.AIError as why:
         log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]),
-              **({"again": True, **{f"{k}_chars": len(v) for k, v in again["facts"].items()}} if again else {}))      # 적은 글은 글자 수만 (2026-12-12)
+              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]))
     require_shape("reader-result", made)
     return made
-
-
-def again_job(again) -> dict | None:
-    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요."""
-    if again is None:
-        return None
-    require_shape("reader-result", again["keep"])
-    if again["keep"]["version"] != ai_reader.VERSION:
-        raise Problem(422, "예전 글 설계예요. 새로 고친 뒤 다시 해 주세요.")
-    facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
-    if not any(ai_reader.usp_own.lines(v) for v in facts.values()):      # 대가를 부정하는 줄, 예시 문장, 빈칸뿐이에요
-        raise Problem(422, "글 설계에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
-    return {"keep": again["keep"], "facts": facts}
 
 
 @app.post("/api/event")

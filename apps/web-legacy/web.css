@@ -171,6 +171,7 @@
   .landing .l-wrap { padding:0 20px }
   .landing .l-bar { height:64px!important }
   .landing .l-nav-links { display:none!important }
+  .landing .l-cta-top.l-cta-top { margin-left:auto }      /* 메뉴가 없어지면 단추가 로고 옆으로 붙어서 오른쪽 끝으로 밀어요 */
   .landing .l-bar .l-pill { height:40px!important; width:auto!important; padding:0 16px; font-size:15px!important }
   .landing .l-hero { padding:56px 0 0!important }
   .landing .l-hero h1 { font-size:32px!important; letter-spacing:-0.8px!important }

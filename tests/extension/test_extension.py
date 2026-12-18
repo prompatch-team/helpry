@@ -266,7 +266,7 @@ HARNESS = r"""
   await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
   const paste = Reader.fromPaste(DATA.body, '').request;
   const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
-    summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent };
+    summary: $('summary') && $('summary').textContent, tabs: [...document.querySelectorAll('#result-groups .group-chip')].map(b => b.dataset.group), keptShut: !!$('kept-list') && !$('kept-list').open, edit: $('edit') && $('edit').textContent };
   // 보관함 3: 저장된 것에는 내 글이 없어요. 패널을 닫았다 연 것처럼 저장소에서 다시 읽어 와요
   // 글 방향 추천(시험 서버의 가짜 답)을 받아 그 캠페인에 같이 둔 뒤에 저장소를 봐요 (2026-12-07): 추천은 점검 결과가 나온 뒤에 따로 와서,
   // 기다리지 않으면 저장된 칸(reader)이 있을 때도 없을 때도 있어서 가끔 실패했어요
@@ -287,7 +287,11 @@ HARNESS = r"""
   vault.afterReload = rows().map(e => e.dataset.campaign).sort();
   vault.oldGone = !(await stored()).old;
   document.querySelector(`[data-campaign="${mine.id}"] .vault-name`).click();
-  vault.reopened = S.campaign === mine.id && S.view === 'input' && S.aiState === 'done' && $('guide').value === mine.guide;
+  // 점검한 캠페인을 다시 열면 지난 점검 결과가 그대로 보여요 (2026-12-18 카티 결정). 내 글은 저장하지 않아서 글 자리에는 안내가 있어요
+  vault.reopened = S.campaign === mine.id && S.view === 'result' && S.aiState === 'done' && !!$('post-gone') && $('summary').textContent === first.summary;
+  $('back-input').click();
+  vault.reopenedInput = S.view === 'input' && $('guide').value === mine.guide;
+  vault.tabs = first.tabs;
   await go();
   await settle(() => S.view === 'result' && S.changed && !S.judging);
   vault.changed = [...(S.changed || [])];
@@ -471,13 +475,16 @@ class InBrowser(unittest.TestCase):
             self.assertIn("&text=시험 캠페인 · 리뷰 마감&dates=" + due.replace("-", ""), google)
         # 점검한 가이드도 들어가요. 저장한 것은 가이드 쪽뿐이고, 내 글(제목·본문)은 없어요
         self.assertEqual(vault["count"], 2)
-        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "full", "guide", "id", "last", "name", "product", "reader", "savedAt"])      # 확인한 제품 이름 (#142), 받은 글 방향 추천 (#162)
+        self.assertEqual(vault["keys"], ["check", "deadline", "deadlineFrom", "doc", "edits", "full", "guide", "id", "last", "name", "product", "reader", "savedAt"])      # 확인한 제품 이름 (#142), 받은 글 방향 추천 (#162)
         self.assertFalse(vault["hasPost"])
         # 다시 열면: 지울 날이 지난 캠페인은 지워지고(마감 14일 뒤), 막 지난 것은 남아요. 고르면 가이드를 다시 읽지 않아요
         self.assertTrue(vault["oldGone"])
         self.assertEqual(len(vault["afterReload"]), 3)
         self.assertIn("near", vault["afterReload"])
         self.assertTrue(vault["reopened"])
+        self.assertTrue(vault["reopenedInput"])
+        self.assertLessEqual(set(vault["tabs"]), {"fix", "photo-check", "look", "advice"})      # 탭은 할 일만이에요. 웹과 같아요 (2026-12-18)
+        self.assertTrue(got["keptShut"])
         self.assertEqual(fake_llm.calls - ai_calls, 2, "가이드 둘을 한 번씩만 읽어야 해요 (보관함에서 고르면 AI를 다시 부르지 않아요)")
         # 지난 결과를 기억해서, 다시 열어도 "지난번과 달라졌어요"가 나와요
         self.assertEqual(vault["changed"], [vault["flip"]])

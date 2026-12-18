@@ -4,8 +4,9 @@
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
 //   받은 글 설계(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
 //   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요),
-//   마지막으로 만든 초안 하나와 그 아래에 적은 경험 메모(2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워지고 내보내져요).
-// - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
+//   마지막으로 만든 초안 하나와 질문 창에 적은 답(memo. 2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워지고 내보내져요),
+//   마지막 점검 결과(check. 2026-12-18 카티 결정: 새로 고침해도 남게요. 캠페인과 같이 지워지고 내보내져요. 내 글 원문은 빼고, 우리 초안에서 온 글만 같이 둬요. 모양은 app.js의 checkKept가 봐요).
+// - 저장하지 않는 것: 내 글(제목·본문). "이 초안으로 점검"으로 온 글만 예외예요 (made의 edited, check의 mine).
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
 // - 내보내기·가져오기: 보관함을 파일 하나로 옮겨요 (컴퓨터를 바꿀 때, 웹↔확장). 파일은 블로거 기기에만 생기고 서버로 가지 않아요.
@@ -81,8 +82,8 @@ const PromPatchVault = (() => {
       return render();
     }
     if (busy === guide) busy = null;
-    const known = Object.values(items).some(c => c.guide === guide);      // 다시 분석: 지난 결과와 고른 키워드는 그대로 둬요
-    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, ...(known ? {} : { edits: {}, gone: [], last: null }) });
+    const known = Object.values(items).some(c => c.guide === guide);      // 다시 분석: 지난 상태와 고른 키워드는 그대로 둬요. 점검 결과(check)는 조건 번호가 바뀌어서 비워요
+    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, check: null, ...(known ? {} : { edits: {}, gone: [], last: null }) });
     if (currentGuide() !== guide) return render();       // 그새 다른 캠페인으로 갔으면 넣어 두기만 해요
     openSaved(items[id]);
     if (typeof done === 'function') done();
@@ -98,7 +99,7 @@ const PromPatchVault = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    fileNote = '파일로 내보냈어요. 가이드와 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요.';
+    fileNote = '파일로 내보냈어요. 가이드와 만든 초안, 적은 답, 점검 결과가 들어 있어요. 다른 사람에게 보내지 마세요.';
     render();
   }
   // 글 설계(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
@@ -113,7 +114,7 @@ const PromPatchVault = (() => {
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
       last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}), ...(typeof c.words === 'string' ? { words: c.words.slice(0, 200) } : {}),
-      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),
+      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}), ...(c.check && typeof c.check === 'object' ? { check: c.check } : {}),
       // 초안 지문도 같이 가져와요 (가져온 초안을 거의 그대로 올린 글로 말투 카드를 쌓지 않게요). 숫자 모음만 받아요
       ...(Array.isArray(c.aiPrints) ? { aiPrints: c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS) } : {}) };
   }
@@ -175,7 +176,7 @@ const PromPatchVault = (() => {
     await save();
   }
 
-  // 마지막으로 만든 초안과 경험 메모를 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제, 모두 지우기)
+  // 마지막으로 만든 초안과 적은 답을 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제, 모두 지우기)
   // 화면이 그릴 수 있는 모양일 때만 두고 돌려줘요. 모양이 다르면(옛 판, 손댄 파일) 말없이 버려요
   const MEMO_MAX = 1000;              // 초안 요청의 memo 한도와 같아요
   const said = list => list == null || (Array.isArray(list) && list.every(x => x && typeof x.label === 'string' && typeof x.note === 'string'));
@@ -281,13 +282,13 @@ const PromPatchVault = (() => {
 
   // 가이드를 어디에 얼마나 두는지 한 줄 (보관함 아래에 늘 보여 줘요)
   const keepNote = () => (Store.web
-    ? `가이드와 만든 초안은 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
-    : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
+    ? `가이드와 만든 초안, 점검 결과는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
+    : `가이드와 만든 초안, 점검 결과는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
     load, keep, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
-    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo, edited? } (없거나 모양이 다르면 null)
+    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 적은 답 { result, memo, edited? } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     reading: () => busy !== null && busy === currentGuide(),      // 분석하는 동안 다른 캠페인을 열면 그 화면은 막지 않아요
     failure: () => (failed && failed.guide === currentGuide() ? failed.text : ''),      // 지금 가이드를 분석하지 못한 까닭 (고치면 사라져요)

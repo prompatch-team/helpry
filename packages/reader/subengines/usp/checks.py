@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 
 from ... import reader as common
-from . import own
 
 # 고를 이유를 맨 앞 읽을 사람과 잇기 (우리 기준, 2026-12-08, #177)
 # ICP가 정한 사람의 who·situation·wants와 겹치는 이유가 그 사람에게 이곳을 고를 까닭이라 앞에 세워요
@@ -55,40 +54,6 @@ def check_some(reasons: list[dict]) -> list[str]:
     return out
 
 
-MAX = 6                                                     # 결과에 두는 고를 이유의 끝: 처음 셋에 다시 보기로 더한 것까지 (우리 기준. 초안과 제목을 쓰는 AI에는 앞의 셋만 가요)
-
-
-def merge(old: list[dict], given: list[dict], ctx: common.Ctx) -> list[dict]:
-    """다시 보기의 보태기 (2026-12-12 카티 결정): 메모나 적은 말에서 온 새 이유만 맨 앞에 넣고, 나머지는 원래 것을 차례까지 그대로 둬요. 개수는 줄지 않아요.
-    - 새 이유는 코드가 블로거의 글과 대조해서 맞을 때만 받아요 (build). 이미 있는 사실을 다시 말한 것은 받지 않아요.
-    - 바꾸는 것: 같은 이야기를 하던 짐작, AI가 짚었고 낱말이 겹치는 것, 지금 메모에 없는 옛 메모의 이유. 가이드의 사실은 바꾸지 않고 옆에 더해요."""
-    rest, new, memo = list(old), [], ctx.given["memo"]
-    stale = lambda r: r["source"] == "memo" and memo and not own.source_of(r["text"], "", [("memo", memo)], ctx.known)
-    for r in given:
-        item = next(iter(build({"reasons": [r]}, ctx)), None)
-        if not item or item["source"] not in ("memo", "blogger") or not own.special(item["text"], ctx) \
-                or common.BLANK in item["text"] or common.find_inner(item["text"], ctx.known):
-            continue
-        text, n = item["text"], r.get("replaces") or 0
-        if any(own.covers(x["text"], text) for x in new) or any(own.covers(x["text"], text) and own.own_fact(x, ctx) and not stale(x) for x in rest):
-            continue
-        named_old = old[n - 1] if 0 < n <= len(old) else None
-        loose = [x for x in rest if not (x["source"] == "guide" and own.own_fact(x, ctx))]
-        # 낱말 하나("케이크")만 같은 것은 다른 이야기라 바꾸지 않고 더해요
-        gone = next((x for x in loose if own.covers(x["text"], text) or (len(own.words(x["text"])) > 1 and own.covers(text, x["text"]))), None) \
-            or next((x for x in loose if x is named_old and own.words(x["text"]) & own.words(f"{text} {r.get('quote') or ''}")), None) \
-            or next(filter(stale, loose), None)
-        if gone:
-            rest = [x for x in rest if x is not gone]
-        elif len(rest) + len(new) >= MAX:
-            continue
-        new.append(item)
-    return [*new, *rest]
-
-
-RANK = {"blogger": 0, "memo": 0, "guide": 1, "guess": 2}
-
-
 def build(data: dict, ctx: common.Ctx) -> list[dict]:
     """AI 답 → 결과의 reasons. 걸린 이유는 빼고, 숫자·지역은 비우고, 출처를 달아요."""
     reasons = []
@@ -98,14 +63,8 @@ def build(data: dict, ctx: common.Ctx) -> list[dict]:
             continue
         q = (r.get("quote") or "").strip()
         good = bool(q) and common.in_guide(q, ctx.guide)
-        if ctx.own and own.down(text, ctx.own):
-            continue
-        mine = own.source_of(text, q, ctx.own, ctx.known) if ctx.own else None      # 메모·블로거가 적은 사실인지 코드가 대조해요 (2026-12-12)
-        if mine and not (good and own.stems(text) <= own.stems(q)):
-            reasons.append({"text": text, "source": mine, "quote": None})
-            continue
         reasons.append({"text": text, "source": "guide" if good else "guess", "quote": common.cut(q, 300) if good else None})
     reader = first_reader(data, ctx)
-    # 블로거가 준 사실이 맨 앞 (다시 볼 때만 있어요), 다음이 가이드 근거가 있는 이유, 그 안에서는 맨 앞 읽을 사람과 이어지는 이유가 먼저예요 (같으면 AI가 낸 차례)
-    reasons = sorted(reasons, key=lambda r: (RANK[r["source"]], -fit(r, reader)))[:3]
+    # 가이드 근거가 있는 이유가 앞, 그 안에서는 맨 앞 읽을 사람과 이어지는 이유가 먼저예요 (같으면 AI가 낸 차례)
+    reasons = sorted(reasons, key=lambda r: (r["source"] != "guide", -fit(r, reader)))[:3]
     return reasons

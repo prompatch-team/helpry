@@ -93,7 +93,7 @@ paths:
         default: {$ref: "#/components/responses/Problem"}
   /api/draft:
     post:
-      summary: AI 말투 초안 만들기와 메모로 다듬기
+      summary: AI 말투 초안 만들기
       requestBody:
         required: true
         content:

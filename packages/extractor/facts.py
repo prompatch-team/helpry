@@ -12,9 +12,9 @@ import re
 KINDS = (
     ("visit_hours", re.compile(r"(?:방문|체험)\s*(?:가능\s*|할\s*수\s*있는\s*)?시간")),
     ("hours", re.compile(r"영업\s*시간|운영\s*시간|여는\s*시간|오픈\s*시간|브레이크\s*타임|라스트\s*오더|정기\s*휴무|휴무일")),
-    ("address", re.compile(r"주소\s*[:：]|[가-힣]+(?:구|군|시)\s+[가-힣0-9]+(?:로|길)\s*\d+|\d+\s*번\s*출구")),
+    ("address", re.compile(r"주소\s*[:：]|[가-힣](?:구|군|시)\s++[가-힣0-9]+(?:로|길)\s*+\d|\d\s*+번\s*+출구")),
     ("reservation", re.compile(r"예약|웨이팅|대기")),
-    ("price", re.compile(r"\d[\d,.]*\s*(?:만\s*|천\s*)?원")),
+    ("price", re.compile(r"(?<!\d)\d[\d,.]*+\s*+(?:(?:만|천)\s*+)?원")),
 )
 LABELS = {"address": "주소·위치", "hours": "영업시간", "visit_hours": "방문 가능 시간", "price": "가격", "reservation": "예약·웨이팅"}
 # 캠페인 운영 줄: 가게 정보가 아니라 체험단 규칙이에요

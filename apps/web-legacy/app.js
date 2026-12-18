@@ -37,6 +37,7 @@ const WEBUI = typeof PromPatchWeb === 'object' ? PromPatchWeb : null;
 const PHOTOS = typeof PromPatchPhotos === 'object' ? PromPatchPhotos : null;
 
 const S = {
+  pane: 'guide',                    // 웹의 입력 화면 네 쪽 가운데 하나 (web.js의 paneOf): list · guide · post · voice. 확장 패널은 한 쪽이라 쓰지 않아요
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
   guide: '', draft: '', base: null, pasted: null, scenario: null,
   pasteInfo: null, info: null,      // 붙여 넣은 서식에서 읽은 화면용 정보(Reader의 info), 점검한 원고의 것
@@ -176,10 +177,11 @@ const STACKED = '(max-width: 1080px)';      // 결과 칸이 내 글 위로 올�
 let shelfOpen = !matchMedia(NARROW).matches;
 const shelfBox = (picked = S.campaign) => {
   if (!VAULT) return null;
-  const box = WEBUI ? WEBUI.shelfView() : VAULT.view(picked);
+  const box = VAULT.view(picked);
   box.hidden = !shelfOpen;
   return box;
 };
+// 확장 패널에서만 써요 (2026-12-16: 웹의 보관함은 "내 캠페인" 쪽이에요)
 function toggleShelf() {
   const away = S.view !== 'input';                    // 결과·초안 화면에서 누르면 입력 화면으로 가서 펴요
   shelfOpen = away ? true : !shelfOpen;
@@ -199,6 +201,7 @@ function toggleShelf() {
 function topButtons() {
   const nav = $('tabs');
   if (!nav) return;
+  if (WEBUI) return WEBUI.nav(nav);
   const openVoice = () => {
     if (S.view !== 'input') show('input');
     const box = $('voice');
@@ -209,30 +212,33 @@ function topButtons() {
   };
   const long = text => h('span', { class: 'long', text });
   const cards = VOICE ? VOICE.list().length : 0;
+  // 캠페인 고르기 (2026-12-16 시안 08): 넣어 둔 캠페인을 열어요. 비어 있는 것을 고르면 새 캠페인이에요
+  const camp = $('camp');
+  if (camp && VAULT) {
+    camp.replaceChildren(h('option', { value: '', text: '새 캠페인' }), ...VAULT.all().map(c => h('option', { value: c.id, text: c.name })));
+    camp.value = S.campaign || '';
+    camp.onchange = () => { const c = VAULT.get(camp.value); if (c) openSaved(c, true); else startNew(); };
+  }
   nav.replaceChildren(...tidy([
     VAULT ? h('button', { type: 'button', class: 'top-btn', id: 'side-vault', 'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },
-      `보관함 ${VAULT.all().length}개`) : null,
+      `내 캠페인 ${VAULT.all().length}개`) : null,
     VOICE ? h('button', { type: 'button', class: 'top-btn', id: 'top-voice', onclick: openVoice }, long('내 '), '말투', long(' 카드'), cards ? ` ${cards}장` : null) : null,
-    SOURCE || Api.mock ? null : h('button', { type: 'button', class: 'top-btn', id: 'side-ext', 'aria-haspopup': 'dialog', onclick: () => {
-      if (S.view !== 'input') show('input');
-      const box = $('get-ext');
-      if (box) box.showModal();
-    } }, long('크롬 '), '확장', long(' 프로그램')),
-    WEBUI && !ONBOARD_HIDDEN ? h('button', { type: 'button', class: 'top-btn', id: 'onboard-open', onclick: WEBUI.openGuide }, '사용 가이드') : null]));
+  ]));
 }
 // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
 function campHead() {
   const c = VAULT && S.campaign && VAULT.get(S.campaign);
   if (!c) return null;
-  const dday = Calendar.dday(c.deadline);
   return h('div', { class: 'camp-head', id: 'camp-head' },
-    h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) }),
-      h('details', { class: 'camp-edit', id: 'camp-edit' }, h('summary', { text: '마감일 고치기 · 캘린더 · 지우기' }), VAULT.tools(c))),
-    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
+    h('div', { class: 'camp-top' }, h('p', { class: 'camp-name', text: c.name }), leftBadge(c.deadline)), VAULT.facts(c), VAULT.toolButtons(c));
 }
+const leftBadge = day => {
+  const left = Calendar.left(day);
+  return left && h('p', { class: `dday${left.n < 0 ? ' late' : ''}`, id: 'dday' }, left.kids);
+};
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c, toDraft) {
-  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null,
+  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null, needRead: false,
     draftStale: false, fromDraft: null });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
   if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }
@@ -246,14 +252,14 @@ function openSaved(c, toDraft) {
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
   // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
   if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');
-  else show('input', 'choose-check');
+  else show('input', WEBUI ? 'guide' : 'choose-check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
   if (S.campaign === id && typeof Draft === 'object') Draft.forget();      // 그 캠페인의 초안과 메모도 화면에서 지워요
   if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
     changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false, reader: null, fromDraft: null });
-  show('input', 'page-title');
+  show('input', WEBUI && S.pane === 'list' ? 'vault' : 'page-title');      // 내 캠페인에서 지우면 그 목록에 그대로 있어요
 }
 
 // 아래 막대의 높이를 재서 CSS에 알려요 (--bar-h): 따라오는 결과 칸의 높이와, 자리로 갈 때 멈추는 여백이 이 값을 써요. 막대가 없으면 0이에요
@@ -282,18 +288,21 @@ function render() {
   // 늦게 온 응답(보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
   const had = document.activeElement && $('main').contains(document.activeElement) ? document.activeElement.id : '';
   $('main').replaceChildren(...tidy(view()));
+  sweepLoads();
   if (had && document.activeElement === document.body && $(had)) $(had).focus({ preventScroll: true });
   document.body.dataset.view = S.view;
+  if (WEBUI) document.body.dataset.pane = S.pane;
   watchBar();
 }
 
 function show(view, focusId) {
   S.view = view;
+  if (view === 'input' && WEBUI) S.pane = WEBUI.paneOf(focusId);
   render();
   const target = focusId && $(focusId);
   if (target) target.focus({ preventScroll: true });
   // 처음 화면의 칸 오류는 그 칸으로, 나머지(점검 중, 결과)는 맨 위로 가요. 머리의 이름이 보이게요
-  if (target && view === 'input' && focusId !== 'page-title') target.scrollIntoView({ block: 'center' });
+  if (target && view === 'input' && focusId !== 'page-title' && !WEBUI) target.scrollIntoView({ block: 'center' });
   else window.scrollTo(0, 0);
 }
 
@@ -349,13 +358,27 @@ function syncChoose() {
   if (!btn || !line) return;
   const why = checkOff();
   if (why && !SOURCE) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
-  line.textContent = why || CHECK_WHY;
+  line.textContent = why || (WEBUI ? '' : CHECK_WHY);
   line.classList.toggle('why-on', !!why);
 }
 // "검색어 바꾸기" (2026-12-15 카티 결정): 이름·검색어 창을 지난 캠페인에서만 "초안 만들기" 옆에 있어요. 같은 창을 열기만 하고, 바꾼 검색어는 다음 초안부터 써요
-const wordsLink = () => (VAULT && typeof Draft === 'object' && draftReady() && Draft.worded()
-  ? button('검색어 바꾸기', 'link words-change', () => Draft.askName(confirmAt, 'words-change', true), { id: 'words-change' }) : null);
+const wordsLink = (cls = 'link words-change') => (VAULT && typeof Draft === 'object' && draftReady() && Draft.worded()
+  ? button('검색어 바꾸기', cls, () => Draft.askName(confirmAt, 'words-change', true), { id: 'words-change' }) : null);
+// 웹 (2026-12-16 시안): 가이드 쪽에는 "초안 만들기", 글 쪽에는 "점검하기"가 있어요. 두 단추를 모두 그려 두고 쪽에 맞는 것만 보여요
+const checkedNow = () => !!S.res && S.readGuide === currentGuide();
+const postBacks = () => backs(checkedNow() ? '결과로 돌아가기' : '가이드로 돌아가기', 'post-back',
+  () => { S.error = null; if (checkedNow()) show('result', 'summary'); else show('input', 'guide'); });
+function webBar() {
+  const why = checkOff(), again = checkedNow();
+  const side = (pane, ...kids) => h('div', { class: 'd-in', hidden: S.pane !== pane }, kids);
+  const act = (id, label, what, off = false) => h('button', { type: 'button', class: 'd-btn d-pri d-main-act', id, 'aria-describedby': `${id}-why`, 'aria-disabled': off ? 'true' : null, onclick: () => choose(what) }, label);
+  return h('div', { class: 'bar d-foot choose-bar', id: 'choose-bar', hidden: !['guide', 'post'].includes(S.pane) },
+    side('guide', h('span'), h('div', { class: 'd-acts' }, WEBUI.draftWhy(), wordsLink(), act('choose-draft', '초안 만들기', 'draft', !analyzed()))),
+    side('post', postBacks()[1],
+      h('div', { class: 'd-acts' }, h('span', { class: `d-meta d-why${why ? ' why-on' : ''}`, id: 'choose-check-why', 'aria-live': 'polite', text: why }), act('choose-check', again ? '다시 점검하기' : '점검하기', 'check', !!why))));
+}
 function chooseBar(...more) {
+  if (WEBUI) return webBar();
   const why = checkOff();
   const one = (id, label, cls, what, help, off = false) => h('div', { class: 'choose-one' },
     h('button', { type: 'button', class: cls, id, 'aria-describedby': `${id}-why`, 'aria-disabled': off ? 'true' : null, onclick: () => choose(what) }, label),
@@ -367,21 +390,27 @@ function chooseBar(...more) {
     more);
 }
 function viewInput() {
-  const guide = h('textarea', { id: 'guide', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-err',
+  const guide = h('textarea', { id: 'guide', class: WEBUI ? 'd-gtext' : 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-err',
     'aria-invalid': fieldError('guide') ? 'true' : null,
-    placeholder: '캠페인 페이지의 가이드를 처음부터 끝까지 복사해서 붙여 넣으세요.' });
+    placeholder: WEBUI ? null : '캠페인 페이지의 가이드를 처음부터 끝까지 복사해서 붙여 넣으세요.' });
   guide.value = S.guide;
+  guide.readOnly = WEBUI ? VAULT.reading() : false;      // 분석하는 동안에는 보낸 가이드를 그대로 둬요
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
     S.fromDraft = null;
-    if (S.campaign) { S.campaign = null; $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    const was = !!S.campaign;
+    S.campaign = null;
+    if (WEBUI) {
+      if (!draftReady() && typeof Draft === 'object' && Draft.has()) S.draftStale = true;
+      WEBUI.guideChanged(was);
+    } else if (was) { $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
     if ($('words-change') && !draftReady()) $('words-change').remove();
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
-  const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-read draft-err',
+  const draft = h('textarea', { id: 'draft', class: WEBUI ? null : 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-read draft-err',
     'aria-invalid': fieldError('draft') ? 'true' : null,
-    placeholder: '블로그 에디터에서 본문을 모두 선택(Ctrl+A)해 복사한 뒤 붙여 넣으세요.' });
+    placeholder: WEBUI ? ' ' : '블로그 에디터에서 본문을 모두 선택(Ctrl+A)해 복사한 뒤 붙여 넣으세요.' });      // 웹은 빈칸일 때 안내 그림을 보여 줘요 (design.css의 .d-zone)
   draft.value = S.draft;
   const read = h('p', { class: 'read-line', id: 'draft-read', role: 'status', text: readLine() });
   const draftErr = h('p', { class: 'field-err', id: 'draft-err', role: 'alert', text: fieldError('draft') });
@@ -402,8 +431,8 @@ function viewInput() {
   liveBox = SOURCE ? null : h('p', { class: 'hint draft-live', id: 'draft-live', role: 'status' });
   if (S.fromDraft) liveCount();
   // 제목 한 줄 (필수 아님). 글쓰기 화면 복사에는 제목이 오지 않아서 따로 받아요. 결과 화면의 "블로그 글 제목"과 같은 값이에요
-  const title = h('input', { type: 'text', id: 'post-title', class: 'title-input', autocomplete: 'off', 'aria-describedby': 'post-title-help',
-    placeholder: '블로그 글 제목 (없어도 돼요)' });
+  const title = h('input', { type: 'text', id: 'post-title', class: WEBUI ? 'd-ptitle' : 'title-input', autocomplete: 'off', 'aria-describedby': WEBUI ? null : 'post-title-help',
+    placeholder: WEBUI ? '제목을 붙여 넣어 주세요' : '블로그 글 제목 (없어도 돼요)' });
   title.value = S.extra.title;
   title.addEventListener('input', () => { S.extra.title = title.value; });
   const titleField = h('div', { class: 'title-field' },
@@ -420,13 +449,12 @@ function viewInput() {
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
-  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, live: liveBox, warn: banTop(), title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
-    ext: getExtension(), shelf: shelfBox() }), chooseBar()];      // "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
+  if (WEBUI) return [WEBUI.input({ back: postBacks()[0], guide, draft, read, draftErr, live: liveBox, warn: banTop(), title, onboard: onboard(), voice: VOICE && VOICE.view() }), chooseBar()];
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
     h('div', { class: 'intro' },
-      h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
+      h('h1', { id: 'page-title', tabindex: '-1', text: '올리기 전에 가이드와 맞춰 봐요' }),
       SOURCE ? null : h('p', { class: 'lead', text: '가이드만 넣으면 초안을, 내 글도 넣으면 점검을 받아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
@@ -444,7 +472,6 @@ function viewInput() {
     VOICE && VOICE.view(),
     // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
     !ONBOARD_HIDDEN && S.onboarded && button('사용 가이드', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
-    getExtension(),
   ];
   // 두 단추는 종이 밖, 화면 아래에 붙어 있어요 (2026-12-07)
   return VAULT ? [shelfBox(), h('div', { class: 'page', id: 'page' }, page), chooseBar()] : [page, chooseBar()];
@@ -455,8 +482,7 @@ function viewInput() {
 function viewBusy() {
   // 코드가 읽는 단계라 금방 끝나요. 가이드의 나머지는 결과 화면에서 읽어요
   return h('section', { class: 'busy', id: 'busy', role: 'status', 'aria-live': 'polite' },
-    h('h1', { id: 'busy-title', tabindex: '-1', text: '글을 확인하고 있어요' }),
-    h('ol', { class: 'busy-steps' }, h('li', { class: 'now', text: '가이드를 읽고 내 글을 세고 있어요' })));
+    loadNode('busy', { id: 'busy-title', title: '글을 확인하고 있어요', tag: 'h1', every: 1500, steps: ['가이드 읽기', '내 글 세기', '가이드와 맞춰 보기'] }));
 }
 
 function fail(text, where = 'top') {
@@ -471,6 +497,7 @@ function draftRequest() {
 
 async function start() {
   S.error = null;
+  needsOpen = false;
   GROUP.result = 'fix';                               // 새로 점검하면 고칠 것부터 보여요
   const guide = S.guide.replace(/\r\n?/g, '\n');
   if (!guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
@@ -524,9 +551,10 @@ async function readPost() {
 
 // 아래 막대의 두 단추 (2026-12-07 카티 결정: 고르는 창을 없앴어요). 가이드는 꼭 있어야 해요.
 // 확장에서는 어느 단추든 누른 그때 편집 중인 글을 읽어요 (초안을 고르면 그 글로 말투 카드만 쌓아요. 못 읽어도 초안은 만들어요).
-// 누른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
+// 누른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 질문 창(Draft.questions)
 async function choose(what) {
   S.error = null;
+  if (WEBUI && what === 'draft') return makeDraft();      // 웹: 분석이 끝난 가이드로만 만들어요 (못 끝났으면 makeDraft가 알려요)
   if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (S.guide.replace(/\r\n?/g, '\n').length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
   S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : NO_POST;
@@ -542,18 +570,22 @@ async function choose(what) {
 // 점검 결과·초안 결과 화면 맨 위의 한 줄 (2026-12-07): 입력으로 돌아가기 | 캠페인 이름 | D-day | 마감일과 캘린더. more는 그 화면의 제목 같은 것이에요.
 // 마감일은 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
 function campLine(...more) {
-  const due = S.readGuide ? dueNow() : null, dday = due && Calendar.dday(due.day);
+  if (WEBUI) return [WEBUI.topBar(S.view === 'draft' ? 'draft' : 'check'), more];      // 웹: 시안의 맨 위 줄 (web.js)
+  const due = S.readGuide ? dueNow() : null;
   const saved = VAULT && S.campaign && VAULT.get(S.campaign);
   const name = saved ? saved.name : (due ? due.name : (typeof Calendar === 'object' && S.readGuide ? nameNow() : ''));
   return h('div', { class: 'result-head camp-line' },
     backButton(),
-    name ? h('p', { class: 'camp-name', id: 'camp-name', text: name }) : null,
-    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), ' ', dday) : null,
+    name && !saved ? h('p', { class: 'camp-name', id: 'camp-name', text: name }) : null,      // 넣어 둔 캠페인의 이름은 위의 캠페인 칸에 있어요
+    due ? leftBadge(due.day) : null,
     more,
-    due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)));
+    due && h('div', { class: 'due-line', id: 'due-line' }, h('span', { text: `리뷰 마감 ${Calendar.say(due.day)}` }), Calendar.buttons(due.name, due.day, 'd-btn d-sec d-sm', null)));
 }
 // 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
 const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
+
+// 돌아가는 단추 (2026-12-16 시안: 아래 막대의 왼쪽). 좁은 화면과 확장 패널은 막대에 자리가 없어서 내용 맨 위에 하나 더 둬요 (design.css가 폭에 맞춰 하나만 보여요)
+const backs = (label, id, go) => [SOURCE && id === 'back-input' ? null : button(label, 'd-back-top', go, { id: SOURCE ? id : `${id}-top` }), SOURCE ? null : button(label, 'd-back', go, { id })];
 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
@@ -593,6 +625,8 @@ async function stackVoice() {
 
 // 초안 칸을 보여 줄 수 있는지: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었을 때
 const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));
+// 웹: 가이드 분석이 끝났는지 (2026-12-16 시안 2). 끝까지 읽은 가이드여야 초안을 만들 수 있어요. 다시 분석하는 동안에도 아직이에요
+const analyzed = () => draftReady() && !!S.guide.trim() && S.aiState === 'done' && !VAULT.reading();
 const staleLine = () => h('p', { class: 'hint draft-stale', id: 'draft-stale', role: 'status', text: '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.' });
 const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };
 // 만든 초안(다듬은 것도)의 지문을 그 캠페인에 둬요 (2026-12-05). 이 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (voice.js).
@@ -633,6 +667,7 @@ const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
   if (typeof Draft !== 'object' || !VAULT) return;
+  if (WEBUI && !analyzed()) { S.needRead = true; return show('input', 'choose-draft'); }      // 아래 막대에 "가이드 분석부터 해 주세요"가 떠요
   const from = S.view;                                // 입력 화면의 고르는 창, 또는 점검 결과의 "이 가이드로 초안 만들기"
   if (!draftReady()) {
     let read = false;
@@ -641,15 +676,12 @@ async function makeDraft() {
     if (!read) return;
     if (from !== 'input') show(from);
   }
-  if (!await confirmAi({ ...AI_NOTICE_SEEN, words: true })) {
-    // 이름·검색어 창은 지나고 다음 창에서 취소했으면 "검색어 바꾸기"를 바로 보여 줘요 (화면을 다시 그리면 초점을 잃어요)
-    const at = $('draft-go-result') || ($('choose-draft') && $('choose-draft').parentElement), link = wordsLink();
-    if (at && link && !$('words-change')) at.after(link);
-    return;
-  }
-  await stackVoice();
+  // 질문 넷을 먼저 하고, 같은 창에서 만드는 동안의 로딩과 끝을 보여 줘요 (2026-12-16 카티 결정). 창을 먼저 닫아도 초안 화면에서 이어서 보여요
+  if (!await Draft.questions(S.doc, { ...confirmAt, guide: readerGuide }, AI_NOTICE_SEEN, async () => {
+    await stackVoice();
+    await Draft.make(VOICE && VOICE.get(), draftTools());
+  })) return;
   show('draft', 'draft-page-title');
-  await Draft.make(VOICE && VOICE.get(), draftTools());
 }
 // 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 설계과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
 // 좁은 화면에서는 남은 일 칩 → 초안 → 고른 묶음 차례예요 (2026-12-07 카티 결정, 안 2 그림. 전에는 맨 위에 "결과로 바로 가기"가 있었어요): 칩을 누르면 초안 아래의 그 묶음으로 가요.
@@ -715,26 +747,23 @@ function viewDraft() {
   const reader = aiReader(true);
   const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
   // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 설계는 화면 맨 위의 띠예요 (2026-12-15)
-  const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
+  const side = h('aside', { class: 'd-stack side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
     Draft.checkView(tools, readerToCheck(reader && reader.got())));
-  const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
-  // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
-  const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
-  const guideTitle = String(S.guide || '').split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[-*#\s]+$/.test(line));
-  const title = campaign && campaign.name || (guideTitle || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim()
-    || (S.extra && S.extra.title || '').trim() || '새 캠페인';
-  const head = campLine(h('h1', { id: 'draft-page-title', tabindex: '-1', text: title }));
-  head.classList.add('draft-head');
-  if (head.querySelector('#camp-name')) head.querySelector('#camp-name').remove();
-  head.querySelector('#back-input').textContent = '← 입력으로 돌아가기';
+  const made = typeof Draft === 'object' && Draft.current();
+  const [copy, ...said] = made ? Draft.copier(tools, SOURCE ? 'd-btn d-pri d-main-act' : 'd-btn d-sec') : [];
+  const [backTop, back] = backs('가이드 고치기', 'back-input', () => { S.error = null; show('input', 'guide'); });
   return [
-    head,
-    reader && readerBar(reader),
-    h('div', { class: 'proof draft-proof' },
-      h('div', { class: 'draft-main' }, chips, box || (WEBUI && WEBUI.draftEmpty ? WEBUI.draftEmpty() : h('p', { class: 'hint', text: '만든 초안이 없어요.' }))),
-      side),
-    // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07). 웹에서는 "이 초안으로 점검"도 여기 둬요 (2026-12-11. 자리만, 꾸미기는 리릭님 몫)
-    withCheckButton(Draft.memoBar(), !!box),
+    campLine(),
+    h('div', { class: 'd-pad' }, h('div', { class: 'd-wrap d-stack' },
+      h('h1', { class: 'offscreen', id: 'draft-page-title', tabindex: '-1', text: '초안' }),
+      backTop,
+      reader ? readerBar(reader, wordsLink()) : wordsLink(),
+      h('div', { class: 'd-cols d-cols-draft' }, h('div', { class: 'draft-main' }, box || h('p', { class: 'hint', text: '만든 초안이 없어요.' })), side))),
+    // 아래 막대 (2026-12-16 시안): 가이드 고치기 · 본문 복사 · 이 초안으로 점검 (2026-12-11. 확장에는 내 글 칸이 없어서 웹만). 복사한 뒤의 안내는 막대 위쪽 줄이에요
+    h('div', { class: 'bar d-foot', id: 'draft-bar' }, said, h('div', { class: 'd-in' },
+      back,
+      h('div', { class: 'd-acts' }, copy,
+        made && !SOURCE ? button('이 초안으로 점검', 'd-btn d-pri d-main-act', checkThisDraft, { id: 'draft-to-check' }) : null))),
   ];
 }
 
@@ -743,11 +772,8 @@ function banTop() {
   const d = S.fromDraft && S.fromDraft === S.campaign && typeof Draft === 'object' ? Draft.current() : null;
   return d && Draft.banMarked(d, S.doc) ? Draft.aiMark(d, S.doc, 'check-ban-mark') : null;
 }
-function withCheckButton(bar, made) {
-  if (bar && made && !SOURCE && Draft.current()) bar.append(button('이 초안으로 점검', 'quiet', checkThisDraft, { id: 'draft-to-check' }));
-  return bar;
-}
-
+// 웹: 점검하다가 가이드 넣기로 돌아왔으면 그 화면의 로딩도 끝내요
+const redrawGuide = () => { if (WEBUI && S.view === 'input' && S.pane === 'guide') render(); };
 // 가이드의 나머지 조건(AI가 읽는 것)을 받아 조건 목록을 바꾸고 다시 점검해요. 코드 결과는 그동안 그대로 보여요.
 async function readRest(clock = null) {
   const guide = S.readGuide;
@@ -761,7 +787,7 @@ async function readRest(clock = null) {
     if (S.readGuide !== guide) return;                  // 그새 다른 가이드로 점검했으면 버려요
     S.aiState = 'failed';
     S.aiMsg = why.message;
-    if (S.view === 'result') render();
+    if (S.view === 'result') render(); else redrawGuide();
     runPhotos();                                        // 가이드의 나머지를 못 읽어도 사진 확인은 해요 (확장에서 AI 확인을 켰을 때만)
     if (clock) Api.timing({ first_ms: clock.first, full_ms: null, ai: 'failed' });
     return;
@@ -1018,8 +1044,8 @@ async function report() {
     } } });
   if (sent && $('report-said')) $('report-said').textContent = saved ? '받았어요. 고마워요.' : '체험용 예시라서 보내지 않았어요.';
 }
-const reportButton = () => h('div', { class: 'report-row', id: 'report-row' }, button('결과가 이상해요', 'link', report, { id: 'report-open' }),
-  h('span', { class: 'hint', id: 'report-said', role: 'status' }));
+const reportButton = () => h('div', { class: 'd-report', id: 'report-row' }, h('span', { class: 'd-meta', text: '판정이 틀린 것 같나요?' }),
+  button('결과가 이상해요', 'd-btn d-sec d-sm', report, { id: 'report-open' }), h('span', { class: 'd-meta', id: 'report-said', role: 'status' }));
 
 const PHOTO_UNSEEN = '사진에 찍혔는지 확인할 수 없어요';      // 점검기(packages/checker/engine.py)의 같은 이름 문장 앞부분
 function card(kind, r, opts = {}) {
@@ -1142,7 +1168,7 @@ function aiReader(held = false) {
   if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
-    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held, titleNow: () => { const d = Draft.current(); return d ? Draft.titleText(d) : ''; },
+    names: () => Api.readerNames(), open: held, postTitle: () => S.extra.title.trim(), titleNow: () => { const d = Draft.current(); return d ? Draft.titleText(d) : ''; },
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     // 조언(길이·반복)은 초안 화면에서만 보여 줘요
     checkTitle: title => draftTools().checkTitle(title).then(left => left && left.filter(x => x.group !== 'advice')) };
@@ -1229,14 +1255,11 @@ function shownTips() {
 }
 const openTips = () => (S.tipsOpen ? shownTips() : []);      // 펼쳐 둔 동안만 원고에 표시해요
 
-// 추천(제목·미리보기 첫 두 줄·대표 사진)을 내 글의 자리와 잇는 글자표: 지금 가이드로 받은 추천이 있을 때만 (2026-12-06)
-const recsNow = () => (Api.readerOn() && S.reader && S.reader.guide === readerGuide() && S.res ? recPlaces(S.res.request, S.reader.result) : null);
-
 // 원고 종이만 다시 그려요 (항목을 골랐을 때, 팁을 펼치거나 접었을 때)
 function redrawSheet() {
   const picked = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const sheet = $('manuscript');
-  if (sheet) sheet.replaceWith(proofSheet(S.res.request, fixNotes(), picked && picked[1], openTips(), recsNow()));
+  if (sheet) sheet.replaceWith(proofSheet(S.res.request, fixNotes(), picked && picked[1], openTips()));
 }
 
 function pick(key) {
@@ -1247,12 +1270,12 @@ function pick(key) {
 }
 
 // 좁은 화면의 아래 띠 (2026-12-06): 글과 목록이 위아래라서, 고른 항목 한 줄과 앞·뒤, 목록으로 돌아가기를 화면 아래에 붙여 둬요.
-// 넓은 화면에서는 보이지 않아요 (style.css). 앞·뒤는 번호가 있는 고칠 것만 차례로 돌아요
+// 넓은 화면에서는 보이지 않아요 (style.css). 앞·뒤는 글에 자리가 있는 고칠 것만 차례로 돌아요
 function pickBar() {
   const cur = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const bar = h('div', { class: 'pick-bar', id: 'pick-bar', role: 'group', 'aria-label': '고른 항목', hidden: !cur || !cur[1].draft_spans.length });
   if (bar.hidden) return bar;
-  const notes = fixNotes().filter(x => x.n), at = notes.findIndex(x => keyOf(x.kind, x.r) === S.selected);
+  const notes = fixNotes().filter(x => x.r.draft_spans.length), at = notes.findIndex(x => keyOf(x.kind, x.r) === S.selected);
   const step = (d, label, name) => (at < 0 ? null : button(label, 'quiet', () => pick(keyOf(notes[at + d].kind, notes[at + d].r)),
     { 'aria-label': name, 'data-step': String(d), disabled: !notes[at + d] }));
   bar.append(...tidy(step(-1, '‹', '앞 고칠 것'),
@@ -1262,18 +1285,21 @@ function pickBar() {
   return bar;
 }
 
-// 고칠 곳 메모: 원고 전체에 대한 것(위치 없음)을 먼저, 그다음 원고에 나오는 차례대로 번호를 매겨요
+// 고칠 것: 글 전체에 대한 것(위치 없음)을 먼저, 그다음 글에 나오는 차례예요. 같은 종류는 처음 나온 자리에 모아요 (grouped의 카드 차례와 같아요).
+// 번호(n)는 오른쪽에 보이는 차례 그대로 모두에 붙이고, 글에 자리가 있으면 글에도 같은 번호를 붙여요 (2026-12-16)
+const condType = e => (e.kind === 'condition' ? (S.doc.conditions.find(c => c.id === e.r.condition_id) || {}).type : null);
+// 남은 예시 문장은 자리가 많아서 번호 없이 맨 뒤에 둬요. 글에는 옅은 표시만 해요 (2026-12-16 결정)
 function fixNotes() {
   const firstAt = r => {
     const s = r.draft_spans[0];
     return s ? (s.field === 'title' ? -1 : s.start) : -2;
   };
-  let n = 0;
-  return allItems().inside.filter(([, r]) => r.status === 'missing')
-    .sort((a, b) => firstAt(a[1]) - firstAt(b[1]))
-    .map(([kind, r]) => ({ kind, r, n: r.draft_spans.length ? ++n : null }));
+  const list = allItems().inside.filter(([, r]) => r.status === 'missing').sort((a, b) => firstAt(a[1]) - firstAt(b[1])).map(([kind, r]) => ({ kind, r }));
+  const types = list.map((e, i) => condType(e) || `#${i}`), at = new Map(list.map((e, i) => [e, types.indexOf(types[i])]));
+  return list.sort((a, b) => isExamples(a.r) - isExamples(b.r) || at.get(a) - at.get(b)).map((e, i) => ({ ...e, n: isExamples(e.r) ? null : i + 1 }));
 }
 
+let needsOpen = false;      // 편 채로 다시 그려도 그대로이고, 새로 점검하면 다시 접혀요
 // "점검에 필요한 것": 결과를 더 정확히 하려고 꼭 필요할 때만 묻는 칸
 function needs() {
   const { request, result } = S.res;
@@ -1334,12 +1360,13 @@ function needs() {
     }
     check();
   };
-  return h('section', { class: 'needs', id: 'needs', 'aria-labelledby': 'needs-title' },
-    h('h2', { id: 'needs-title', text: '정확히 보려면 알려 주세요' }),
+  const box = h('details', { class: 'needs', id: 'needs', open: needsOpen }, h('summary', { text: '숫자 직접 넣기' }),
     h('div', { class: 'needs-fields' }, out.map(([id, name, input, help]) => h('div', { class: 'need' },
       h('label', { for: id, text: name }), input, h('p', { class: 'hint', text: help })))),
     err,
-    button('다시 점검', 'quiet', apply, { id: 'recheck' }));
+    button('다시 점검', 'd-btn d-sec d-sm', apply, { id: 'recheck' }));
+  box.addEventListener('toggle', () => { if (box.isConnected) needsOpen = box.open; });
+  return box;
 }
 
 function conditionsList() {
@@ -1359,10 +1386,9 @@ function conditionsList() {
 const GROUP_NAME = { photo_count: '사진 내용', judgment: '글 내용', keyword_count: '본문 키워드', title_keyword: '제목 키워드',
   hashtag: '태그', required_phrase: '꼭 넣을 문구', banned_terms: '쓰면 안 되는 말', exact_phrase: '이름 표기', link: '링크' };
 function grouped(entries, section) {           // entries: [{ kind, r, n }]
-  const typeOf = e => (e.kind === 'condition' ? (S.doc.conditions.find(c => c.id === e.r.condition_id) || {}).type : null);
   const lists = [], byType = new Map();
   for (const e of entries) {
-    const t = typeOf(e);
+    const t = condType(e);
     if (t && byType.has(t)) { byType.get(t).push(e); continue; }
     const list = [e];
     if (t) byType.set(t, list);
@@ -1376,13 +1402,20 @@ function grouped(entries, section) {           // entries: [{ kind, r, n }]
       h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { cls: 'sub-card', plain: true }))));
   });
   return lists.map(list => {
-    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n, whole: true });
-    const type = typeOf(list[0]);
+    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n });
+    const type = condType(list[0]);
     const name = GROUP_NAME[type] || TYPE[type] || '항목';
     return h('li', { class: 'note-card group missing', 'data-group': type },
       h('div', { class: 'card-main' }, h('div', { class: 'card-text' }, h('strong', { class: 'say', text: `${name} ${list.length}개를 고쳐 주세요` }))),
       h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card' }))));
   });
+}
+
+function startNew() {
+  Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
+    error: null, readGuide: null, campaign: null, draftStale: false, aiState: 'idle', aiMsg: '', edits: {},
+    extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false, photo: { state: 'idle' }, photoDone: null });
+  show('input', 'page-title');
 }
 
 function viewResult() {
@@ -1414,51 +1447,58 @@ function viewResult() {
     const why = await readPost();                    // 누른 지금 편집 중인 글을 다시 읽어요
     return why ? fail(why, 'draft') : start();
   };
-  const sums = [`고칠 것 ${notes.length}개`, photoHolds.length ? `사진에서 확인할 것 ${photoHolds.length}개` : null, `직접 확인할 것 ${lookCount}개`,
-    adviceCount ? `조언 ${adviceCount}개` : null, `잘 지킨 것 ${kept.length}개`].filter(Boolean);
+  // 통과 (2026-12-16 결정): 확인할 것까지 넣은 가이드 조건 전체 가운데 지킨 조건. 우리 기본 점검은 세지 않고 "통과" 묶음에만 보여요
+  const passed = kept.filter(e => e.kind === 'condition').length, total = S.doc.conditions.length, checks = photoHolds.length + lookCount;
+  const count = (n, name, cls) => h('div', {}, h('b', { class: cls, text: String(n) }), h('span', { text: name }));
   // 요약 숫자가 칩이에요 (2026-12-07 카티 결정): 누르면 그 묶음만 보여요. 처음에는 고칠 것이에요. 글 아래에 있던 것은 "가이드"에 있어요
   // 사진에서 확인할 것과 조언은 0이면 칩이 없어요 (2026-12-08. 확장 패널이 좁아요)
   const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
-    photoHolds.length ? { id: 'photo-check', label: `사진에서 확인할 것 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
+    photoHolds.length ? { id: 'photo-check', label: `사진에서 확인 ${photoHolds.length}` } : null, { id: 'look', label: `직접 볼 것 ${lookCount}` },
     adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null,
-    { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
-  const tabs = groupChips('result', '결과 묶음', chips);
+    { id: 'kept', label: `통과 ${passed}` }, { id: 'guide', label: '가이드' }].filter(Boolean);
+  const tabs = groupChips('result', '결과 묶음', chips.filter(c => !stays('result', c.id)));
 
-  return [
-    campLine(
-      // 요약 한 줄은 화면에는 칩으로 보이고, 이 제목은 화면 읽기 프로그램과 초점 자리로 남겨요
-      h('h1', { id: 'summary', class: 'offscreen', tabindex: '-1' }, sums.map((t, i) => [i ? h('span', { class: 'sep', text: ' · ' }) : null, h('span', { class: 'sum', text: t })])),
-      pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted })),
-    got && readerBar(got),
+  const due = S.readGuide ? dueNow() : null, drafted = typeof Draft === 'object' && !!Draft.current();
+  const [backTop, back] = drafted ? backs('초안으로 돌아가기', 'back-draft', () => show('draft', 'draft-page-title'))
+    : backs('가이드로 돌아가기', 'back-input', () => { S.error = null; show('input', 'guide'); });
+  const banners = [
+    pasted && h('p', { class: 'd-meta', id: 'paste-line', text: pasted }),
     banTop(),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
       '체험용 예시예요.' }),
-    S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',
-      text: '가이드를 마저 읽고 있어요.' }),
+    S.aiState === 'reading' && loadNode('rest', { id: 'ai-status', title: '가이드를 마저 읽고 있어요.', small: true, tag: 'p', steps: VAULT.READ_STEPS }),
     S.aiState === 'failed' && h('div', { class: 'banner', id: 'ai-failed', role: 'alert' },
       h('p', { text: `가이드를 끝까지 읽지 못했어요. ${S.aiMsg}` }),
       button('다시 시도', 'quiet', () => readRest(), { id: 'retry-ai' })),
     S.aiState === 'done' && S.aiMsg && h('p', { class: 'banner', id: 'ai-msg', role: 'status', text: S.aiMsg }),
     // 결과 전체에 대한 서버의 안내 (점검 결과의 notices. 예: 줄바꿈과 사진 정보가 빠진 붙여넣기). 안내가 없으면 아무것도 안 보여요
     (shownResult().notices || []).map(n => h('p', { class: 'banner notice', 'data-notice': n.kind, role: 'status', text: n.note })),
-    S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
-      text: '세부 항목을 확인하고 있어요.' }),
+    S.judging && loadNode('judge', { id: 'judge-status', title: '세부 항목을 확인하고 있어요.', small: true, tag: 'p', steps: ['내 글 읽기', '가이드 항목과 맞춰 보기', '확인할 것 정리하기'] }),
     S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: S.judgeMsg }),
-    S.photo.state === 'running' && h('p', { class: 'banner reading', id: 'photo-status', role: 'status', text: '사진을 확인하고 있어요. 화면이 잠깐 움직여요.' }),
+    S.photo.state === 'running' && loadNode('photo', { id: 'photo-status', title: '사진을 확인하고 있어요. 화면이 잠깐 움직여요.', small: true, tag: 'p', steps: ['사진 자리 찍기', '사진 속 글자와 장면 보기', '확인할 것 정리하기'] }),
     S.photo.state === 'need-icon' && h('p', { class: 'banner', id: 'photo-hint', role: 'status', text: PHOTO_HINT }),
     S.photo.state === 'failed' && h('p', { class: 'banner', id: 'photo-msg', role: 'status', text: '사진을 확인하지 못했어요.' }),
     S.photo.state === 'done' && (S.photo.skipped || []).length ? h('p', { class: 'banner', id: 'photo-skipped', role: 'status',
       text: `${S.photo.skipped.join('·')}번째 그림은 확인하지 못했어요.` }) : null,
     // 사진이 많으면 앞의 40장만 봐요 (extension/capture.js의 LIMITS.pictures). 빠진 사진이 있다고 알려요
     S.photo.state === 'done' && S.photo.cut ? h('p', { class: 'banner', id: 'photo-cut', role: 'status', text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` }) : null,
-    h('div', { class: 'proof' },
-      proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
-      // 오른쪽 칸 (2026-12-07 카티 결정): 칩 → 정확히 보려면 알려 주세요 → 고른 묶음 하나. PC에서는 긴 글을 내려도 따라와요(sticky).
-      // 좁은 화면과 확장에서는 "알려 주세요"가 고른 묶음 아래예요: 칩 바로 밑에 고칠 것이 보이게요
-      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 조언(우리 숫자로 본 알림, 검색 조언, 팁) / 잘 지킨 것 / 가이드(글 아래에 있던 것)
-      h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
-        tabs,
-        matchMedia(STACKED).matches ? null : needs(),
+  ];
+  return [
+    campLine(),
+    h('div', { class: 'd-pad' }, h('div', { class: 'd-wrap d-stack' },
+      backTop,
+      tidy(banners).length ? h('div', { class: 'd-banners' }, banners) : null,
+      h('section', { class: 'd-card d-sumc', id: 'sum-card' },
+        h('div', {}, h('h1', { class: 'd-ttl', id: 'summary', tabindex: '-1', text: !notes.length ? '고칠 것이 없어요.' : `${notes.length}곳${notes.length > 3 ? '을' : '만'} 고치면 돼요` }),
+          h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개를 통과했어요.${checks ? ' 사진과 직접 볼 것은 한 번 확인해 주세요.' : ''}` })),
+        h('div', { class: 'd-cnt', id: 'summary-counts' }, count(notes.length, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '통과', 'd-c-ok'))),
+      got && readerBar(got),
+    h('div', { class: 'd-cols d-cols-check proof' },
+      proofSheet(request, notes, picked && picked[1], openTips()),
+      // 오른쪽 칸: 칩 → 고른 묶음 하나 → 숫자 직접 넣기. PC에서는 긴 글을 내려도 따라와요(sticky)
+      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 조언(우리 숫자로 본 알림, 검색 조언, 팁) / 통과 / 가이드(시안에 없는 것)
+      h('aside', { class: 'd-card side', id: 'side', 'aria-label': '확인 결과' },
+        SOURCE ? null : tabs,
         groupPanel('result', 'fix', h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
@@ -1469,12 +1509,13 @@ function viewResult() {
         groupPanel('result', 'look', h('section', { class: 'side-group look-fold', id: 'look-fold', 'aria-labelledby': 'look-title' },
           h('h2', { id: 'look-title', text: `직접 확인할 것 ${lookCount}개` }),
           h('ol', { class: 'notes', id: 'look' }, grouped(look, 'look'), asks ? h('li', { class: 'note-card look hold', id: 'reader-check' }, h('div', { class: 'card-main' }, h('span', { class: 'card-text' },
-            h('span', { class: 'label', text: asks.label }), h('strong', { class: 'say', text: asks.note })))) : null, bait))),
+            sayNodes(asks.note, asks.label, true)))) : null, bait))),
+        SOURCE ? tabs : null,
         adviceCount ? groupPanel('result', 'advice', h('section', { class: 'side-group', id: 'advice-list', 'aria-labelledby': 'advice-list-title' },
           h('h2', { id: 'advice-list-title', text: `조언 ${adviceCount}개` }),
           h('ol', { class: 'notes', id: 'advice' }, grouped(advised, 'look'), loose.map(([t, i]) => adviceItem(t, i, openTip, applySuggest))))) : null,
         groupPanel('result', 'kept', h('section', { class: 'side-group', id: 'kept-list', 'aria-labelledby': 'kept-title' },
-          h('h2', { id: 'kept-title', text: `잘 지킨 것 ${kept.length}개` }),
+          h('h2', { id: 'kept-title', text: '통과' }),
           kept.length ? h('ol', { class: 'rows', id: 'kept' }, keptRows(kept, e => card(e.kind, e.r, { cls: 'row' }))) : null)),
         groupPanel('result', 'guide',
           outside.length ? h('details', { class: 'fold', id: 'outside-list' },
@@ -1485,27 +1526,23 @@ function viewResult() {
           h('details', { class: 'fold', id: 'disclosure' },
             h('summary', { text: '협찬 문구 예시' }),
             h('p', { class: 'example-text', id: 'disclosure-example', text: phrase }),
-            copyBtn)),
-        matchMedia(STACKED).matches ? needs() : null,
-        reportButton())),
+            copyBtn),
+          due && WEBUI ? h('p', { class: 'd-meta', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)) : null),
+        needs(),
+        reportButton(),
+        // 시안에 자리가 없던 일 (2026-12-16): 이 가이드로 초안 만들기(확인 창을 지나면 초안 화면으로 가요), 검색어 바꾸기, 새로 점검
+        h('div', { class: 'd-more-acts' }, button('초안 만들기', 'd-btn d-sec d-sm', makeDraft, { id: 'draft-go-result' }), wordsLink('d-btn d-sec d-sm'),
+          button('새로 점검', 'd-btn d-sec d-sm', startNew, { id: 'reset' })))))),
     pickBar(),
-    // 아래 막대 (2026-12-07): 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
-    h('div', { class: 'bar result-bar', id: 'result-bar' },
-      // 좁은 화면에서는 "다시 점검"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
-      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 점검'),
-      // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
-      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'), wordsLink(),
-      button('새로 점검', 'quiet', () => {
-        Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
-          error: null, readGuide: null, campaign: null, draftStale: false,
-          aiState: 'idle', aiMsg: '', edits: {},
-          extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
-          photo: { state: 'idle' }, photoDone: null });
-        show('input', 'page-title');
-      }, { id: 'reset' })),
+    // 아래 막대: 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
+    h('div', { class: 'bar d-foot result-bar', id: 'result-bar' }, h('div', { class: 'd-in' },
+      back,
+      h('div', { class: 'd-acts' }, WEBUI ? button('내 캠페인으로', 'd-btn d-sec', showDashboard, { id: 'to-list' }) : null,
+        button('고치고 다시 점검', 'd-btn d-pri d-main-act', again, { id: 'edit' })))),
   ];
 }
 
+document.body.append(...tidy(getExtension()));              // 크롬 확장 설치 창. 화면을 다시 그려도 그대로 있게 본문 밖에 둬요
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
 const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요

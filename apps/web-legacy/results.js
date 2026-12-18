@@ -24,13 +24,48 @@ const h = (tag, attrs = {}, ...kids) => {
 };
 const button = (label, cls, onclick, attrs = {}) => h('button', { type: 'button', class: cls, text: label, onclick, ...attrs });
 
+// 기다리는 동안의 로딩 (2026-12-16 시안 2): 도는 표시, 진행 막대, 단계. AI를 부르는 곳이 모두 같이 써요.
+// 단계는 시간에 따라 하나씩 나아가고 마지막(또는 to가 정한) 단계에서 기다려요. 끝은 여기서 정하지 않아요: 서버 답이 왔을 때 부른 쪽이 화면을 바꿔요.
+// 노드는 한 번 만들고 class와 폭만 바꿔요 (화면을 다시 그려도 이어져요). 움직임 줄이기 설정이면 design.css가 움직임을 꺼요
+const LOAD_FILL = { 3: [18, 52, 84], 4: [12, 38, 64, 88] };
+const LOAD_WAIT = '창을 닫지 말고 잠시만 기다려 주세요.';
+function loading({ id, title, note = LOAD_WAIT, steps, every = 5000, small = false, tag = 'h2' }) {
+  const fill = h('i'), rows = steps.map(name => h('li', {}, h('span', { class: 'd-m', 'aria-hidden': 'true' }), name));
+  const bar = h('div', { class: 'd-load-bar', role: 'progressbar', 'aria-labelledby': id, 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill);
+  const node = h('div', { class: `d-load${small ? ' d-load-s' : ''}` },
+    h('div', { class: 'd-load-top' }, h('span', { class: 'd-spin', 'aria-hidden': 'true' }),
+      h('div', { role: 'status' }, h(tag, { class: 'd-load-t', id, tabindex: '-1', text: title }), small ? null : h('p', { class: 'd-meta', text: note }))),
+    bar, h('ol', { class: 'd-lsteps' }, rows));
+  let at = 0, last = steps.length - 1, timer = 0;
+  const draw = () => {
+    const pct = LOAD_FILL[steps.length][at];
+    fill.style.width = `${pct}%`;
+    bar.setAttribute('aria-valuenow', String(pct));
+    bar.setAttribute('aria-valuetext', steps[at]);
+    rows.forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+  };
+  const tick = () => { clearTimeout(timer); if (at < last) timer = setTimeout(() => { at += 1; draw(); tick(); }, every); };
+  draw();
+  tick();
+  return { node, stop: () => clearTimeout(timer),
+    // 여기부터(from) 여기까지(to)만 시간으로 나아가요: 앞의 요청이 끝났을 때 불러요
+    to(from, until) { at = Math.max(at, from); last = until; draw(); tick(); } };
+}
+// 화면을 그릴 때 쓰는 로딩: 같은 이름이면 다시 그려도 쓰던 것을 이어서 써요. 화면에서 빠진 것은 sweepLoads가 멈추고 버려요 (app.js의 render)
+const LOADS = {};
+const loadNode = (name, make) => (LOADS[name] = LOADS[name] || loading(make)).node;
+function sweepLoads() {
+  for (const [name, load] of Object.entries(LOADS)) if (!load.node.isConnected) { load.stop(); delete LOADS[name]; }
+}
+
 // 가운데 뜨는 확인 창 하나 (2026-12-05). 할 일 고르기, 세부 항목 점검 동의, 제품 이름, AI 금지 경고, 금지 아닌 캠페인 확인이 같이 써요.
 // 브라우저의 <dialog>와 showModal()이라 배경이 어두워지고, Tab은 창 안에서만 돌고, Esc는 취소예요. Enter는 확인이에요.
 // 화면을 다시 그려도(#main을 바꿔도) 살아 있게 body에 붙여요. 한 번에 하나만 떠요. 닫히면 연 단추로 초점을 돌려줘요 (id로 다시 찾아요).
 // 글은 모두 h()의 text(textContent)로만 넣어요. 가이드 문장도 마찬가지예요.
 // ok: { label, id, on() 누를 수 있는지, onOk() false를 돌려주면 창을 그대로 둬요 }, choices: [{ id, label, off, why }],
 // cancel: 단추 이름 (null이면 취소 단추도 Esc도 없어요). 돌려주는 값: 확인이면 true, 고른 것이면 그 id, 취소면 false
-function modal({ id, title, lines = [], body = [], ok = null, choices = [], cancel = '취소', cancelId = null, opener = null }) {
+// foot: false면 아래 단추 줄을 두지 않아요 (body가 제 단추를 가질 때. draft.js의 질문 창). onOpen(닫기)로 닫는 함수를 받아요
+function modal({ id, title, lines = [], body = [], ok = null, choices = [], cancel = '취소', cancelId = null, opener = null, foot = true, onOpen = null }) {
   const open = document.querySelector('dialog.modal');
   if (open) open.dispatchEvent(new Event('close'));         // 앞의 창은 취소로 닫아요
   const back = opener || (document.activeElement && document.activeElement.id) || '';
@@ -55,14 +90,15 @@ function modal({ id, title, lines = [], body = [], ok = null, choices = [], canc
       finish(true);
     }, { id: ok.id }) : null;
     const dlg = h('dialog', { class: 'modal', id, 'aria-labelledby': `${id}-title` },
-      h('h2', { id: `${id}-title`, text: title }),
-      lines.filter(Boolean).map(text => h('p', { class: 'hint', text })),
+      h('div', { class: 'd-dlg-top' }, h('div', {}, h('h2', { class: 'd-ttl', id: `${id}-title`, text: title }),
+        lines.filter(Boolean).map(text => h('p', { class: 'd-lead', text }))),
+      cancel ? button('', 'd-dlg-x', () => finish(false), { 'aria-label': '닫기' }) : null),
       body,
       choices.length ? h('div', { class: 'modal-choices' }, choices.map(c => h('div', { class: 'modal-choice-row' },
         button(c.label, 'quiet modal-choice', () => finish(c.id), { id: c.id, disabled: !!c.off, 'aria-describedby': c.why ? `${c.id}-why` : null }),
         c.why ? h('p', { class: 'hint', id: `${c.id}-why`, text: c.why }) : null))) : null,
-      okBtn || cancel ? h('div', { class: 'modal-row' }, okBtn,
-        cancel ? button(cancel, 'quiet', () => finish(false), { id: cancelId || `${id}-cancel` }) : null) : null);
+      foot && (okBtn || cancel) ? h('div', { class: 'modal-row' },
+        cancel ? button(cancel, 'quiet', () => finish(false), { id: cancelId || `${id}-cancel` }) : null, okBtn) : null);
     dlg.addEventListener('input', sync);
     dlg.addEventListener('change', sync);
     dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });
@@ -74,6 +110,7 @@ function modal({ id, title, lines = [], body = [], ok = null, choices = [], canc
     dlg.addEventListener('close', end);
     document.body.append(dlg);
     sync();
+    if (onOpen) onOpen(finish);
     dlg.showModal();
     const first = [dlg.querySelector('input:not([type="checkbox"]):not(:disabled)'), dlg.querySelector('.modal-choice:not(:disabled)'),
       okBtn && !okBtn.disabled ? okBtn : null, dlg.querySelector('input:not(:disabled)'), dlg.querySelector('.modal-row .quiet')].find(Boolean);
@@ -82,7 +119,7 @@ function modal({ id, title, lines = [], body = [], ok = null, choices = [], canc
 }
 
 // 화면 글자: 개발 용어(missing, hold) 대신 쉬운 말
-const STATUS = { missing: '고칠 것', hold: '직접 확인할 것', kept: '잘 지킨 것' };
+const STATUS = { missing: '고칠 것', hold: '직접 확인할 것', kept: '통과' };
 const MARK_LINES = new Set(Object.values(MARK));
 const keyOf = (kind, r) => `${kind}:${kind === 'condition' ? r.condition_id : r.rule_id}`;
 // 이름표들은 한 줄에 나란히 (없으면 줄도 없어요)
@@ -106,21 +143,8 @@ function sameNote(entries) {
 }
 
 // 번호표 (2026-12-06 카티 결정): 글과 카드 양쪽에 같은 번호를 붙이고, 누르면 서로의 자리로 가서 한 번 반짝여요.
-// 고칠 것은 빨간 동그라미 숫자, 추천(제목·미리보기 첫 두 줄·대표 사진)은 먹색 네모 글자 가·나·다예요. 색을 못 봐도 모양과 글자로 나뉘어요.
 // 이 화면 안의 글에서만 움직여요. 확장에서도 패널 안의 글만이고, 네이버 글쓰기 화면은 움직이지도 고치지도 않아요
-const REC = { title: '가', first_lines: '나', cover_photo: '다' };
-const REC_NAME = { title: '제목', first_lines: '미리보기 첫 두 줄', cover_photo: '대표 사진' };
 const numBadge = n => h('button', { type: 'button', class: 'n', 'data-n': String(n), 'aria-label': `고칠 것 ${n}번 카드 보기`, text: String(n) });
-const recBadge = (key, to) => h('button', { type: 'button', class: 'n rec', 'data-rec': key,
-  'aria-label': to === 'card' ? `추천 ${REC[key]} · ${REC_NAME[key]} 보기` : `추천 ${REC[key]} · 글에서 ${REC_NAME[key]} 자리 보기`, text: REC[key] });
-// 추천을 이을 수 있는 자리: 추천에 그 칸이 있고, 내 글에도 그 자리가 있을 때만 (대표 사진은 첫 사진 자리)
-function recPlaces(request, r) {
-  const c = (r && r.click) || {};
-  const has = k => { const s = c[k]; return !!s && !!(s.locked || (k === 'first_lines' ? (s.lines || []).length : s.text)); };
-  const lines = String(request.draft_text || '').split('\n').map(l => l.trim());
-  return new Set([has('title') ? 'title' : null, has('first_lines') && lines.some(Boolean) ? 'first_lines' : null,
-    has('cover_photo') && lines.includes(MARK.photo) ? 'cover_photo' : null].filter(Boolean));
-}
 const calmNow = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 그 자리로 가서 한 번 반짝이고 초점을 옮겨요 (움직임을 줄인 설정이면 테두리만. style.css의 .flash)
 function flashAt(el, focus = el) {
@@ -133,19 +157,28 @@ function flashAt(el, focus = el) {
 // 묶음 칩 (2026-12-07 카티 결정): 요약 숫자가 칩이고, 칩을 누르면 그 묶음만 보여요. 묶음은 모두 화면에 있고 고르지 않은 것은 hidden이에요.
 // GROUP: 화면마다 지금 고른 묶음 (늦게 온 응답으로 다시 그려도 그대로예요). chips: [{ id, label, cls }]. 없는 묶음을 골라 뒀으면 첫 칩으로 돌아가요
 const GROUP = { result: 'fix', draft: '' };
-const groupNow = (view, chips) => (chips.some(c => c.id === GROUP[view]) ? GROUP[view] : (GROUP[view] = chips[0] ? chips[0].id : ''));
+const groupNow = (view, chips) => (chips.some(c => c.id === GROUP[view]) ? GROUP[view] : (GROUP[view] = chips[0] && !stays(view, 'fix') ? chips[0].id : ''));
+// 탭에서 화살표를 누르면 옆 탭으로 초점이 가요 (고르는 것은 Enter나 Space)
+function tabKeys(e) {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], tabs = [...e.currentTarget.children], at = tabs.indexOf(e.target);
+  if (!step || at < 0) return;
+  e.preventDefault();
+  tabs[(at + step + tabs.length) % tabs.length].focus();
+}
 function groupChips(view, label, chips) {
   const now = groupNow(view, chips);
-  return h('div', { class: 'group-chips', id: `${view}-groups`, role: 'group', 'aria-label': label }, chips.map(c =>
-    h('button', { type: 'button', class: `group-chip${c.cls ? ` ${c.cls}` : ''}`, 'data-group': c.id, 'aria-pressed': String(c.id === now),
+  return h('div', { class: 'group-chips', id: `${view}-groups`, role: 'tablist', 'aria-label': label, onkeydown: tabKeys }, chips.map(c =>
+    h('button', { type: 'button', role: 'tab', id: `tab-${c.id}`, class: `d-tab group-chip${c.cls ? ` ${c.cls}` : ''}`, 'data-group': c.id, 'aria-selected': String(c.id === now),
       'aria-controls': `group-${c.id}`, onclick: () => showGroup(view, c.id) }, c.label)));
 }
-const groupPanel = (view, name, ...kids) => h('div', { class: 'group-panel', id: `group-${name}`, 'data-panel': name, hidden: GROUP[view] !== name }, kids);
+// 확장 패널의 점검 결과는 고칠 것·사진에서 확인할 것·직접 확인할 것을 이어서 늘 보여요 (2026-12-16 시안 08)
+const stays = (view, name) => view === 'result' && typeof SOURCE !== 'undefined' && !!SOURCE && ['fix', 'photo-check', 'look'].includes(name);
+const groupPanel = (view, name, ...kids) => h('div', { class: 'group-panel', id: `group-${name}`, ...(stays(view, name) ? {} : { role: 'tabpanel', 'aria-labelledby': `tab-${name}` }), 'data-panel': name, hidden: GROUP[view] !== name && !stays(view, name) }, kids);
 // 화면을 다시 그리지 않고 hidden과 칩의 눌림만 바꿔요 (펼쳐 둔 카드가 그대로 있어요)
 function showGroup(view, name) {
   GROUP[view] = name;
-  for (const p of document.querySelectorAll('#side [data-panel]')) p.hidden = p.dataset.panel !== name;
-  for (const b of document.querySelectorAll(`#${view}-groups .group-chip`)) b.setAttribute('aria-pressed', String(b.dataset.group === name));
+  for (const p of document.querySelectorAll('#side [data-panel]')) p.hidden = p.dataset.panel !== name && !stays(view, p.dataset.panel);
+  for (const b of document.querySelectorAll(`#${view}-groups .group-chip`)) b.setAttribute('aria-selected', String(b.dataset.group === name));
   // 고른 묶음의 머리가 화면 밖이나 아래 막대 밑이면 보이는 자리로 가요 (이미 보이면 움직이지 않아요)
   // 머리: 묶음의 첫 칸. 첫 칸이 긴 목록(section)이면 그 제목만 봐요 (목록 전체를 맞추면 칩이 화면 밖으로 밀려요)
   const panel = document.querySelector(`#side [data-panel="${name}"]`), first = panel && panel.firstElementChild;
@@ -155,10 +188,8 @@ function showGroup(view, name) {
   const box = head && head.getBoundingClientRect();
   if (head) head.scrollIntoView({ block: box.top > innerHeight || box.bottom < 0 ? 'start' : 'nearest' });
 }
-// 가려진 묶음 안의 자리로 가기 전에 그 묶음을 먼저 보여 주고, 접힌 칸을 펴요 (글의 번호표·글자표, 아래 띠의 "목록", 초안의 번호표가 같이 써요)
+// 가려진 묶음 안의 자리로 가기 전에 그 묶음을 먼저 보여 주고, 접힌 칸을 펴요 (글의 번호표, 아래 띠의 "목록", 초안의 번호표가 같이 써요)
 function reveal(el) {
-  const part = el.closest('.reader-panel');
-  if (part && part.hidden) openReader(part.dataset.part);
   const panel = el.closest('[data-panel]'), chips = panel && panel.hidden && document.querySelector('#main .group-chips');
   if (chips) showGroup(chips.id.replace(/-groups$/, ''), panel.dataset.panel);
   for (let d = el.parentElement.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
@@ -174,18 +205,11 @@ function showCard(li) {
   const head = li.querySelector('button');
   if (head) head.focus({ preventScroll: true });
 }
-// 글의 번호표·글자표를 눌렀을 때 (proofSheet의 onclick)
+// 글의 번호표를 눌렀을 때 (proofSheet의 onclick)
 function badgeClick(e) {
   const b = e.target.closest('button.n');
-  if (!b) return;
-  if (!b.dataset.rec) return showCard(document.querySelector(`#side [data-n="${b.dataset.n}"]`));
-  const li = document.querySelector(`#reader-card [data-slot="${b.dataset.rec}"]`);
-  if (!li) return;
-  reveal(li.firstElementChild || li);
-  flashAt(li, li.querySelector('button.n') || li);
+  if (b) showCard(document.querySelector(`#side [data-n="${b.dataset.n}"]`));
 }
-// 추천 칸의 글자표를 눌렀을 때: 글의 그 자리로
-const toPlace = key => { const b = document.querySelector(`#manuscript button.n[data-rec="${key}"]`); flashAt(b); };
 
 // 글을 코드 포인트로 잘라, 표시(mark)와 메모 번호표와 사진 자리 줄을 글자 노드로 만들어요.
 // layers: [{ spans, cls, n }] — n이 있으면 그 표시의 자리마다 번호표를 붙여요 (2026-12-06. 전에는 첫 자리에만 작은 숫자).
@@ -222,25 +246,47 @@ function paint(text, field, layers) {
 
 // 교정지 한 장: 제목 줄과 본문. notes는 고칠 곳 메모(번호와 위치), picked는 고른 항목(그 자리를 더 진하게).
 // tips는 펼쳐 둔 "도움이 될 팁"이에요. 번호 없이 차분한 색(m-tip)으로만 표시해요.
-// recs: 추천과 이을 자리 (recPlaces). 제목 앞에 가, 글 첫머리에 나, 첫 사진 자리 앞에 다를 붙여요
-function proofSheet(request, notes, picked, tips = [], recs = null) {
-  const layers = notes.map(({ r, n }) => ({ spans: r.draft_spans, cls: 'm-miss', n }));
+const isExamples = r => r.rule_id === 'p9';      // 남은 예시 문장
+function proofSheet(request, notes, picked, tips = []) {
+  const layers = notes.map(({ r, n }) => ({ spans: r.draft_spans, cls: isExamples(r) ? 'm-ex' : 'm-miss', n }));
   tips.forEach((t, i) => layers.push({ spans: t.draft_spans, cls: `m-tip tip-${i}` }));
   if (picked) layers.push({ spans: picked.draft_spans, cls: `on m-${picked.status}` });
-  const rec = key => (recs && recs.has(key) ? recBadge(key, 'card') : null);
-  const body = paint(request.draft_text, 'body', layers);
-  const photo = rec('cover_photo') ? body.findIndex(k => k.nodeType === 1 && k.classList.contains('media') && k.textContent.trim() === MARK.photo) : -1;
-  if (photo >= 0) body.splice(photo, 0, rec('cover_photo'));
   return h('article', { class: 'sheet', id: 'manuscript', 'aria-label': '내 글', onclick: badgeClick },
-    h('h2', { class: 'ms-title', id: 'ms-title' }, rec('title'),
+    h('p', { class: 'd-meta d-mine', text: '내 글' }),
+    h('h2', { class: 'ms-title', id: 'ms-title' },
       request.title ? paint(request.title, 'title', layers) : h('span', { class: 'unknown', text: '제목을 몰라요' })),
-    h('div', { class: 'manuscript', id: 'ms-body' }, rec('first_lines'), body));
+    h('div', { class: 'manuscript', id: 'ms-body' }, paint(request.draft_text, 'body', layers)));
 }
 
 // 카드 한 장: 항목 이름과 한 줄. 누르면 글의 그 자리로 가요 (2026-12-13 카티 결정. 전에는 펼치면 "글에서 보기"·"가이드에서 보기"·"자세히"가 있었어요).
-// 글에 자리가 없는 항목은 누를 것이 없어요. n: 내 글의 번호, whole: 글 전체에 대한 것, tips: 이 항목에 붙는 팁 목록,
+// 글에 자리가 없는 항목은 누를 것이 없어요. n: 고칠 것의 번호 (글에 자리가 있으면 글에도 같은 번호가 있어요), tips: 이 항목에 붙는 팁 목록,
 // plain: 같은 말을 묶은 칸 안이라 한 줄을 다시 쓰지 않아요, quote: 코드가 확인하지 못한 항목의 가이드 문장
-function noteCard(kind, r, { n = null, whole = false, onPick = null, changed = false, cls = 'note-card', hint = null, tips = null, plain = false, quote = '' } = {}) {
+// 한 줄을 제목·설명·목록으로 나눠요 (2026-12-16): 첫 문장이 제목, "(지금 N · 가이드 M)"과 나머지 문장이 설명, 따옴표나 #으로 나열한 말은 작은 글씨예요.
+// 글자는 서버가 준 그대로 자리만 나눠요. 제목 안에 나열한 말이 있으면 개수로 바꾸고 아래에 적어요. → { say, more: [설명], list: [나열] }
+const LISTED = /"[^"]*"|#[^\s,]+/g;
+function sayParts(note) {
+  const more = [], list = [];
+  let text = String(note || '').replace(/\s*\((지금 [^()]*|가이드 [^()]*)\)/g, (_, x) => { more.push(x); return ''; });
+  const held = [];                                   // 따옴표 안의 마침표에서는 나누지 않아요
+  text = text.replace(/"[^"]*"/g, q => `\u0001${held.push(q) - 1}\u0002`);
+  const back = s => s.replace(/\u0001(\d+)\u0002/g, (_, i) => held[i]);
+  const [first, ...rest] = text.split(/\.\s+(?=\S)/).map(back);
+  for (const s of rest) (/["#]/.test(s) && !s.replace(/"[^"]*"/g, '').includes('주세요') ? list : more).push(s);      // 할 일은 작은 글씨로 내리지 않아요
+  let say = first;
+  const tail = /^([^"#]*요): (.+)$/.exec(say);      // "쓰면 안 되는 말을 빼 주세요: "가" 2곳, "나" 1곳"
+  if (tail) { say = tail[1]; list.unshift(tail[2]); }
+  say = say.replace(/("[^"]*"(?:, "[^"]*")+)([이가을를]?)/, (_, all, josa) => { list.unshift(all); return `키워드 ${all.match(LISTED).length}개${josa && ('이가'.includes(josa) ? '가' : '를')}`; })
+    .replace(/(#[^\s,]+(?:, #[^\s,]+)+) 태그/, (_, all) => { list.unshift(all); return `태그 ${all.match(LISTED).length}개`; })
+    .replace(/^("[^"]{13,}") 문구를/, (_, q) => { list.unshift(q); return '정해진 문구를'; });
+  return { say, more, list };
+}
+// 항목의 글 칸. 고칠 것은 설명이 있으면 항목 이름을 되풀이하지 않아요. 나머지 묶음은 이름이 있어야 무엇인지 알 수 있어서 늘 보여요
+function sayNodes(note, label, named) {
+  const { say, more, list } = sayParts(note), about = [named || !more.length ? label : '', ...more].filter(Boolean);
+  const told = s => about.includes(label) && (s.match(LISTED) || [s]).every(x => label.includes(x));      // 항목 이름에 이미 있는 말은 되풀이하지 않아요
+  return [h('strong', { class: 'say', text: say }), about.map(text => h('span', { class: 'label', text })), list.filter(s => !told(s)).map(text => h('span', { class: 'say-list', text }))];
+}
+function noteCard(kind, r, { n = null, onPick = null, changed = false, cls = 'note-card', hint = null, tips = null, plain = false, quote = '' } = {}) {
   const jump = onPick && r.draft_spans.length ? onPick : null;
   const toText = () => {
     const stay = stayPut;                                // showCard가 대신 누른 것이면 초점은 카드에 둬요
@@ -248,11 +294,9 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, changed = f
     const b = !stay && n && document.querySelector(`#manuscript button.n[data-n="${n}"]`);
     if (b) b.focus({ preventScroll: true });
   };
-  const inner = [n ? h('span', { class: 'num', text: String(n), title: `내 글의 ${n}번 자리` })
-    : whole ? h('span', { class: 'num whole', text: '글 전체' }) : null,
+  const inner = [n ? h('span', { class: 'num', text: String(n), title: `고칠 것 ${n}번` }) : isExamples(r) ? h('span', { class: 'num', 'aria-hidden': 'true', text: '·' }) : null,
   h('span', { class: 'card-text' },
-    h('span', { class: 'label', text: r.label }),
-    plain ? null : h('strong', { class: 'say', text: noteOf(r) }),
+    plain ? h('span', { class: 'label', text: r.label }) : sayNodes(noteOf(r), r.label, r.status !== 'missing'),
     quote ? h('q', { class: 'guide-quote', text: quote }) : null,
     hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
     tagRow(changed && h('span', { class: 'tag changed', text: '지난번과 달라졌어요' })))];
@@ -270,7 +314,7 @@ function tipItem(t, i, onShow) {
 }
 // 조언 목록의 팁 한 장 (2026-12-15 카티 결정): 우리 숫자로 본 조언과 같은 카드 모양이에요. 전에는 다른 목록에 글자만 있어서 "긴 문단" 같은 줄이 따로 나온 것처럼 보였어요
 function adviceItem(t, i, onShow, onApply) {
-  const inner = h('span', { class: 'card-text' }, h('span', { class: 'label', text: t.label }), h('strong', { class: 'say', text: t.note }));
+  const inner = h('span', { class: 'card-text' }, sayNodes(t.note, t.label, true));
   return h('li', { class: 'note-card look hold', 'data-tip': t.tip_id },
     t.draft_spans.length ? h('button', { type: 'button', class: 'card-main pick-tip', 'data-tip-show': t.tip_id, onclick: () => onShow(i) }, inner) : h('div', { class: 'card-main' }, inner),
     (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
@@ -372,7 +416,7 @@ function titlePicker(id, titles, now, at) {
   input.addEventListener('input', say);
   input.addEventListener('change', () => at.change(input.value.trim(), titleMarks(input.value, marks), false));
   const picks = titles.length ? h('fieldset', { class: 'title-picks', id: `${id}-picks` },
-    h('legend', { text: `추천 제목 ${titles.length}개 · 하나를 골라요` }),
+    h('legend', { class: 'd-h2', text: '추천 제목' }),
     titles.map((t, i) => {
       const radio = h('input', { type: 'radio', name: `${id}-pick`, id: `${id}-pick-${i}`, checked: t.text === now.text });
       radio.addEventListener('change', () => {
@@ -383,11 +427,16 @@ function titlePicker(id, titles, now, at) {
         const again = document.getElementById(radio.id);      // 화면을 다시 그렸으면 고른 칸으로 초점을 되돌려요
         if (again && again !== radio) again.focus();
       });
-      return h('label', { for: radio.id }, radio, h('span', {}, at.fresh ? at.fresh(t.text) : null, markedText(t.text, t.marks)));
+      return h('label', { class: 'd-opt', for: radio.id }, radio, h('span', {}, at.fresh ? at.fresh(t.text) : null, markedText(t.text, t.marks)));
     })) : null;
-  return h('div', { class: 'title-pick', id: `${id}-pick` },
+  const size = h('p', { class: 'd-meta title-size', id: `${id}-size` });
+  const count = () => { size.textContent = `제목 ${Array.from(input.value.trim()).length}자`; };
+  count();
+  input.addEventListener('input', count);
+  if (picks) picks.addEventListener('change', count);
+  return h('div', { class: 'title-pick', id: `${id}-pick` }, picks,
     h('div', { class: 'title-line' }, input, button('제목 복사', 'quiet', e => at.copy(input.value.trim(), e.currentTarget, '복사했어요'), { id: `${id}-copy` })),
-    fix, picks);
+    fix, size);
 }
 // 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 다시 보기를 하면 새 추천의 첫째로 옮겨요: app.js의 keepTitle)
 const TITLE_NOW = new WeakMap();
@@ -442,18 +491,16 @@ const NEW_TAG = () => [h('span', { class: 'tag changed new', text: '새로' }), 
 // 띠의 네 칸 [{ id, name, line 한 줄, body 펼친 내용, fresh }] (2026-12-15 카티 결정). 차례: 읽을 사람 → 고를 이유 → 제목·미리보기 → 글 차례. 내용이 없는 칸은 빼요.
 // 독자 유형은 읽을 사람에, 대표 사진과 찍을 사진은 제목·미리보기에 있어요. 들어오는 검색어(path)는 화면에 보이지 않아요
 // open: 초안 결과 화면이에요. 제목 고르기가 초안에 있어서 여기서는 지금 제목(titleNow)을 보기만 해요
-// places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
-function readerParts(r, { copy, open = false, places: placesOf = null, names: namesOf = null, checkTitle = null, titleNow = null }) {
-  const places = placesOf && placesOf(), names = namesOf && namesOf();
+function readerParts(r, { copy, open = false, names: namesOf = null, checkTitle = null, titleNow = null }) {
+  const names = namesOf && namesOf();
   // 다시 본 추천이면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
   const was = REDONE.get(r) || null;
   const before = { titles: was ? titlesOf(was).map(t => t.text) : [],
     who: was ? was.readers.map(readerWho) : [], why: was ? was.reasons.map(x => x.text) : [] };
   const fresh = (text, list) => (was && !list.includes(text) ? NEW_TAG() : null);
   const freshLine = (text, list) => h('li', {}, fresh(text, list), text);
-  const rec = key => (places && places.has(key) ? [recBadge(key, 'text'), ' '] : null);
-  const lockedRow = (key, name) => h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), LOCKED_SAY[key]);
+  const lockedRow = (key, name) => h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), LOCKED_SAY[key]);
   const slot = ([key, name]) => {
     const s = r.click[key];
     if (!s) return null;                                     // 옛 추천(0.1)에는 미리보기 첫 두 줄이 없어요
@@ -477,12 +524,12 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
         TITLE_NOW.set(r.click, { ...cur, left });
         (document.getElementById('reader-title-seen') || seen).replaceChildren(...titleSeen(left));
       };
-      return h('li', { 'data-slot': key }, rec(key), h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ',
+      return h('li', { 'data-slot': key }, h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ',
         titlePicker('reader-title', picks, now, { copy, change, fresh: text => fresh(text, before.titles) }), seen);
     }
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example' }, h('span', { class: 'example-prefix', text: '[예시]' }), s.text.slice('[예시]'.length)) : s.text;
-    return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ',
+    return h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), text, ' ',
       open || key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
@@ -491,7 +538,7 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
     if (s.locked) return lockedRow('first_lines', name);
     const lines = s.lines;
     if (!lines.length) return null;
-    return h('li', { 'data-slot': 'first_lines' }, rec('first_lines'), h('strong', { text: `${name}:` }),
+    return h('li', { 'data-slot': 'first_lines' }, h('strong', { text: `${name}:` }),
       lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example' }, h('span', { class: 'example-prefix', text: '[예시]' }), x.text.slice('[예시]'.length)) : x.text)),
       open ? null : button('복사하기', 'quiet', e => copy(previewCopy(lines), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
@@ -504,49 +551,79 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
   const nowTitle = locked ? '' : (open && titleNow && titleNow()) || (own && own.text) || plain(r.click.title && r.click.title.text);
   const slots = READER_SLOTS.map(slot).filter(Boolean), shots = t ? t.shots : [], set = (t && t.order_locked) || end.locked;
   const firstLine = ((r.click.first_lines || {}).lines || []).find(x => x.from === 'guess');
-  const order = end.order.map(x => x.part).join(' → ');
+  const order = end.order.map(x => x.part).join(' › ');
   const line = (text, attrs = {}) => h('span', { class: 'reader-tab-line', ...attrs, text });
   const body = {
     who: [t ? readerType(t) : null, r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' },
       r.readers.map((x, i) => h('li', {}, fresh(readerWho(x), before.who), h('strong', { text: i ? '함께 읽을 사람: ' : '가장 많이 읽을 사람: ' }), readerWho(x)))) : null],
     why: h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why))),
-    click: [h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } }, slots),
+    click: [h('ul', { class: 'reader-list', id: 'reader-click' }, slots),
       shots.length ? [h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, shots.map(x => h('li', { text: `${x.scene} ${x.count}장` })))] : null],
     order: h('p', { class: 'reader-order', id: 'reader-order-line', text: set ? '가이드가 정한 차례예요.' : order }),
   };
   return [
     r.readers.length || t ? { id: 'who', name: '읽을 사람', line: line(r.readers.length ? readerWho(r.readers[0]) : t.name) } : null,
     r.reasons.length ? { id: 'why', name: '고를 이유', line: line(r.reasons[0].text) } : null,
-    slots.length || shots.length ? { id: 'click', name: '제목·미리보기', line: nowTitle ? line(nowTitle, { 'data-title-now': '' }) : line(locked ? LOCKED_SAY.title : firstLine ? plain(firstLine.text) : '펼쳐 보기') } : null,
-    set || order ? { id: 'order', name: '글 차례', line: line(set ? '가이드가 정한 차례예요.' : order) } : null,
+    slots.length || shots.length ? { id: 'click', name: '제목과 미리보기', line: nowTitle ? line(titleUse(nowTitle, titlesOf(r)), { 'data-title-now': '' }) : line(locked ? LOCKED_SAY.title : firstLine ? plain(firstLine.text) : '펼쳐 보기') } : null,
+    set || order ? { id: 'order', name: '글 차례', line: line(set ? '가이드가 정한 차례예요.' : orderLine(end.order.map(x => x.part)) || '펼쳐 보기') } : null,
   ].filter(Boolean).map(x => ({ ...x, body: body[x.id], fresh: tidy([body[x.id]]).some(el => el.querySelector && el.querySelector('.tag.new')) }));
+}
+// 띠의 글 차례 (2026-12-16): 본문 소제목만 넷까지. 협찬 표시·사진·지도·태그 같은 자리와 앞뒤 정리 칸은 전체 차례에만 있어요 (이름은 packages/reader/promreader.py)
+const NOT_HEAD = new Set(['협찬 표시', '협찬 문구', '가이드가 정한 첫 문단', '총평', '대표 사진', '위치 한 줄', '한눈에 정리', '정리', '지도', '링크', '마무리 · 태그']);
+function orderLine(parts) {
+  const heads = parts.filter(p => !NOT_HEAD.has(p)), more = heads.length - 4;
+  return heads.slice(0, 4).join(' › ') + (more > 0 ? ` 외 ${more}개` : '');
 }
 // 글 설계 띠 (2026-12-15 카티 결정. 전에는 오른쪽 칸의 "글 설계" 묶음): 점검 결과와 초안 화면의 맨 위에 네 칸을 한 줄씩 보여 줘요.
 // 칸을 누르면 띠 아래에 그 칸의 내용이 펼쳐지고, 다시 누르면 접혀요. 한 번에 하나만 펴요. 화면을 다시 그려도 펴 둔 칸은 그대로예요
-let readerOpen = '';
+// "자세히 보기"는 네 칸을 모두 펴요('all'). 점검 결과에서는 띠가 한 줄로 접혀 있고(barOpen), 누르면 네 칸이 보여요 (2026-12-16)
+let readerOpen = '', barOpen = false;
+const partOpen = id => readerOpen === id || readerOpen === 'all';
 function openReader(id) {
   readerOpen = id;
-  for (const b of document.querySelectorAll('#reader-card .reader-tab')) b.setAttribute('aria-expanded', String(b.dataset.part === id));
-  for (const p of document.querySelectorAll('#reader-card .reader-panel')) p.hidden = p.dataset.part !== id;
+  for (const b of document.querySelectorAll('#reader-card .reader-tab')) b.setAttribute('aria-expanded', String(partOpen(b.dataset.part)));
+  for (const p of document.querySelectorAll('#reader-card .reader-panel')) p.hidden = !partOpen(p.dataset.part);
+  const more = document.getElementById('reader-more');
+  if (more) more.textContent = id ? '접기' : '자세히 보기';
   const tab = id && document.querySelector(`#reader-card .reader-tab[data-part="${id}"]`);
   if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });      // 좁은 화면: 옆으로 밀려 있던 칸을 보이게 해요
 }
 // 제목을 고르거나 고치면 띠의 제목도 같이 바꿔요 (다시 그리지 않아서 초점이 그대로예요)
-const titleInBar = text => { for (const el of document.querySelectorAll('#reader-card [data-title-now]')) el.textContent = text; };
-function readerBar(onReader) {
+// 띠의 한 줄: 추천 제목을 쓰고 있으면 몇 번째인지, 고친 제목이면 그 제목이에요 (2026-12-16 시안)
+// barPost: 점검 결과에서는 내 글의 제목이 추천 제목일 때만 "사용 중"이에요 (초안 화면은 null)
+let barTitles = [], barPost = null;
+const titleUse = (text, titles) => { const i = titles.findIndex(t => t.text === (barPost === null ? text : barPost)); return i < 0 ? text : `추천 제목 ${titles.length}개 중 ${i + 1}번 사용 중`; };
+const titleInBar = text => { for (const el of document.querySelectorAll('#reader-card [data-title-now]')) el.textContent = el.closest('.reader-panel') ? text : titleUse(text, barTitles); };
+function readerBar(onReader, more = null) {                // more: 머리 줄에 같이 둘 단추 (초안 화면의 "검색어 바꾸기")
   const done = onReader.got();
-  const bar = (...kids) => h('section', { class: 'reader-card', id: 'reader-card', 'aria-label': '글 설계' }, kids);
+  barTitles = titlesOf(done);
+  barPost = onReader.open ? null : onReader.postTitle();
+  const bar = (...kids) => h('section', { class: 'd-card reader-card', id: 'reader-card', 'aria-label': '글 설계' }, kids);
   if (!done) {
     // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 띠가 없어요
     const at = onReader.state ? onReader.state() : null;
-    return at ? bar(h('p', { class: 'hint', id: 'reader-hint', role: 'status', text: at.text })) : null;
+    return !at ? more : bar(at.state === 'busy' ? loadNode('reader', { id: 'reader-hint', title: at.text, small: true, tag: 'p', steps: ['가이드 살펴보기', '읽을 사람 고르기', '글 설계 정리하기'] })
+      : h('p', { class: 'hint', id: 'reader-hint', role: 'status', text: at.text }), more);
   }
-  const parts = readerParts(done, onReader);
-  return bar(
-    h('div', { class: 'reader-tabs' }, parts.map(p => h('button', { type: 'button', class: 'reader-tab', 'data-part': p.id,
-      'aria-expanded': String(p.id === readerOpen), 'aria-controls': `reader-panel-${p.id}`, onclick: () => openReader(readerOpen === p.id ? '' : p.id) },
+  const parts = readerParts(done, onReader), detail = parts.length ? button(readerOpen ? '접기' : '자세히 보기', 'd-small-link', () => openReader(readerOpen ? '' : 'all'), { id: 'reader-more' }) : null;
+  const folds = !onReader.open && !!parts.length, inside = h('div', { id: 'reader-body', hidden: folds && !barOpen });
+  // 접힌 한 줄: 읽을 사람과 고를 이유
+  const sum = folds && h('span', { class: 'd-fold-sum', hidden: barOpen }, parts.filter(p => ['who', 'why'].includes(p.id)).map(p => h('span', {}, h('b', { text: p.name }), ` ${p.line.textContent}`)));
+  if (folds) detail.hidden = !barOpen;
+  const fold = folds && h('button', { type: 'button', class: 'd-fold', id: 'reader-fold', 'aria-expanded': String(barOpen), 'aria-controls': 'reader-body', onclick: () => {
+    barOpen = !barOpen;
+    inside.hidden = !barOpen;
+    sum.hidden = barOpen;
+    detail.hidden = !barOpen;
+    fold.setAttribute('aria-expanded', String(barOpen));
+    fold.lastChild.textContent = barOpen ? '접기' : '펼치기';
+  } }, h('span', { class: 'd-h2', text: '글 설계' }), sum, h('span', { class: 'd-fold-go', text: barOpen ? '접기' : '펼치기' }));
+  inside.append(h('div', { class: 'd-strip reader-tabs' }, parts.map(p => h('button', { type: 'button', class: 'd-plan reader-tab', 'data-part': p.id,
+      'aria-expanded': String(partOpen(p.id)), 'aria-controls': `reader-panel-${p.id}`, onclick: () => openReader(readerOpen === p.id ? '' : p.id) },
       h('span', { class: 'reader-tab-name' }, p.name, p.fresh ? [' ', NEW_TAG()[0]] : null), p.line))),
-    parts.map(p => h('div', { class: 'reader-panel', id: `reader-panel-${p.id}`, 'data-part': p.id, hidden: p.id !== readerOpen }, p.body)));
+    ...parts.map(p => h('div', { class: 'reader-panel', id: `reader-panel-${p.id}`, 'data-part': p.id, hidden: !partOpen(p.id) }, h('p', { class: 'reader-panel-name', text: p.name }), p.body)));
+  return bar(folds ? h('h2', { class: 'd-fold-h' }, fold) : h('div', { class: 'd-plan-top' }, h('h2', { class: 'd-h2', text: '글 설계' }), more, detail),
+    folds ? h('div', { class: 'd-fold-acts' }, more, detail) : null, inside);
 }
 
 // "더 많이 눌리게" 카드는 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로 둬요

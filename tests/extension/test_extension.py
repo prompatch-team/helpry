@@ -34,7 +34,7 @@ from apps.extension import make
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "apps/extension"
-NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
+NOTICE = ("글은 누를 때만 읽고 저장하지 않아요.", "가이드는 지킬 항목을 찾으려고 AI 서비스로 보내요.")      # 패널 맨 아래는 이 두 줄과 개인정보 링크예요 (2026-12-16)
 BANNED = ("살펴봤어요", "분석 결과", "판정", "추출", "인용", "조건", "원문", "정적", "검토", "원고", "보류", "판단")   # docs/plain-words.md
 # 시험에서만 쓰는 공개 키예요 (비밀 값이 아니에요). manifest에 넣으면 확장 ID가 늘 같아서 시험 화면 주소를 알 수 있어요
 TEST_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3npnbL+Me/qRANPr0TSObJOqsckQUd4EKsUUJHKlnwyVEbsn3wCugKHnoPpnV7Ot8ZawNcs"
@@ -198,11 +198,12 @@ class Build(unittest.TestCase):
 
     def test_words_follow_plain_words(self):
         page = read("panel.html")
-        self.assertIn(NOTICE, page)
+        foot = page[page.index("<footer"):page.index("</footer>")]
+        self.assertEqual(re.findall(r"<p>(.*?)</p>", foot), list(NOTICE))
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
             re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", "".join((ROOT / "apps/web-legacy" / n).read_text(encoding="utf-8") for n in ("vault.js",)))))
         self.assertEqual([w for w in BANNED if w in shown], [])
-        self.assertIn("저장하지 않습니다", shown)
+        self.assertIn('id="privacy-link"', foot)
 
 
 def find_browser() -> str | None:
@@ -255,7 +256,8 @@ HARNESS = r"""
   $('vault-put').click();
   await settle(() => S.campaign);
   vault.put = { view: S.view, name: PromPatchVault.get(S.campaign).name, due: PromPatchVault.get(S.campaign).deadline,
-    row: rows().map(e => e.textContent).join(' '), picked: !!$('vault-picked'),
+    row: [...rows()[0].querySelectorAll('.camp-facts li')].map(e => e.textContent), left: $('dday') && $('dday').textContent, tools: [...document.querySelectorAll('.camp-acts button')].map(b => b.textContent),
+    tucked: [...document.querySelectorAll('#camp-edit .vault-tools')].every(e => e.hidden), shelf: $('side-vault').textContent, picked: !!$('vault-picked'),
     cal: [...document.querySelectorAll('#camp-head [data-cal]')].map(a => [a.dataset.cal, a.getAttribute('download'), decodeURIComponent(a.getAttribute('href'))]) };
   // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
   type(DATA.guide);
@@ -351,8 +353,8 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
     return log.read_text(encoding="utf-8", errors="replace")
 
 
-# 점검 결과 요약 한 줄 (2026-12-08 카티 결정: 네 묶음. 사진에서 확인할 것과 조언은 0이면 빠져요)
-SUMMARY = r"^고칠 것 \d+개 · (사진에서 확인할 것 \d+개 · )?직접 확인할 것 \d+개 · (조언 \d+개 · )?잘 지킨 것 \d+개"
+# 점검 결과 요약 한 줄 (2026-12-16 새 시안. 숫자는 그 아래에 따로 있어요)
+SUMMARY = r"^([1-3]곳만 고치면 돼요|\d+곳을 고치면 돼요|고칠 것이 없어요\.)$"
 
 
 class InBrowser(unittest.TestCase):
@@ -429,9 +431,8 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(got["before"]["lead"], "가이드에 맞춘 초안을 AI로 만들어요.")      # 2026-12-07: 두 단추 아래에 하는 일이 한 줄씩 (12/6에는 "누르면 점검과 초안 만들기 중에 골라요.")
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
-        # 2026-12-08: 사진에서 확인할 것과 조언은 있을 때만 요약에 들어가요
         self.assertRegex(got["summary"], SUMMARY)
-        self.assertEqual(got["edit"], "다시 점검")
+        self.assertEqual(got["edit"], "고치고 다시 점검")
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)
@@ -450,8 +451,12 @@ class InBrowser(unittest.TestCase):
         vault = got["vault"]
         self.assertTrue(vault["empty"])
         self.assertEqual((vault["put"]["view"], vault["put"]["name"], vault["put"]["picked"]), ("input", "시험 캠페인", True))
-        self.assertIn("시험 캠페인", vault["put"]["row"])
-        self.assertRegex(vault["put"]["row"], r"(12월 9일 마감|마감일 모름) · .+ · .+")
+        self.assertRegex(vault["put"]["row"][0], r"^(12월 9일 마감|마감일 모름)$")
+        self.assertGreaterEqual(len(vault["put"]["row"]), 3)                       # 마감일과 주요 항목이 한 줄에 하나씩이에요 (2026-12-16)
+        known = bool(vault["put"]["due"])                          # 지울 날을 넘긴 마감일은 모름이에요
+        self.assertRegex(vault["put"]["left"] or "", r"^(마감까지 \d+일|오늘 마감|마감 \d+일 지남)$" if known else r"^$")      # 웹과 같은 글자
+        self.assertEqual(vault["put"]["tools"], ["마감일 고치기"] + ["캘린더"] * known + ["지우기"])
+        self.assertEqual((vault["put"]["tucked"], vault["put"]["shelf"]), (True, "내 캠페인 1개"))
         year = time.localtime().tm_year                            # 연도 없는 날짜는 오늘과 가까운 해로 읽어요. 이미 지울 날을 넘겼으면 모름
         self.assertIn(vault["put"]["due"], (None, f"{year - 1}-12-09", f"{year}-12-09", f"{year + 1}-12-09"))
         self.assertTrue(vault["unpicked"])
@@ -1006,7 +1011,7 @@ class PanelLooks(unittest.TestCase):
                      "c-brand", "c-brand-hover", "c-brand-press", "c-brand-wash", "r-sm", "r-md", "shadow-1"):
             self.assertEqual(value(css, name), value(web, name), name)            # 웹과 같은 값
         page = read("panel.html")
-        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', page), ["style.css", "panel.css"])
+        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', page), ["style.css", "design.css", "panel.css"])
         for name in ("web.js", "web.css"):                                         # 웹 화면 틀은 패널에 없어요 (머리·꼬리·좁은 화면 규칙이 패널 모양을 바꿔요)
             self.assertNotIn(name, page)
             self.assertNotIn(name, read("make.py"))

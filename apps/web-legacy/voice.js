@@ -26,6 +26,8 @@ const PromPatchVoice = (() => {
   const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';      // 합친 카드, 쌓인 카드 목록 ({ id: 글 지문, guide: 가이드 지문, at: 날, card }), 내 블로그 아이디
   const MAX = 10;                                  // ponytail: 최근 10장만 둬요. 더 쌓이면 오래된 것부터 지워요
   let items = [], merged = null, mine = null, note = '';
+  let sel = '';                                    // 보고 있는 카드 (''이면 합친 카드)
+  let opened = false;                              // 확장 패널에서 카드 내용을 펴 뒀는지
   let here = { can: false, why: '' };              // 지금 탭에서 "내 말투로 등록"을 쓸 수 있는지
   const TABS = typeof chrome === 'object' && chrome.tabs && chrome.scripting ? chrome.tabs : null;   // 확장에서만 있어요
 
@@ -135,69 +137,79 @@ const PromPatchVoice = (() => {
     await save();
   }
 
-  const per100 = n => (n ? `문장 100개에 ${n}번` : '안 씀');
-  // 목록 한 줄: 쌓인 날과 숫자만 (글 제목·문장은 없어요)
-  const rowLine = x => [x.at ? Calendar.say(x.at) : '전에 만든 카드', `문장 ${x.card.sentence_length.median}자쯤`,
-    x.card.endings.length ? `어미 ${x.card.endings.slice(0, 2).map(e => e.form).join('·')}` : '', x.card.marks.emoji_per_100 ? '이모지 씀' : '이모지 안 씀']
-    .filter(Boolean).join(' · ');
-  // 합친 카드를 한눈에: 갈래마다 작은 칩 (2026-12-02 카티 결정. 값이 없는 칩은 "없음")
+  // "요로", "음으로": 받침이 있으면(ㄹ 빼고) "으로"
+  const ro = word => { const c = word.charCodeAt(word.length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 && c % 28 !== 8 ? '으로' : '로'; };
+  const per100 = n => (n ? `100문장에 ${n}번` : '안 씀');
+  // 합친 카드를 한눈에: 갈래마다 작은 칩 (2026-12-02 결정).
+  // 같은 내용을 두 번 말하는 칩은 빼요 (2026-12-16)
   function groups(card) {
-    const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`;
+    const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`, shown = card.endings.slice(0, 3);
+    // 어미 칩과 같은 몫을 말하는 끝 글자 칩은 빼요 ("니다 29%"와 "끝 글자 다 29%"). 본문 이모지는 전체 이모지와 같으면 한 번만 보여요
+    const tails = (card.tails || []).slice(0, 2).filter(t => !shown.some(e => e.form.endsWith(t.form) && Math.round(e.share * 100) === Math.round(t.share * 100)));
     return [
-      ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`),
+      ['끝맺음', [...shown.map(pct), ...tails.map(e => `${e.form}${ro(e.form)} 끝남 ${Math.round(e.share * 100)}%`),
         m.period_per_100 == null ? '' : `마침표 ${per100(m.period_per_100)}`]],
-      ['자주 쓰는 인사·마무리', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
-      ['이모지·웃음 습관', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []),
-        m.emoji_body_per_100 == null ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
-      ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
+      ['자주 쓰는 인사', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
+      ['감정 표현', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []),
+        m.emoji_body_per_100 == null || m.emoji_body_per_100 === m.emoji_per_100 ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
+      ['문장 길이', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
-      ['제목 습관', titleChips(card)],
-      ['태그 습관', tagChips(card)],
+      ['제목', titleChips(card)],
+      ['태그', tagChips(card)],
     ].map(([name, chips]) => [name, chips.filter(Boolean)]);
   }
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
   function titleChips(card) {
     const t = card.title;
-    if (!t) return ['제목이 있는 글을 넣으면 찾아 드려요'];
+    if (!t) return [];
     const often = v => (v || 0) >= 0.5;
-    const got = [t.length ? `길이 ${t.length.min}~${t.length.max}자` : '',
+    const got = [t.length ? `길이 ${t.length.min === t.length.max ? '' : `${t.length.min}~`}${t.length.max}자` : '',
       often(t.bracket) ? `대괄호 [ ]로 시작${(t.bracket_kinds || []).length ? ` (${t.bracket_kinds.join('·')})` : ''}` : '',
       (t.order || []).length ? `차례 ${t.order.join(' → ')}` : '',
       t.keywords ? `키워드 ${t.keywords}개 이어 붙임` : '', often(t.keyword_front) ? '키워드를 앞에' : '',
       often(t.paren_end) ? '끝에 괄호' : '', often(t.exclaim) ? '느낌표' : '', often(t.question) ? '물음표' : '',
       ...t.separators.map(s => `구분 기호 ${s}`),
       ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : ''].filter(Boolean);
-    return got.length ? got : ['눈에 띄는 습관 없음'];
+    return got;
   }
   // 태그 습관 칩 (2026-12-02 밤). 초안 태그 줄은 이 수를 쓰지 않고 가이드 필수 태그만 넣어요 (2026-12-08)
   function tagChips(card) {
     const t = card.tags;
-    if (!t) return ['태그가 있는 글을 넣으면 찾아 드려요'];
+    if (!t) return [];
     return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀'];
   }
-  const cardView = card => h('section', { class: 'voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
-    h('h3', { id: 'voice-card-title', text: '초안에 쓰는 말투' }),
-    h('div', { class: 'voice-groups' }, groups(card).map(([name, chips]) => h('div', { class: 'voice-group' },
-      h('p', { class: 'voice-group-name', text: name }),
-      h('ul', { class: 'chips' }, (chips.length ? chips : ['없음']).map(text => h('li', { class: 'chip', text })))))));
-
+  // 고른 카드 한 장 (2026-12-16 시안 07): 갈래마다 한 줄, 못 찾은 갈래는 숨기고 이름만 아래에 적어요
+  // 확장 패널은 접힌 채로 시작하고, 목록에서 카드를 고르면 펴져요 (2026-12-16)
+  function cardView(card, name, drops, web) {
+    const all = groups(card), none = all.filter(([, chips]) => !chips.length).map(([n]) => n);
+    const title = h('h2', { class: 'd-h2 d-voice-name', id: 'voice-card-title', text: name }), box = h(web ? 'section' : 'details', { class: 'd-card voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
+      web ? h('div', { class: 'd-card-top' }, title, drops) : [h('summary', {}, title), drops],
+      h('dl', { class: 'd-traits' }, all.filter(([, chips]) => chips.length).map(([n, chips]) => h('div', { class: 'd-trait' }, h('dt', { text: n }),
+        h('dd', {}, chips.map(text => h('span', { class: 'd-chip', text })))))),
+      none.length ? h('p', { class: 'd-meta d-none', text: `찾지 못한 습관(${none.join(', ')})은 숨겼어요. 글을 더 넣으면 채워져요.` }) : null);
+    if (!web) { box.open = opened; box.addEventListener('toggle', () => { if (box.isConnected) opened = box.open; }); }
+    return box;
+  }
+  // 웹은 말투 카드 쪽 전체(web.js), 확장 패널은 접는 칸이에요
   function view() {
-    return h('details', { class: 'fold voice', id: 'voice' },
-      h('summary', { text: items.length ? `내 말투 카드 ${items.length}장` : '내 말투 카드' }),
-      h('p', { class: 'hint', text: '점검하거나 초안을 만들면 넣은 글로 카드가 쌓여요.' }),
-      h('p', { class: 'hint', id: 'voice-mine', text: '내 글이 아니면 지워 주세요.' }),
-      TABS ? button('내 말투로 등록', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,
-      TABS ? h('p', { class: 'hint', id: 'voice-here', text: here.why }) : null,
-      h('p', { class: 'hint', id: 'voice-note', role: 'status', text: note }),
-      items.length ? h('ul', { class: 'voice-list', id: 'voice-list' }, items.map(x => h('li', { class: 'voice-row', 'data-voice': x.id },
-        h('span', { text: rowLine(x) }),
-        button('지우기', 'link', () => drop(x.id), { 'data-voice-drop': x.id, 'aria-label': `${rowLine(x)} 카드 지우기` }))))
-        : h('p', { class: 'hint', id: 'voice-empty', text: '아직 쌓인 카드가 없어요.' }),
-      merged ? cardView(merged) : null,
-      h('details', { class: 'voice-more' }, h('summary', { text: '자세히' }),
-        h('p', { class: 'hint', text: '글은 저장하지 않고 말투만 이 기기에 보관합니다.' }),
-        h('p', { class: 'hint', text: `최근 ${MAX}장까지 보관하고, 초안은 이 말투로 씁니다.` })));
+    const web = typeof PromPatchWeb === 'object', now = items.find(x => x.id === sel), say = x => (x.at ? `${Calendar.say(x.at)} 카드` : '전에 만든 카드');
+    if (!now) sel = '';
+    const pick = (id, name, n) => h('button', { type: 'button', class: `d-pick${sel === id ? ' d-on' : ''}`, 'aria-current': sel === id ? 'true' : null, 'data-voice': id || 'all',
+      onclick: () => { sel = id; opened = true; redraw(); const b = document.querySelector(`#voice [data-voice="${id || 'all'}"]`); if (b) b.focus({ preventScroll: true }); } }, h('b', { text: name }), h('span', { class: 'd-meta', text: `글 ${n}편에서 읽었어요` }));
+    const mineOnly = () => h('p', { class: 'd-meta', id: 'voice-mine', text: '내 글이 아니면 지워 주세요.' });      // 웹은 지우기 단추 아래, 확장 패널은 목록 아래
+    const body = [
+      items.length ? h('div', { class: 'd-cols d-cols-voice' },
+        h('nav', { class: 'd-card d-picks', id: 'voice-list', 'aria-label': '카드 목록' },
+          pick('', '합친 카드', items.length), web ? null : h('p', { class: 'd-meta d-pick-count', text: `내 말투 카드 ${items.length}장` }), items.map(x => pick(x.id, say(x), 1)), web ? null : mineOnly()),
+        now ? cardView(now.card, say(now), h('div', { class: 'd-voice-drop' }, button('카드 지우기', 'd-btn d-sec d-sm', () => drop(now.id), { 'data-voice-drop': now.id, 'aria-label': `${say(now)} 지우기` }), web ? mineOnly() : null), web) : cardView(merged, '합친 카드', null, web))
+        : h('p', { class: 'd-card d-lead d-voice-empty', id: 'voice-empty', text: '아직 쌓인 카드가 없어요.' }),
+      h('div', { class: 'd-voice-notes' },
+        TABS ? button('내 말투로 등록', 'd-btn d-sec d-sm', readHere, { id: 'voice-read', disabled: !here.can }) : null,
+        TABS ? h('p', { class: 'd-meta', id: 'voice-here', text: here.why }) : null,
+        h('p', { class: 'd-meta', id: 'voice-note', role: 'status', text: note }))];
+    return web ? h('div', { class: 'voice', id: 'voice' }, body)
+      : h('details', { class: 'fold voice', id: 'voice' }, h('summary', { text: items.length ? `내 말투 카드 ${items.length}장` : '내 말투 카드' }), body);
   }
 
   // 다른 탭으로 가거나 주소가 바뀌면 버튼을 다시 켜고 꺼요. 탭의 주소만 봐요 (페이지는 누를 때만 읽어요)

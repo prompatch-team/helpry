@@ -70,6 +70,7 @@ STATIC = {
     "index.html": ("index.html", "text/html; charset=utf-8"),
     "style.css": ("style.css", "text/css; charset=utf-8"),
     "web.css": ("web.css", "text/css; charset=utf-8"),               # 웹 화면의 새 모양 (2026-12-01 시안. 확장 패널은 쓰지 않아요)
+    "design.css": ("design.css", "text/css; charset=utf-8"),         # 새 화면 모양 (2026-12-16 시안. 웹과 확장 패널이 같이 써요)
     "web.js": ("web.js", "text/javascript; charset=utf-8"),          # 웹 화면의 틀: 위쪽 탭, 왼쪽 메뉴, 보관함 목록
     "analyze.js": ("analyze.js", "text/javascript; charset=utf-8"),
     "mock-data.js": ("mock-data.js", "text/javascript; charset=utf-8"),
@@ -93,6 +94,8 @@ STATIC = {
     "assets/landing-reference.png": ("assets/landing-reference.png", "image/png"),      # 랜딩 페이지의 편집기 미리보기 그림
     "fonts/Pretendard-Regular.subset.woff2": ("fonts/Pretendard-Regular.subset.woff2", "font/woff2"),
     "fonts/Pretendard-Bold.subset.woff2": ("fonts/Pretendard-Bold.subset.woff2", "font/woff2"),
+    "fonts/NotoSansKR.subset.woff2": ("fonts/NotoSansKR.subset.woff2", "font/woff2"),
+    "fonts/OFL-NotoSansKR.txt": ("fonts/OFL-NotoSansKR.txt", "text/plain; charset=utf-8"),
     "fonts/OFL-Pretendard.txt": ("fonts/OFL-Pretendard.txt", "text/plain; charset=utf-8"),
     # PromReader 캐릭터 그림 16장 (2026-12-06 카티 결정). 네 글자 이름 그대로예요 (packages/reader/promreader_names.py의 글자와 같은지는 시험이 봐요)
     **{f"assets/promreader/{''.join(c)}.png": (f"assets/promreader/{''.join(c)}.png", "image/png") for c in itertools.product("QT", "GP", "VM", "JB")},
@@ -368,13 +371,14 @@ def allow(name: str, request: Request) -> bool:
     return limiters[name].allow(client_ip(request))
 
 
-def tokens(usage) -> dict:
-    """AI 사용량에서 기록할 숫자만. 비용은 토큰 수로 계산한 원 단위 어림값이에요 (packages/extractor/client.py의 PRICES, 환율 설정)."""
+def tokens(usage, model: str | None = None) -> dict:
+    """AI 사용량에서 기록할 숫자만. 비용은 토큰 수로 계산한 원 단위 어림값이에요 (packages/extractor/client.py의 PRICES, 환율 설정).
+    model이 없으면 셀 수 없는 조건 판단의 모델로 계산해요."""
     usage = usage or {}
     return {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
             "cache_read_tokens": usage.get("cache_read_input_tokens"),
             "cache_write_tokens": usage.get("cache_creation_input_tokens"),
-            "cost_krw": ai_client.cost_krw(usage, ai_extract.model_name())}
+            "cost_krw": ai_client.cost_krw(usage, model or ai_extract.model_name(ai_extract.CHECK_MODEL))}
 
 
 def condition_counts(conds: list) -> dict:
@@ -487,7 +491,7 @@ async def api_extract(request: Request):
             raise Problem(503, AI_OFF) from None
         raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
-    log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
+    log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage, ai_extract.model_name()), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
     require_shape("conditions", doc)
     # form: 가이드 형식 코드(extract.FORM_MARKS의 키, 모르면 null). 화면이 "○○ 가이드로 읽었어요"처럼 보여 줘요
@@ -675,7 +679,7 @@ async def api_draft(request: Request):
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
+    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
               blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))

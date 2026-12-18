@@ -17,7 +17,7 @@ import json
 import re
 
 from . import client
-from .extract import is_penalty, model_name
+from .extract import CHECK_MODEL, is_penalty, model_name
 
 KINDS = {"photo": "사진", "banner": "배너", "sticker": "스티커"}
 LEGIBLE = ("clear", "faint", "unreadable", "none")
@@ -129,7 +129,7 @@ def blocks(pictures: list[dict]) -> list[dict]:
 def build_request(prompt: str, schema: dict, pictures: list[dict], tail: str = "") -> dict:
     """Messages API에 보낼 값. 생각(thinking)을 끄고 effort를 낮춰요 (번호를 고르는 일이라서요. packages/extractor/extract.py와 같아요)."""
     content = blocks(pictures) + ([{"type": "text", "text": tail}] if tail else [])
-    name = model_name()
+    name = model_name(CHECK_MODEL)
     return {
         "model": name,
         "max_tokens": 2000,

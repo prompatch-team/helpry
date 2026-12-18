@@ -135,11 +135,13 @@ class ThinkingOff(unittest.TestCase):
     """생각을 끄는 값은 모델마다 달라요. claude-sonnet-5-5는 disabled를 받지 않아요 (400)."""
 
     def test_value_follows_the_model(self):
-        for model, want in (("", "disabled"), ("claude-haiku-5-5", "disabled"), ("claude-sonnet-5-5", "between_tools")):
+        for model, want, photo in (("", "between_tools", "disabled"), ("claude-haiku-5-5", "disabled", "disabled"), ("claude-sonnet-5-5", "between_tools", "between_tools")):
             with mock.patch.dict(os.environ, {ex.MODEL_ENV: model}):
                 self.assertEqual(ex.build_request(ASK)["thinking"], {"type": want})
-                self.assertEqual(photos.build_request("지침", {}, [])["thinking"], {"type": want})
-                self.assertEqual(ex.build_request(ASK)["model"], model or "claude-haiku-5-5")
+                self.assertEqual(photos.build_request("지침", {}, [])["thinking"], {"type": photo})
+                self.assertEqual(ex.build_request(ASK)["model"], model or "claude-sonnet-5-5")
+                self.assertEqual(photos.build_request("지침", {}, [])["model"], model or "claude-haiku-5-5")      # 사진 확인과 글 확인의 기본은 작은 모델 그대로
+                self.assertEqual(judge.model_name(judge.CHECK_MODEL), model or "claude-haiku-5-5")
 
     def test_judge_gets_every_mission_line(self):
         got, _ = build(ASK)

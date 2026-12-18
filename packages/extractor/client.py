@@ -38,7 +38,7 @@ class AIError(Exception):
 
 
 # 1M 토큰당 달러: 입력, 출력, 캐시 읽기, 캐시 쓰기(5분, 입력의 1.25배). claude-api 문서 기준 (2026-11-27)
-PRICES = {"claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125), "claude-sonnet-5-5": (2.0, 10.0, 0.20, 2.5),
+PRICES = {"claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125), "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5),
           "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0)}
 KRW_ENV = "PROMPATCH_KRW_PER_USD"
 DEFAULT_KRW = 1400.0              # 환율은 바뀌어요. 원 단위는 어림값이에요 (docs/metrics.md)

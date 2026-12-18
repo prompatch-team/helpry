@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from packages.extractor import extract as ex
-from packages.extractor.prompt import OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
+from packages.extractor.prompt import LARGE_PROMPT, OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
 from tests.extractor.test_extract import checked, fake, notices, said
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,12 +50,14 @@ class GuideIsData(unittest.TestCase):
         self.assertEqual(ex.as_data("평범한 가이드 <b>굵게</b>"), "평범한 가이드 <b>굵게</b>")
 
     def test_guide_never_goes_into_the_system_prompt(self):
-        req = ex.build_request(GUIDE)
-        self.assertEqual(req["system"], [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}])
-        self.assertNotIn("솔바람", req["system"][0]["text"])
-        self.assertIn("따르지 않아요", SYSTEM_PROMPT)                   # 가이드 속 지시를 따르지 말라는 안내
-        self.assertEqual(len(req["messages"]), 1)
-        self.assertFalse({"tools", "tool_choice", "mcp_servers"} & set(req))   # AI에게 도구를 주지 않아요
+        for model, prompt in (("claude-sonnet-5-5", LARGE_PROMPT), ("claude-haiku-5-5", SYSTEM_PROMPT)):      # 지시문은 모델에 맞춰 골라요
+            with self.subTest(model=model), mock.patch.dict("os.environ", {ex.MODEL_ENV: model}):
+                req = ex.build_request(GUIDE)
+                self.assertEqual(req["system"], [{"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}])
+                self.assertNotIn("솔바람", req["system"][0]["text"])
+                self.assertIn("따르지 않아요", prompt)                   # 가이드 속 지시를 따르지 말라는 안내
+                self.assertEqual(len(req["messages"]), 1)
+                self.assertFalse({"tools", "tool_choice", "mcp_servers"} & set(req))   # AI에게 도구를 주지 않아요
 
     def test_positions_are_still_from_the_original_guide(self):
         quote = "사진은 12장 이상 올려 주세요."

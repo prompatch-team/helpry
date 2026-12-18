@@ -129,8 +129,11 @@ const Draft = (() => {
     .sort((a, b) => b.length - a.length);
   // 예시 문장 하나: 노란색(mark), 그 안의 가이드 키워드는 굵게 (2026-12-02 저녁: 바꿔 쓰다 키워드를 지우지 않게)
   function exampleMark(text, words) {
-    const at = words.length ? text.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)) : [text];
-    return h('mark', { class: 'example', title: EXAMPLE_NOTE }, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s));
+    const prefix = text.startsWith(EXAMPLE_MARK) ? text.slice(0, EXAMPLE_MARK.length).trimEnd() : '';
+    const body = prefix ? text.slice(EXAMPLE_MARK.length) : text;
+    const at = words.length ? body.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)) : [body];
+    const content = at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s);
+    return h('mark', { class: 'example', title: EXAMPLE_NOTE }, prefix ? [h('span', { class: 'example-prefix', text: prefix }), ' ', ...content] : content);
   }
 
   const isHead = b => b.kind === 'text' && b.parts.length > 0 && b.parts.every(p => (p.from || []).includes('head'));

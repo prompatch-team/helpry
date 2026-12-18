@@ -12,7 +12,7 @@ const PromPatchWeb = (() => {
   let find = '';               // 보관함 목록의 찾는 말 (이 화면이 열려 있는 동안만)
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
-  const NS = document.querySelector('svg.brand-symbol, svg.wordmark').namespaceURI;      // 그림(SVG) 이름 공간. 머리의 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
+  const NS = 'http://www.w3.org/2000/svg';
   const PATHS = {
     out: ['M12 4v11', 'm7 11 5 5 5-5', 'M5 20h14'],
     into: ['M12 16V5', 'm7 9 5-5 5 5', 'M5 20h14'],

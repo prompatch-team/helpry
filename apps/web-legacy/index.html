@@ -27,12 +27,7 @@
     <header class="top">
         <div class="top-in">
             <a class="brand" href="index.html" aria-label="Helpry 처음 화면">
-                <!-- Helpry 로고 -->
-<svg viewBox="0 0 38 38" class="brand-symbol" aria-hidden="true" focusable="false">
-  <path d="M8 5h22a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H16l-8 6v-6a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z" fill="var(--c-promo)"/>
-  <path d="m22 10 5 5-9 9h-5v-5l9-9Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m20 12 5 5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
-</svg><span class="brand-name">Helpry</span><!-- /로고 -->
+                <img class="brand-logo" src="assets/helpry-logo.png" alt="Helpry">
                 <span class="tagline">체험단 글 교정지</span>
             </a>
             <nav class="marketing-nav" aria-label="서비스 소개">
@@ -57,7 +52,20 @@
                 </div>
 
                 <figure class="landing-preview-stage">
-                    <img class="landing-preview-reference" src="assets/landing-reference.png" alt="Helpry 리뷰 편집기 미리보기와 주변의 말풍선, 별점, 하트 장식" />
+                    <div class="landing-preview-ui" role="img" aria-label="헬프리 캠페인 점검 결과 화면 미리보기">
+                        <div class="preview-topbar">
+                            <div class="preview-breadcrumb"><span>내 캠페인</span><i>/</i><strong>OOO 카페 체험단</strong><b>마감 3일 남음</b></div>
+                            <div class="preview-progress"><span><em>✓</em> 가이드</span><i></i><span><em>✓</em> 초안</span><i></i><span class="current"><em>3</em> 점검</span></div>
+                        </div>
+                        <div class="preview-body">
+                            <div class="preview-summary"><div><h2>2곳만 고치면 제출해도 돼요</h2><p>가이드 조건 11개 중 9개를 지켰어요.</p></div><div class="preview-counts"><span class="fix"><b>2</b>고칠 것</span><span><b>4</b>확인할 것</span><span class="done"><b>9</b>지킨 것</span></div></div>
+                            <div class="preview-columns">
+                                <article class="preview-paper"><h3>해변 OOO 카페, 창가에서 바다 보며 라떼 한 잔</h3><p>이 글은 OOO 카페에서 음료를 제공받아 작성했습니다.</p><p>창가 자리에 앉으니까 바다가 바로 한눈에 들어오더라고요. 마침 오전에 방문했더니 채광이 쫙 들어와서 사진도 훨씬 예쁘게 잘 나왔어요.</p><p>시그니처 라떼 가격은 <mark>① ○○원</mark>이에요. 먹어보니 우유 맛이 꽤 고소하고 진한 편이었고, 단맛은 적당히 덜해서 깔끔하게 마시기 좋았어요.</p><p><mark>② [사진] 사진 13장</mark></p></article>
+                                <aside class="preview-review"><div class="preview-tabs"><b>고칠 것 2</b><span>사진에서 확인 2</span><span>지킨 것 9</span></div><div class="preview-issue"><i>1</i><div><strong>라떼 가격을 적어 주세요</strong><p>가이드에 메뉴 가격을 1개 이상 넣으라고 했어요.</p></div></div><div class="preview-issue"><i>2</i><div><strong>사진이 2장 모자라요</strong><p>지금 13장이고, 가이드는 15장 이상이에요.</p></div></div><div class="preview-report"><span>판정이 틀린 것 같나요?</span><b>⚑ 결과가 이상해요</b></div></aside>
+                            </div>
+                        </div>
+                    </div>
+                    <figcaption class="sr-only">실제 글과 점검 항목을 한눈에 확인하는 결과 화면 예시</figcaption>
                 </figure>
             </div>
             <div class="landing-wrap landing-proof" aria-label="서비스 특징">

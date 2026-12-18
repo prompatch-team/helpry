@@ -481,7 +481,7 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
         titlePicker('reader-title', picks, now, { copy, change, fresh: text => fresh(text, before.titles) }), seen);
     }
     if (!s.text) return null;
-    const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
+    const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example' }, h('span', { class: 'example-prefix', text: '[예시]' }), s.text.slice('[예시]'.length)) : s.text;
     return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ',
       open || key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
@@ -492,7 +492,7 @@ function readerParts(r, { copy, open = false, places: placesOf = null, names: na
     const lines = s.lines;
     if (!lines.length) return null;
     return h('li', { 'data-slot': 'first_lines' }, rec('first_lines'), h('strong', { text: `${name}:` }),
-      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text)),
+      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example' }, h('span', { class: 'example-prefix', text: '[예시]' }), x.text.slice('[예시]'.length)) : x.text)),
       open ? null : button('복사하기', 'quiet', e => copy(previewCopy(lines), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };

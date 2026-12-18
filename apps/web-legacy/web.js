@@ -11,7 +11,7 @@ const PromPatchWeb = (() => {
   let find = '';               // 내 캠페인의 찾는 말 (이 화면이 열려 있는 동안만)
 
   // 아이콘: 글자 색을 따라가는 선 그림
-  const NS = document.querySelector('svg.brand-symbol').namespaceURI;      // 그림(SVG) 이름 공간. 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
+  const NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
     search: [16, 'M2 7a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l3 3', 1.6],
     dots: [24, 'M6 12h.01M12 12h.01M18 12h.01', 3],

@@ -155,8 +155,10 @@ const Draft = (() => {
   }
   // 예시 문장 하나: 파란 밑줄과 번호(2026-12-16 시안. 전에는 노란색), 그 안의 가이드 키워드는 굵게 (2026-12-02 저녁: 바꿔 쓰다 키워드를 지우지 않게)
   function exampleMark(text, words, n) {
-    const at = words.length ? text.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)) : [text];
-    return h('mark', { class: 'example d-ex', title: EXAMPLE_NOTE, 'data-todo-at': String(n) }, h('b', { 'aria-hidden': 'true', 'data-n': String(n) }), at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : blanks(s)));
+    const marked = text.startsWith(EXAMPLE_MARK), body = marked ? text.slice(EXAMPLE_MARK.length) : text;      // "[예시]"는 따로 떼어 보여요
+    const at = words.length ? body.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)) : [body];
+    return h('mark', { class: 'example d-ex', title: EXAMPLE_NOTE, 'data-todo-at': String(n) }, h('b', { 'aria-hidden': 'true', 'data-n': String(n) }),
+      marked ? [h('span', { class: 'example-prefix', text: EXAMPLE_MARK.trimEnd() }), ' '] : null, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : blanks(s)));
   }
 
   const isHead = b => b.kind === 'text' && b.parts.length > 0 && b.parts.every(p => (p.from || []).includes('head'));

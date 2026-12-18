@@ -30,6 +30,7 @@ ALL = OURS + ("analyze.js", "mock-data.js")
 GREEN_ON_WHITE = {".d-btn.d-pri", ".primary",                             # 할 일 단추
                   ".landing .l-pri",                                      # 첫 화면의 시작 단추
                   ".d-steps .d-now .d-d", ".landing .l-dot-now.l-dot-now", ".landing .l-tl li:hover .l-dot"}      # 지금 단계의 숫자 동그라미
+LOGO = '<img class="brand-logo" src="assets/helpry-logo.png" alt="Helpry">'      # 첫 화면과 개인정보 화면의 새 로고 (404는 주소가 /로 시작해요)
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
 OFFICIAL_LINKS = (
@@ -185,6 +186,8 @@ class Rules(unittest.TestCase):
                     text = text.replace(link, "")
             if name == "calendar.js":                  # 구글 캘린더의 "일정 만들기" 화면을 새 탭으로 여는 링크 하나
                 text = text.replace(f"'{GOOGLE_CALENDAR}'", "", 1)
+            if name == "web.js":                       # 그림(SVG) 이름 공간. 이름일 뿐이고 요청을 보내지 않아요
+                text = text.replace("const NS = 'http://www.w3.org/2000/svg';", "", 1)
             self.assertIsNone(re.search(r"https?://", text), f"{name}에 밖의 주소가 있어요")
         self.assertIn("connect-src 'self';", read("index.html"))
 
@@ -195,7 +198,7 @@ class Rules(unittest.TestCase):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
         page = read("index.html")
         self.assertIsNone(re.search(r"<(iframe|video|audio|object|embed)\b", page))
-        self.assertEqual(re.findall(r"<img\b[^>]*", page), [])                    # 그림 파일을 쓰지 않아요 (2026-12-16 새 시안). 붙여 넣은 글의 사진도 넣지 않아요
+        self.assertEqual(re.findall(r"<img\b[^>]*>", page), [LOGO])               # 그림 파일은 머리의 로고 하나뿐이에요 (리릭님 새 로고). 붙여 넣은 글의 사진은 넣지 않아요
         # 스타일에서 불러오는 것은 이 서버에 둔 글꼴(fonts/)뿐이에요 (3단계 디자인, 2026-11-27)
         css = read("style.css")
         self.assertNotIn("@import", css)
@@ -279,7 +282,7 @@ class Rules(unittest.TestCase):
         page = read("privacy.html")
         self.assertIn(NOTICE, page)
         self.assertIn('href="privacy.html"', read("index.html"))
-        self.assertIsNone(re.search(r"<script|<img|<form|<input", page))                 # 글만 있는 페이지
+        self.assertIsNone(re.search(r"<script|<img|<form|<input", page.replace(LOGO, "", 1)))      # 머리의 로고 말고는 글만 있는 페이지
         self.assertIsNone(re.search(r"보장해|보장돼|보장합니다|안전합니다|완벽", page.replace(NOTICE, "")))
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         # "원고 글은 AI 서비스로 보내지 않아요": 점검 주소는 엔진만 부르고, AI는 조건 뽑기 주소에서만 불러요
@@ -347,9 +350,9 @@ class Rules(unittest.TestCase):
             self.assertNotIn("#B3141E", text, f.name)
         for name in ("index.html", "privacy.html", "404.html"):
             page = read(name)
-            self.assertIn('<svg viewBox=', page.split("<!-- Helpry 로고 -->", 1)[1][:20], name)        # Helpry 심벌과 이름 글자 (리릭님 화면)
-            self.assertIn('class="brand-symbol"', page)
-            self.assertIn('<span class="brand-name">Helpry</span>', page)
+            logo = LOGO.replace('src="', 'src="/') if name == "404.html" else LOGO                     # 404는 어느 주소에서나 열려서 /로 시작해요
+            self.assertEqual(page.count(logo), 1, name)                                                # 리릭님 새 로고 그림
+        self.assertEqual((FE / "assets" / "helpry-logo.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         for name in ("favicon-16.png", "favicon-32.png"):
             self.assertTrue((FE / name).exists(), name)
 

@@ -1,9 +1,5 @@
-/* Helpry 화면: "체험단 다이어리" (시안 나, 2026-11-29 카티 결정. 그 전은 "정돈된 교정지")
-   차가운 회녹색 책상 위에 흰 다이어리 종이. 왼쪽에 캠페인 인덱스 탭(마감 차례로 색 넷), 고른 캠페인은 큰 D-day.
-   흔한 생성형 화면을 피하려고: 미색 바탕 대신 회녹색, 둥근 카드·그림자 대신 각진 종이와 선, 알약 단추 대신 각진 먹색 단추.
-   빨강은 고칠 것에만, 노랑은 메모에 없는 내용에만, 탭 색은 캠페인 구별에만 써요.
-   아래 :root의 값(토큰)만 쓰고, 화면 곳곳에 색·크기를 따로 적지 않아요.
-   글꼴은 이 서버에 둔 Pretendard(OFL, fonts/OFL-Pretendard.txt)만 불러와요. 바깥 주소는 쓰지 않아요. */
+/* Helpry 기본 화면 스타일. 랜딩·워크스페이스의 추가 규칙은 web.css에 있어요.
+   색과 크기는 :root의 공통 토큰을 기준으로 하고, Pretendard는 이 서버의 OFL 글꼴만 사용해요. */
 
 @font-face {
   font-family: "Pretendard";
@@ -24,30 +20,35 @@
    인덱스 탭 글자 5.7 · 5.2 · 5.2 · 5.0:1 */
 :root {
   /* 색: 바탕과 면 */
-  --c-bg: #E6E9E4;          /* 책상 (차가운 회녹색) */
+  --c-bg: #FFFFFF;          /* 기본 배경 */
   --c-surface: #FFFFFF;     /* 다이어리 종이 */
-  --c-field: #F4F5F2;       /* 입력칸 채움 */
-  --c-sunken: #F0F2EE;      /* 눌러 볼 수 있는 면 (접기, 예시) */
-  --c-line: #D3D8D0;        /* 나누는 선 */
-  --c-line-strong: #7A8078; /* 입력칸 테두리 (3:1 이상) */
-  --c-dot: #DCE0D9;         /* 도트 모눈 */
+  --c-field: #FFFFFF;       /* 입력칸 */
+  --c-sunken: #F6F7F9;      /* 빠른 실행·보조 카드 */
+  --c-line: #E5E8EB;        /* 나누는 선 */
+  --c-line-strong: #DCE1E7; /* 입력칸 테두리 */
+  --c-dot: #F6F7F9;         /* 도트 모눈 */
   /* 색: 글자 */
-  --c-text: #22262B;
-  --c-text-2: #535960;      /* 보조 */
-  --c-text-3: #60666C;      /* 흐림 (안내, 빈칸 글자) */
-  /* 색: 대표 (단추·링크·초점). 먹색 */
-  --c-brand: #22262B;
-  --c-brand-hover: #3A4047;
-  --c-brand-press: #15181B;
+  --c-text: #191F28;
+  --c-text-2: #4E5968;      /* 본문·부제목 */
+  --c-text-3: #6B7280;      /* 안내, 빈칸 글자 */
+  /* 딥 그린 보조 강조 */
+  --c-brand: #14453D;
+  --c-brand-hover: #0F3831;
+  --c-brand-press: #0C3238;
   --c-brand-wash: #E2E5E8;
   --c-on-brand: #FFFFFF;
   /* 랜딩 페이지 강조색 */
-  --c-promo: #03A94F;
-  --c-promo-hover: #028C42;
+  --c-promo: #03C75A;
+  --c-promo-hover: #02B150;
   --c-promo-wash: #E8F8EE;
+  --c-promo-soft: #F4FBF7;
+  --c-select: #3B82F6;
+  --c-select-wash: #F4F9FF;
+  --c-select-line: #93C5FD;
+  --c-ex-num: #EAB308;
   /* 색: 상태 */
-  --c-fix: #B4232A;         /* 고칠 것 (빨간 색연필. 원고 위 표시와 번호에만) */
-  --c-fix-wash: #F7E1E1;
+  --c-fix: #E56B4A;         /* 고칠 것 강조 */
+  --c-fix-wash: #FFF0EB;
   --c-kept: #2D6A4F;        /* 잘 지킨 것 */
   --c-kept-wash: #E1EDE5;
   --c-hold: #4A5566;        /* 직접 볼 것 */
@@ -55,9 +56,9 @@
   --c-error: #8A4600;       /* 오류 (빨강은 고칠 것 전용이라 오류는 짙은 호박색) */
   --c-error-wash: #F8EAD6;
   --c-tip-wash: #EFEBD0;
-  --c-ex: #FFE98A;          /* 예시 문장 (바꿀 곳). 번호표와 초안 밖의 [예시] */
-  --c-ex-wash: #FFF6CC;     /* 초안 글 안의 예시 문장: 연하게 */
-  --c-ex-line: #A88A00;     /* 바꿀 곳 문단의 왼쪽 띠와 번호표 테두리 (3:1 이상) */
+  --c-ex: #FFF4B8;          /* 예시 문장과 수정할 곳 */
+  --c-ex-wash: #FFF4B8;     /* 초안 글 안의 예시 문장 */
+  --c-ex-line: #EAB308;     /* 수정할 곳의 표시 */
   --c-face: #FEFAF5;        /* PromReader 캐릭터 그림의 바탕 (그림 파일의 바탕과 같은 색) */
   /* 색: 캠페인 인덱스 탭 (마감 차례로 돌려 써요). 글자 색까지 짝으로 (대비 4.5:1 이상) */
   --tab-0: #C9971C; --tab-0-ink: #22262B;   /* 겨자 */
@@ -66,14 +67,14 @@
   --tab-3: #57718F; --tab-3-ink: #FFFFFF;   /* 슬레이트 */
 
   /* 글자 크기 6단계와 줄 간격 */
-  --t-xs: 13px;
-  --t-sm: 15px;
-  --t-md: 17px;             /* 본문 */
+  --t-xs: 12.5px;
+  --t-sm: 14.5px;
+  --t-md: 15px;             /* 본문 */
   --t-lg: 20px;
   --t-xl: 26px;
-  --t-2xl: 34px;
-  --lh: 1.7;
-  --lh-head: 1.35;
+  --t-2xl: 40px;
+  --lh: 1.65;
+  --lh-head: 1.3;
 
   /* 여백 (4의 배수) */
   --s-1: 4px;
@@ -86,10 +87,10 @@
   --s-8: 64px;
 
   /* 모서리, 그림자, 움직임 */
-  --r-sm: 2px;              /* 각진 종이와 단추 (둥근 카드 대신) */
-  --r-md: 3px;
-  --r-tab: 5px;             /* 인덱스 탭의 바깥 모서리만 */
-  --shadow-1: none;         /* 그림자 없이 선으로 나눠요 */
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-tab: 999px;
+  --shadow-1: 0 2px 10px rgba(15, 23, 42, .03);
   --shadow-2: none;
   --motion: 160ms ease-out;
 
@@ -137,6 +138,7 @@ details[open] > summary::before { transform: rotate(45deg); vertical-align: 0.3e
 /* Helpry 심벌과 워드마크 */
 .brand-symbol { height: 34px; width: 34px; display: block; flex: none; }
 .brand-name { color: var(--c-text); font-size: 25px; font-weight: 800; letter-spacing: -.045em; line-height: 1; }
+.brand-logo { display: block; width: 160px; height: auto; flex: none; }
 .tagline { color: var(--c-text-2); font-size: var(--t-xs); padding-left: var(--s-3); border-left: 1px solid var(--c-line); }
 /* 예시 모드 안내: 머리 오른쪽에 작게 (제목보다 눈에 덜 띄게) */
 .mode { color: var(--c-text-3); font-size: var(--t-xs); text-align: right; max-width: 30em; }
@@ -169,9 +171,9 @@ button { cursor: pointer; }
   min-height: 48px; padding: 0 var(--s-5); border-radius: var(--r-md);
   font-size: var(--t-md); font-weight: 700; line-height: 1.2; text-decoration: none;
 }
-.primary { background: var(--c-brand); color: var(--c-on-brand); border: 1px solid var(--c-brand); }
-.primary:hover:not(:disabled) { background: var(--c-brand-hover); border-color: var(--c-brand-hover); }
-.primary:active:not(:disabled) { background: var(--c-brand-press); border-color: var(--c-brand-press); }
+.primary { background: var(--c-promo); color: var(--c-on-brand); border: 1px solid var(--c-promo); }
+.primary:hover:not(:disabled) { background: var(--c-promo-hover); border-color: var(--c-promo-hover); }
+.primary:active:not(:disabled) { background: var(--c-promo-hover); border-color: var(--c-promo-hover); }
 .primary.small { min-height: 44px; padding: 0 var(--s-4); font-size: var(--t-sm); }
 .quiet { background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line-strong); min-height: 44px; padding: 0 var(--s-4); font-size: var(--t-sm); }
 .quiet:hover:not(:disabled) { background: var(--c-sunken); }

@@ -1252,8 +1252,8 @@
   paste($('draft'), HTML, '업체에서 제품을 받아 쓴 글이에요 🍵');
   ok('서식째 붙여 넣으면 무엇을 읽었는지 한 줄로 알려 줌 (사진 2장, 스티커 제외)',
     S.base.input_mode === 'html' && S.base.photo_count === 2 && $('draft-read').textContent.includes('사진 2장'));
-  ok('붙여 넣은 서식이 화면에 들어가지 않음 (img·iframe·video 0개, 칸에는 글자만)',
-    !q('img, iframe, video') && !$('draft').value.includes('<') && $('draft').value.includes('업체에서 제품을 받아'));
+  ok('붙여 넣은 서식이 화면에 들어가지 않음 (첫 화면 머리의 로고 말고 img·iframe·video 0개, 칸에는 글자만)',
+    !q('img:not(.l-head .brand-logo), iframe, video') && !$('draft').value.includes('<') && $('draft').value.includes('업체에서 제품을 받아'));
   ok('붙여 넣은 서식의 스크립트와 이벤트 속성이 실행되지 않음',
     window.__pasted_script_ran === undefined && !q('[onclick], [onerror], [onload], script:not([src])')
     && !all('a').some(a => (a.getAttribute('href') || '').startsWith('javascript:')));

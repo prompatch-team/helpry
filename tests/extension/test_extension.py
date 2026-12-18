@@ -105,10 +105,10 @@ class Build(unittest.TestCase):
         for src in re.findall(r'(?:src|href)="([^"]+)"', page):
             self.assertTrue((self.out / src).exists(), f"panel.html이 부르는 {src}가 만든 폴더에 없어요")
         self.assertIsNone(re.search(r"https?://", page))           # 화면이 바깥 주소를 직접 부르지 않아요
-        for size, name in self.manifest["icons"].items():           # 아이콘 16·32·48·128 (새 로고, 2026-12-02)
+        for size, name in self.manifest["icons"].items():           # 아이콘 16·32·48·128
             self.assertTrue((self.out / name).exists(), name)
         self.assertEqual(sorted(self.manifest["icons"], key=int), ["16", "32", "48", "128"])
-        self.assertIn('<svg viewBox=', page.split("<!-- Helpry 로고 -->", 1)[1][:20])   # 머리 로고는 그림
+        self.assertEqual(re.findall(r"<img\b[^>]*>", page), ['<img class="brand-logo" src="assets/helpry-logo.png" alt="Helpry">'])      # 머리 로고
 
     def test_zip_is_the_folder_and_chrome_can_load_it(self):
         with zipfile.ZipFile(self.zip) as z:
@@ -184,7 +184,7 @@ class Build(unittest.TestCase):
 
     def test_promreader_faces_are_packed(self):
         """PromReader 캐릭터 그림 16장은 확장 안에 담아요 (2026-12-06 카티 결정). 바깥에서 불러오지 않고, 화면 파일처럼 apps/web-legacy/의 것 그대로예요."""
-        faces = sorted(n for n in make.SHARED if n.startswith("assets/"))
+        faces = sorted(n for n in make.SHARED if n.startswith("assets/promreader/"))
         self.assertEqual(faces, sorted(f"assets/promreader/{p.name}" for p in (ROOT / "apps/web-legacy" / "assets" / "promreader").iterdir()))
         self.assertEqual(len(faces), 16)
         for name in faces:

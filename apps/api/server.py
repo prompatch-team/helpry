@@ -86,12 +86,10 @@ STATIC = {
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
     "privacy.html": ("privacy.html", "text/html; charset=utf-8"),
     "404.html": ("404.html", "text/html; charset=utf-8"),
-    "favicon.svg": ("favicon.svg", "image/svg+xml"),
     "favicon-16.png": ("favicon-16.png", "image/png"),
     "favicon-32.png": ("favicon-32.png", "image/png"),
     "og-image.png": ("og-image.png", "image/png"),
     "assets/helpry-logo.png": ("assets/helpry-logo.png", "image/png"),
-    "assets/landing-reference.png": ("assets/landing-reference.png", "image/png"),      # 랜딩 페이지의 편집기 미리보기 그림
     "fonts/Pretendard-Regular.subset.woff2": ("fonts/Pretendard-Regular.subset.woff2", "font/woff2"),
     "fonts/Pretendard-Bold.subset.woff2": ("fonts/Pretendard-Bold.subset.woff2", "font/woff2"),
     "fonts/NotoSansKR.subset.woff2": ("fonts/NotoSansKR.subset.woff2", "font/woff2"),

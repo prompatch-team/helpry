@@ -136,8 +136,6 @@ details[open] > summary::before { transform: rotate(45deg); vertical-align: 0.3e
 .top-in { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: var(--s-3); text-decoration: none; color: var(--c-text); }
 /* Helpry 심벌과 워드마크 */
-.brand-symbol { height: 34px; width: 34px; display: block; flex: none; }
-.brand-name { color: var(--c-text); font-size: 25px; font-weight: 800; letter-spacing: -.045em; line-height: 1; }
 .brand-logo { display: block; width: 160px; height: auto; flex: none; }
 .tagline { color: var(--c-text-2); font-size: var(--t-xs); padding-left: var(--s-3); border-left: 1px solid var(--c-line); }
 /* 예시 모드 안내: 머리 오른쪽에 작게 (제목보다 눈에 덜 띄게) */

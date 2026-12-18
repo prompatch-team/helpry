@@ -152,7 +152,6 @@
 .landing .l-ext-btn.l-ext-btn { margin-top:32px; height:52px; padding:0 26px; font-size:16px }
 .landing .l-foot.l-foot { border-top:1px solid #E5E8EB; background:#F6F7F9; padding:56px 0 40px }
 .landing .l-foot-grid.l-foot-grid { display:grid; grid-template-columns:repeat(3,minmax(0,220px)); gap:32px }
-.landing .l-foot-strong.l-foot-strong { font-weight:700; color:#333D4B }
 .landing .l-foot-legal.l-foot-legal { margin-top:40px; padding-top:24px; border-top:1px solid #E5E8EB; font-size:13px; line-height:1.9; color:#6B7280 }
 .landing .l-foot-sep.l-foot-sep { margin:0 8px; color:#DCE1E7 }
 .landing .l-foot-line.l-foot-line { margin:6px 0 0 }

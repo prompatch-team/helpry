@@ -12,11 +12,10 @@
 //   번호표와 왼쪽 띠는 문단마다 하나, 연한 노랑은 예시 문장에만 칠해요. 서버의 상태 값(p9는 빠짐)과 내 글 점검 결과의 "고칠 것"은 그대로예요.
 // - 할 일 (2026-12-06 카티 결정): 초안 위에는 진행 줄 대신 남은 일을 칸으로 보여 줘요 (고칠 것, 예시 문장, 사진 자리, 직접 볼 것. 0인 것은 빼요).
 //   복사 단추는 초안 위에 하나예요. 초안을 못 만들었으면 "다시 만들기"로 확인 창을 다시 지나지 않고 한 번 더 해요.
-// - 경험 메모로 다듬기 (2026-12-06 카티 결정. 전에는 입력 화면의 접힌 메모 칸과 "더 다듬기" 단추): 메모는 초안 바로 아래에서만 받아요.
-//   "메모로 다듬기"를 누를 때만 이 초안과 메모가 AI 서비스로 가요 (AI는 한 번). 메모와 맞는 예시 문장만 그 경험으로 바뀌고 [예시] 없이 나와요
-//   (맞는지는 서버의 코드가 메모와 대조해서 정해요). 메모로 못 채운 자리는 [예시]로 남아요. 메모를 고쳐서 다시 다듬을 수 있어요.
-//   처음 초안에는 "초안 만들기" 질문 창에 적은 답이 이 메모로 가요 (2026-12-16 카티 결정. 전에는 처음 초안에 메모를 보내지 않았어요).
-// - 마지막 초안과 메모는 그 캠페인에 같이 둬요 (2026-12-06 카티 결정. 전에는 저장하지 않았어요). 기기 안에만 있고 캠페인과 같이 지워져요.
+// - 경험은 "초안 만들기"의 질문 창에서만 받아요 (2026-12-18 카티 결정. 전에는 초안 화면의 메모 칸과 "메모로 다듬기"도 있었어요).
+//   "답 고쳐서 다시 만들기"를 누르면 질문 창이 전에 적은 답을 채운 채로 열리고, 초안을 새로 만들어요. 지금 초안이 있으면 만들기 전에 한 번 더 물어요.
+//   답과 맞는 문장은 [예시] 없이 나와요 (맞는지는 서버의 코드가 답과 대조해서 정해요). 못 채운 자리는 [예시]로 남아요.
+// - 마지막 초안과 적은 답은 그 캠페인에 같이 둬요 (2026-12-06 카티 결정. 전에는 저장하지 않았어요). 기기 안에만 있고 캠페인과 같이 지워져요.
 //   저장은 받은 도구(tools.keep)가 해요. 이 파일은 저장소를 몰라요. 캠페인을 다시 열면 app.js가 restore로 돌려줘요.
 // - 네이버 화면에 자동으로 넣지 않아요. 블로거가 복사해서 직접 붙여 넣어요.
 // - AI 기본법 제31조(투명성): 초안을 처음 만들 때 생성형 AI로 만든다고 먼저 알려요(한 번 보면 기억).
@@ -42,17 +41,13 @@ const Draft = (() => {
     ? h('p', { class: 'ai-mark', id, 'data-level': 'warn', role: 'note', text: AI_BAN_MARK }) : h('p', { class: 'ai-mark', id, text: AI_MARK }));
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 본인 경험으로 바꿔 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
   const examplesLeft = n => `예시 문장이 ${n}곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.`;      // 복사할 때 (be/engine.py의 p9와 같은 말)
-  // 만든 초안, 진행 글자, 실패 까닭. 초안과 메모는 캠페인에도 둬요 (tools.keep)
+  // 만든 초안, 진행 글자, 실패 까닭. 초안과 적은 답은 캠페인에도 둬요 (tools.keep)
   let made = null, busy = '', error = '';
-  let memo = '';                       // 아래 막대에 적은 경험 메모
-  let memoNode = null;                 // 방금 그린 메모 카드 (view가 만들고 checkView가 오른쪽 칸에 둬요)
-  let said = null;                     // "메모로 다듬기" 옆에 띄울 한 줄 { text, bad }
+  let memo = '';                       // 질문 창에 적은 답 (한 줄에 하나. 고른 것은 문장, 적은 것은 "[메뉴] 답")
   let turn = 0;                        // forget()마다 하나씩 올라요. AI를 부른 뒤 달라져 있으면 그새 다른 가이드·캠페인으로 간 것이라 받은 초안을 버려요
-  const REFINING = '메모로 초안을 다듬고 있어요';
   const MAKING = '초안을 만들고 있어요';
-  let load = null;                     // 만들거나 다듬는 동안의 로딩 (results.js의 loading). 질문 창과 초안 화면이 같은 것을 보여 줘요
+  let load = null;                     // 만드는 동안의 로딩 (results.js의 loading). 질문 창과 초안 화면이 같은 것을 보여 줘요
   const MAKE_STEPS = ['답을 글 재료로 정리하기', '글 설계 만들기', '초안 쓰기', '가이드와 맞춰 보기'];
-  const REFINE_STEPS = ['메모 읽기', '글 설계 다시 보기', '초안 다듬기', '가이드와 맞춰 보기'];
   // 앞의 두 단계는 글 설계 답이 올 때까지, 뒤의 두 단계는 초안 답이 올 때까지예요. "가이드와 맞춰 보기"는 초안과 한 번에 와서 시간으로 넘겨요
   const startLoad = (title, steps) => { load = loading({ id: 'draft-busy', title, steps, every: 2000 }); load.to(0, 1); };
   const loadDraft = () => load.to(2, 3);
@@ -78,14 +73,11 @@ const Draft = (() => {
     return [...lines.filter(first), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '')).join('\n').trim();
   };
   const memoPart = () => (hasMemo() ? { memo: Array.from(sentMemo(memo)).slice(0, MEMO_MAX).join('') } : {});
-  const MEMO_HELP = '겪은 것을 짧게 적으면 [예시] 자리에 넣어 다시 써요.';
-  const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';
-  const MEMO_NONE = '남은 [예시] 문장이 없어요.';
-  // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 메모에 있으면 메모 칸 아래에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
+  // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 적은 답에 있으면 질문 창에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
   // 무늬는 서버(packages/draft/draft.py의 DENIAL)와 글자 그대로 같아요 (시험이 대조해요)
   const DENIAL = /내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주고|내고|들여)\s*(?:직접\s*)?(?:산|샀|사|구매|구입|결제)|[내제]\s*돈\s*으로|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)/;
   const DENIED = '협찬 글에는 이 말을 쓸 수 없어요. 초안에는 넣지 않아요.';
-  const denialOf = (text, where = '메모의 ') => { const m = DENIAL.exec(text || ''); return m ? `${where}"${m[0].trim()}" · ${DENIED}` : ''; };
+  const denialOf = (text, where) => { const m = DENIAL.exec(text || ''); return m ? `${where}"${m[0].trim()}" · ${DENIED}` : ''; };
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
@@ -136,7 +128,7 @@ const Draft = (() => {
     const old = x => (x.about === 'title' || x.label === '제목 길이') && !(x.words || []).some(w => title.includes(flat(w)));
     return [...left.filter(x => !old(x)), ...now.map(x => ({ ...x, group: x.group || 'look' }))];
   }
-  // 서버에 보낼 초안 요청 (contracts/draft-request 0.9: 말투 카드와, 적은 답이나 메모가 있으면 memo, 메모로 다듬을 때만 previous)
+  // 서버에 보낼 초안 요청 (contracts/draft-request 0.9: 말투 카드와, 적은 답이 있으면 memo)
   const requestOf = (card, more = {}) => ({ version: '0.9', style_card: card || null, ...more });
 
   // 가이드 키워드 (키워드 횟수 항목의 낱말. 긴 것부터 찾아요)
@@ -169,25 +161,6 @@ const Draft = (() => {
     const marks = (draft.title_marks || []).filter(p => p && text.includes(p));
     return { text, marks: marks.length ? marks : String(draft.title).startsWith(EXAMPLE_MARK) ? [text] : [] };
   }
-  // 다듬거나 늘린 초안에 옮길 제목 쪽 칸. 기다리는 동안 제목이 바뀌었으면(고르기, 다시 보기) 지금 것을 써요
-  const titlePart = d0 => {
-    const d = made.draft, out = d.title === d0.title && !d.title_ask ? {} : { title: d.title };
-    for (const k of ['title_marks', 'title_left', 'title_picks', 'title_mine', 'title_ask']) if (d[k]) out[k] = d[k];
-    return out;
-  };
-  // 블로거가 고르거나 고친 초안 제목 (없으면 null). title_mine이 없던 초안은 첫째와 다르면 고른 것으로 봐요
-  function titleKept() {
-    const d = made && made.draft, picks = (d && d.title_picks) || [];
-    return d && (picks.length || d.title_ask) && (d.title_mine || (picks.length && titleNow(d).text !== picks[0].text)) ? titleNow(d) : null;
-  }
-  // 글 설계를 다시 봐서 추천 제목이 바뀌었을 때 (2026-12-12 카티 결정): 고르거나 고친 제목은 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
-  function retitle(tools, pick) {
-    const d = made && made.draft, kept = titleKept(), picks = d && (d.title_picks || d.title_ask) ? pick(kept) : [];
-    if (!picks.length) return;
-    made = { ...made, draft: { ...d, title_picks: picks, ...(kept ? {} : { title: picks[0].text, title_marks: picks[0].marks }) } };
-    tools.keep(made.draft, memo);
-    if (!kept) recheckTitle(tools, picks[0].text);
-  }
   // 본인 경험으로 적을 곳: 예시 문장이 든 문단마다 하나, 제목에 고칠 자리가 있으면 제목도 하나예요. 개수만 보여 줘요 (2026-12-13 카티 결정)
   const places = draft => draft.blocks.filter(b => b.parts.some(p => p.example)).length + (titleNow(draft).marks.length ? 1 : 0);
   // 사진 자리: "[사진 1: 설명]" 블록마다 하나 (번호는 차례대로 코드가 세요)
@@ -214,7 +187,6 @@ const Draft = (() => {
   // 2) AI 금지 캠페인이면 금지로 본 가이드 문장과 경고("알겠습니다"), 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
   // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
   // at: { product() 지금 이름, setProduct(이름, 저장할지), words() 적은 검색어, setWords(글) }. 모두 지나면 true, 하나라도 취소하면 false
-  // notice.memo: 메모로 다듬을 때예요. 이 초안과 메모도 간다고 말해요
   // 금지 캠페인의 경고만 (2026-12-06 밤): 초안을 쓰기 전 독자 엔진을 돌릴 때도 써요 (서버가 금지로 새로 알려 줬을 때). 금지가 아니거나 이 캠페인에서 이미 알겠다고 했으면 바로 true
   async function warnBan(doc) {
     if (!banned(doc) || banAck) return true;
@@ -261,16 +233,15 @@ const Draft = (() => {
   async function confirm(doc, at, notice = null) {
     const name = !nameOk, first = !!notice && !notice.seen();
     if (!name && !first && (banned(doc) ? banAck : banOk)) return true;
-    const send = !first ? '' : notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : SENDS;
-    if (!await ask(doc, at, { name, ai: true, send, opener: document.activeElement && document.activeElement.id,
-      ...(notice && notice.memo ? { go: '메모로 다듬기', title: '다듬기 전에 확인해 주세요', line: '한 번만 확인하면 바로 다듬어요.' } : {}) })) return false;
+    const send = first ? SENDS : '';
+    if (!await ask(doc, at, { name, ai: true, send, opener: document.activeElement && document.activeElement.id })) return false;
     if (first) await notice.see();
     return true;
   }
 
   // ── "초안 만들기"의 질문 창 (2026-12-16 시안 2, 카티 결정) ──
   // 이름·언제·누구와 → 가이드가 꼭 넣으라는 것 → 기억에 남는 순간과 추천할 사람 → 검색어와 AI 확인. 미리 골라 두는 답은 없고, 이름과 마지막 확인만 꼭 있어야 해요.
-  // 적은 답은 새 저장 칸 없이 경험 메모 한 줄씩이 돼요 (고른 것은 문장으로, 적은 것은 "[메뉴] 답"). 그래서 다시 열면 메모에서 답을 되찾고, 초안 화면의 메모 칸에도 그대로 보여요.
+  // 적은 답은 새 저장 칸 없이 경험 메모 한 줄씩이 돼요 (고른 것은 문장으로, 적은 것은 "[메뉴] 답"). 그래서 다시 열면 메모에서 답을 되찾아요.
   // 질문은 모두 코드로 만들어요 (AI를 부르지 않아요)
   // 방문인지 제품인지 (우리 기준): 가이드의 배송·택배 말이 방문·매장 말보다 많거나, 방문 말 없이 "제품명"이나 "[제품]" 제목이 있으면 제품이에요. 나머지는 방문이에요
   // "택배 안 됨"처럼 막는 말은 세지 않아요. 기자단(직접 해 보지 않고 자료로 쓰는 글)은 경험을 묻지 않아요
@@ -340,7 +311,7 @@ const Draft = (() => {
   // 돌려주는 값: 만들기를 시작했으면 true (창을 먼저 닫아도), 그 전에 닫으면 false예요. 닫으면 아무것도 바꾸지 않아요
   async function questions(doc, at, notice, create) {
     const trip = tripOf(doc, at.guide()), lived = trip !== 'press', t = TRIP[trip], asks = lived ? asksOf(doc, trip) : [];
-    const rest = memo.split('\n');                     // 적어 둔 메모에서 답 줄을 꺼내고, 남은 줄은 블로거가 적은 그대로 둬요
+    const rest = memo.split('\n');                     // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
     const take = ok => { const i = rest.findIndex(ok); return i < 0 ? '' : rest.splice(i, 1)[0]; };
     const answers = [];                                // 메모 줄을 만드는 것들 (줄 목록을 돌려줘요)
     const chips = ([title, list, say], many = false) => {
@@ -372,9 +343,12 @@ const Draft = (() => {
       pages.push(page(h('label', { for: 'draft-ask-moment', text: '가장 기억에 남는 순간 하나를 알려 주세요' }), '글의 첫 문단이 되는 경험이에요.',
         [moment.el, sub(['누구에게 추천하고 싶나요? ', h('span', { class: 'd-opt-word', text: '여러 개 골라도 돼요' })]), fans.node], [moment, fans]));
     }
+    const left = rest.join('\n').trim();              // 질문에 없는 줄. 보이지 않는 채로 AI로 보내지 않게 칸으로 보여 줘요
+    const more = left ? h('textarea', { id: 'draft-ask-more', class: 'd-ta', maxlength: String(MEMO_MAX), spellcheck: 'false' }) : null;
+    if (more) more.value = left;
     const ban = banned(doc), [box, words] = wordsRow(at);
     const agree = h('input', { type: 'checkbox', id: ban ? 'ban-warn-ok' : 'draft-ban-ok' });
-    pages.push(page('마지막으로 확인해 주세요', null, [h('div', { class: 'd-qwords' }, words), aiNote(doc),
+    pages.push(page('마지막으로 확인해 주세요', null, [more ? [sub(h('label', { for: 'draft-ask-more', text: '전에 적어 둔 메모' })), more] : null, h('div', { class: 'd-qwords' }, words), aiNote(doc),
       h('label', { class: 'd-agree', for: agree.id }, agree, h('span', { text: ban ? '알겠습니다' : BAN_OK })),
       h('p', { class: 'd-meta', id: 'ai-notice', text: `${AI_NOTICE} ${SENDS}` })]));
 
@@ -388,12 +362,12 @@ const Draft = (() => {
     const root = h('div', { class: 'd-q' }, h('div', { class: 'd-qbar', 'aria-hidden': 'true' }, bars), count, pages.map(p => p.node), denial,
       h('div', { class: 'd-qfoot' }, h('div', {}, skip), foot(no, back, next, make_)));
     const lines = () => answers.flatMap(a => a());
-    const whole = () => [...lines(), ...rest].join('\n').trim();
+    const whole = () => [...lines(), more ? more.value : ''].join('\n').trim();
     function sync() {
       const nameless = !at.product().trim(), long = Array.from(whole()).length > MEMO_MAX;
       next.disabled = nameless;
       make_.disabled = nameless || !agree.checked || long;
-      const say = denialOf(lines().join('\n'), '적은 답의 ') || (long ? `적은 답과 메모를 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
+      const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
       if (denial.textContent !== say) denial.textContent = say;
     }
     function go(i) {
@@ -437,6 +411,10 @@ const Draft = (() => {
     }
     async function start() {
       if (began || make_.disabled) return;
+      // 초안이 이미 있으면 새로 만들기 전에 한 번 더 물어요 (2026-12-18 카티 결정). 취소하면 질문 창으로 돌아와요
+      if (made && !await modal({ id: 'draft-redo', title: '지금 초안에서 고친 내용은 사라져요', lines: ['고른 제목과 고친 글도 새 초안으로 바뀌어요.'], opener: 'draft-ask-ok', over: true,
+        ok: { label: '새로 만들기', id: 'draft-redo-ok' } })) return;
+      if (began || closed) return;
       began = true;
       nameOk = wordsOk = true;
       memo = whole();
@@ -467,7 +445,6 @@ const Draft = (() => {
   const readerPart = tools => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
   async function make(card, tools) {
     error = '';
-    said = null;
     busy = MAKING;
     if (!load) startLoad(MAKING, MAKE_STEPS);
     tools.redraw();
@@ -485,8 +462,7 @@ const Draft = (() => {
       const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
       // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
-      // todo_total: 처음 초안의 바꿀 곳 수. 메모로 다듬어 줄어든 만큼이 "바꾼 곳"이에요 (2026-12-16)
-      made = { kind: 'ai', draft: { ...got, todo_total: todos(got).length, ...(picks.length ? { title_marks: picks[0].marks, title_picks: picks }
+      made = { kind: 'ai', draft: { ...got, ...(picks.length ? { title_marks: picks[0].marks, title_picks: picks }
         : ask ? { title: '', title_left: [], title_ask: ask } : {}) } };
       tools.event('draft_make');
       tools.keep(made.draft, memo);
@@ -500,49 +476,10 @@ const Draft = (() => {
 
   // 초안 칸 (2026-12-05): 만든 초안, 만드는 중, 실패만 보여 줘요. 아무것도 없으면 null이에요.
   // 초안 결과 화면의 왼쪽이에요. 초안을 점검한 결과와 조언은 오른쪽 칸(checkView)에 따로 그려요
-  // tools: make와 같고 + copy(text, button, done), ask() 메모로 다듬기 전의 확인 창
+  // tools: make와 같고 + copy(text, button, done), redo() 답 고쳐서 다시 만들기
   function view(doc, card, tools) {
-    memoNode = null;
     if (!made && !busy && !error) return null;
     const redraw = tools.redraw;
-    // "메모로 다듬기" (2026-12-06 카티 결정): 누를 때만 AI를 불러요. 메모로 글 설계를 먼저 다시 보고(tools.again. 2026-12-13 카티 결정),
-    // 새로 나온 고를 이유까지 실어 지난 초안과 메모를 보내요. 다시 보기가 실패해도 다듬기는 이어 가요.
-    // 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (다시 연 캠페인의 금지 경고 등). 못 받으면 지난 초안을 그대로 보여 줘요.
-    // 다듬는 동안에도 단추를 끄지 않아요 (초점을 잃지 않게 aria-disabled로만 알리고 누름은 무시해요)
-    const refine = async () => {
-      if (busy || !made.draft.examples) return;
-      if (!hasMemo()) {
-        said = { text: '메모를 먼저 적어 주세요.', bad: true };
-        redraw();
-        const area = document.getElementById('draft-memo-text');
-        if (area) area.focus();
-        return;
-      }
-      if (tools.ask && !await tools.ask()) return;
-      said = null;
-      busy = REFINING;
-      startLoad(REFINING, REFINE_STEPS);
-      redraw();
-      const mine = turn;
-      try {
-        const sent = memoPart(), seen = tools.again ? await tools.again(sent.memo) : true;
-        if (mine !== turn) return;
-        loadDraft();
-        const d0 = made.draft;                           // 다시 보기가 추천 제목을 바꿨을 수 있어요
-        const got = await tools.draft(requestOf(card, { ...sent, ...productPart(tools.product()), ...readerPart(tools), previous: { title: d0.title, blocks: d0.blocks } }));
-        if (mine !== turn) return;
-        // 제목은 지난 초안 그대로라 고칠 자리와 제목을 다시 본 결과도 그대로예요
-        made = { ...made, draft: { ...got, ...titlePart(d0), todo_total: Math.max(d0.todo_total || todos(d0).length, todos(got).length) } };
-        // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
-        said = { text: seen ? '메모를 반영했어요.' : '메모를 반영했어요. 글 설계는 새로 받지 못했어요.' };
-        tools.keep(made.draft, memo);
-      } catch (why) {
-        if (mine !== turn) return;
-        said = { text: why.message, bad: true };
-      }
-      endLoad();
-      redraw();
-    };
     const d = made && made.draft;
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
       // 제목 (2026-12-06 밤 카티 결정): 추천 제목 셋 가운데 하나를 고르고 제목 칸에서 바로 고쳐요. 고른 제목이 초안 제목이고 복사할 제목이에요.
@@ -562,31 +499,12 @@ const Draft = (() => {
           } }),
         d.title_ask && !titleNow(d).text ? h('p', { class: 'hint', id: 'draft-title-ask', text: d.title_ask }) : null),
       body(d, keywordsOf(doc)));
-    // 경험 메모 칸 (2026-12-16 시안: 오른쪽 칸의 카드. 전에는 아래 막대). 적은 메모는 칸을 떠날 때 이 캠페인에 같이 둬요
-    const memoBox = () => {
-      const area = h('textarea', { id: 'draft-memo-text', class: 'd-memo', spellcheck: 'false', maxlength: String(MEMO_MAX),
-        'aria-describedby': 'draft-memo-help draft-memo-denial draft-memo-said', placeholder: '예: 라떼 6,500원, 주차 3대, 창가가 따뜻했음' });
-      area.value = memo;
-      const denial = h('p', { class: 'field-err', id: 'draft-memo-denial', role: 'alert', text: denialOf(memo) });
-      area.addEventListener('input', () => { memo = area.value; const now = denialOf(memo); if (denial.textContent !== now) denial.textContent = now; });
-      area.addEventListener('change', () => tools.keep(made.draft, memo));
-      const off = !!busy || !d.examples;
-      return h('section', { class: 'd-card draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title' },
-        h('h2', { class: 'd-h2', id: 'draft-memo-title', text: '메모로 다듬기' }),
-        h('p', { class: 'd-lead', id: 'draft-memo-help', text: MEMO_HELP }),
-        h('label', { class: 'offscreen', for: 'draft-memo-text', text: '경험 메모' }), area, denial,
-        button(busy === REFINING ? '다듬고 있어요' : '메모로 다듬기', 'd-btn d-dark d-memo-go', refine, { id: 'draft-memo-go', 'aria-disabled': off ? 'true' : null, 'aria-describedby': 'draft-memo-sent' }),
-        busy === REFINING && load ? load.node : null,
-        h('p', { class: 'd-meta', id: 'draft-memo-sent', text: d.examples ? MEMO_SENT : MEMO_NONE }),
-        h('p', { class: said && said.bad ? 'field-err' : 'd-meta copied', id: 'draft-memo-said', role: said && said.bad ? 'alert' : 'status', text: said ? said.text : '' }));
-    };
-    memoNode = d ? memoBox() : null;
     // 못 만들었을 때 (2026-12-06): "다시 만들기"로 입력 화면에 돌아가지 않고 한 번 더 해요. 이미 본 확인 창은 다시 뜨지 않아요 (app.js의 retry)
     const retry = error && !made && !busy && tools.retry ? button('다시 만들기', 'd-btn d-sec', tools.retry, { id: 'draft-retry' }) : null;
     return h('article', { class: 'd-card draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('h2', { class: 'offscreen', id: 'draft-box-title', text: '초안' }),
       d ? aiMark(d, doc) : null,
-      // 만드는 동안의 로딩. 다듬는 동안에는 누른 단추 바로 아래(메모 카드)에 있어요
+      // 만드는 동안의 로딩
       busy === MAKING && load ? load.node : null,
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
       retry,
@@ -608,22 +526,25 @@ const Draft = (() => {
     }, { id: 'draft-copy' });
     return [btn, copied, still];
   }
-  // 오른쪽 칸의 첫 카드 (2026-12-16 시안): 처음 초안의 바꿀 곳 가운데 몇 곳을 바꿨는지와, 소제목마다 남은 곳 수. 누르면 그 소제목의 첫 문단으로 가요
+  // 오른쪽 칸의 첫 카드 (2026-12-16 시안): 내 경험으로 바꿀 곳을 소제목마다 세요. 누르면 그 소제목의 첫 문단으로 가요.
+  // 다듬기가 없어져서 "바꾼 곳" 수와 막대는 뺐어요 (2026-12-18)
   function todoCard() {
-    const list = todos(made.draft), total = Math.max(made.draft.todo_total || 0, list.length), did = total - list.length;
-    if (!total) return null;
+    const list = todos(made.draft);
+    if (!list.length) return null;
     const groups = [];                                 // [소제목, 첫 문단, 곳 수]
     for (const t of list) { const g = groups[groups.length - 1]; if (g && g[0] === t.head) g[2] += 1; else groups.push([t.head, t.block, 1]); }
-    const fill = h('div', { class: 'd-bar-fill' });
-    fill.style.width = `${Math.round(did / total * 100)}%`;
     return h('section', { class: 'd-card', id: 'draft-todos', 'aria-labelledby': 'draft-todos-title' },
-      h('div', { class: 'd-todo-top' }, h('h2', { class: 'd-h2', id: 'draft-todos-title', text: '내 경험으로 바꿀 곳' }), h('span', { id: 'draft-todos-count' }, h('b', { text: String(did) }), ` / ${total}`)),
-      h('div', { class: 'd-bar-line', 'aria-hidden': 'true' }, fill),
-      list.length ? h('div', { class: 'd-todos', role: 'group', 'aria-labelledby': 'draft-todos-title' }, groups.map(([head, first, count], i) => h('button', { type: 'button', class: 'd-todo', 'data-todo': String(i), onclick: () => {
+      h('div', { class: 'd-todo-top' }, h('h2', { class: 'd-h2', id: 'draft-todos-title', text: '내 경험으로 바꿀 곳' }), h('span', { id: 'draft-todos-count' }, h('b', { text: String(list.length) }), '곳')),
+      h('div', { class: 'd-todos', role: 'group', 'aria-labelledby': 'draft-todos-title' }, groups.map(([head, first, count], i) => h('button', { type: 'button', class: 'd-todo', 'data-todo': String(i), onclick: () => {
         const at = document.querySelector(`#draft-text [data-block="${first}"]`);
         if (at) { at.setAttribute('tabindex', '-1'); flashAt(at); }
-      } }, h('span', { text: head }), ' ', h('b', { class: 'd-c-ex', text: `${count}곳` })))) : h('p', { class: 'd-lead', text: '모두 바꿨어요.' }));
+      } }, h('span', { text: head }), ' ', h('b', { class: 'd-c-ex', text: `${count}곳` })))));
   }
+  // 답을 고쳐서 다시 만들기 (2026-12-18 카티 결정. 전에는 이 자리에 메모 칸과 "메모로 다듬기"가 있었어요)
+  const redoCard = tools => h('section', { class: 'd-card', id: 'draft-redo-card', 'aria-labelledby': 'draft-redo-head' },
+    h('h2', { class: 'd-h2', id: 'draft-redo-head', text: '내 경험 더 넣기' }),
+    h('p', { class: 'd-lead', text: '적은 답을 고치면 그 답으로 초안을 새로 써요.' }),
+    button('답 고쳐서 다시 만들기', 'd-btn d-dark d-redo', tools.redo, { id: 'draft-redo-go', disabled: !!busy }));
 
   // 제목 다시 점검 (2026-12-06 밤 카티 결정): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 다시 봐요
   // (메인 키워드, 막는 말, 가이드의 금지어, 길이·반복 조언). 서버의 코드가 보고 AI는 부르지 않아요. 걸린 것은 초안의 title_left에 두고 "직접 확인할 것"과 "조언"에 같이 보여 줘요.
@@ -642,7 +563,7 @@ const Draft = (() => {
     if (again && again !== at) again.focus();
   }
 
-  // 초안 결과 화면의 오른쪽 (2026-12-16 시안): 바꿀 곳 카드 → 메모 카드 → 초안을 점검한 결과(시안에 없어서 점검 결과와 같은 칩 모양으로 둬요).
+  // 초안 결과 화면의 오른쪽 (2026-12-16 시안): 바꿀 곳 카드 → 답 고쳐서 다시 만들기 → 초안을 점검한 결과(시안에 없어서 점검 결과와 같은 칩 모양으로 둬요).
   // 묶음 (2026-12-13 결정): 사진 / 직접 확인할 것 / 조언. 항목의 묶음은 서버가 준 값(left의 group)이에요. 글 설계는 화면 맨 위의 띠에 있어요 (2026-12-15)
   function checkView(tools, asks = null) {
     if (!made) return [];
@@ -665,7 +586,7 @@ const Draft = (() => {
       shots || photo.length ? part('photos', `사진 ${shots || photo.length}${shots ? '장' : '개'}`, photo.length ? rows(photo) : h('p', { class: 'line', text: '초안에 표시한 자리에 사진을 넣어 주세요.' })) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
       notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, rows(notes, tips)) : null].filter(Boolean);
-    return [todoCard(), memoNode, !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
+    return [todoCard(), redoCard(tools), !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'd-h2', text: '초안 점검 결과' }),
       groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),
       groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)))];
@@ -673,11 +594,11 @@ const Draft = (() => {
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
     banAck: () => banAck, textOf, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, copier, has: () => !!(made || busy || error), examplesLeft,
-    current: () => (made ? made.draft : null), titleKept, retitle,
-    titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
-    // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
-    // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
+    current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
+    titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
+    // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
+    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
+    // restore(): 캠페인에 둔 마지막 초안과 적은 답을 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     // seen: 이 캠페인에서 이름·검색어 창을 이미 지났는지
     restore(saved, seen = false) { if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
 })();

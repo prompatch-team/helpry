@@ -88,12 +88,12 @@
     let last = null;
     for (let i = 0; i < 14 && !done(); i++) {
       for (let j = 0; j < 80 && !done() && !q('dialog.modal'); j++) await new Promise(r => setTimeout(r, 25));
-      const dlg = q('dialog.modal');
+      const dlg = all('dialog.modal').pop();              // 질문 창 위에 확인 창이 뜨면 맨 위의 것
       if (done() || !dlg) break;
       if (seen && dlg !== last) seen();
       last = dlg;
       if (dlg.classList.contains('d-run')) {              // 만드는 중: 답이 오면 "초안 보기"(못 만들었으면 "닫기")를 눌러요
-        await until(() => q('dialog.modal') !== dlg || !!$('draft-ask-see') || !!$('draft-ask-close'));
+        await until(() => all('dialog.modal').pop() !== dlg || !!$('draft-ask-see') || !!$('draft-ask-close'));
         const end = $('draft-ask-see') || $('draft-ask-close');
         if (end) end.click();
         await settle();
@@ -101,7 +101,7 @@
       }
       const agree = q('#draft-ask .d-agree input');
       if (agree && !agree.checked) agree.click();
-      const press = all('dialog.modal .modal-row .primary').find(b => !b.hidden);
+      const press = [...dlg.querySelectorAll('.modal-row .primary')].find(b => !b.hidden);
       press.click();
       if (press.id === 'draft-ask-next') continue;        // 다음 질문은 바로 나와요
       await settle();
@@ -222,7 +222,7 @@
     ok('점검 요청에 가이드 글을 같이 보내고, 가이드 문장을 그대로 옮긴 곳 항목이 결과에 보임',
       S.res.request.guide_text === currentGuide() && S.res.result.principles.some(p => p.rule_id === 'p8') && !!key('principle:p8'));
     const row = id => key(`condition:${id}`);
-    showGroup('result', 'kept');
+    $('kept-list').open = true;
     row('c3').querySelector('.pick').click();
     // 본문 글 4번 + 본문 해시태그(#바다숲녹차) 1번 (2026-11-27부터 해시태그 안도 세요)
     ok('강조 위치가 원고와 맞음', all('#ms-body mark.on').map(m => m.textContent).join() === Array(5).fill('바다숲녹차').join());
@@ -703,7 +703,7 @@
       $('draft-ask-next').click();
       press('아이와 갈 곳 찾는 사람'); press('혼자 쉬고 싶은 사람');
       type($('draft-ask-moment'), '내돈내산으로 다녀왔어요');
-      const told = $('draft-ask-denial').textContent.includes('내돈내산');           // 대가를 숨기는 말은 바로 알려요
+      const told = $('draft-ask-denial').textContent.includes('"내돈내산"') && $('draft-ask-denial').textContent.includes('협찬 글에는 이 말을 쓸 수 없어요');           // 대가를 숨기는 말은 바로 알려요
       type($('draft-ask-moment'), '문을 열자 빵 냄새가 났어요');
       const quiet = $('draft-ask-denial').textContent === '';
       $('draft-ask-next').click();
@@ -729,13 +729,16 @@
       const readyNow = bigText() === '초안이 준비됐어요' && $('draft-ask-ready-line').textContent === '[예시] 문장 1곳만 내 경험으로 바꾸면 돼요.' && all('#draft-ask .d-lsteps li').every(li => li.className === 'done') && S.view === 'input';
       $('draft-ask-see').click();
       await settle();
-      ok('만드는 동안 같은 창에 로딩 네 단계가 보이고 끝은 답이 왔을 때. 못 만들면 까닭과 "다시 만들기", 다 되면 "초안 보기"로 초안 화면에 가며 메모 칸에 적은 답이 보임', wait4 && fail1 && again && readyNow
-        && S.view === 'draft' && !!$('draft-text') && $('draft-memo-text').value === kept0 && !q('dialog.modal'));
-      // 다시 열면 메모에서 답을 되찾고, 이름표가 없는 메모 줄은 그대로 남아요. 건너뛰면 고치던 것만 되돌려요
-      type($('draft-memo-text'), `${kept0}\n주차가 불편했음`);
-      $('back-input').click();
-      await settle();
-      await open();
+      ok('만드는 동안 같은 창에 로딩 네 단계가 보이고 끝은 답이 왔을 때. 못 만들면 까닭과 "다시 만들기", 다 되면 "초안 보기"로 초안 화면에 가며 적은 답이 캠페인에 남음', wait4 && fail1 && again && readyNow
+        && S.view === 'draft' && !!$('draft-text') && PromPatchVault.made(S.campaign).memo === kept0 && !q('dialog.modal'));
+      // "답 고쳐서 다시 만들기" (2026-12-18 카티 결정): 질문 창이 전에 적은 답으로 채워져 열려요. 예전에 메모 칸에 적어 둔 줄(이름표가 없는 줄)은
+      // 마지막 쪽의 칸에 보여 줘요 (보이지 않는 채로 AI로 가지 않게). 건너뛰면 고치던 것만 되돌려요
+      const firstDraft = Draft.current();
+      Draft.restore({ result: firstDraft, memo: `${kept0}\n주차가 불편했음` }, true);
+      render();
+      S.doc.conditions = [...conds, ...doc.conditions];
+      $('draft-redo-go').click();
+      await until(() => !!$('draft-ask'));
       const back = all('#draft-ask .d-choice').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join() === '평일 오후,혼자 쉬고 싶은 사람,아이와 갈 곳 찾는 사람'
         && $('draft-ask-0').value === '라떼가 고소했어요 또 시켰어요';
       $('draft-ask-next').click();
@@ -744,9 +747,21 @@
       $('draft-ask-skip').click();
       $('draft-ask-skip').click();
       $('draft-ban-ok').click();
+      const oldLine = $('draft-ask-more').value === '주차가 불편했음';
       answer = sent = null;
+      // 새로 만들기 전에 한 번 더 물어요. 취소하면 질문 창으로 돌아오고 초안은 그대로예요
       okBtn().click();
+      await until(() => !!$('draft-redo'));
+      const warns = $('draft-redo').textContent.includes('지금 초안에서 고친 내용은 사라져요') && !sent;
+      $('draft-redo').querySelector('.modal-row button:not(.primary)').click();
+      await until(() => !$('draft-redo'));
+      await settle();
+      const stayed = !!$('draft-ask') && !okBtn().hidden && !sent && Draft.current() === firstDraft;
+      okBtn().click();
+      await until(() => !!$('draft-redo'));
+      $('draft-redo-ok').click();
       await until(() => !!answer);
+      ok('다시 만들기 전에 "지금 초안에서 고친 내용은 사라져요"를 묻고, 취소하면 질문 창으로 돌아와 초안이 그대로임. 전에 적어 둔 메모는 칸으로 보임', oldLine && warns && stayed && !('previous' in sent));
       const kept = !!sent && sent.memo === `${want}\n주차가 불편했음`;
       // 만드는 동안 창을 닫으면 초안 화면에서 이어서 보여요
       q('#draft-ask .d-dlg-x').click();
@@ -754,7 +769,7 @@
       const follows = !!$('draft-busy') && all('#main .d-lsteps li').length === 4;
       answer.no(new Error('지어낸 실패'));
       await until(() => !$('draft-busy'));
-      ok('다시 물을 때는 적은 답이 채워져 있고, 건너뛰면 고치던 것만 되돌리며 블로거가 적은 메모 줄은 그대로임. 만드는 동안 창을 닫으면 초안 화면에서 로딩이 이어짐', back && kept && follows);
+      ok('다시 물을 때는 적은 답이 채워져 있고, 건너뛰면 고치던 것만 되돌리며 전에 적어 둔 메모 줄은 그대로임. 만드는 동안 창을 닫으면 초안 화면에서 로딩이 이어짐', back && kept && follows);
       // 조건이 적은 가이드처럼 메모가 한도를 넘으면 자르지 않고 막아요
       await toInput();
       Draft.forget();
@@ -776,7 +791,7 @@
     }
     // 글 설계 띠의 자리: 화면 맨 위 (두 칸 바로 위의 카드). 오른쪽 칸 안이 아니에요
     const onTop = () => !!$('reader-card') && !$('side').contains($('reader-card')) && q('#main .d-cols').previousElementSibling === $('reader-card');
-    // 처음 초안 요청 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고 "메모로 다듬기"를 누를 때만 가요. 처음 만들 때는 메모도 지난 초안도 보내지 않아요
+    // 초안 요청: 질문에 적은 답만 메모로 가고 지난 초안은 보내지 않아요
     {
       await toInput();
       let sent = null;
@@ -784,12 +799,12 @@
       Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
       await makeNow();                                    // 경험 질문을 모두 비우면 메모 칸이 요청에 없어요
       Api.draft = realDraft;
-      ok('질문을 비우고 만든 처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음',
+      ok('질문을 비우고 만든 처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 "답 고쳐서 다시 만들기"가 없음',
         !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.9' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && !('size' in sent) && !$('draft-size') && !$('draft-grow')      // 글 길이는 가이드를 읽을 때 정해요 (2026-12-13)
-        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-memo'));
+        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-redo-go'));
       await toInput();
-      ok('처음 화면으로 돌아오면 "만든 초안 보기" 단추가 생기고 메모 칸은 없음', !$('draft-memo') && !!$('draft-open') && !$('draft-box'));
+      ok('처음 화면으로 돌아오면 "만든 초안 보기" 단추가 생기고 "답 고쳐서 다시 만들기"는 없음', !$('draft-redo-go') && !!$('draft-open') && !$('draft-box'));
       // 글 설계를 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요. 초안 결과 오른쪽에도 그 카드가 그려져서 계약의 칸을 다 채운 지어낸 추천이에요
       const slot = text => ({ text, locked: false, source: 'guess', note: null });
       const heldReader = { version: '0.1', model: 'claude-haiku-5-5', readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', source: 'guide' }],
@@ -910,12 +925,12 @@
         advice: [{ kind: 'subheads', group: 'search', label: '소제목', note: '소제목이 없어요. 2~3개로 나눠 보세요' }, { kind: 'title_number', group: 'click', label: '제목의 숫자', note: '지어낸 조언' }] });
       await makeNow();
       const looks = () => all('#draft-look .draft-left > li').map(li => li.textContent);
-      ok('AI 초안 화면: 왼쪽 초안에 "AI로 만든 초안이에요"와 번호가 붙은 [예시] 둘. 오른쪽에 바꿀 곳 → 메모 → 초안 점검 결과(사진·직접 확인할 것·조언. 고칠 것은 없음)',
+      ok('AI 초안 화면: 왼쪽 초안에 "AI로 만든 초안이에요"와 번호가 붙은 [예시] 둘. 오른쪽에 바꿀 곳 → 답 고쳐서 다시 만들기 → 초안 점검 결과(사진·직접 확인할 것·조언. 고칠 것은 없음)',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.' && !$('draft-ai-mark').hasAttribute('data-level')
         && S.view === 'draft' && q('.draft-main').contains($('draft-box')) && $('back-input').textContent === '가이드 고치기'
-        && [...$('side').children].map(e => e.id).join() === 'draft-todos,draft-memo,draft-check'
+        && [...$('side').children].map(e => e.id).join() === 'draft-todos,draft-redo-card,draft-check'
         // 내 경험으로 바꿀 곳 (2026-12-16): 소제목마다 한 줄이고 몇 곳인지 보여요
-        && $('draft-todos-count').textContent === '0 / 2' && all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '글 첫머리 2곳'
+        && $('draft-todos-count').textContent === '2곳' && all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '글 첫머리 2곳'
         && all('#draft-text mark.example').map(m => m.dataset.todoAt).join() === '1,2'
         && all('#draft-groups .group-chip').map(b => b.dataset.group).join() === 'photos,look,advice-list'
         && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '사진 2개|직접 확인할 것 1개|조언 2개'
@@ -931,9 +946,7 @@
         && all('#draft-photos .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진' && $('draft-photos').textContent.split('사진을 보고 직접').length === 2
         && q('#draft-advice-list .draft-left > li').textContent.startsWith('키워드 반복') && all('#draft-advice-list .draft-left > li').length === 2 && q('#draft-advice-list [data-advice]').textContent.endsWith('소제목이 없어요. 2~3개로 나눠 보세요')
         && !/우리 기준|자세히|더 다듬기|고칠 것/.test($('draft-check').textContent)
-        && $('draft-memo-title').textContent === '메모로 다듬기'
-        && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.'
-        && $('draft-memo-text').value === '' && !$('draft-shape') && !q('#draft-out #experience'));
+        && $('draft-redo-go').textContent === '답 고쳐서 다시 만들기' && !q('#main textarea') && !$('main').textContent.includes('메모로 다듬기') && !$('draft-shape') && !q('#draft-out #experience'));
       {
         // 칩을 누르면 그 묶음만 보이고, 화면을 다시 그려도 고른 묶음이 남아요
         chip('look', 'draft').click();
@@ -946,18 +959,6 @@
         q('#draft-todos .d-todo').click();
         ok('바꿀 곳의 소제목을 누르면 글의 그 문단으로 초점이 감', document.activeElement === q('#draft-text [data-todo-at="1"]').closest('[data-block]') && document.activeElement.classList.contains('flash')
           && await until(() => clearOfBar(document.activeElement)));
-        // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 메모에 적으면 메모 칸 아래에 바로 알리고, 지우면 알림도 없어져요
-        const memoArea = $('draft-memo-text'), memoWas = memoArea.value;
-        memoArea.value = '맛있었음. 이번엔 협찬이 아니라 제가 결제함';
-        memoArea.dispatchEvent(new Event('input'));
-        const warned = $('draft-memo-denial').textContent;
-        memoArea.value = '맛있었음';
-        memoArea.dispatchEvent(new Event('input'));
-        const cleared = $('draft-memo-denial').textContent;
-        memoArea.value = memoWas;
-        memoArea.dispatchEvent(new Event('input'));
-        ok('메모에 대가를 받지 않았다는 말을 적으면 메모 칸 아래에 "협찬 글에는 이 말을 쓸 수 없어요"를 알림', warned.includes('"협찬이 아니"')
-          && warned.includes('협찬 글에는 이 말을 쓸 수 없어요') && cleared === '' && $('draft-memo-text').getAttribute('aria-describedby').includes('draft-memo-denial'));
       }
       {
         // 초안의 제목 칸 (2026-12-06 밤 카티 결정): 추천 제목 셋에서 하나 고르면 초안 제목이 되고, 칸에서 바로 고칠 수 있어요.
@@ -1046,10 +1047,9 @@
         && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.'
         && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
-      // 메모로 다듬기 (2026-12-06 카티 결정): 메모 없이 누르면 메모 칸으로 가고 AI를 부르지 않아요. 적고 누르면 지난 초안과 메모를 한 번 보내고,
-      // 받은 초안으로 왼쪽 글·할 일·오른쪽 바꿀 곳이 바뀌어요. 여기서는 서버 대신 예시 하나가 메모의 경험으로 바뀐 지어낸 초안을 돌려줘요
+      // 답 고쳐서 다시 만들기 (2026-12-18 카티 결정): 적은 답으로 초안을 새로 만들어요. 지난 초안은 AI로 가지 않아요
       {
-        const first = Api.draft, me = '라떼가 고소했어요.';
+        const first = Api.draft, me = '라떼가 고소했어요.', line = `[첫 문단] ${me}`;
         let calls = 0, sent = null;
         Api.draft = async (doc, request) => {
           calls += 1;
@@ -1058,49 +1058,52 @@
           return { ...d, examples: 1, progress: { ...d.progress, examples: 1 },
             blocks: [d.blocks[0], { kind: 'text', text: `${me} ${b}`, parts: [{ text: me, from: ['memo'], example: false }, d.blocks[1].parts[1]] }, d.blocks[2]] };
         };
-        $('draft-memo-go').click();
-        await settle();
-        const asked = calls === 0 && $('draft-memo-said').textContent === '메모를 먼저 적어 주세요.' && document.activeElement === $('draft-memo-text');
-        type($('draft-memo-text'), '라떼 고소했음');
-        $('draft-memo-go').focus();
-        $('draft-memo-go').click();
-        await until(() => calls === 1 && !$('draft-busy'));
-        ok('메모 없이 "메모로 다듬기"를 누르면 메모 칸으로 가고 AI를 부르지 않음. 적고 누르면 지난 초안과 메모를 한 번 보내고 초안이 새 초안으로 바뀜',
-          asked && calls === 1 && sent.memo === '라떼 고소했음' && sent.previous.title === '시험 제목' && sent.previous.blocks.length === 3
-          && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
+        // 질문 창을 열어 마지막 쪽까지 가요 (moment: 첫 문단 칸에 적을 말). 다음은 passAsk가 확인 칸과 확인 창을 지나요
+        const redo = async moment => {
+          $('draft-redo-go').click();
+          await until(() => !!$('draft-ask'));
+          if (moment) type($('draft-ask-moment'), moment);
+        };
+        await redo(me);
+        const asked = calls === 0;
+        await passAsk(() => calls === 1 && S.view === 'draft' && !$('draft-busy') && !q('dialog.modal'));
+        ok('"답 고쳐서 다시 만들기": 질문 창을 지나야 AI를 부르고, 적은 답만 보내고 지난 초안은 보내지 않으며, 초안이 새 초안으로 바뀜',
+          asked && calls === 1 && sent.memo === me && !('previous' in sent) && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
           && all('#draft-text mark.example').length === 1 && $('draft-text').textContent.includes(me)
-          && $('draft-todos-count').textContent === '1 / 2' && all('#draft-todos .d-todo').map(b => b.textContent).join() === '글 첫머리 1곳' && $('draft-memo-said').textContent === '메모를 반영했어요.' && $('draft-memo-text').value === '라떼 고소했음'
-          && document.activeElement === $('draft-memo-go'));
-        // 마지막 초안과 메모는 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
-        // 다시 연 캠페인에서 다듬으려면 확인 창(제품 이름, 가이드 확인)을 다시 지나요
+          && $('draft-todos-count').textContent === '1곳' && all('#draft-todos .d-todo').map(b => b.textContent).join() === '글 첫머리 1곳');
+        // 마지막 초안과 적은 답은 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
+        // 다시 만들려면 확인 칸(가이드 확인)을 다시 지나요
         const kept = PromPatchVault.made(S.campaign);
         // 받는 동안 다른 가이드·캠페인으로 가면(화면이 초안을 잊으면) 늦게 온 초안은 버려요. 화면에도, 캠페인에도 두지 않아요
         const counting = Api.draft;
         let late = null;
         Api.draft = () => new Promise(r => { late = r; });
-        $('draft-memo-go').click();
-        const busyName = await until(() => !!late) && $('draft-memo-go').textContent === '다듬고 있어요' && $('draft-memo-go').getAttribute('aria-disabled') === 'true';
+        await redo();
+        const filled = $('draft-ask-moment').value === me;
+        await passAsk(() => !!late);
+        const busyNow = !!late && $('draft-ask').classList.contains('d-run');
         Draft.forget();
         late({ ...kept.result, title: '늦게 온 제목' });
         await settle();
-        ok('다듬는 동안 단추는 "다듬고 있어요". 그새 화면이 초안을 잊으면 늦게 온 초안은 버리고 캠페인에 둔 것도 그대로',
-          busyName && !Draft.has() && PromPatchVault.made(S.campaign).result.title === '시험 제목');
+        ok('다시 열린 질문 창에는 전에 적은 답이 채워져 있음. 만드는 동안 화면이 초안을 잊으면 늦게 온 초안은 버리고 캠페인에 둔 것도 그대로',
+          filled && busyNow && !Draft.has() && PromPatchVault.made(S.campaign).result.title === '시험 제목');
+        all('dialog.modal').forEach(d => d.dispatchEvent(new Event('close')));
+        await settle();
         Api.draft = counting;
         await toInput();
         openSaved(PromPatchVault.get(S.campaign));
         await settle();
-        const stays = S.view === 'input' && !!$('draft-open') && !$('draft-memo');       // 눌러 연 것이 아니면 처음 화면 그대로
+        const stays = S.view === 'input' && !!$('draft-open') && !$('draft-redo-go');       // 눌러 연 것이 아니면 처음 화면 그대로
         // 만든 초안이 있는 캠페인을 보관함에서 눌러 다시 열면 초안 화면으로 바로 가요 (2026-12-06). 맨 위에 "입력으로 돌아가기"가 있어요
         q(`#vault [data-campaign="${S.campaign}"] .vault-name`).click();
         await settle();
         const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '가이드 고치기' && document.activeElement === $('draft-page-title');
-        const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
-        $('draft-memo-go').click();
-        const reasked = await until(() => !!$('draft-ban-ok')) && !$('draft-product') && $('draft-ask-title').textContent === '다듬기 전에 확인해 주세요' && calls === 1;      // 이름·검색어는 캠페인마다 한 번이라 다시 묻지 않아요 (2026-12-15)
-        await passAsk(() => calls === 2);
-        await until(() => calls === 2 && !$('draft-busy'));
-        ok('마지막 초안과 메모는 그 캠페인에 남고, 캠페인을 다시 열면 그대로 보임. 다시 연 캠페인에서 다듬을 때는 확인 창을 다시 지남. 모양이 다른 저장 값은 버림',
-          !!kept && kept.memo === '라떼 고소했음' && kept.result.examples === 1 && kept.result.title === '시험 제목' && again && shown && reasked && calls === 2
+        const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && all('#draft-text mark.example').length === 1;
+        await redo();
+        const reasked = $('draft-ask-moment').value === me && !!$('draft-ban-ok') && !$('draft-ban-ok').checked && calls === 1;
+        await passAsk(() => calls === 2 && S.view === 'draft' && !$('draft-busy') && !q('dialog.modal'));
+        ok('마지막 초안과 적은 답은 그 캠페인에 남고, 캠페인을 다시 열면 그대로 보임. 다시 만들 때는 확인 칸을 다시 지남. 모양이 다른 저장 값은 버림',
+          !!kept && kept.memo === line && kept.result.examples === 1 && kept.result.title === '시험 제목' && again && shown && reasked && calls === 2
           && PromPatchVault.made('c없는캠페인') === null);
         Api.draft = first;
       }
@@ -1139,18 +1142,12 @@
           read_to_end: { order: [], locked: false, note: null }, hypothesis: { sentence: null, links: {}, grade: 'tentative' }, to_check: [], failed: null } };
         await makeNow();
         const blank = await until(() => !!$('draft-title-ask')) && $('draft-title-text').value === '' && $('draft-title-ask').textContent === none.note && !$('draft-title-picks');
-        // 비어 있을 때 다시 보기로 추천이 오면 그 첫째가 초안 제목이에요
-        Draft.retitle(draftTools(), () => [{ text: '새로 받은 제목', marks: [] }]);
-        const filled = Draft.titleText(Draft.current()) === '새로 받은 제목';
-        await makeNow();
-        await until(() => !!$('draft-title-ask'));
         const own = $('draft-title-text');
         if (own) { own.value = '내가 쓴 제목'; own.dispatchEvent(new Event('input')); own.dispatchEvent(new Event('change')); }
         const gone = !$('draft-title-ask');
-        Draft.retitle(draftTools(), kept => [{ text: kept ? kept.text : '덮어쓴 제목', marks: [] }]);      // 적은 제목은 덮어쓰지 않아요
         render();
         ok('추천 제목이 없으면 초안의 제목 칸을 비우고 직접 써 달라고 알림. 적으면 초안 제목이 되고 안내가 없어짐',
-          blank && filled && gone && Draft.titleText(Draft.current()) === '내가 쓴 제목' && $('draft-title-text').value === '내가 쓴 제목' && !$('draft-title-ask'));
+          blank && gone && Draft.titleText(Draft.current()) === '내가 쓴 제목' && $('draft-title-text').value === '내가 쓴 제목' && !$('draft-title-ask'));
         S.reader = keptReader;
         Api.titleCheck = realCheck;
       }
@@ -1329,8 +1326,8 @@
   ok('요약은 고칠 것 수를 말하고, 숫자 셋과 칩의 수가 서로 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
     $('summary').textContent === `${fix}곳${fix > 3 ? '을' : '만'} 고치면 돼요` && $('summary-line').textContent.startsWith(`가이드 조건 ${S.doc.conditions.length}개 중 ${passN}개를 통과했어요.`)
     && all('#summary-counts > div').map(e => e.textContent).join() === `${fix}고칠 것,${photoN + lookN0}확인할 것,${passN}통과`
-    && all('#result-groups .group-chip').map(b => b.textContent).join() === [`고칠 것 ${fix}`, photoN ? `사진에서 확인 ${photoN}` : '', `직접 볼 것 ${lookN0}`, adviceN ? `조언 ${adviceN}` : '', `통과 ${passN}`, '가이드'].filter(Boolean).join()
-    && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : '', 'kept', 'guide'].filter(Boolean).join()
+    && all('#result-groups .group-chip').map(b => b.textContent).join() === [`고칠 것 ${fix}`, photoN ? `사진에서 확인 ${photoN}` : '', `직접 볼 것 ${lookN0}`, adviceN ? `조언 ${adviceN}` : ''].filter(Boolean).join()
+    && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : ''].filter(Boolean).join()
     && adviceN > 0 && chip('fix').getAttribute('aria-selected') === 'true' && groupsShown() === 'fix' && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)
@@ -1437,7 +1434,7 @@
     lone.append(...tidy(readerParts(locked, { copy: copyText }).map(p => [p.line, p.body])));
     const orderLocked = lone.querySelector('#reader-order-line').textContent === '가이드가 정한 차례예요.';
     ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 화면 맨 위의 띠로 생기며(받는 동안 한 줄), 칸마다 한 줄이 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
-      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.6' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.7' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
       const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;
@@ -1491,99 +1488,6 @@
       S.extra.title = was;
       fake.click = keptClick;
       render();
-    }
-    // "메모로 다듬기"의 앞 단계 (2026-12-13 카티 결정): 메모로 글 설계를 먼저 다시 보고, 새로 나온 이유까지 실어 다듬어요. 따로 누르는 단추는 없어요.
-    // 받은 것은 지난 추천에 보탠 것이고, 새 항목에만 "새로"가 붙어요
-    {
-      const keep = S.reader, MEMO = '뚝배기가 끓으면서 나옴';
-      const thin = JSON.parse(JSON.stringify(fake));
-      thin.reasons = [{ text: '2인 정식 세트', source: 'guide', quote: '2인 정식 1회' }];
-      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }, ...S.reader.result.reasons]; return x; };
-      let sent = [], next = null;
-      Api.reader = async (doc, request) => { sent.push(request); return next; };
-      const run = memo => draftTools().again(memo), show_ = async () => { render(); await settle(); };
-      S.reader = { guide: readerGuide(), result: thin };
-      Draft.restore({ result: { title: '지어낸 제목', blocks: [{ kind: 'text', text: '초안에 있던 문장이에요.', parts: [{ text: '초안에 있던 문장이에요.', from: ['c1'] }] }], examples: 1,
-        progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, memo: MEMO });
-      next = again('끓으면서 나오는 뚝배기', 'memo');
-      const went = await run(MEMO);
-      await show_();
-      const b = (sent[0] || {}).again || {};
-      const added = went && all('#reader-why li').map(li => li.textContent).join('|') === '새로 끓으면서 나오는 뚝배기|2인 정식 세트' && readerForDraft().reasons[0] === '끓으면서 나오는 뚝배기';
-      const once = await run(MEMO) && sent.length === 1;      // 같은 메모는 다시 보지 않아요
-      // 더할 것이 없으면 그대로예요. 실패해도 원래 추천 그대로예요
-      const same0 = JSON.stringify(S.reader.result);
-      next = JSON.parse(same0);
-      await run(MEMO + ' 다시');
-      await show_();
-      const nothing = JSON.stringify(S.reader.result) === same0 && !all('#reader-why li').some(li => li.textContent.startsWith('새로'));
-      // 추천 제목도 새로 받아요 (2026-12-12 카티 결정): 고르거나 고친 제목은 첫 자리에 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
-      const named = (n, list) => { const x = again(`새 이유 ${n}`, 'memo'); x.click = { ...x.click, title: { text: list[0], locked: false, source: 'guess', note: null }, titles: list.map(text => ({ text, marks: [] })) }; return x; };
-      const texts = r => titlesOf(r).map(t => t.text).join('|'), base0 = S.reader, d0 = Draft.current(), { keep: keep0, keepMade: made0 } = VAULT;
-      VAULT.keep = VAULT.keepMade = async () => S.campaign;      // 지어낸 제목을 보관함에 남기지 않아요
-      const restored = more => Draft.restore({ result: { ...d0, title: '옛 하나', title_marks: [], title_picks: ['옛 하나', '옛 둘', '옛 셋?'].map(text => ({ text, marks: [] })), ...more }, memo: MEMO });
-      const oldOnes = named(0, ['옛 하나', '옛 둘', '옛 셋?']);
-      const tryTitles = async (more, pick) => {
-        S.reader = { ...base0, seenMemo: '', result: oldOnes };
-        restored(more);
-        if (pick) TITLE_NOW.set(oldOnes.click, pick);
-        next = named(1, ['새 하나', '새 둘', '새 셋?']);
-        await run(MEMO);
-        await show_();
-        const out = [texts(S.reader.result), Draft.titleText(Draft.current()), Draft.current().title_picks.map(t => t.text).join('|'), S.reader.result.click.title.text].join(' / ');
-        TITLE_NOW.delete(oldOnes.click);
-        return out;
-      };
-      const t1 = await tryTitles({}), t2 = await tryTitles({ title: '옛 둘' }), t3 = await tryTitles({ title: '내가 고친 3일 제목', title_marks: ['3일'] });
-      const marked = JSON.stringify(S.reader.result.click.titles[0].marks) === '[{"start":6,"end":8}]' && S.reader.result.click.title.text === '[예시] 내가 고친 3일 제목';
-      const t4 = await tryTitles({ title_mine: true }), t5 = await tryTitles({ title: '옛 셋?' }), t6 = await tryTitles({}, { text: '카드에서 고친 제목', marks: [] });
-      const carried = (TITLE_NOW.get(S.reader.result.click) || {}).text === '카드에서 고친 제목' && $('reader-title-text').value === '카드에서 고친 제목';
-      ok('다시 보면 추천 제목도 새로 받음: 고르거나 고친 제목은 첫 자리에 그대로 두고 나머지만, 고르지 않았으면 초안 제목도 새 첫째',
-        t1 === `새 하나|새 둘|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / 새 하나` && t2 === `옛 둘|새 하나|새 셋? / 옛 둘 / 옛 둘|새 하나|새 셋? / 옛 둘`
-        && t3.startsWith('내가 고친 3일 제목|새 하나|새 셋? / 내가 고친 3일 제목 / ') && marked && t4.startsWith('옛 하나|새 하나|새 셋? / 옛 하나 / ') && t5.startsWith('옛 셋?|새 하나|새 둘 / 옛 셋? / ')
-        && t6.startsWith('카드에서 고친 제목|새 하나|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / ') && carried);
-      S.reader = base0;
-      const okReader = Api.reader;
-      Api.reader = async () => { throw new Error('1분 뒤에 다시 해 주세요.'); };
-      const failed = await run('다른 메모') === false && JSON.stringify(S.reader.result) === same0;
-      Api.reader = okReader;
-      ok('메모로 글 설계 다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 초안 요청에 실림. 더할 것이 없거나 실패하면 원래 추천 그대로이고, 같은 메모는 다시 보지 않음',
-        added && once && nothing && failed && !$('reader-own'));
-      ok('다시 보기에는 메모와 지난 추천만 감', b.memo === MEMO && Object.keys(b).sort().join() === 'keep,memo');
-      // 초안 화면에서: 다시 보기가 먼저, 다듬기가 나중. 다시 보기가 실패해도 다듬어요
-      {
-        const realDraft = Api.draft, realAsk = Draft.confirm, order = [];
-        const made = { ...d0, examples: 1 };
-        let got = null, broken = false;
-        Draft.confirm = async () => true;
-        Api.reader = async () => { order.push('다시 보기'); if (broken) throw new Error('지어낸 실패'); return again('창가에서 먹는 점심', 'memo'); };
-        Api.draft = async (doc, request) => { order.push('다듬기'); got = request; return made; };
-        const go = async memo => {
-          S.reader = { ...base0, seenMemo: '' };
-          order.length = 0;
-          Draft.restore({ result: made, memo });
-          show('draft');
-          await settle();
-          $('draft-memo-go').click();
-          await until(() => order.includes('다듬기') && !$('draft-busy'));
-          return [order.join('→'), got.reader.reasons[0], got.memo, $('draft-memo-said').textContent].join(' / ');
-        };
-        const well = await go('창가 자리가 넓음');
-        broken = true;
-        const still = await go('창가 자리가 넓음');
-        ok('"메모로 다듬기"를 누르면 글 설계를 먼저 다시 보고 새 이유를 실어 다듬음. 다시 보기가 실패해도 다듬기는 이어 감',
-          well === '다시 보기→다듬기 / 창가에서 먹는 점심 / 창가 자리가 넓음 / 메모를 반영했어요.'
-          && still === '다시 보기→다듬기 / 끓으면서 나오는 뚝배기 / 창가 자리가 넓음 / 메모를 반영했어요. 글 설계는 새로 받지 못했어요.');
-        Api.draft = realDraft;
-        Draft.confirm = realAsk;
-        show('result');
-        await settle();
-      }
-      Object.assign(VAULT, { keep: keep0, keepMade: made0 });
-      Draft.forget();
-      Api.reader = async (doc, request) => { readerAsks += 1; asked = request; return fake; };
-      S.reader = keep;
-      await show_();
     }
     // 글 설계에 보내는 키워드 (2026-12-06 밤: 키워드 칸은 단추와 같이 없앴어요): 가이드에 키워드가 있으면 보내지 않아요.
     // 없으면 블로거가 확인 창에서 확인한 제품 이름만 키워드로 가요 (코드가 가이드에서 찾은 어림 이름은 키워드로 보내지 않아요). 적은 키워드가 있으면 그것이 가요
@@ -1669,17 +1573,19 @@
         layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }], photos: 5,
         shots: [{ scene: '가이드가 정한 대표 사진', count: 1 }] })
       && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);
+    // 같은 글로 다른 캠페인을 점검해요: 캠페인을 바꾸면 앞 글이 비워져서(2026-12-18) 이 시험의 글을 다시 넣어요
+    const post = { draft: S.draft, base: S.base, pasted: S.pasted, pasteInfo: S.pasteInfo, info: S.info, scenario: S.scenario };
+    const openWithPost = (c, ...more) => { openSaved(c, ...more); Object.assign(S, post); };
     // 보관함에서 다시 열면 AI를 다시 부르지 않고 저장한 카드를 보여 줘요. 가이드가 다른 캠페인에는 그 카드가 따라가지 않아요
     const calls = { n: 0 };
     Api.reader = async () => { calls.n++; return fake; };
     S.reader = null;
-    openSaved(saved);
+    S.res = null;
+    openSaved(saved, true);                               // 눌러 열면 지난 점검 결과 화면이에요 (2026-12-18)
     await settle();
-    S.res ? render() : await check();
-    await settle();
-    const reopened = !!$('reader-who') && !$('reader-ask') && calls.n === 0;
+    const reopened = S.view === 'result' && !!$('reader-who') && !$('reader-ask') && calls.n === 0;
     const other = { ...saved, id: 'cother1', guide: saved.guide + '\n다른 줄', reader: undefined };
-    openSaved(other);
+    openWithPost(other);
     await check();
     await settle();
     const fresh = !$('reader-card') && readerForDraft() === null;
@@ -1694,7 +1600,7 @@
     const asked0 = calls.n, onBefore = Api.readerOn;
     Api.readerOn = () => true;
     S.reader = null;
-    openSaved(VAULT.get(sameId));
+    openWithPost(VAULT.get(sameId));
     await autoReader();                                                   // 점검·초안이 추천을 청하는 길과 같아요
     await settle();
     const oldShown = sameId === saved.id && calls.n === asked0 + 1 && !!S.reader && S.reader.result.version === READER_VERSION
@@ -1703,7 +1609,7 @@
     Api.reader = async () => { calls.n++; return fake; };
     Api.readerOn = onBefore;
     Api.readerOn = realOn;
-    openSaved(saved);
+    openWithPost(saved);
     await check();
     await settle();
     const hiddenOff = !$('reader-card') && readerForDraft() !== null;        // 꺼지면 카드를 그리지 않아요 (둔 것은 지우지 않아요)
@@ -1729,7 +1635,7 @@
       Api.readerOn = () => true;
       // 아래 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 6초)을 넘겨 결과가 안 나와요
       const soon = async test => { for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
-      // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 메모로 다듬으면 경고 없이 가서 서버가 막았어요.
+      // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 AI를 부르면 경고 없이 가서 서버가 막았어요.
       // 경고를 이 캠페인에서 확인했으면 AI 요청마다 확인 표시(ban_ack)가 가고, 확인하지 않았으면 경고 창이 먼저 떠요
       {
         const BAN = { banned: true, quotes: [{ text: '- 지어낸 금지 줄: 생성형 AI 쓰지 않기', start: 0, end: 20 }] };
@@ -1742,18 +1648,18 @@
         const one = '[예시] 지어낸 문장이에요.', head = { kind: 'text', text: '찾아가는 길', parts: [{ text: '찾아가는 길', from: ['head'], example: false }] };
         const drafted = () => ({ version: '0.7', ai_banned: true, model: 'claude-sonnet-5-5', title: '지어낸 금지 캠페인 제목', examples: 1,
           blocks: [head, { kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
-        Api.draft = async (doc, req) => { gate(req.memo ? 'memo' : 'draft', req); return drafted(); };
-        Api.reader = async (doc, req) => { gate(req.again ? 'again' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '금지 캠페인의 새 고를 이유'; return next; };
+        Api.draft = async (doc, req) => { gate('draft', req); return drafted(); };
+        Api.reader = async (doc, req) => { gate('reader', req); const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '금지 캠페인의 새 고를 이유'; return next; };
         // 가이드 글을 달리해서 보관함에 따로 들어가요 (다른 시험의 캠페인에 초안이 남지 않게. 끝에 지워요)
         openSaved({ ...saved, id: 'cban11', guide: `${saved.guide}\n- 지어낸 금지 줄: 생성형 AI 쓰지 않기`, doc: { ...JSON.parse(JSON.stringify(saved.doc)), ai_ban: BAN },
           reader: { ...JSON.parse(JSON.stringify(fake)), reasons_thin: true } });
         await check();
         await settle();
         let warns = 0;
-        const pass = done => passAsk(done, () => { if ($('ban-warn')) warns += 1; });
+        const pass = done => passAsk(done, () => { if (all('dialog.modal').pop().querySelector('#ban-warn')) warns += 1; });
         $('draft-go-result').click();
         await pass(() => S.view === 'draft' && !!$('draft-text'));
-        ok('바꿀 곳은 소제목마다 "이름 N곳"으로 묶임', all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '찾아가는 길 1곳' && $('draft-todos-count').textContent === '0 / 1');
+        ok('바꿀 곳은 소제목마다 "이름 N곳"으로 묶임', all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '찾아가는 길 1곳' && $('draft-todos-count').textContent === '1곳');
         const firstWarn = warns === 1 && S.view === 'draft' && !!$('draft-text');
         // 금지 캠페인의 초안 (2026-12-11 카티 결정): "AI로 만든 초안이에요" 줄 대신 경고이고, "이 초안으로 점검"으로 넘어가도 같은 경고가 위에 있어요.
         // 서버의 금지 판단(ai_banned)을 쓰고, 그 칸이 없는 옛 초안은 조건 목록의 ai_ban으로 봐요. 표시는 data-level="warn"뿐이에요
@@ -1776,17 +1682,18 @@
         const back = PromPatchVault.get(S.campaign);
         if (back) openSaved(back, true);
         await settle();
-        if ($('draft-memo-text')) { type($('draft-memo-text'), '지어낸 메모 한 줄'); $('draft-memo-go').click(); }
-        await pass(() => sentAi.some(x => x.startsWith('memo:')));
+        const sent0 = sentAi.length;
+        if ($('draft-redo-go')) $('draft-redo-go').click();
+        await pass(() => sentAi.length > sent0 && S.view === 'draft' && !$('draft-busy') && !q('dialog.modal'));
         await settle();
-        const redone = (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 고를 이유') && warns === 2;
-        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 메모로 다듬기(글 설계 다시 보기부터)가 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
-          !!back && firstWarn && redone && warns === 2 && sentAi.every(x => x.endsWith(':true')) && ['draft', 'again', 'memo'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
+        const redone = sentAi.length > sent0 && warns === 2;
+        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 답 고쳐서 다시 만들기가 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
+          !!back && firstWarn && redone && warns === 2 && sentAi.filter(x => x.startsWith('draft:')).length === 2 && sentAi.every(x => x.endsWith(':true')));
         Api.draft = realDraft;
         Draft.forget();
         if (back) forgetSaved(back.id);
         await toInput();
-        openSaved(saved);                                                  // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
+        openWithPost(saved);                                               // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
         await check();
         await settle();
       }
@@ -1801,6 +1708,43 @@
     render();
     await settle();
   }
+  // 점검 결과도 캠페인에 남아요 (2026-12-18 카티 결정: 새로 고침해도 남게). 이 기기 안에만 두고 내 글 원문은 두지 않아요. 캠페인을 지우면 같이 지워져요
+  {
+    await until(() => !!S.campaign && !!VAULT.get(S.campaign) && !!VAULT.get(S.campaign).check);
+    const id = S.campaign, res = S.res, body = res.request.draft_text, verdicts = () => all('#side [data-key]').map(e => e.dataset.key).sort().join(), shown0 = verdicts(), sum0 = $('summary').textContent;
+    const disk = () => localStorage.getItem('pp.campaigns') || '';
+    const line = body.split('\n').map(x => x.trim()).sort((a, b) => b.length - a.length)[0];
+    const noPost = line.length > 10 && !disk().includes(JSON.stringify(line).slice(1, -1));
+    S.res = null;
+    await VAULT.load();                                     // 새로 고친 것처럼 저장소에서 다시 읽어요
+    openSaved(VAULT.get(id), true);
+    await settle();
+    const same = S.view === 'result' && !!S.res && S.res.request === null && $('summary').textContent === sum0 && verdicts() === shown0 && !!$('post-gone') && !q('#manuscript button.n') && groupsShown() === 'fix';
+    const copy = await VAULT.keep(null, { guide: `${S.guide}\n- 지어낸 다른 줄`, doc: clone(S.original), full: true, check: { result: { results: 1 } } });
+    openSaved(VAULT.get(copy), true);
+    await settle();
+    const odd = S.view !== 'result' && !S.res;            // 모양이 다른 결과는 없는 것으로 봐요
+    await VAULT.remove(copy);
+    const gone = !disk().includes('지어낸 다른 줄');
+    // 글 없이 둔 다른 캠페인의 결과를 열면 앞 캠페인의 글이 내 글 칸에 남지 않아요
+    const mine = { draft: S.draft, base: S.base, pasted: S.pasted, pasteInfo: S.pasteInfo, info: S.info, scenario: S.scenario };
+    Object.assign(S, { campaign: copy, draft: '앞 캠페인의 지어낸 글이에요.' });
+    openSaved(VAULT.get(id), true);
+    const clean = S.view === 'result' && S.draft === '' && S.base === null;
+    Object.assign(S, mine, { res });
+    show('result');
+    await settle();
+    ok('점검 결과는 캠페인에 남아서 저장소에서 다시 읽어 열어도 그대로 보임. 내 글 원문은 저장하지 않고, 모양이 다른 결과는 버리며, 캠페인을 지우면 같이 지워짐. 다른 캠페인의 글은 칸에 남지 않음', noPost && same && odd && clean && gone);
+    // 저장이 안 되면 멈추지 않고 한 줄만 알려요
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error('지어낸 저장 실패'); };
+    let threw = false;
+    try { await VAULT.keep(id, {}); } catch { threw = true; }
+    Storage.prototype.setItem = put;
+    ok('저장하지 못하면 화면은 그대로 두고 "이 기기에 저장하지 못했어요"만 알림', !threw && !!$('store-fail') && $('store-fail').textContent === '이 기기에 저장하지 못했어요' && S.view === 'result');
+    if ($('store-fail')) $('store-fail').remove();
+    await VAULT.keep(id, {});
+  }
   ok('고칠 것은 보이는 차례대로 1번부터 번호가 붙고 (남은 예시 문장은 번호 없이 맨 뒤), 글에 자리가 있으면 글에도 같은 번호가 붙음',
     all('#notes [data-key]').map(c => c.dataset.n).join() === fixNotes().map((x, i) => isExamples(x.r) ? undefined : i + 1).join() && all('#notes [data-key]').map(c => c.dataset.key).join() === fixNotes().map(x => keyOf(x.kind, x.r)).join()
     && fixNotes().filter(x => x.n).every(x => all(`#manuscript button.n[data-n="${x.n}"]`).length === x.r.draft_spans.length) && !q('#manuscript .rec'));
@@ -1814,14 +1758,15 @@
   ok('키워드 반복은 조언이고 원고에 빨간 표시가 없음', all('#ms-body mark.m-miss').length === 0
     && !!q('#advice [data-key="principle:p3"]') && !q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]')
     && $('advice-list-title').textContent === `${chip('advice').textContent}개`);
-  ok('잘 지킨 것은 칩을 누르기 전에는 안 보임', $('kept-list') && $('group-kept').hidden && $('group-kept').contains($('kept-list')) && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
+  ok('문제없는 항목은 결과 맨 아래에 접혀 있고 "문제없는 항목 N개 보기"로 펼침. "통과" 탭은 없음', $('kept-list') && !$('kept-list').open && $('side').lastElementChild === $('kept-list') && !chip('kept') && !$('group-kept')
+    && q('#kept-list summary').textContent === `문제없는 항목 ${all('#kept .row').length}개 보기` && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
   // 결과 차례 (2026-12-05 카티 결정): 고칠 것 → 직접 볼 것 → 추천(글 방향, 조언) → 잘 지킨 것. 묶음 이름표(가이드 점검·조언)는 없어요.
   // 2026-12-07 카티 결정: 한 줄로 이어 보이지 않고, 요약 숫자 칩을 누르면 그 묶음만 보여요. 할 일 단추는 아래 막대에 있어요
   {
     const lookN = Number(chip('look').textContent.match(/\d+/)[0]);
     const photoP = $('group-photo-check') ? 'photo-check,' : '';      // 사진 항목(장수를 정한 것도)이 있으면 고칠 것 다음이에요 (2026-12-08)
-    const order = [...$('side').children].map(e => e.dataset.panel || e.id).filter(Boolean).join() === `result-groups,fix,${photoP}look,advice,kept,guide,${$('needs') ? 'needs,' : ''}report-row`
+    const order = [...$('side').children].map(e => e.dataset.panel || e.id).filter(Boolean).join() === `result-groups,fix,${photoP}look,advice,${$('needs') ? 'needs,' : ''}conds-list,disclosure,${$('due-line') ? 'due-line,' : ''}report-row,kept-list`
       && $('look').lastElementChild === $('bait-line') && all('#result-bar button').map(e => e.id).join() === 'back-input,to-list,edit'
       && $('edit').textContent === '고치고 다시 점검' && !!$('draft-go-result') && !!$('reset')
       && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
@@ -1832,7 +1777,7 @@
     render();
     const stays = groupsShown() === 'look';                     // 다시 그려도(가이드의 나머지가 올 때처럼) 고른 묶음이 남아요
     chip('fix').click();
-    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 통과 → 가이드 → "결과가 이상해요". 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
+    ok('결과 차례: 고칠 것 → 직접 확인할 것(개수는 칩과 같음) → 조언 → 접어 둔 가이드 항목·협찬 문구 → "결과가 이상해요" → 문제없는 항목. 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
       order && picked && stays && groupsShown() === 'fix');
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요.
     // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드(첫 두세 줄)를 잠깐 넣어 봐요
@@ -1851,19 +1796,19 @@
       render();
     }
     ok('카드는 항목 이름과 한 줄이 바로 보이고, 펼칠 것이나 근거·출처가 없음 (2026-12-13 카티 결정)',
-      all('#notes .say').length > 0 && !q('#side [data-key] details') && !/자세히|글에서 보기|가이드에서 보기|우리 기준|공정위가|근거/.test(['fix', 'look', 'advice', 'kept', 'guide'].map(g => $(`group-${g}`).textContent).join()));
+      all('#notes .say').length > 0 && !q('#side [data-key] details') && !/자세히|글에서 보기|가이드에서 보기|우리 기준|공정위가|근거/.test(['group-fix', 'group-look', 'group-advice', 'conds-list', 'disclosure', 'kept-list'].map(g => $(g).textContent).join()));
     const same = sameNote([{ r: { note: '사진 내용은 직접 확인해 주세요', label: '외관' } }, { r: { note: '다른 말이에요', label: '맛' } },
       { r: { note: '사진 내용은 직접 확인해 주세요', label: '메뉴' } }]);
     ok('직접 확인할 것은 같은 말끼리 묶고 항목 이름은 하나하나 둠', same.map(l => l.map(e => e.r.label).join('+')).join() === '외관+메뉴,맛');
   }
-  ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
-    && q('#outside-list summary').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
+  ok('원고 밖 조건은 직접 볼 것 안에 따로 보여 주고 개수에서 뺌', $('outside-list') && $('group-look').contains($('outside-list')) && !q('#look [data-key="condition:c14"]')
+    && q('#outside-list h3').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
   const lookNotes = all('#look > li, #photo-check > li').map(n => n.textContent);
   ok('직접 확인할 것마다 무엇을 할지 "확인해 주세요"가 카드에 보임', lookNotes.length >= 2 && lookNotes.every(t => t.includes('확인해 주세요')));
   {
-    // 잘 지킨 것은 "가이드 항목"과 "기본 점검" 둘로 나눠요 (2026-12-13 카티 결정)
+    // 문제없는 항목은 "가이드 조건"과 "기본 점검" 둘로 나눠요 (2026-12-18 카티 결정)
     const heads = all('#kept .kept-head'), after = li => { const out = []; for (let e = li.nextElementSibling; e && !e.classList.contains('kept-head'); e = e.nextElementSibling) out.push(e.dataset.key); return out; };
-    ok('잘 지킨 것이 가이드 항목과 기본 점검 둘로 나뉨', heads.map(e => e.textContent).join() === '가이드 항목,기본 점검' && !q('#notes .kept-head, #look .kept-head')
+    ok('문제없는 항목이 가이드 조건과 기본 점검 둘로 나뉨', heads.map(e => e.textContent).join() === '가이드 조건,기본 점검' && !$('kept-none') && !q('#notes .kept-head, #look .kept-head')
       && after(heads[0]).every(k => k.startsWith('condition:')) && after(heads[1]).every(k => k.startsWith('principle:')) && after(heads[1]).includes('principle:p8'));
     ok('"내 경험이 들어갔나요" 목록은 없음 (2026-12-02 카티 결정: 남은 [예시] 안내가 그 일을 해요)', !$('experience') && !q('.experience'));
     // 서버의 안내(notices)는 결과 위에 한 줄로 보여요. 안내가 없으면 줄도 없어요
@@ -1879,7 +1824,36 @@
   }
   ok('가이드에서 숫자를 못 찾은 항목은 지킴·빠짐으로 정하지 않고 확인할 것으로 둠', !!q('#photo-check [data-key="condition:c12"]') && !$('need-min-c12') && !$('needs'));
   ok('화면 글자에 개발 용어가 없음', !/\b(hold|missing|kept|countable)\b|정적 분석/.test($('main').textContent));
-  showGroup('result', 'kept');
+  // 할 일이 없거나 셀 수 있는 조건이 없을 때 (2026-12-18 카티 결정). 결과를 잠깐 바꿔 그려요
+  {
+    const res = S.res, reader = S.reader, doc = S.doc, r = JSON.parse(JSON.stringify(res.result)), d = JSON.parse(JSON.stringify(res.doc));
+    for (const x of [...r.results, ...r.principles]) Object.assign(x, { status: 'kept', group: 'kept' });
+    r.tips = [];
+    d.conditions = d.conditions.filter(c => !r.results.some(x => x.condition_id === c.id) || c.id !== 'c14');
+    S.reader = null;
+    S.doc = d;
+    S.res = { ...res, doc: d, result: r };
+    render();
+    const empty = !!$('nothing-to-do') && $('nothing-to-do').textContent === '고칠 것이 없어요' && !$('result-groups') && $('side').firstElementChild === $('nothing-to-do') && !$('kept-none');
+    d.conditions.forEach(c => { c.countable = false; });
+    r.results = [];
+    render();
+    const none = !!$('kept-none') && $('kept-none').textContent === "이 가이드는 글자 수·키워드처럼 바로 셀 수 있는 조건이 없어요. 가이드 항목은 '직접 볼 것'과 '사진에서 확인'에서 확인해 주세요."
+      && all('#kept .kept-head').map(e => e.textContent).join() === '가이드 조건,기본 점검' && $('kept-none').closest('#kept-list') !== null;
+    Object.assign(S, { res, reader, doc });
+    render();
+    ok('할 일이 하나도 없으면 탭 자리에 "고칠 것이 없어요"만 보이고, 셀 수 있는 조건이 없는 가이드는 문제없는 항목 안에 한 줄로 알림', empty && none && !!$('result-groups') && !$('nothing-to-do'));
+  }
+  // AI가 본 결과는 카드의 굵은 첫 줄이고, 묶은 미션은 몇 개가 남았는지까지 그 줄에 있어요 (2026-12-18 카티 결정)
+  {
+    const card = document.createElement('div');
+    card.append(...sayNodes('빠진 것 같아요. 미션 4개 중 2개를 못 찾았어요: 포장 모습, 타 먹는 방법. 직접 확인해 주세요', '리뷰 미션', true).flat().filter(Boolean));
+    const one = document.createElement('div');
+    one.append(...sayNodes('지킨 것 같아요. 아침에 먹은 이야기가 있어요. 직접 확인해 주세요', '한 가지 미션', true).flat().filter(Boolean));
+    ok('글 미션 카드의 굵은 줄에 AI가 본 결과와 남은 개수가 보이고, 못 찾은 미션 이름은 그 아래에 보임', card.querySelector('.say').textContent === '빠진 것 같아요 · 미션 4개 중 2개를 못 찾았어요'
+      && card.textContent.includes('포장 모습, 타 먹는 방법') && one.querySelector('.say').textContent === '지킨 것 같아요');
+  }
+  $('kept-list').open = true;
   key('condition:c3').querySelector('.pick').click();
   const marks = all('#ms-body mark.on').map(m => m.textContent);
   ok('항목을 누르면 원고에서 그 자리가 강조됨 (이모지 뒤에서도 글자가 맞음)',
@@ -1989,7 +1963,7 @@
     ok('글 속 번호표는 누를 수 있는 단추이고, 자리가 여럿이면 자리마다 같은 번호가 붙음', !!first && badges().length === first.r.draft_spans.length
       && badges().every(b => b.tagName === 'BUTTON' && b.type === 'button' && b.textContent === n && !b.hasAttribute('aria-hidden')) && !q('#manuscript sup')
       && !!head && !li.classList.contains('on') && $('pick-bar').hidden);
-    showGroup('result', 'kept');                          // 다른 묶음을 보고 있어도 고칠 것 묶음으로 바꿔서 보여 줘요 (2026-12-07)
+    showGroup('result', 'look');                          // 다른 묶음을 보고 있어도 고칠 것 묶음으로 바꿔서 보여 줘요 (2026-12-07)
     badges()[badges().length - 1].click();
     ok('글의 번호표를 누르면 그 카드가 골라지고, 초점이 카드로 가며 가려진 묶음이면 그 묶음을 보여 줌',
       await until(() => li.classList.contains('on')) && document.activeElement === head && all('#manuscript mark.on').length > 0
@@ -2012,7 +1986,7 @@
     ok('아래 띠에 고른 항목과 앞·뒤·목록 단추가 있고, "목록"을 누르면 그 카드로 돌아감', !$('pick-bar').hidden
       && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && all('#pick-bar [data-step]').length === 2
       && q('#pick-bar [data-step="-1"]').disabled === (at === 0) && document.activeElement === head);
-    showGroup('result', 'kept');
+    $('kept-list').open = true;
     const other = q('#kept button.pick');
     other.click();
     ok('다른 카드를 누르면 그 카드로 바뀌어 골라지고 글의 자리가 강조됨', await until(() => other.closest('[data-key]').classList.contains('on'))

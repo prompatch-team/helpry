@@ -8,7 +8,6 @@ import re
 
 from packages.draft import draft
 from ... import reader as common
-from ..usp import own as usp_own
 
 # 가이드가 정한 자리 (제목, 첫 문단, 대표 사진). 잠그는 일은 common.locks가 해요
 # 제목은 점검기의 title_lock 한 곳에서 봐요 (2026-12-10: 초안·점검과 같은 답).
@@ -116,7 +115,7 @@ def vague_question(title: str, ctx: common.Ctx) -> bool:
     for name in sorted(filter(None, names), key=len, reverse=True):
         rest = rest.replace(name, " ")
     skip = GENERIC | {w for name in names for w in draft.title_words(name or "")}
-    guide = common.squeeze(ctx.guide + "".join(row for _, rows in ctx.own for row in rows))      # 블로거가 알려 준 사실을 물어도 돼요 (다시 보기)
+    guide = common.squeeze(ctx.guide)
     return not (re.search(r"\d", rest) or any(w not in skip and w in guide for w in draft.title_words(rest)))
 
 
@@ -319,24 +318,6 @@ def first_of(titles: list[dict]) -> dict:
     if not titles:
         return {"text": None, "locked": False, "source": "guess", "note": NO_TITLE}
     return {"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None}
-
-
-def keys_of(fresh: list[str], old: list[str], ctx: common.Ctx) -> set[str]:
-    """새로 들어온 고를 이유를 제목에서 알아볼 낱말: 어느 제목에나 있는 키워드·제품 이름과 지난 이유의 낱말은 빼요 (메모 대조와 같은 열쇠)."""
-    words = lambda rows: set().union(*map(usp_own.words, rows))
-    said = words(fresh) - words([ctx.product, *(w["word"] for w in ctx.words), *(w for g in title_musts(ctx) for w in g)])
-    return said - words(old) or said
-
-
-def shows(title: str, keys: set[str]) -> bool:
-    return bool(usp_own.words(title) & keys)
-
-
-def merge(old: list[dict], new: list[dict], keys: set[str]) -> list[dict]:
-    """다시 보기의 추천 제목 (2026-12-12 카티 결정): 새로 받은 것을 쓰고, 새 이유가 보이는 제목을 앞에 둬요. 모자라면 지난 제목으로 채워요.
-    블로거가 고르거나 고친 제목을 그대로 두는 일은 화면이 해요 (apps/web-legacy/app.js의 keepTitle. 서버는 무엇을 골랐는지 몰라요)."""
-    new = sorted(new, key=lambda t: not shows(t["text"], keys))
-    return shown(new + [t for t in old if all(common.squeeze(t["text"]) != common.squeeze(n["text"]) for n in new)])
 
 
 # 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요

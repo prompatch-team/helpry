@@ -104,11 +104,10 @@ const PromPatchWeb = (() => {
     if (VAULT.made(c.id)) return { kids: ['초안 완료, 점검 전'], act: '이어서 쓰기', go: () => openSaved(c, true) };
     return { kids: ['가이드만 넣음'], act: '열기', go: () => openSaved(c, false) };
   }
-  // 점검 결과는 기기에 두지 않아서, 이 화면에서 점검한 것만 바로 보여요. 없으면 글을 다시 붙여 넣는 화면으로 가요
+  // 캠페인에 둔 마지막 점검 결과를 열어요 (2026-12-18). 결과가 없는 옛 캠페인은 글을 다시 붙여 넣는 화면으로 가요
   function seeResult(c) {
-    if (S.campaign === c.id && S.res) return show('result', 'summary');
-    openSaved(c, false);
-    show('input', 'draft');
+    if (S.campaign !== c.id || !S.res) openSaved(c, false);
+    if (S.res) show('result', 'summary'); else show('input', 'draft');
   }
   function row(c) {
     const s = stage(c), kind = (((c.reader || {}).promreader || {}).industry || {}).kind;
@@ -266,7 +265,7 @@ const PromPatchWeb = (() => {
   }
 
   // ── 09 이미 쓴 글 붙여 넣기, 10 고치고 다시 점검 ──
-  // 이 화면에서 점검한 결과가 남아 있으면 10이에요: 지난 결과의 고칠 것을 위에 보여 줘요
+  // 점검한 결과가 남아 있으면 10이에요: 지난 결과의 고칠 것을 위에 보여 줘요
   const checked = () => !!S.res && S.readGuide === currentGuide();
   function lastFixes() {
     const notes = checked() ? fixNotes() : [];
@@ -319,7 +318,7 @@ const PromPatchWeb = (() => {
       h('section', { class: 'w-card' },
         menuOf(VAULT.files()),
         h('p', { class: 'hint', text: VAULT.keepNote() }),
-        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
+        h('p', { class: 'hint', text: '내보낸 파일에는 가이드와 만든 초안, 적은 답, 점검 결과가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
   }
 
   // 어느 칸으로 가는지 보고 입력 화면의 쪽을 골라요 (app.js의 show)

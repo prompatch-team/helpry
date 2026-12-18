@@ -328,7 +328,6 @@ dialog.modal .hint { margin-top: 8px; }
 .d-load-s .d-m { width: 18px; height: 18px; }
 .d-load-s .now > .d-m::after { width: 6px; height: 6px; }
 .d-load-s .done > .d-m::after { width: 3px; height: 6px; }
-.draft-memo .d-load { margin: 20px 0; }
 @media (prefers-reduced-motion: reduce) {
   .d-spin, .now > .d-m::after { animation: none; }
   .d-load-bar i, .d-tipbox { transition: none; }
@@ -444,18 +443,13 @@ mark.example { text-decoration: underline 2px #93C5FD; text-underline-offset: 5p
 .d-todo-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; color: #4E5968; }
 .d-todo-top span b { color: #191F28; font-size: 17px; }
 .d-todo-top .d-h2 { color: #191F28; }
-.d-bar-line { margin-top: 14px; height: 6px; border-radius: 999px; background: #F2F4F6; }
-.d-bar-fill { height: 6px; border-radius: 999px; background: #2563EB; }
 .d-todos { margin-top: 8px; }
 button.d-todo { width: 100%; border-width: 1px 0 0; border-style: solid; border-color: #F2F4F6; border-radius: 0; background: none; font-family: inherit; text-align: left; line-height: 1.5; grid-template-columns: minmax(0,1fr) auto; }
 button.d-todo:first-child { border-top: 0; }
 .d-c-ex { color: #2563EB; }
 .d-c-blank { color: #4E5968; white-space: nowrap; }
-.draft-memo .d-lead { font-size: 14.5px; }
-.d-memo { display: block; margin-top: 16px; width: 100%; box-sizing: border-box; min-height: 104px; field-sizing: content; border: 1px solid #DCE1E7; border-radius: 12px; padding: 14px 16px; font: inherit; font-size: 15px; color: #191F28; background: #FFFFFF; resize: none; }
-.d-memo:focus { border-color: #03C75A; box-shadow: 0 0 0 3px #E8F8EE; outline: 0; }
-.d-memo-go { margin-top: 12px; width: 100%; }
-.draft-memo .d-meta { margin: 8px 0 0; }
+#draft-redo-card .d-lead { font-size: 14.5px; }
+.d-redo { margin-top: 16px; width: 100%; }
 .draft-check .group-chips { margin: 16px 0; }
 .draft-check h3 { font-size: 13px; font-weight: 700; color: #6B7280; }
 .draft-left { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.6; color: #4E5968; }
@@ -521,10 +515,15 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
 .suggest { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: #F4FBF7; }
 .suggest-text { margin: 6px 0 10px; font-size: 14.5px; line-height: 1.6; color: #333D4B; }
 .clean { margin: 0; padding: 16px; border-radius: 12px; background: #E8F8EE; color: #0B7A3E; font-size: 15px; font-weight: 700; }
+.clean + .notes { margin-top: 12px; }
 .kept-head { margin-top: 6px; }
 .kept-head h3 { font-size: 13px; font-weight: 700; color: #6B7280; }
+.side-h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: #6B7280; }
+/* 저장하지 못했을 때의 한 줄 (popover라 뜬 창 위에도 보여요) */
+.store-fail { position: fixed; inset: auto 16px calc(var(--bar-h, 0px) + 16px); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; border: 0; border-radius: 12px; padding: 14px 20px; background: #191F28; color: #FFFFFF; font-size: 15px; font-weight: 700; z-index: 50; }
 .fold { border-top: 1px solid #F2F4F6; }
 .fold:first-child { border-top: 0; }
+.needs + .fold, #kept-list { margin-top: 16px; }
 .fold > summary { padding: 14px 0; font-size: 15px; font-weight: 700; color: #333D4B; cursor: pointer; }
 .fold[open] { padding-bottom: 16px; }
 .cond { display: flex; flex-direction: column; padding: 12px 0; border-top: 1px solid #F2F4F6; font-size: 15px; line-height: 1.5; }
@@ -591,6 +590,11 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   .d-foot .d-acts { width:100% }
   .d-foot .d-btn { flex:1; min-width:0!important; padding:0 12px }
   .d-ttl { font-size:21px }
+}
+/* 1000px 안팎에서는 왼쪽 메뉴 때문에 이름 칸이 글자 하나 폭으로 눌렸어요 (2026-12-18) */
+.d-row.d-head span { white-space:nowrap }
+@media (max-width:1180px) {
+  .d-row { grid-template-columns:minmax(0,1fr) 112px 148px 124px; gap:12px }
 }
 @media (max-width:960px) {
   .d-search { width:240px }

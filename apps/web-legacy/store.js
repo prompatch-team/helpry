@@ -6,6 +6,7 @@
 'use strict';
 
 const Store = (() => {
+  const self = { web: true, onFail: null };      // onFail: 저장하지 못했을 때 알리는 함수 (app.js가 넣어요)
   const ext = typeof chrome === 'object' && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
   // keys: 이름 하나 또는 목록 → { 이름: 값 } (없는 이름은 빠져요)
   async function get(keys) {
@@ -19,7 +20,11 @@ const Store = (() => {
     return out;
   }
   // { 이름: 값 } → 저장. 값이 null이면 지워요
+  // 저장하지 못해도 멈추지 않아요 (2026-12-18 카티 결정): 부른 쪽은 그대로 이어 가고, 알리는 일은 onFail이 해요
   async function set(values) {
+    try { await write(values); } catch { if (self.onFail) self.onFail(); }
+  }
+  async function write(values) {
     if (ext) {                                  // 확장 저장소에 null을 넣으면 이름이 남아서, 지우는 것은 따로 해요
       await ext.remove(Object.keys(values).filter(k => values[k] === null || values[k] === undefined));
       return ext.set(Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== undefined)));
@@ -29,5 +34,5 @@ const Store = (() => {
       else localStorage.setItem(k, JSON.stringify(v));
     }
   }
-  return { get, set, web: !ext };
+  return Object.assign(self, { get, set, web: !ext });
 })();

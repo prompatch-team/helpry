@@ -725,6 +725,7 @@ class PhotoCheck(unittest.TestCase):
         self.assertNotIn("S.res.result =", photo)                             # 덧붙이는 것은 그릴 때만 (shownResult)
         self.assertNotIn(".result.principles =", photo)
         self.assertNotIn("keepLast(", photo)                                   # 보관함의 지난 결과에도 넣지 않아요
+        self.assertIn("return clone({ result: S.res.result,", app)             # 캠페인에 두는 점검 결과에도 사진에서 본 것은 없어요 (2026-12-18)
         self.assertIn("catch {\n    setPhoto('failed');", photo)                # 실패하면 한 줄만. 코드 결과는 그대로
         # 코드 결과나 가이드가 달라지면 그 조각의 지난 사진 결과를 쓰지 않아요. 글의 사진이 달라지면 모두 버려요
         self.assertIn("done.read.basis === readBasis(res) ? done.read : null", photo)
@@ -929,7 +930,9 @@ class GuideTextInTheRequest(unittest.TestCase):
         self.assertIn("if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;", final)
         # 넣는 곳은 둘이에요: 점검 요청, 그리고 AI 초안·제목을 청할 때 (2026-12-04. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요)
         # 셋째 (2026-12-06 밤 카티 결정): 고르거나 고친 제목을 다시 볼 때. 가이드에 있는 혜택 말인지 코드가 보는 데만 쓰고 AI로 가지 않아요
-        self.assertEqual(app.count("guide_text"), 3)
+        # 넷째 자리는 넣는 곳이 아니라 빼는 곳이에요: 캠페인에 점검 결과를 둘 때 요청에서 가이드 글을 빼요 (2026-12-18)
+        self.assertEqual(app.count("guide_text"), 4)
+        self.assertIn("{ guide_text: _, ...mine } = request;", app[app.index("function checkToKeep()"):app.index("function checkKept(")])
         self.assertIn("...(g.trim() && g.length <= GUIDE_MAX ? { guide_text: g } : {})", app[app.index("checkTitle: title =>"):])
         self.assertIn("{ ...asked, guide_text: guide }", app[app.index("async function askAi("):])
         self.assertIn("const GUIDE_MAX = 20000;", app)
@@ -1224,8 +1227,8 @@ class DraftBox(unittest.TestCase):
         code = read("draft.js")
         self.assertIn("leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9')", code)      # 묶음은 서버가 준 값
         self.assertNotIn("고칠 것 $", code)
-        self.assertIn("text: '내 경험으로 바꿀 곳' }", code)                                           # 2026-12-16: 칩 대신 카드예요 (바꾼 곳 / 처음 바꿀 곳)
-        self.assertIn("todo_total: todos(got).length", code)
+        self.assertIn("text: '내 경험으로 바꿀 곳' }", code)                                           # 2026-12-16: 칩 대신 카드예요
+        self.assertNotIn("todo_total", code)                                                       # 2026-12-18: 다듬기가 없어져서 바꾼 곳은 세지 않고 남은 곳만 보여요
         self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),", code)
         # 같은 말은 묶어요. 묶는 코드는 점검 결과 화면과 같은 것이에요
         self.assertIn("sameNote(list).map(", code)
@@ -1506,22 +1509,20 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertEqual(re.findall(r"https://[^'\"]*naver[^'\"]*", read("draft.js")), ["https://datalab.naver.com/keyword/trendSearch.naver"])
         self.assertIn("href: WORDS_TREND, target: '_blank', rel: 'noopener noreferrer', text: '검색어 찾아보기'", read("draft.js"))
         self.assertIn("가이드와 제품 이름, 적은 검색어, 말투 카드, 적은 답이 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
-        # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
-        self.assertIn("notice.memo ? '가이드와 제품 이름, 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("const MEMO_SENT = '누를 때만 가이드와 이 초안, 메모가 AI 서비스(Anthropic)로 가요.';", code)
-        self.assertIn("said = { text: seen ? '메모를 반영했어요.' : '메모를 반영했어요. 글 설계는 새로 받지 못했어요.' };", code)
+        # 메모로 다듬기는 없앴어요 (2026-12-18 카티 결정). 경험은 질문 창에서만 받고, "답 고쳐서 다시 만들기"는 지난 초안을 AI로 보내지 않아요
+        for gone in ("메모로 다듬기", "MEMO_SENT", "previous", "refine", "tools.ask", "memoBox"):
+            self.assertNotIn(gone, code, gone)
+        self.assertIn("title: '지금 초안에서 고친 내용은 사라져요'", started)                          # 초안이 있으면 새로 만들기 전에 한 번 더 물어요
+        self.assertLess(started.index("id: 'draft-redo'"), started.index("await run();"))
+        self.assertIn("redo: makeDraft,", read("app.js"))
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 질문에 적은 답이 메모로 가요 (2026-12-16)
         for gone in ("sizePart", "growMore", "자 모자라요", "더 길게 쓰기"):
             self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13)
-        self.assertIn("requestOf(card, { ...sent, ...productPart(tools.product()), ...readerPart(tools), previous: { title: d0.title, blocks: d0.blocks } })", code)
-        self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
-        self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
         for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('본문 복사', cls,"), 1)      # 복사 단추는 아래 막대에 하나
         self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
-        self.assertIn("return [todoCard(), memoNode, ", code)                                         # 메모는 초안 화면의 오른쪽 칸에서만 받아요 (2026-12-16)
-        self.assertIn("return h('section', { class: 'd-card draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title' },", code)
+        self.assertIn("return [todoCard(), redoCard(tools), ", code)                                  # "답 고쳐서 다시 만들기"는 초안 화면의 오른쪽 칸에 있어요 (2026-12-18)
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
@@ -1530,9 +1531,10 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("const endLoad = () => { if (load) load.stop(); load = null; busy = ''; };", code)
-        self.assertIn("forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
-        self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
+        self.assertNotRegex(read("privacy.html"), "메모(?!리)")                                            # 없앤 "메모로 다듬기"와 메모 칸을 안내에도 적지 않아요 (2026-12-18)
+        self.assertIn("질문 창에 적은 답, 글 설계 결과가 전송됩니다.", read("privacy.html"))
         voice = read("voice.js")
         self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
         self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", voice)
@@ -1558,8 +1560,9 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
-                     "마지막으로 만든 초안과 그 아래에 적은 경험 메모, 웹에서",
-                     "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 초안과 메모도 함께 지워집니다.",
+                     "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검에만 쓰고 저장하지 않습니다.",
+                     "파일에는 가이드와 초안, 질문 창에 적은 답, 점검 결과가 들어 있으니",
+                     "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 그 캠페인의 초안, 질문 창에 적은 답, 점검 결과도 함께 지워집니다.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.", '크롬 확장에서 "파일로 내보내기"를 누르면',
                      "다른 사람의 글 화면에서는 버튼이 꺼져 있습니다. 이렇게 읽은 글은 이 기기 밖으로 나가지 않습니다.",
                      "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 값)을 카드나 캠페인과 같이 두고 같이 지웁니다."):
@@ -1744,7 +1747,7 @@ class WebShell(unittest.TestCase):
         helper = results[results.index("function modal("):results.index("const STATUS = {")]
         self.assertIn("dlg.showModal();", helper)
         self.assertIn("dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });", helper)      # cancel이 없는 창만 Esc가 없어요
-        self.assertIn("if (el && !document.querySelector('dialog.modal[open]')) el.focus({ preventScroll: true });", helper)
+        self.assertIn("if (el && (over || !document.querySelector('dialog.modal[open]'))) el.focus({ preventScroll: true });", helper)      # over: 질문 창 위에 뜬 확인 창 (2026-12-18)
         self.assertIn("dlg.addEventListener('close', end);", helper)      # 연 단추로 초점을 돌려줘요
         self.assertNotIn("innerHTML", helper)
         self.assertIn("dialog.modal, dialog.get-ext { width: min(540px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); overflow: auto;", css)

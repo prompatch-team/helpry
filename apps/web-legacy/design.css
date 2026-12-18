@@ -20,7 +20,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible 
 .d-nav { display:flex; flex-direction:column; gap:4px; margin-top:24px }
 .d-nav .d-link { display:flex; align-items:center; height:48px; padding:0 14px; border-radius:12px; font-size:15.5px; color:#4E5968; font-weight:500 }
 .d-nav .d-link.d-on { background:#E8F8EE; color:#0B7A3E; font-weight:700 }
-.d-side .d-legal { margin-top:auto; padding:0 14px; font-size:13px; color:#6B7280; text-decoration:underline }
 .d-mtop { display:none; height:56px; align-items:center; justify-content:space-between; padding:0 16px; background:#FFFFFF; border-bottom:1px solid #E5E8EB }
 .d-mtop .brand-logo { width:112px }
 .d-mtop .d-mnav { display:flex; gap:16px; font-size:14px; font-weight:700; color:#4E5968 }
@@ -215,7 +214,6 @@ h1, h2, h3 { letter-spacing: normal; line-height: normal; font-weight: 700; }
 /* 아래 고지 */
 .d-main .foot { width: 100%; max-width: none; margin: 0; padding: 16px 48px; box-sizing: border-box; background: #FFFFFF; border-top: 1px solid #E5E8EB; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 1.6; color: #6B7280; }
 .d-main .foot .notice { margin: 0; color: inherit; }
-.d-main .foot a { color: inherit; }
 /* 본문 자리: style.css의 main 여백 대신 시안의 .pad가 여백을 줘요 */
 .d-main > #main { flex: 1; width: 100%; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0; box-sizing: border-box; }
 .d-pane { flex: 1; display: flex; flex-direction: column; }
@@ -690,7 +688,7 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   select:hover:not(:focus) { border-color: #C5CCD5; }
   /* 글자만 있는 단추와 링크 */
   .d-up:hover, .d-go:hover, .d-open:hover, .d-inlink:hover, .d-small-link:hover, .d-last-go:hover, .d-foot .d-back:hover, .d-back-top:hover, .d-trend:hover, .x-web:hover, .vault-name:hover,
-  .link:hover, button.link:hover, button.tip-say:hover, .d-mtop .d-link:hover, .d-main .foot a:hover, .d-side .d-legal:hover, summary:hover { color: #191F28; text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover, button.link:hover, button.tip-say:hover, .d-mtop .d-link:hover, summary:hover { color: #191F28; text-decoration: underline; text-underline-offset: 3px; }
   .d-brand:hover, .d-b:hover { opacity: .85; }
 }
 .d-btn.d-pri:active:not(:disabled, [aria-disabled="true"]), .primary:active:not(:disabled, [aria-disabled="true"]) { background: #029F47; }

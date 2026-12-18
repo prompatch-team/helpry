@@ -281,7 +281,6 @@ class Rules(unittest.TestCase):
         """처리방침 초안의 문장이 코드가 하는 일과 맞는지."""
         page = read("privacy.html")
         self.assertIn(NOTICE, page)
-        self.assertIn('href="privacy.html"', read("index.html"))
         self.assertIsNone(re.search(r"<script|<img|<form|<input", page.replace(LOGO, "", 1)))      # 머리의 로고 말고는 글만 있는 페이지
         self.assertIsNone(re.search(r"보장해|보장돼|보장합니다|안전합니다|완벽", page.replace(NOTICE, "")))
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
@@ -1560,7 +1559,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
-                     "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검에만 쓰고 저장하지 않습니다.",
+                     "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검과 말투 분석에만 쓰고 저장하지 않습니다.",
                      "파일에는 가이드와 초안, 질문 창에 적은 답, 점검 결과가 들어 있으니",
                      "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 그 캠페인의 초안, 질문 창에 적은 답, 점검 결과도 함께 지워집니다.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.", '크롬 확장에서 "파일로 내보내기"를 누르면',
@@ -1787,7 +1786,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("counter(p.draft, 'draft-count', v => [Array.from(v.replace(/\\s/g, '')).length.toLocaleString(), Array.from(v).length > MAX_DRAFT])", code)
 
     def test_everything_clickable_answers_the_mouse(self):
-        """2026-12-16 카티 결정: 올림·누름·못 누름의 색, 움직임을 줄인 설정, 탭의 고른 표시, 같은 이름의 개인정보 링크."""
+        """2026-12-16 카티 결정: 올림·누름·못 누름의 색, 움직임을 줄인 설정, 탭의 고른 표시."""
         css, web, base = read("design.css"), read("web.css"), read("style.css")
         for text, values in ((css, ("#02B350", "#029F47", "#F6F7F9; border-color: #C5CCD5; color: #191F28", "#EEF0F3", "#0F3832", "#F9FAFB", "border-color: #B8E6CA; background: #FAFDFB")),
                              (web, ("#02B350", "#029F47", "#E5E8EB", "scaleX(1)", "a:target-current"))):
@@ -1801,10 +1800,11 @@ class WebShell(unittest.TestCase):
         results = read("results.js")
         self.assertIn("role: 'tablist'", results)
         self.assertIn("role: 'tab', id: `tab-${c.id}`", results)
-        for name in ("index.html", "privacy.html"):
-            links = re.findall(r'<a [^>]*href="privacy.html"[^>]*>([^<]+)</a>', read(name))
-            self.assertEqual(set(links), {"개인정보 처리방침"}, name)
-        self.assertIn('>개인정보 처리방침</a>', (ROOT / "apps/extension" / "panel.html").read_text(encoding="utf-8"))
+
+    def test_no_screen_links_to_the_privacy_page(self):
+        """2026-12-18 카티 결정: 개인정보 처리방침 링크는 웹과 확장 화면에서 뺐어요. 쪽(privacy.html)은 그대로 있어요."""
+        for path in (FE / "index.html", FE / "privacy.html", FE / "404.html", FE / "web.js", FE / "app.js", ROOT / "apps/extension/panel.html", ROOT / "apps/extension/panel.js"):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"href[^\n]*privacy\.html|개인정보 처리방침</a>", path.name)
 
     def test_colours_keep_enough_contrast(self):
         """새 색 값의 대비 (WCAG): 글자는 4.5:1, 입력칸 테두리는 3:1 이상."""

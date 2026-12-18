@@ -1880,7 +1880,7 @@
     !q('[download]:not([data-cal="ics"])') && !all('button, a').some(b => /내려받|다운로드|JSON/.test(b.textContent)));     // 마감일 일정(.ics)만 빼고
   ok('협찬 문구 예시: 가이드가 정한 문구가 있으면 그 문구, 없으면 고정 문구. 복사 버튼', $('disclosure-example').textContent === (S.res.result.disclosure_example || DISCLOSURE_EXAMPLE) && !!$('copy-disclosure'));
   ok('하단 고지', q('.notice').textContent === '점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다.');
-  ok('앱 화면 아래는 고지 한 줄과 개인정보 처리방침 링크이고, 첫 화면 꼬리말에는 고지 문장이 없음', all('.foot p').length === 1 && !q('.landing').textContent.includes('보장하지 않습니다') && !!q('.foot a[href="privacy.html"]'));
+  ok('앱 화면 아래는 고지 한 줄뿐이고(개인정보 처리방침 링크는 화면에서 뺌. 2026-12-18 카티 결정), 첫 화면 꼬리말에는 고지 문장이 없음', all('.foot p').length === 1 && !q('.landing').textContent.includes('보장하지 않습니다') && !q('a[href*="privacy"]'));
   const words = document.body.textContent.replace(q('.notice').textContent, '');
   ok('보장하는 말이 화면에 없음', !/상위\s?노출|노출 보장|준수 보장|보장해|보장돼/.test(words));
   ok('누를 수 있는 것은 모두 키보드로 닿음 (버튼·링크·입력칸·접는 칸 머리)',

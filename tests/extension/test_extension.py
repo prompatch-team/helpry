@@ -34,7 +34,7 @@ from apps.extension import make
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "apps/extension"
-NOTICE = ("글은 누를 때만 읽고 저장하지 않아요.", "가이드는 지킬 항목을 찾으려고 AI 서비스로 보내요.")      # 패널 맨 아래는 이 두 줄과 개인정보 링크예요 (2026-12-16)
+NOTICE = ("글은 누를 때만 읽고 저장하지 않아요.", "가이드는 지킬 항목을 찾으려고 AI 서비스로 보내요.")      # 패널 맨 아래는 이 두 줄뿐이에요 (2026-12-18 카티 결정: 개인정보 처리방침 링크는 뺐어요)
 BANNED = ("살펴봤어요", "분석 결과", "판정", "추출", "인용", "조건", "원문", "정적", "검토", "원고", "보류", "판단")   # docs/plain-words.md
 # 시험에서만 쓰는 공개 키예요 (비밀 값이 아니에요). manifest에 넣으면 확장 ID가 늘 같아서 시험 화면 주소를 알 수 있어요
 TEST_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3npnbL+Me/qRANPr0TSObJOqsckQUd4EKsUUJHKlnwyVEbsn3wCugKHnoPpnV7Ot8ZawNcs"
@@ -203,7 +203,8 @@ class Build(unittest.TestCase):
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
             re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", "".join((ROOT / "apps/web-legacy" / n).read_text(encoding="utf-8") for n in ("vault.js",)))))
         self.assertEqual([w for w in BANNED if w in shown], [])
-        self.assertIn('id="privacy-link"', foot)
+        self.assertNotIn("<a", foot)
+        self.assertNotIn("privacy.html", page + read("panel.js"))
 
 
 def find_browser() -> str | None:
@@ -311,7 +312,7 @@ HARNESS = r"""
     before, oldKeys, ...first, paste, vault,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
-    privacy: document.getElementById('privacy-link').href, useAi: aiDefault, real, grabbed,
+    useAi: aiDefault, real, grabbed,
   });
  } catch (why) {                                         // 시험 코드가 멈추면 어디서 멈췄는지 보여 줘요
   await report({ harnessError: String(why && why.stack || why) });
@@ -449,7 +450,6 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(got["grabbed"], {"editor": True, "viewer": None, "other": None})
         self.assertIn("se-main-container", text("samples", "viewer", "viewer-test.html"))      # 보기 화면도 같은 class를 써요
         self.assertEqual(got["real"], {"error": "글쓰기 화면을 찾지 못했어요. 네이버 블로그 글쓰기 화면을 연 탭에서 눌러 주세요."})
-        self.assertEqual(got["privacy"], f"http://127.0.0.1:{port}/privacy.html")
         self.assertTrue(got["useAi"])                              # AI로 확인하기는 기본 켬, 점검하기를 누르면 먼저 물어요 (2026-12-04)
         # 캠페인 보관함: 가이드만 넣어도 이름·마감일·주요 항목이 목록에 나와요 (등록기간 12.02 ~ 12.09의 뒤 날짜)
         vault = got["vault"]

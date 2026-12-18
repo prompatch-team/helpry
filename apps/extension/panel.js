@@ -55,9 +55,6 @@ const Panel = {
 // fe/app.js가 이 이름을 찾아요. 있으면 붙여 넣기 칸 대신 이 함수로 글을 받아요.
 const PromPatchSource = () => Panel.read();
 
-// 개인정보 안내는 웹 화면의 것을 새 탭으로 열어요
-const privacy = document.getElementById('privacy-link');
-if (privacy) privacy.href = PROMPATCH_SERVER + '/privacy.html';
 // "웹에서 열기": 누르면 웹 화면을 새 탭으로 열어요 (패널의 가이드나 글을 싣지 않아요)
 const openWeb = document.getElementById('open-web');
 if (openWeb) openWeb.href = PROMPATCH_SERVER + '/';

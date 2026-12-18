@@ -113,19 +113,33 @@ def as_data(guide: str) -> str:
 # ── 붙여 넣은 글 정리 (2026-12-17) ──
 # 화면이나 표에서 복사한 글은 줄마다 빈 줄이 끼고, 줄 앞에 탭이 붙고, 표의 칸이 탭으로 이어져요. 코드 규칙과 AI는 줄 모양을 보니까 먼저 펴요.
 # 글자를 빼거나 탭을 줄바꿈·띄어쓰기·쌍점 하나로 바꾸기만 해요. 그래서 글자마다 원문의 자리를 알고, 인용은 끝에 원문 자리로 되돌려요 (to_source).
-# 이런 흔적이 없는 글은 글자 하나 바꾸지 않아요
+# 길게 이어진 공백을 한 칸으로 줄이는 것 말고는, 이런 흔적이 없는 글은 글자 하나 바꾸지 않아요.
+# 이 파일의 정규식은 긴 공백에서도 금방 끝나야 해요: 공백 칸 둘이 겹치지 않게 "\s*+(?:말\s*+)?"로 쓰고, 앞이 열린 "\d+"에는 (?<!\d)를 붙여요 (tests/extractor/test_long_lines.py)
 SPACED_PASTE = 20                # 붙어 있는 줄이 스무 곳에 하나도 안 되면 줄마다 빈 줄이 낀 글로 봐요 (우리 기준)
 SPACED_LEAST = 8                 # 줄이 이보다 적은 글은 원래 띄어 쓴 글일 수 있어서 그대로 둬요 (우리 기준)
 BLANKS_MOST = 6                  # 이어진 빈 줄은 이만큼까지만 남겨요 (우리 기준)
-CELL_GAP = re.compile(r"[^\S\n]*\t\s*")
+LONG_GAP = re.compile(r"[^\S\n]{4,}+")      # 이보다 짧은 공백은 사람이 친 것일 수 있어서 그대로 둬요 (우리 기준)
+CELL_GAP = re.compile(r"(?<![^\S\n])[^\S\n]*\t\s*+")
 CELL_MARK = re.compile(r"(?:[^\w\s\"'“”‘’(\[【<]+|\d{1,2}[.)]?)")                 # "•"나 "1."만 든 칸은 뒤 칸과 한 줄이에요
 CELL_VALUE = 15                  # 두 칸짜리 줄의 뒤 칸이 이보다 길면 "이름: 값" 한 줄로 봐요 (우리 기준)
 CELL_HEAD = re.compile(r"키워드(?:\s*복사)?\s*$")                                   # 아래 줄에 값이 오는 칸 이름이에요
 CELL_OPEN = re.compile(r"(?:[가-힣](?:에|에서|를|은|는)|하고|하며|,)$")                 # 말이 끝나지 않은 칸: 문장 가운데에 낀 탭이라 띄어쓰기로 봐요
 
 
+def one_space(guide: str) -> tuple[str, list[int]]:
+    """길게 이어진 공백을 한 칸으로 줄인 글과, 글자마다 원문 자리. 탭이 낀 공백은 탭으로 둬요 (표의 칸이에요).
+    공백이 아주 길게 이어진 줄에서 아래 규칙들이 느려지지 않게 맨 먼저 해요."""
+    out, at, pos = [], [], 0
+    for m in LONG_GAP.finditer(guide):
+        out += [guide[pos:m.start()], "\t" if "\t" in m.group() else m.group()[0]]
+        at += range(pos, m.start() + 1)
+        pos = m.end()
+    return "".join(out) + guide[pos:], [*at, *range(pos, len(guide))]
+
+
 def tidy(guide: str) -> tuple[str, list[int]]:
     """(편 글, 편 글의 글자마다 원문 자리)."""
+    guide, source = one_space(guide)
     rows, row, pos = [], [], 0              # 줄마다 [(글자, 원문 자리)]. 마지막 글자는 그 줄의 줄바꿈이에요
     for raw in guide.split("\n"):
         at, end = 0, len(raw)
@@ -154,7 +168,7 @@ def tidy(guide: str) -> tuple[str, list[int]]:
         keep = (gap - 1) // 2 if spaced and gap else min(gap, BLANKS_MOST)      # 줄마다 줄바꿈이 두 번씩 들어간 글: 빈 줄 n개가 2n+1개로 늘었어요
         del rows[a + 1 + keep:a + 1 + gap]
     out = [x for r in rows for x in r][:-1]          # 마지막 줄 뒤에는 줄바꿈이 없어요
-    return "".join(ch for ch, _ in out), [i for _, i in out]
+    return "".join(ch for ch, _ in out), [source[i] if i < len(source) else i for _, i in out]
 
 
 def to_source(guide: str, at: list[int], doc: dict) -> None:
@@ -441,7 +455,7 @@ def apply_photo_subject(kept: list[dict]) -> None:
 
 # 움짤(GIF) 개수 조건: "움짤 2개 이상", "GIF 1장" 처럼 숫자가 움짤에 붙은 문장. "움짤 포함 15장"은 사진 수 조건이에요 (2026-11-29)
 # ponytail: 낱말과 숫자 거리로만 봐요. 다른 말투가 나오면 여기에 더해요
-GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
+GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d++\s*+(개|장)|(?<!\d)\d++\s*+(개|장)\s*+(의\s*+)?(움짤|gif)", re.I)
 # "동영상 또는 움짤 1개 이상": 둘 중 하나면 돼요. 동영상 수 + 움짤 수로 봐요 (#124). "동영상, 움짤 각 1개"처럼 쉼표로 이은 말은 둘 다라서 넣지 않아요
 GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/|or)\s*(?:움짤|gif|움직이는\s*(?:사진|이미지))"
                           r"|(?:움짤|gif)(?:\s*\([^)\n]{0,10}\))?\s*(?:또는|혹은|이나|/|or)\s*(?:동)?영상", re.I)
@@ -449,7 +463,7 @@ GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/|or)\s*(?:
 # ponytail: 이 세 모양만 봐요. "다섯 개"나 "5~10개"는 지금처럼 판단 보류예요
 TAG_COUNT = (re.compile(r"태그[^\d\n.,#]{0,10}?(?:최소\s*)?(?P<n>\d+)\s*개\s*이상"),
              re.compile(r"태그[^\d\n.,#]{0,10}?최소\s*(?P<n>\d+)\s*개"),
-             re.compile(r"(?P<n>\d+)\s*개\s*이상의?\s*(?:해시\s*)?태그"))
+             re.compile(r"(?<!\d)(?P<n>\d++)\s*+개\s*+이상의?\s*+(?:해시\s*+)?태그"))
 
 
 def tag_count(text: str) -> int | None:
@@ -477,7 +491,7 @@ def make_condition(guide: str, rc: dict) -> dict:
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
     params = PARAMS[kind](rc)
     # 줄에 "사진"이라는 낱말이 없어도 AI가 사진이라고 하면 받아요 ("얼굴 공개 필수"). 글에 적으라는 줄과 후기 쓰는 일만 아니에요 (2026-12-17)
-    if kind == "judgment" and rc.get("about") == "photo" and (PHOTO_WORD.search(quote) or not re.search(r"후기|리뷰\s*(?:작성|필수|등록)", quote) and (not MISSION_END.search(quote) or re.search(r"(?:포함|추가)\s*(?:해\s*주세요)?[\s.!~]*$", quote))):
+    if kind == "judgment" and rc.get("about") == "photo" and (PHOTO_WORD.search(quote) or not re.search(r"후기|리뷰\s*(?:작성|필수|등록)", quote) and (not MISSION_END.search(quote) or re.search(r"(?:포함|추가)(?:\s*+해\s*+주세요)?+[\s.!~]*+$", quote))):
         params["about"] = "photo"
     # "동영상 또는 움짤 1개 이상 포함해 주세요"의 포함은 넣으라는 말이에요. 숫자 앞의 포함("움짤 포함 10장")만 사진 수로 봐요
     either = GIF_OR_VIDEO.search(quote) and not re.search(r"포함[^\d\n]{0,10}\d", quote) and not (kind == "photo_count" and (params.get("min") or 1) > 1 and re.search(r"사진[^\n]{0,12}\d+\s*장", quote))
@@ -569,7 +583,7 @@ AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,
 BAN_AFTER = re.compile(rf"(?P<between>{_IN_SENTENCE}{{0,60}}?)(?:{_BAN})")
 BAN_BEFORE = re.compile(rf"(?:{_BAN}){_IN_SENTENCE}{{0,12}}$")
 # 허락하는 말은 AI 말 바로 뒤에 붙을 때만 봐요. "수정 요청이 가능하며 불이익이…"처럼 뒤쪽에 나오는 "가능"은 금지 문장이에요
-AI_ALLOWED = re.compile(r"\s*(?:(?:글|원고|포스팅|리뷰|후기|툴|도구|프로그램)[을를의]?\s*)?(?:사용|이용|활용|작성)?[은는이가도을를]?\s*"
+AI_ALLOWED = re.compile(r"\s*+(?:(?:글|원고|포스팅|리뷰|후기|툴|도구|프로그램)[을를의]?\s*+)?(?:사용|이용|활용|작성)?[은는이가도을를]?\s*+"
                         r"(?:가능(?!\s*(?:여부|한지|유무))|허용|괜찮|[해써]도\s*(?:돼|되|좋))")
 AI_IMAGE = re.compile(r"이미지|사진|그림|일러스트")
 AI_TEXT = re.compile(r"글|원고|작성|텍스트|문장|포스팅")
@@ -582,7 +596,7 @@ SENTENCE_END = re.compile(r"[.!?。]\s+")
 NEXT_BAN = re.compile(r"받지\s*않|안\s*받|다시\s*(?:써|작성)|재작성|반려(?!동물|견|묘|식물)|접수(?:하지|되지)\s*않|인정(?:되|하)지\s*않"
                       r"|금지(?:합니다|입니다|예요|이에요|돼요|됩니다|해요)|불가(?:합니다|입니다|예요|해요)|(?:사용|이용|활용)하지\s*(?:마|말|않)|쓰지\s*(?:마|말)")
 NEXT_POINT = re.compile(r"그런|이런|그렇게|이렇게|그와\s*같|(?:해당|그|이)\s*(?:글|원고|후기|리뷰|프로그램|도구|툴|서비스)")
-NEXT_BARE = re.compile(r"\s*(?:저희(?:는|도|가)?|이건|그건|이것은|그것은|이\s*역시|절대|모두|전부)?\s*")
+NEXT_BARE = re.compile(r"\s*+(?:(?:저희(?:는|도|가)?|이건|그건|이것은|그것은|이\s*+역시|절대|모두|전부)\s*+)?")
 NEXT_SENTENCES = 2
 # 막는 말이 든 제목 줄과 그 밑의 목록
 BAN_HEADING = re.compile(r"금지|불가|안\s*되는|하지\s*말|삼가")
@@ -647,7 +661,7 @@ def _ban_span(text: str, listed: bool, next_line: str = "") -> tuple[int, int] |
 # AI가 뽑은 항목 이름의 부정 꼴 (2026-12-04 밤 카티 결정): "AI로 작성한 글이 아닐 것", "챗봇으로 쓰지 않음", "AI 생성 문장 없이 사람이 작성".
 # AI 말 바로 뒤에 글을 쓴다는 말이 붙고(도구·조사만 사이에), 이름 어딘가에 부정하는 말이 있을 때예요.
 # "AI 스피커 후기를 과장 없이 작성"처럼 AI가 상품 이름의 일부인 이름은 아니에요.
-NAMED_WRITE = re.compile(rf"(?:{_AI})\s*(?:도구|툴|서비스|프로그램)?\s*(?:으로|로|가|이|를|을|에게|한테)?\s*(?:자동\s*|대신\s*)?"
+NAMED_WRITE = re.compile(rf"(?:{_AI})\s*+(?:(?:도구|툴|서비스|프로그램)\s*+)?(?:(?:으로|로|가|이|를|을|에게|한테)\s*+)?(?:(?:자동|대신)\s*+)?"
                          r"(?:작성|생성|쓴|쓰|써|만든|만들|대필|문장|글|원고)", re.I)
 NAMED_NOT = re.compile(r"않|아닐|아닌|아님|아니|없이|없음|없을|말\s*것|말기")
 
@@ -694,7 +708,7 @@ def ai_ban(guide: str, conds: list[dict] | tuple = ()) -> dict:
 
 
 # "쓴다면 이렇게"라는 뜻의 조건이 붙은 문장인지: "언급할 경우", "언급 시", "쓸 때", "작성하실 때" ...
-CONDITIONAL = re.compile(r"(할|하실|하는|쓸|쓰실|적을|넣을)\s*경우|(언급|표기|작성|사용|기재)\s*시(?=에|엔|는|,|\s|$)|(쓸|쓰실|적을|적으실|넣을|[가-힣]+할|[가-힣]+하실)\s*때")
+CONDITIONAL = re.compile(r"(할|하실|하는|쓸|쓰실|적을|넣을)\s*경우|(언급|표기|작성|사용|기재)\s*시(?=에|엔|는|,|\s|$)|(쓸|쓰실|적을|적으실|넣을|[가-힣]할|[가-힣]하실)\s*+때")
 
 
 VAGUE_ASK = re.compile(r"정성|성의|성실|다양|예쁘|예쁜|이쁘|자세|많이|넉넉|풍부|충분|퀄리티|고화질|선명|꼼꼼")
@@ -845,7 +859,7 @@ def gangnam_guideline_outside(guide: str, kept: list[dict], shape: str | None) -
 # 리뷰어 미션 칸 형식 가이드의 이 칸들은 모양이 정해져 있어요. AI가 빠뜨리거나 값을 다르게 내도 코드가 읽은 것을 써요.
 # 이 모양이 아닌 가이드에서는 아무것도 하지 않아요.
 
-RP_TITLE = re.compile(r"#\s*키워드\s*중\s*1개를\s*선택하여\s*제목(?P<tag>\s*및\s*#?\s*태그)?에\s*넣어\s*주세요\.?")
+RP_TITLE = re.compile(r"#\s*키워드\s*중\s*1개를\s*선택하여\s*제목(?P<tag>\s*+및\s*+(?:#\s*+)?태그)?에\s*넣어\s*주세요\.?")
 RP_BODY = re.compile(r"#\s*키워드\s*중\s*1개를\s*선택하여\s*본문에\s*(?P<n>\d+)\s*(번|회)\s*이상\s*넣어\s*주세요\.?")
 RP_PERIOD = re.compile(r"리뷰\s*등록\s*기간\s*\S.*")
 RP_DISCLOSURE = re.compile(r"공정위\s*대가성\s*문구")
@@ -858,9 +872,9 @@ def _number(m: re.Match) -> int:
 
 RP_MISSIONS = (      # 리뷰어 미션의 한 줄 전체가 이 모양일 때만 읽어요
     (re.compile(r"링크\s*삽입"), lambda m: {"type": "link", "label": "링크 넣기", "min": 1}),
-    (re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상"),
+    (re.compile(r"(?<!\d)(?P<n>\d[\d,]*+)\s*+자\s*+이상"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
-    (re.compile(r"(?P<n>\d+)\s*장\s*이상"),
+    (re.compile(r"(?<!\d)(?P<n>\d++)\s*+장\s*+이상"),
      lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
     (re.compile(r"동영상\s*첨부"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
     (re.compile(r"지도\s*(?:삽입|첨부)"), lambda m: {"type": "map", "label": "지도 넣기"}),        # 2026-12-11 품질 7회차: AI가 지도를 링크로 읽기도 했어요
@@ -949,7 +963,7 @@ def _reviewplace(guide: str, lines: list) -> list:
 
 REVU_TITLE_HEAD = re.compile(r"제목\s*키워드(\s*키워드\s*복사)?")
 REVU_BODY_HEAD = re.compile(r"본문\s*키워드(\s*키워드\s*복사)?")
-REVU_BODY_RULE = re.compile(r".*?(\d+)\s*개\s*이상을?\s*선택하여\s*총\s*(?P<n>\d+)\s*회\s*이상.*")
+REVU_BODY_RULE = re.compile(r".*?(?<!\d)(\d++)\s*+개\s*+이상을?\s*+선택하여\s*+총\s*+(?P<n>\d++)\s*+회\s*+이상.*")
 REVU_EXTRA_LINES = 6
 REVU_CHIP_LINES = 8
 EACH_UP_TO = 3                  # 가이드가 아무 말 없을 때 제목 키워드가 이 개수 이하면 모두 (2026-11-27 카티 결정)
@@ -1030,14 +1044,14 @@ def apply_title_rule(guide: str, cond: dict) -> None:
     if (keywords, pick) != (cond["params"]["keywords"], cond["params"].get("pick")):
         cond["params"].update({"keywords": keywords, "pick": pick if len(keywords) > 1 else "any"})
         cond["label"] = TITLE_LABELS[cond["params"]["pick"]] if len(keywords) > 1 else cond["label"]
-GN_KEYWORD_RULE = re.compile(r"-?\s*키워드는\s*제목\s*(?P<t>\d+)\s*회\s*,?\s*본문\s*(?P<n>\d+)\s*회\s*이상.*")
+GN_KEYWORD_RULE = re.compile(r"-?\s*+키워드는\s*+제목\s*+(?P<t>\d++)\s*+회\s*+(?:,\s*+)?본문\s*+(?P<n>\d++)\s*+회\s*+이상.*")
 GN_LINES = (      # 가이드라인 줄 안에 이 모양이 있으면 읽어요 (앞쪽이 먼저)
     (re.compile(r"동영상을?\s*포함하여\s*사진은?\s*최소\s*(?P<n>\d+)\s*장"),
      lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상 (동영상 포함)", "min": _number(m), "include_video": True}),
-    (re.compile(r"(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
+    (re.compile(r"(?<!\d)(?P<n>\d++)\s*+장\s*+이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
     # 가이드라인 칸 형식은 지도 "하단" 위치가 달라도 검수를 통과한 글이 있어서 빠짐 대신 확인해 주세요로 (2026-11-28 카티 확정)
     (re.compile(r"하단에\s*지도"), lambda m: {"type": "map", "label": "지도 넣기 (글 맨 아래)", "position": "bottom", "strict": False}),
-    (re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상"),
+    (re.compile(r"(?<!\d)(?P<n>\d[\d,]*+)\s*+자\s*+이상"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
 )
 
@@ -1181,9 +1195,9 @@ RN_SENTENCE = re.compile(r"(?:요|다|니다)\s*[.!]?$|https?://")
 RN_KEYWORD_LINES = 10
 RN_OTHER_LINES = 5
 RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어요 ("- 키워드"는 위 키워드 칸을 쓰라는 말이라 따로 만들지 않아요)
-    (re.compile(r"(?P<n>\d[\d,]*)\s*자(?:\s*이상)?"),
+    (re.compile(r"(?<!\d)(?P<n>\d[\d,]*+)\s*+자(?:\s*+이상)?"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
-    (re.compile(r"(?:사진\s*)?(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
+    (re.compile(r"(?:사진\s*+)?(?<!\d)(?P<n>\d++)\s*+장\s*+이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
     (re.compile(r"지도\s*(?:첨부|삽입)?"), lambda m: {"type": "map", "label": "지도 넣기"}),
     (re.compile(r"동영상\s*(?:or|또는|/)\s*gif", re.I), lambda m: {"type": "video_count", "label": "동영상이나 움짤 1개 이상", "min": 1}),
     (re.compile(r"동영상\s*(?:첨부)?"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
@@ -1366,7 +1380,7 @@ VISIT_DO = re.compile(r"주문|시켜|예약|체크\s*인|체크\s*아웃|입실
 POST_ASK = re.compile(r"본문|글에|글\s*안|포스팅|리뷰에|후기에|원고|작성|적어|써\s*주|언급|넣어|담아|소개|문구")
 VISIT_LABEL = "방문 때 할 일"
 # 문구가 서술어 없이 끝나고 바로 뒤에 "임을", "이라는"이 오면 가이드가 내용을 설명한 말이에요 ("…받은 상품임을 알려 주세요")
-DESCRIBED = re.compile(r"\s*['\"‘’“”」』]?\s*(?:임을|이라는|라는|이란|이라고|라고|인\s*것을)")
+DESCRIBED = re.compile(r"\s*+(?:['\"‘’“”」』]\s*+)?(?:임을|이라는|라는|이란|이라고|라고|인\s*것을)")
 PREDICATE_END = re.compile(r"(?:다|요|죠|음|함|니다)[.!~]?\s*$")
 TITLE_NAME_WORDS = r"상품명|제품명|매장명|업체명|가게명|브랜드명|상호명?|업장명|가게\s*이름|매장\s*이름|상품\s*이름|제품\s*이름|[가-힣]{2,4}\s+이름"
 TITLE_NAME = re.compile(rf"제목[^\n]{{0,15}}?(?P<a>{TITLE_NAME_WORDS})|(?P<b>{TITLE_NAME_WORDS})[^\n]{{0,15}}?제목")
@@ -1416,7 +1430,7 @@ def add_title_name(guide: str, kept: list[dict], dropped: list[dict]) -> list[tu
     for start, end, text in _guide_lines(guide):
         m = TITLE_NAME.search(text)
         if m and TITLE_NAME_ASK.search(text) and not TITLE_NAME_NOT.search(text) and len(text) <= MAX_QUOTE:
-            word = re.sub(r"\s*이름$", "명", m["a"] or m["b"]).replace(" ", "")
+            word = re.sub(r"(?<!\s)\s*+이름$", "명", m["a"] or m["b"]).replace(" ", "")
             found.append((start, end, word + "명" if word == "상호" else word))
     slots = lambda ws: bool(ws) and all(isinstance(w, str) and SLOT_WORD.fullmatch(w.strip()) for w in ws)
     named_slot = lambda c: (c["type"] == "title_keyword" and slots(c["params"].get("keywords"))
@@ -1444,17 +1458,17 @@ def add_title_name(guide: str, kept: list[dict], dropped: list[dict]) -> list[tu
 
 # 2026-12-11 카티 결정: "…혜택 강조", "…임을 어필", "…를 소개"는 그 글자를 넣으라는 말이 아니라 그 내용을 드러내라는 말이에요.
 # AI가 이런 줄에서 꼭 넣을 문구를 내면 판단 항목으로 바꿔요. 문구를 그대로 넣으라는 말이 있는 줄은 그대로예요
-CONVEY = re.compile(r"^\s*['\"‘’“”]?\s*(?:(?:이?라는|다는|는|인|한)?\s*(?:점|것|부분|내용)?\s*(?:을|를|이|가|은|는|도|임을|함을)?\s*)?"
-                    r"(?:꼭\s*|잘\s*|많이\s*|적극\s*)?(?:강조|어필|소개|부각)")
-CONVEY_END = re.compile(r"(?:강조|어필|소개|부각|(?:점|것|내용)(?:을|를)?\s*(?:꼭\s*|필수\s*|필수로\s*|자연스럽게\s*)?(?:추가|언급))\s*(?:해\s*주세요|해\s*주시면[^\n]*|부탁\s*드[^\n]*|해\s*주시길[^\n]*|하기|해요|합니다)?\s*[.!~]*\s*$")
+CONVEY = re.compile(r"^\s*+(?:['\"‘’“”]\s*+)?(?:(?:이?라는|다는|는|인|한)\s*+)?(?:(?:점|것|부분|내용)\s*+)?(?:(?:을|를|이|가|은|는|도|임을|함을)\s*+)?"
+                    r"(?:(?:꼭|잘|많이|적극)\s*+)?(?:강조|어필|소개|부각)")
+CONVEY_END = re.compile(r"(?:강조|어필|소개|부각|(?:점|것|내용)(?:을|를)?\s*+(?:(?:꼭|필수|필수로|자연스럽게)\s*+)?(?:추가|언급))\s*+(?:(?:해\s*+주세요|해\s*+주시면[^\n]*+|부탁\s*+드[^\n]*+|해\s*+주시길[^\n]*+|하기|해요|합니다)\s*+)?[.!~]*+\s*+$")
 CONVEY_WORDS = re.compile(r"문구|그대로|넣어|기재|포함|적어|표기|써\s*주")
 
 
 # 2026-12-11 카티 결정: "영업시간과 주차 안내를 본문에 적어 주세요"처럼 적을 내용을 말하는 줄은 그 글자를 넣으라는 말이 아니에요.
 # 따옴표로 묶지 않은 말 뒤에 조사가 오고 "본문·글에 적어/기재/작성/써/넣어/언급/안내"로 끝나는 줄의 꼭 넣을 문구는 적을 내용(판단 항목)이에요.
 # "문구·그대로·표기·글자"가 든 줄과 협찬 표시 말이 든 문구(공정위)는 그대로 문구예요. 애매하면 문구로 남겨요
-WRITE_ABOUT = re.compile(r"^\s*(?:을|를|과|와|및|,|은|는|도|이나|나)\s*[^'\"‘’“”「」『』\n]{0,40}?(?:본문|글|내용|포스팅|리뷰|후기)\s*(?:에|안에|속에|에도)?\s*"
-                         r"(?:꼭\s*|반드시\s*|함께\s*|같이\s*)?(?:적어|기재|작성|써|넣어|언급|안내해)")
+WRITE_ABOUT = re.compile(r"^\s*+(?:을|를|과|와|및|,|은|는|도|이나|나)\s*+[^'\"‘’“”「」『』\n]{0,40}?(?:본문|글|내용|포스팅|리뷰|후기)\s*+(?:(?:에|안에|속에|에도)\s*+)?"
+                         r"(?:(?:꼭|반드시|함께|같이)\s*+)?(?:적어|기재|작성|써|넣어|언급|안내해)")
 WRITE_VERBATIM = re.compile(r"문구|그대로|표기|글자|똑같이")
 QUOTES = "'\"‘’“”「」『』"
 
@@ -1463,8 +1477,8 @@ QUOTES = "'\"‘’“”「」『』"
 # 칸 제목이 "강조사항"이거나 소제목이 상품 문구 같아도, 줄이 "…소개", "…작성해 주세요"처럼 할 일로 끝나면 미션이에요. 장점만 적힌 줄은 아니에요.
 # AI가 이런 칸을 통째로 빠뜨리거나 줄마다 따로 낼 때가 있어서, 이어진 미션 줄 둘부터 코드가 칸마다 judgment 하나로 맞춰요 (인용은 첫 미션 줄).
 # ponytail: 줄 끝의 말로만 봐요 (우리 기준). 다른 말로 끝나는 미션은 전처럼 AI 답 그대로예요
-MISSION_END = re.compile(r"(?:(?:소개|작성|설명|서술|언급|묘사|비교|공유|강조|어필|부각|추가|안내|추천|표현|포함)\s*(?:(?:해|하여)\s*(?:주세요|주십시오|주시면[^\n]*|주시길[^\n]*)|부탁\s*드[^\n]*|하기|할\s*것|합니다)?"
-                         r"|(?:적어|써|알려)\s*(?:주세요|주십시오))\s*(?:\([^)\n]*\))?\s*[.!~]*$")
+MISSION_END = re.compile(r"(?:(?:소개|작성|설명|서술|언급|묘사|비교|공유|강조|어필|부각|추가|안내|추천|표현|포함)\s*+(?:(?:(?:해|하여)\s*+(?:주세요|주십시오|주시면[^\n]*+|주시길[^\n]*+)|부탁\s*+드[^\n]*+|하기|할\s*+것|합니다)\s*+)?"
+                         r"|(?:적어|써|알려)\s*+(?:주세요|주십시오)\s*+)(?:\([^)\n]*\)\s*+)?[.!~]*+$")
 # 다른 조건, 글 밖의 일, AI로 쓴 글을 막는 말이 든 줄과 두 문장짜리 줄은 묶지 않아요
 MISSION_NOT = re.compile(r"키워드|제목|태그|링크|지도|문구|연락처|신청|영수증|예약|등록|제출|업로드|협찬|체험단|금지|않도록|않게|이렇게|아래|다음|윗\s*줄|첫\s*(?:줄|문단|문장)|상단|하단|맨\s*위"
                          r"|AI|챗봇|챗GPT|인공\s*지능|생성형|직접\s*(?:써|작성)|[.!?]\s+\S|\d\s*[자회번장]")
@@ -1480,7 +1494,7 @@ MEMBER_NOT = re.compile(r"키워드|제목|태그|링크|지도|연락처|신청
 HEAD_ASK = re.compile(r"(?:아래|다음|(?<![가-힣] )하기|밑)[^\n]{0,15}(?:내용|사항|점|포인트|특징|장점)[^\n]{0,40}(?:강조|언급|포함|어필|소개|녹여|담아|작성|적어|써)")
 HEAD_ASK_NOT = re.compile(r"키워드|사진|촬영|장면|제목|태그|금지|않|마세요")
 # 목록 안에 낀 칸 제목 줄("글에서 강조 포인트", "후기 작성 내용"): 하라는 말과 칸 이름으로 끝나고 무엇을 쓸지는 없는 줄이에요. 미션으로 싣지 않아요
-LIST_TITLE = re.compile(r"(?:강조|어필|소개|언급|작성|필수|홍보|미션)\s*(?:포인트|사항|내용|항목|미션|가이드|안내)\s*[:：]?\s*(?:\([^)\n]*\))?$")
+LIST_TITLE = re.compile(r"(?:강조|어필|소개|언급|작성|필수|홍보|미션)\s*+(?:포인트|사항|내용|항목|미션|가이드|안내)\s*+(?:[:：]\s*+)?(?:\([^)\n]*\))?$")
 LIST_TITLE_MAX = 15               # 띄어쓰기 빼고 이보다 긴 줄은 무엇을 쓸지 적은 줄일 수 있어요 (우리 기준)
 MEMBER_LEAST = 3                  # 미션 말로 끝나는 줄이 하나뿐인 목록은 이만큼은 있어야 묶어요 (우리 기준)
 
@@ -1619,14 +1633,14 @@ def told_in_text(c: dict, line: str, told: bool = False) -> bool:
 # AI가 "겉면 및 안쪽 촬영"을 하나로 내거나, "촬영컷" 제목 아래의 줄을 글 조건으로 내요. 사진 줄인지, 몇 가지를 찍는지는 코드가 줄 모양으로 봐요.
 # ponytail: 줄 끝의 말과 짧은 제목으로만 봐요 (우리 기준). "전/후", "거실·방"처럼 빗금이나 가운뎃점으로 이은 것은 한 장면으로 둬요
 SCENE_END = re.compile(r"(?:모습|장면)(?:을|이|도)?\s*(?:(?:꼭|함께|같이|잘|자연스럽게)\s*)*(?:넣어|담아|담기|보여|보이게|나오게|필수|촬영|찍어)[^.\n]{0,14}[.!~]*$")
-PHOTO_END = re.compile(r"(?:촬영|컷|샷|캡[처쳐]|사진|이미지)(?:\s*(?:으로|을|를|로))?\s*(?:꼭\s*|필수\s*)?(?:\(?필수\)?|(?:로\s*)?(?:첨부|삽입|포함|넣어|보여|올려|사용|찍어|담아|촬영)?\s*(?:해\s*주세요|주세요|하기|필수(?:입니다|예요)?|부탁\s*드[^\n]*)?)\s*[.!~]*$")
+PHOTO_END = re.compile(r"(?:촬영|컷|샷|캡[처쳐]|사진|이미지)\s*+(?:(?:으로|을|를|로)\s*+)?(?:(?:꼭|필수)\s*+)?(?:\(?필수\)?\s*+|(?:로\s*+)?(?:(?:첨부|삽입|포함|넣어|보여|올려|사용|찍어|담아|촬영)\s*+)?(?:(?:해\s*+주세요|주세요|하기|필수(?:입니다|예요)?|부탁\s*+드[^\n]*+)\s*+)?)[.!~]*+$")
 PHOTO_NOT = re.compile(r"체험\s*및|미션|STEP|금지|불가|않|마세요|말아|삼가|영수증|제출|등록|수정\s*요청|초상권|신청|동의|활용|전달|이메일|지도|키워드|작성|적어|소개|설명|\d\s*(?:장|컷)")
-PHOTO_HEAD = re.compile(r"(?:컷|촬영|이미지|사진)(?:\s*(?:가이드|안내|목록|미션|필수|구성|예시))?\s*[\])】>)]*\s*$|장면을?\s*(?:담|넣|찍)")
+PHOTO_HEAD = re.compile(r"(?:컷|촬영|이미지|사진)\s*+(?:(?:가이드|안내|목록|미션|필수|구성|예시)\s*+)?[\])】>)]*+\s*+$|장면을?\s*+(?:담|넣|찍)")
 
 
 def photo_ask(text: str) -> bool:
     """무엇을 찍을지 정한 줄인지 (장수만 말한 줄, 막는 줄, 글로 적으라는 줄은 아니에요)."""
-    said = re.sub(r"^콘텐츠\s*작성\s*시|\s*\([^)]*\)\s*$", "", _bare(text))
+    said = re.sub(r"^콘텐츠\s*+작성\s*+시|(?<!\s)\s*+\([^)]*\)\s*+$", "", _bare(text))
     return any((PHOTO_END.search(s) or SCENE_END.search(s)) and not PHOTO_NOT.search(s) and len(_flat(s)[0]) > 4 for s in SENTENCE_END.split(said))
 
 
@@ -1661,16 +1675,16 @@ def shot_rows(guide: str, lines: list) -> list[tuple]:
 
 def shot_item(text: str) -> dict:
     said = re.sub(r"\s+", " ", _bare(text)).strip()[:MAX_NOTE - 12]
-    ask = f"가이드가 말한 사진이 있는가: {said}" if SENTENCE_TAIL.search(re.sub(r"\s*\([^)]*\)$", "", said)) else f"{re.sub(r' *사진$', '', said)} 사진이 있는가"
+    ask = f"가이드가 말한 사진이 있는가: {said}" if SENTENCE_TAIL.search(re.sub(r"(?<!\s)\s*+\([^)]*\)$", "", said)) else f"{re.sub(r'(?<! ) *+사진$', '', said)} 사진이 있는가"
     return {"type": "judgment", "label": said[:MAX_LABEL], "question": ask, "about": "photo"}
 
 
-JOINS = (re.compile(r"\s+및\s+|\s*,\s*"), re.compile(r"(?:와|과)\s+(?!함께|같이|비교|어울)"))
+JOINS = (re.compile(r"(?<!\s)\s++및\s++|(?:(?<!\s)\s++)?,\s*+"), re.compile(r"(?:와|과)\s+(?!함께|같이|비교|어울)"))
 SCENE_JOIN = re.compile(r"(?<=모습|장면|사진|\s컷)(?:(?:과|와)\s+(?!함께|같이)|\s*,\s*|\s+및\s+)")
-SHOT_TAIL = re.compile(r"\s*(?:을|를)?\s*(?:간단히\s*|꼭\s*|모두\s*)?(?:사진(?:으로|을|를)?|촬영|첨부|필수|보여|찍어|담아|넣어|해)?\s*(?:첨부|삽입|포함|촬영|보여|올려|담아)?\s*(?:해\s*주세요|주세요|필수)?\s*[.!~]*$")
+SHOT_TAIL = re.compile(r"(?<!\s)\s*+(?:(?:을|를)\s*+)?(?:(?:간단히|꼭|모두)\s*+)?(?:(?:사진(?:으로|을|를)?|촬영|첨부|필수|보여|찍어|담아|넣어|해)\s*+)?(?:(?:첨부|삽입|포함|촬영|보여|올려|담아)\s*+)?(?:(?:해\s*+주세요|주세요|필수)\s*+)?(?:(?<![.!~])[.!~]++)?$")
 
 
-shot_name = lambda part: re.sub(r"\s*사진$", "", part) + " 사진"
+shot_name = lambda part: re.sub(r"(?<!\s)\s*+사진$", "", part) + " 사진"
 
 
 def shots(text: str) -> list[str]:
@@ -1681,7 +1695,7 @@ def shots(text: str) -> list[str]:
     if 2 <= len(scenes) <= 4 and all(re.search(r"(?:모습|장면|사진|\s컷)$", p) and len(p) <= 40 for p in scenes):
         return scenes
     said = re.sub(r"\s등\s+(?:다양한|여러)\s*(?:시점|각도|구도)[^\n]*$", "", said)      # "가, 나, 다 등 다양한 각도로": 늘어놓은 것이 찍을 것이에요
-    said = re.split(r"\s*(?:을|를)?\s*\d+\s*장", said)[0]
+    said = re.split(r"(?<!\s)\s*+(?:(?:을|를)\s*+)?(?<!\d)\d++\s*+장", said)[0]
     if re.search(r"\s등\s", said):
         return []
     # 풀어 쓴 장면("실을 감고 매듭을 짓는 모습")과 한 글자 조각은 나누지 않아요
@@ -1693,15 +1707,15 @@ def shots(text: str) -> list[str]:
 
 
 # "사진 12장 이상 : 겉면, 쓰는 모습(손만 가능) 2컷 이상, 앞면/뒷면 각 1컷": 전체 장수 뒤에 찍을 것을 늘어놓은 줄
-SHOT_LIST = re.compile(r"(?:사진|이미지)\s*\d+\s*장\s*(?:이상)?\s*[:：]\s*(?P<items>\S.*)")
-SHOT_TIMES = re.compile(r"\s*(?P<each>각\s*)?(?P<n>\d+)\s*(?:컷|장)\s*(?:이상|씩)?\s*$")
+SHOT_LIST = re.compile(r"(?:사진|이미지)\s*+\d++\s*+장\s*+(?:이상\s*+)?[:：]\s*+(?P<items>\S.*)")
+SHOT_TIMES = re.compile(r"(?<!\s)\s*+(?P<each>각\s*+)?(?<!\d)(?P<n>\d++)\s*+(?:컷|장)\s*+(?:(?:이상|씩)\s*+)?$")
 
 
 def shot_list(text: str) -> list[tuple[str, int]]:
     """전체 장수 뒤에 늘어놓은 찍을 것과 장수. 빗금은 "각 1컷"이 붙은 묶음에서만 나눠요. 나눌 수 없으면 빈 목록."""
     m = SHOT_LIST.search(text)
     out = []
-    for item in re.split(r"\s*,\s*", re.sub(r"\([^)]*\)", "", m["items"])) if m else []:
+    for item in re.split(r"(?:(?<!\s)\s++)?,\s*+", re.sub(r"\([^)]*\)", "", m["items"])) if m else []:
         times = SHOT_TIMES.search(item)
         name = SHOT_TIMES.sub("", item)
         out += [(p.strip(), int(times["n"]) if times else 1) for p in (name.split("/") if times and times["each"] else [name])]
@@ -1780,9 +1794,9 @@ VAGUE_LINE = re.compile(r"(?:꼼꼼|성실|정성|성의)[^\n,]{0,20}(?:포스�
 # 신청·결제·동의·운영 안내: 글에서 볼 수 없는 일이라 "원고 밖"이에요
 OUTSIDE_LINE = re.compile(r"(?:신청|지원)\s*(?:을\s*)?(?:부탁|바랍|해\s*주세요)|동의(?:하시는|하신|해\s*주신)\s*분|수정\s*요청이?\s*있을|(?:체험|캠페인|체험단)\s*입니다\s*[.!]*$"
                           r"|본인\s*부담|양해\s*(?:부탁|바랍)|책임지지\s*않|(?:결제|구매)[^\n]{0,20}(?:부탁|주셔야)|전달\s*(?:부탁|해\s*주)|이메일\s*[:：]|후기를\s*작성합니다|필수\s*확인\s*$|당일\s*예약|예약\s*(?:문의|부탁)|일정\s*조율|방문\s*후\s*체험|체험\s*진행|부담(?:입니다|이에요|예요)?\s*[.!]*$|포토\s*리뷰|영수증|마이\s*페이지"
-                          r"|\d\s*(?:년\s*차|년|세|살|학년|개월)\s*(?:이상|이하|부터)?\s*(?:만\s*)?(?:권장|추천|대상|신청)")      # 신청할 사람의 나이·경력
-TITLE_LINE = re.compile(r"\[[^\]\n]{2,15}\]\s*[^\n]*(?:후기|추천|리뷰)")                                                       # 글 제목 예시
-GUIDE_LINK = re.compile(r"가이드\s*[:：]?\s*https?://")                                                                      # 안내 글로 가는 주소 줄
+                          r"|\d\s*+(?:년\s*+차|년|세|살|학년|개월)\s*+(?:(?:이상|이하|부터)\s*+)?(?:만\s*+)?(?:권장|추천|대상|신청)")      # 신청할 사람의 나이·경력
+TITLE_LINE = re.compile(r"\[[^\]\n]{2,15}\]\s*+[^\n]*(?:후기|추천|리뷰)")                                                       # 글 제목 예시
+GUIDE_LINK = re.compile(r"가이드\s*+(?:[:：]\s*+)?https?://")                                                                      # 안내 글로 가는 주소 줄
 FACE_LINE = re.compile(r"(?:얼굴|초상권)[^\n]{0,40}(?:노출되지|나오지|보이지|찍히지)\s*(?:않|말)")
 HIDE_LINE = re.compile(r"(?:정보|번호판?|이름|얼굴)[^.\n]{0,15}가려\s*주")
 HIDE_LABEL = "개인정보가 보이지 않게"
@@ -1937,7 +1951,7 @@ def add_missed_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: 
 # 글·사진 이야기를 하면서 하라거나 하지 말라는 말이 든 줄만이에요. 선택 줄, 원고 밖의 줄, 장점 목록, 칸 제목, 기준 없는 당부는 빼요.
 LEFT_ASK = re.compile(rf"{REQUEST}|요청\s*드|필수|금지|불가|말아|마세요|말\s*것|삼가|지양|않도록|안\s*(?:돼|되|됩)|해야|반드시|꼭"
                       r"|(?:촬영|작성|첨부|삽입|기재|언급|포함|소개|강조|표기|사용|노출|넣기|하기|할\s*것)\s*[.!~]*$")
-LEFT_POST = re.compile(r"글|본문|제목|포스팅|원고|콘텐츠|컨텐츠|문구|표현|내용|언급|강조|어필|녹여|담아|요약|기재|사진|촬영|영상|움짤|이미지|[가-힣\s]컷|키워드|태그|링크|지도|모자이크|보정|배열|노출|리뷰|후기|소개|주소|단어|용어|표기|연출|모습|장면|점\s*(?:을|도)?\s*추가")
+LEFT_POST = re.compile(r"글|본문|제목|포스팅|원고|콘텐츠|컨텐츠|문구|표현|내용|언급|강조|어필|녹여|담아|요약|기재|사진|촬영|영상|움짤|이미지|[가-힣\s]컷|키워드|태그|링크|지도|모자이크|보정|배열|노출|리뷰|후기|소개|주소|단어|용어|표기|연출|모습|장면|점\s*+(?:(?:을|도)\s*+)?추가")
 LEFT_WRITE = re.compile(rf"(?:내용|점|문장|글|본문|포스팅|특징|장점)\S{{0,2}}\s*(?:꼭\s*|반드시\s*|함께\s*|자연스럽게\s*)?(?:넣|적|써|담|녹|언급|강조|소개|설명|기재|추가|안내|어필)"
                         rf"|(?:소개|언급|강조|어필|설명)\s*(?:해\s*)?{REQUEST}"
                         rf"|(?:본문|하단|상단|이미지|사진)[^\n]*(?:기재|기입|작성|적어)\s*(?:해\s*)?{REQUEST}")                  # 글에 적으라는 말이 분명하면, 예약·구매 같은 낱말이 있어도 원고 밖의 줄이 아니에요
@@ -1995,9 +2009,9 @@ def add_left_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: li
 
 # ── 키워드 줄 ──
 QUOTED = r"['\"‘’“”]([^'\"‘’“”\n]{2,30})['\"‘’“”]"
-QUOTED_KEYWORDS = re.compile(rf"(?P<a>{QUOTED}(?:\s*(?:와|과|,|및)?\s*{QUOTED}){{0,9}})\s*(?:이?라는\s*)?(?:키워드)?(?:를|을)\s*(?:(?:본문|글)에\s*|자연스럽게\s*|꼭\s*|모두\s*|중심으로\s*)*(?:넣어|녹여|포함)")
+QUOTED_KEYWORDS = re.compile(rf"(?P<a>{QUOTED}(?:\s*+(?:(?:와|과|,|및)\s*+)?{QUOTED}){{0,9}})\s*+(?:이?라는\s*+)?(?:키워드)?(?:를|을)\s*+(?:(?:(?:본문|글)에|자연스럽게|꼭|모두|중심으로)\s*+)*(?:넣어|녹여|포함)")
 KEYWORD_PLACE = re.compile(r"키워드|검색어|업체명|매장명|상호|상품명|제품명")
-TIMES = re.compile(r"(?P<n>\d+)\s*(?:회|번)")
+TIMES = re.compile(r"(?<!\d)(?P<n>\d++)\s*+(?:회|번)")
 TITLE_INTO_BODY = re.compile(r"제목을\s*(?:본문|내용)")          # "키워드로 만든 제목을 본문에 넣어 주세요": 본문에 넣을 것은 키워드가 아니라 제목이에요
 
 
@@ -2062,7 +2076,7 @@ def fix_keywords(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             many.setdefault("extra_quotes", []).append(once["guide_quote"])
         if re.search(r"제목", text) and body and not any(c["type"] == "title_keyword" for c in kept):
             kept.append(_rule(guide, ln, {"type": "title_keyword", "label": "제목에 키워드", "keywords": words, "pick": title_rule(text, words)[1]}))
-        if re.search(r"#?태그\s*(?:영역|입력란|칸)?\s*에|키워드를?\s*태그", text) and not any(c["type"] == "hashtag" for c in kept):
+        if re.search(r"#?태그\s*+(?:(?:영역|입력란|칸)\s*+)?에|키워드를?\s*+태그", text) and not any(c["type"] == "hashtag" for c in kept):
             kept.append(_rule(guide, ln, {"type": "hashtag", "label": "태그에 키워드 넣기", "tags": [w.lstrip("#") for w in words], "pick": "any" if CHOOSE.search(text) else "each"}))
 
 
@@ -2100,7 +2114,7 @@ def fix_kinds(guide: str, kept: list[dict], dropped: list[dict]) -> None:
                 _drop(kept, dropped, c, DUPLICATE, "협찬 표시에 합쳤어요")
             else:
                 c.update(type="disclosure", params={"phrase": p["tags"][0], "position": "top" if TOP_PLACE.search(line) else None})
-        elif c["type"] == "banned_terms" and (re.search(r"(?:촬영|사진|컷)\s*(?:은|는)?\s*(?:금지|불가)|촬영하지\s*(?:말|않)", line) or HIDE_LINE.search(c["guide_quote"]["text"])):
+        elif c["type"] == "banned_terms" and (re.search(r"(?:촬영|사진|컷)\s*+(?:(?:은|는)\s*+)?(?:금지|불가)|촬영하지\s*(?:말|않)", line) or HIDE_LINE.search(c["guide_quote"]["text"])):
             c.update(type="judgment", countable=False, params={"question": f"이 사진이 없는가: {_bare(line)}"[:MAX_NOTE], "about": "photo"})
         elif c["type"] == "banned_terms" and _ban_span(line, False):
             _drop(kept, dropped, c, DUPLICATE, "생성형 AI를 막은 줄이에요 (ai_ban이 봐요)")
@@ -2219,7 +2233,7 @@ def contradictions(guide: str, lines: list, form: str | None, found: list) -> li
 
 
 # 사진 장수 범위 "15~20장", "15-20장" → 셀 수 있는 사진 조건에 상한(max)을 넣어요. 같은 줄에 "영상"이 있으면 동영상도 장수에 넣어요
-PHOTO_RANGE = re.compile(r"(?P<lo>\d+)\s*장?\s*[~∼〜\-]\s*(?P<hi>\d+)\s*장")
+PHOTO_RANGE = re.compile(r"(?<!\d)(?P<lo>\d++)\s*+(?:장\s*+)?[~∼〜\-]\s*+(?P<hi>\d++)\s*+장")
 
 
 def apply_photo_range(guide: str, kept: list[dict]) -> None:
@@ -2290,7 +2304,7 @@ DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(
 DISCLOSURE_SAY = (r"(?:협찬|광고|대가|제공\s*받|지원\s*받)[^.\n]{0,15}?(?=밝히|밝혀|명시|고지|알려|알리)"     # 하라는 말 앞에서 끝내요 ("밝히지 않아도"를 하지 말라는 줄로 보게)
                   r"|(?:협찬|광고|대가|제공\s*받|지원\s*받)[^.\n]{0,15}?(?:문장|문구|내용|사실)(?=[^.\n]{0,8}(?:넣|적|써|쓰|기재|포함|남겨))")
 DISCLOSURE_ASK = re.compile(DISCLOSURE_ASK.pattern + "|" + DISCLOSURE_SAY)
-PHRASE_ASK = re.compile(r"(?:공정위|대가성|협찬|광고)\s*(?:문구|표기|표시)(?!\s*[(\[]?\s*배너)|" + DISCLOSURE_SAY)       # 글자로 적으라는 말 (배너 얘기가 아닌 것)
+PHRASE_ASK = re.compile(r"(?:공정위|대가성|협찬|광고)\s*(?:문구|표기|표시)(?!\s*+(?:[(\[]\s*+)?배너)|" + DISCLOSURE_SAY)       # 글자로 적으라는 말 (배너 얘기가 아닌 것)
 # 대가를 받고 썼다는 문구 ("구매 금액을 돌려받는 조건으로 작성했어요", "제품을 받아 사용해 보고 쓴 글입니다"). 협찬·제공 낱말이 없어도 협찬 표시예요 (2026-12-04 밤)
 # ponytail: "받아/받는/받고 … 작성/쓴" 꼴만 봐요 (우리 기준). 가이드가 넣으라고 한 문구일 때만 써요
 REWARD_PHRASE = re.compile(r"받(?:아|고|은|는|았|으며|으면서)[^.!?\n]{0,20}?(?:작성|쓴|썼|씁|쓰는)")
@@ -2299,12 +2313,12 @@ EXAGGERATED = re.compile(r"(?:과장|과대|허위|거짓)[^\n]{0,6}광고")    
 TOLD_NOT = r"없이|없어도|금지|불가|불필요|피해|피하|지양|자제|삼가|필요\s*(?:없|하지\s*않)|생략(?:해도|\s*가능)|(?:안|않)\s*(?:해|써|넣어|적어|하셔|쓰셔)도|[가-힣]지\s*(?:않|말|마)"
 TOLD_MUST = re.compile(r"누락|빠뜨리|빠트리|빠지|미기재|미표기|미표시|생략\s*(?:하지|금지|불가|시)|없으면|없을\s*(?:시|경우)|않으면|없이\s*[가-힣]+면|안\s*[가-힣]{1,2}면")
 TOP_PLACE = re.compile(r"상단|맨\s*위|맨\s*앞|첫\s*(?:줄|부분|문단|머리)|서두")
-EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’(\[]*\s*$", re.I)
+EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*+(?:[.:)]\s*+)?[\"“”'‘’(\[]*+\s*+$", re.I)
 EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
 BANNER_ASK_LABEL = BANNER_LABEL
-LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
-LENGTH_NUMBER = re.compile(r"(?P<n>\d[\d,]*)\s*자")       # AI가 낸 글자 수 항목의 숫자를 그 줄에서 찾을 때 ("1,500자 권장"처럼 "이상"이 없어도 돼요)
-SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
+LENGTH_LINE = re.compile(r"(?<!\d)(?P<n>\d[\d,]*+)\s*+자\s*+이상")
+LENGTH_NUMBER = re.compile(r"(?<!\d)(?P<n>\d[\d,]*+)\s*+자")       # AI가 낸 글자 수 항목의 숫자를 그 줄에서 찾을 때 ("1,500자 권장"처럼 "이상"이 없어도 돼요)
+SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*+(?:[을를은는]\s*+)?(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*+(?:[을를은는]\s*+)?포함"), "yes"))
 LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
 SOFT = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|좋겠|강제[는가]?\s*아니|강제[는가]?\s*아닙|필수[는가]?\s*아니|필수[는가]?\s*아닙"
                   r"|쯤|정도|내외|안팎|가량|좋아요|좋습니다|좋을\s*것|정해진\s*(?:건|것은?|게)\s*없|정해\s*두지\s*않|자유|상관\s*없")      # 꼭 지킬 숫자가 아니라는 말
@@ -2312,7 +2326,7 @@ SOFT_NEAR = 20                   # 숫자 앞에서 보는 길이
 SOFT_FAR = 40                    # 숫자 뒤에서 보는 길이 (다른 숫자, 문장 끝, 쉼표에서 멈춰요. 2026-12-04 밤에 20에서 넓혔어요)
 FIRM = re.compile(r"필수(?![는가]?\s*아니|[는가]?\s*아닙)|반드시|꼭|최소|무조건|미달|미만|[가-힣]야\s*(?:하|합|해|돼|됩)")      # 숫자와 권장 말 사이에 있으면 꼭 지킬 숫자예요
 CLAUSE_END = re.compile(r"[,，]\s")
-NUMBER_UNIT = re.compile(r"\d[\d,]*\s*(?:자|장|회|번|개)")
+NUMBER_UNIT = re.compile(r"(?<!\d)\d[\d,]*+\s*+(?:자|장|회|번|개)")
 # AI가 빠뜨린 사진 수·키워드 횟수·링크 (2026-12-04): 한 줄에 조건이 여럿 든 가이드에서 AI가 하나만 뽑을 때가 있어요.
 # ponytail: 조건 꼴이 둘 이상 든 줄에서만, "N장 이상"·"N회 이상"·"링크 … 첨부" 꼴만 봐요. 조건이 하나뿐인 줄에서 AI가 놓친 것은 메우지 않아요.
 #           넓히려면 AI가 다른 종류(직접 볼 것)로 낸 줄과 겹치지 않게 하는 규칙이 먼저 있어야 해요
@@ -2321,7 +2335,7 @@ KEYWORD_FILL = re.compile(r"키워드[^\d\n]{0,20}(?P<n>\d+)\s*(?:회|번)\s*이
 LINK_FILL = re.compile(r"링크[^\n.,]{0,15}(?:첨부|삽입|넣어|포함|걸어|달아|필수)")
 LINK_NOT = re.compile(r"금지|불가|마세요|말아|않")
 TAG_ONLY = re.compile(r"(?:#[^\s#]+\s*){2,}")
-TAG_SOME = re.compile(r"예시|추천|참고|중|골라|고르|선택|\d+\s*개")      # 몇 개만 고르거나 보기로 든 태그 목록은 "모두"로 읽지 않아요 (AI에 맡겨요)
+TAG_SOME = re.compile(r"예시|추천|참고|중|골라|고르|선택|\d\s*+개")      # 몇 개만 고르거나 보기로 든 태그 목록은 "모두"로 읽지 않아요 (AI에 맡겨요)
 URL_IN = re.compile(r"https?://[^\s<>\"')]+")
 ADDRESS_ASK = re.compile(r"(?:주소|링크)[^\n]{0,12}(?:기입|넣어|첨부|삽입|포함|소개|기재)")
 NOT_LINK = re.compile(r"배너|공정위|가이드|참고|금지|불가")
@@ -2548,7 +2562,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
 # AI가 낸 조건을 확인하지 못해 버렸으면, 조건표에 "직접 봐 주세요" 안내를 조건 하나로 남겨요 (점검에서는 판단 보류).
 # 안내에는 코드가 가이드에서 찾은 줄만 실어요. AI가 쓴 인용이나 라벨은 싣지 않아요.
 
-DISCLOSURE_HEAD = re.compile(r"[\[(]?\s*(?:공정위|협찬|대가성)\s*(?:문구|표기|표시|배너)\s*(?:[(\[]\s*배너\s*[)\]])?\s*[\])]?")
+DISCLOSURE_HEAD = re.compile(r"[\[(]?\s*+(?:공정위|협찬|대가성)\s*+(?:문구|표기|표시|배너)\s*+(?:[(\[]\s*+배너\s*+[)\]]\s*+)?[\])]?")
 NOTICE_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED)
 NOTICE_LABEL = "직접 확인할 가이드 항목"
 # 값이 비어서 버린 조건(SCHEMA_INVALID)은 안내 이름 뒤에 무슨 조건이었는지 붙여요 (2026-12-03). 화면(apps/web-legacy/app.js의 TYPE)과 같은 이름이에요.

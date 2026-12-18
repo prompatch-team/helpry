@@ -28,7 +28,7 @@ NAVER = "https://blog.naver.com/*"                      # 글쓰기 화면. 이 
 LOCAL = ("127.0.0.1", "localhost")
 # apps/web-legacy/에서 그대로 가져오는 파일 (화면과 점검 요청 만들기). mock-data.js(예시 모드)와 selftest.js는 확장에 필요 없어요
 SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "store.js", "vault.js", "voice.js",
-          "app.js", "style.css", "design.css", "favicon-16.png", "favicon-32.png",
+          "app.js", "style.css", "design.css", "favicon-16.png", "favicon-32.png", "assets/helpry-logo.png",
           "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt",
           "fonts/NotoSansKR.subset.woff2", "fonts/OFL-NotoSansKR.txt",
           # PromReader 캐릭터 그림 16장 (2026-12-06 카티 결정). 확장 안에 담아서 보여 줘요 (바깥에서 불러오지 않아요)
@@ -62,7 +62,7 @@ def manifest(server: str) -> dict:
         "action": {"default_title": "Helpry 열기"},
         "side_panel": {"default_path": "panel.html"},
         "background": {"service_worker": "background.js"},
-        "icons": {"16": "favicon-16.png", "32": "favicon-32.png", "48": "icon-48.png", "128": "icon-128.png"},   # tools/make_logo.py --png
+        "icons": {"16": "favicon-16.png", "32": "favicon-32.png", "48": "icon-48.png", "128": "icon-128.png"},
         "content_security_policy": {
             "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
                                f"connect-src {origin}; base-uri 'none'; form-action 'none'",

@@ -30,7 +30,7 @@ ALL = OURS + ("analyze.js", "mock-data.js")
 GREEN_ON_WHITE = {".d-btn.d-pri", ".primary",                             # 할 일 단추
                   ".landing .l-pri",                                      # 첫 화면의 시작 단추
                   ".d-steps .d-now .d-d", ".landing .l-dot-now.l-dot-now", ".landing .l-tl li:hover .l-dot"}      # 지금 단계의 숫자 동그라미
-LOGO = '<img class="brand-logo" src="assets/helpry-logo.png" alt="Helpry">'      # 첫 화면과 개인정보 화면의 새 로고 (404는 주소가 /로 시작해요)
+LOGO = '<img class="brand-logo" src="assets/helpry-logo.png" alt="Helpry">'      # 화면마다 쓰는 로고 (404는 주소가 /로 시작해요)
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않습니다."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
 OFFICIAL_LINKS = (
@@ -198,7 +198,7 @@ class Rules(unittest.TestCase):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
         page = read("index.html")
         self.assertIsNone(re.search(r"<(iframe|video|audio|object|embed)\b", page))
-        self.assertEqual(re.findall(r"<img\b[^>]*>", page), [LOGO])               # 그림 파일은 머리의 로고 하나뿐이에요 (리릭님 새 로고). 붙여 넣은 글의 사진은 넣지 않아요
+        self.assertEqual(re.findall(r"<img\b[^>]*>", page), [LOGO] * 4)           # 그림은 로고뿐이에요 (첫 화면 머리, 확장 미리보기, 앱 왼쪽 메뉴, 좁은 화면 머리). 붙여 넣은 글의 사진은 넣지 않아요
         # 스타일에서 불러오는 것은 이 서버에 둔 글꼴(fonts/)뿐이에요 (3단계 디자인, 2026-11-27)
         css = read("style.css")
         self.assertNotIn("@import", css)
@@ -264,10 +264,10 @@ class Rules(unittest.TestCase):
     def test_page_title_description_share_tags_and_icons(self):
         page = read("index.html")
         for tag in ('<meta name="description"', '<meta property="og:title"', '<meta property="og:description"',
-                    '<meta property="og:image" content="og-image.png">', '<link rel="icon" href="favicon.svg"'):
+                    '<meta property="og:image" content="og-image.png">', '<link rel="icon" href="favicon-32.png"'):
             self.assertIn(tag, page)
         self.assertTrue(re.search(r"<title>Helpry: [^<]+</title>", page))                 # 서비스 이름 Helpry (리릭님 화면)
-        for name in ("og-image.png", "favicon.svg", "404.html"):
+        for name in ("og-image.png", "favicon-16.png", "favicon-32.png", "404.html"):
             self.assertTrue((FE / name).exists(), name)
         self.assertIn("없는 주소예요", read("404.html"))
 
@@ -331,30 +331,18 @@ class Rules(unittest.TestCase):
         shown = re.sub(r"<[^>]+>", "", ai)                                               # 태그와 주소를 뺀, 보이는 글
         self.assertIsNone(re.search(r"\d", shown), "Anthropic 쪽 보관 기간 같은 숫자를 옮겨 적지 않아요")
 
-    def test_logo_is_outlines_in_few_colors(self):
-        """로고: 글자는 윤곽선(path)이라 글꼴 없이도 같아요. 옛 워드마크(2026-11-27)는 남색 #23395B와 먹색 #1E2226뿐
-        (어두운 바탕용은 흰색과 옅은 남색 #A9B8D3). 지금 로고(2026-12-02, 두 조각이 이어진 P)는 짙은 초록 #1F4D3A,
-        주황빨강 #FC624A, 흰색뿐이에요. 화면의 "고칠 곳" 빨강 #B3141E는 어느 로고에도 없어요."""
-        brand = ROOT / "docs" / "brand"
-        old = {"#23395B", "#A9B8D3", "#1E2226", "#FFFFFF"}
-        new = {"#1F4D3A", "#FC624A", "#FFFFFF"}
-        files = [(brand / n, old) for n in ("prompatch-wordmark.svg", "prompatch-wordmark-dark.svg", "prompatch-symbol.svg",
-                                           "prompatch-symbol-dark.svg")]
-        files += [(brand / f"prompatch-p-{n}.svg", new) for n in ("symbol", "symbol-small", "app", "app-small", "logo", "logo-dark")]
-        files += [(FE / "favicon.svg", {"#03A94F", "#FFFFFF"})]                         # Helpry 파비콘 (리릭님 화면)
-        for f, colors in files:
-            text = f.read_text(encoding="utf-8")
-            self.assertNotIn("<text", text, f.name)
-            self.assertNotRegex(text, r"[Gg]radient", f.name)
-            self.assertLessEqual(set(re.findall(r"#[0-9A-Fa-f]{6}", text)), colors, f.name)
-            self.assertNotIn("#B3141E", text, f.name)
-        for name in ("index.html", "privacy.html", "404.html"):
-            page = read(name)
+    def test_every_page_uses_the_one_logo_picture(self):
+        """로고는 그림 파일 하나예요. 화면 크기로 줄인 것이라 가벼워요 (원본 3.7MB를 그대로 넣지 않아요)."""
+        for name, count in (("index.html", 4), ("privacy.html", 1), ("404.html", 1)):
             logo = LOGO.replace('src="', 'src="/') if name == "404.html" else LOGO                     # 404는 어느 주소에서나 열려서 /로 시작해요
-            self.assertEqual(page.count(logo), 1, name)                                                # 리릭님 새 로고 그림
-        self.assertEqual((FE / "assets" / "helpry-logo.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
-        for name in ("favicon-16.png", "favicon-32.png"):
-            self.assertTrue((FE / name).exists(), name)
+            self.assertEqual(read(name).count(logo), count, name)
+        ext = ROOT / "apps" / "extension"
+        for file, size in ((FE / "assets" / "helpry-logo.png", (480, 123)), (FE / "favicon-16.png", (16, 16)), (FE / "favicon-32.png", (32, 32)),
+                           (ext / "icon-48.png", (48, 48)), (ext / "icon-128.png", (128, 128))):
+            data = file.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", file.name)
+            self.assertEqual((int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")), size, file.name)
+            self.assertLess(len(data), 50_000, file.name)
 
     def test_server_does_not_call_the_blog_site(self):
         """검색 사이트로 가는 링크는 없앴어요 (2026-12-13 카티 결정). 화면 코드에 밖 주소가 없는지는 위의 시험이 봐요."""

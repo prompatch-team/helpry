@@ -46,11 +46,10 @@
 .landing[hidden], .d-shell[hidden] { display: none; }
 .landing { background: #FFFFFF; }
 .landing h1, .landing h2, .landing h3 { font-weight: 700; }
-.landing .l-brand .brand-symbol { width: 34px; height: 34px; }
 .landing a { color:inherit; text-decoration:none }
 .landing a:focus-visible, .landing button:focus-visible { outline:3px solid #2563EB; outline-offset:3px }
 .landing .l-wrap { max-width:1200px; margin:0 auto; padding:0 48px; box-sizing:border-box }
-.landing .l-brand { display:flex; align-items:center; gap:10px; font-size:26px; font-weight:800; line-height:1; letter-spacing:-0.5px }
+.landing .l-brand { display:flex; align-items:center }
 .landing .l-pill { display:inline-flex; align-items:center; justify-content:center; border-radius:12px; font-weight:700; box-sizing:border-box; white-space:nowrap }
 .landing .l-pri { background:#03C75A; color:#FFFFFF; box-shadow:0 8px 20px rgba(3,199,90,.28) }
 .landing .l-sec { background:#FFFFFF; color:#333D4B; border:1px solid #DCE1E7 }
@@ -88,7 +87,6 @@
 .landing .l-feat { display:grid; grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr); gap:72px; align-items:center }
 .landing .l-head.l-head { border-bottom:1px solid #E5E8EB; background:#FFFFFF }
 .landing .l-head-in.l-head-in { height:88px; display:flex; align-items:center; gap:24px }
-.landing .l-logo.l-logo { display:block }
 .landing .l-head-nav.l-head-nav { display:flex; gap:40px; font-size:17px; font-weight:500; color:#333D4B; margin-left:auto }
 .landing .l-cta-top.l-cta-top { width:136px; height:48px; font-size:17px; margin-left:16px }
 .landing .l-hero-pad.l-hero-pad { padding:128px 0 0 }
@@ -145,7 +143,8 @@
 .landing .l-ext-text.l-ext-text { margin:14px 0 0; font-size:14.5px; line-height:1.8; color:#4E5968 }
 .landing .l-ext-pic.l-ext-pic { height:120px; background:#F2F4F6; border-radius:12px; margin-top:16px }
 .landing .l-ext-side.l-ext-side { border-left:1px solid #E5E8EB; padding:20px }
-.landing .l-ext-brand.l-ext-brand { margin:0; display:flex; align-items:center; gap:8px; font-size:15px; font-weight:800; line-height:1 }
+.landing .l-ext-brand.l-ext-brand { margin:0 }
+.landing .l-ext-brand .brand-logo { width:84px }
 .landing .l-ext-sum.l-ext-sum { margin:18px 0 0; font-size:17px; font-weight:800 }
 .landing .l-ext-list.l-ext-list { margin-top:14px; display:flex; flex-direction:column; gap:8px }
 .landing .l-ext-item.l-ext-item { padding:12px; align-items:center }
@@ -173,8 +172,6 @@
   .landing .l-bar { height:64px!important }
   .landing .l-nav-links { display:none!important }
   .landing .l-bar .l-pill { height:40px!important; width:auto!important; padding:0 16px; font-size:15px!important }
-  .landing .l-brand { font-size:22px }
-  .landing .l-brand svg { width:28px; height:28px }
   .landing .l-hero { padding:56px 0 0!important }
   .landing .l-hero h1 { font-size:32px!important; letter-spacing:-0.8px!important }
   .landing .l-hero .l-sub { font-size:16px!important }

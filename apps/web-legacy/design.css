@@ -16,13 +16,13 @@ button { font-family:inherit; cursor:pointer }
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible { outline:3px solid #2563EB; outline-offset:2px }
 .d-shell { display:flex; min-height:100vh }
 .d-side { width:248px; flex:none; background:#FFFFFF; border-right:1px solid #E5E8EB; padding:0 16px 24px; box-sizing:border-box; display:flex; flex-direction:column }
-.d-brand { height:72px; display:flex; align-items:center; gap:10px; padding:0 12px; font-size:22px; font-weight:800; line-height:1; letter-spacing:-0.3px }
+.d-brand { height:72px; display:flex; align-items:center; padding:0 12px }
 .d-nav { display:flex; flex-direction:column; gap:4px; margin-top:24px }
 .d-nav .d-link { display:flex; align-items:center; height:48px; padding:0 14px; border-radius:12px; font-size:15.5px; color:#4E5968; font-weight:500 }
 .d-nav .d-link.d-on { background:#E8F8EE; color:#0B7A3E; font-weight:700 }
 .d-side .d-legal { margin-top:auto; padding:0 14px; font-size:13px; color:#6B7280; text-decoration:underline }
 .d-mtop { display:none; height:56px; align-items:center; justify-content:space-between; padding:0 16px; background:#FFFFFF; border-bottom:1px solid #E5E8EB }
-.d-mtop .d-b { display:flex; align-items:center; gap:8px; font-size:19px; font-weight:800; line-height:1 }
+.d-mtop .brand-logo { width:112px }
 .d-mtop .d-mnav { display:flex; gap:16px; font-size:14px; font-weight:700; color:#4E5968 }
 .d-main { flex:1; min-width:0; display:flex; flex-direction:column }
 .d-top { min-height:72px; box-sizing:border-box; background:#FFFFFF; border-bottom:1px solid #E5E8EB; padding:14px 48px; display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap }
@@ -114,9 +114,6 @@ kbd { display:inline-block; padding:2px 8px; border:1px solid #DCE1E7; border-bo
 
 /* ── 시안의 요소마다 적힌 값 (CSP가 style 속성을 막아서 class로 옮겼어요) ── */
 h1, h2, h3 { letter-spacing: normal; line-height: normal; font-weight: 700; }
-.d-brand .brand-symbol { width: 30px; height: 30px; }
-.d-b svg { flex: none; }
-.d-brand .brand-name, .d-b .brand-name, .l-brand .brand-name { font: inherit; letter-spacing: inherit; color: inherit; }
 .d-nav .d-link, .d-mtop .d-link { border: 0; background: none; text-align: left; line-height: normal; }
 .d-nav .d-link.d-on { background: #E8F8EE; }
 .d-mtop .d-link { padding: 0; font: inherit; color: inherit; }
@@ -574,7 +571,8 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
 }
 @media (max-width:960px) {
   .d-side { width:184px; padding:0 10px 20px }
-  .d-brand { font-size:19px; padding:0 8px }
+  .d-brand { padding:0 8px }
+  .d-brand .brand-logo { width:132px }
   .d-nav .d-link { padding:0 10px; font-size:14.5px }
   .d-top { padding:12px 24px }
   .d-pad { padding:32px 24px 140px }

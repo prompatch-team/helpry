@@ -675,6 +675,28 @@
       setProduct('시험 제품', true);
       await settle();
     }
+    // 캠페인 이름 (2026-12-19 카티 결정): 가이드에서 이름을 못 찾아 가이드 첫 줄이 이름이면 질문 창에 적은 이름으로. 블로거가 적은 이름은 그대로예요
+    {
+      const id = S.campaign, was = PromPatchVault.get(id), name0 = was.name, product0 = S.product, found0 = S.doc.product_name, now = () => PromPatchVault.get(id).name;
+      delete S.doc.product_name;
+      await PromPatchVault.keep(id, { name: Calendar.nameOf(was.guide) });
+      setProduct('지어낸 이름', true);
+      await settle();
+      const first = now();
+      await PromPatchVault.keep(id, { name: '내가 적은 이름' });
+      setProduct('다른 이름', true);
+      await settle();
+      ok('가이드 첫 줄이 이름이 된 캠페인은 질문 창에 적은 이름으로 바꾸고, 블로거가 적은 캠페인 이름은 바꾸지 않음', first === '지어낸 이름' && now() === '내가 적은 이름', `${first} / ${now()}`);
+      // 글 설계도 질문 창의 답이 바뀌면 다시 받아요
+      const reader0 = S.reader;
+      S.reader = { guide: readerGuide(), result: {} };
+      answered();
+      ok('질문 창의 답이 바뀌면 받아 둔 글 설계를 다시 받게 함', S.reader.old === true && S.readerRun === null);
+      S.reader = reader0;
+      if (found0 !== undefined) S.doc.product_name = found0;
+      S.product = product0;
+      await PromPatchVault.keep(id, { name: name0 });
+    }
     // 질문 넷 → 메모 → 같은 창의 로딩과 끝 (2026-12-16 시안 2)
     {
       const realDraft = Api.draft, conds = S.doc.conditions, guide0 = S.readGuide, quote = { text: '지어낸', start: 0, end: 3 };
@@ -684,15 +706,25 @@
         topic('q6', 'link', '링크 1개', {}), topic('q7', 'judgment', '밝은 분위기의 사진', { question: '밝은가', about: 'photo' })] };
       const made = Draft.asksOf(doc);
       ok('질문 칸은 가이드 조건에서 코드로 만듦: 사진 대상과 글로 적을 조건만이고 금지·링크·사진 모양은 뺌. 맞는 질문이 없으면 어느 조건에나 맞는 말로 물음', made.map(a => `${a.topic}|${a.q}`).join(' / ')
-        === '메뉴|무엇을 먹었고, 맛은 어땠나요? / 창가 자리|창가 자리에서 무엇이 보였나요? / 1인 좌석|\'1인 좌석\', 겪은 대로 적어 주세요'
+        === '메뉴|무엇을 먹었고, 맛은 어땠나요? / 창가 자리|창가 자리에서 무엇이 보였나요? / 1인 좌석|\'1인 좌석\', 어땠나요?'
         && made[2].hint === '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요'
         && Draft.asksOf({ conditions: [topic('s1', 'photo_count', '손등 사진', { subject: '제품을 손등에 바른 사진', min: 1 }), topic('s2', 'photo_count', '책상 사진', { subject: '책상 위에서 찍은 제품', min: 1 }),
           topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }).map(a => a.q).join(' / ')
-          === '\'제품을 손등에 바른 장면\', 겪은 대로 적어 주세요 / \'책상 위의 제품\', 겪은 대로 적어 주세요 / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
+          === '\'제품을 손등에 바른 장면\', 어땠나요? / \'책상 위의 제품\', 어땠나요? / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
         && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'photo_count', x, { subject: `${x}${x} 코너 사진`, min: 1 })) }).length === 4);
       const asked = (...labels) => Draft.asksOf({ conditions: labels.map((l, i) => (Array.isArray(l) ? topic(`m${i}`, 'judgment', l[0], { question: `가이드의 이 내용을 글에 적었는가: ${l.slice(1).join(' / ')}` }) : topic(`m${i}`, 'judgment', l, { question: '적었는가' }))) }).map(a => a.topic).join(' | ');
       ok('묶은 미션은 겪은 일을 묻는 줄을 먼저 묻고, 글 조건은 가운뎃점에서 나누지 않으며, 끝의 "언급"은 뗌 (2026-12-19)', asked('반죽 재료 언급', ['매듭 순서 등 4가지', '평매듭·감기매듭 같은 종류별 순서 소개', '부록 도안으로 컵 받침을 엮은 경험 소개', '전에 보던 책과 견줘 좋았던 점 작성', '저자 이름 소개'])
         === '부록 도안으로 컵 받침을 엮은 경험 | 전에 보던 책과 견줘 좋았던 점 | 반죽 재료 | 매듭 순서' && asked('짧은형·긴형 매듭 순서', '체험단 배너 넣기') === '짧은형·긴형 매듭 순서');
+      // 2026-12-19 카티 결정: 특장점은 맨 앞에서 묻고, 같은 것은 한 번만, 짧게. 그런 사정이 있는 사람에게만 하는 줄은 묻지 않아요. 모두 지어낸 조건이에요
+      {
+        const row = (i, label, text, question = '적었는가') => ({ ...topic(`n${i}`, 'judgment', label, { question }), guide_quote: { text, start: 0, end: text.length } });
+        const missions = list => `가이드의 이 내용을 글에 적었는가: ${list.join(' / ')}`;
+        const got = Draft.asksOf({ conditions: [row(1, '고양이 사용 모습', '고양이가 있는 분들은 같이 쓰는 모습을 넣어 주세요', '있는가'), row(2, '소개할 내용', '지어낸 묶음',
+          missions(['책 속 매듭 도안을 소품에 이용했던 방식', '매듭 도안으로 직접 만든 소품', '다른 매듭책과 비교해 편했던 점'])),
+          row(3, '제품 특장점 소개', '특장점 꼭 적기'), row(4, '가게 특징 반영', '특징을 반영해 주세요')] });
+        ok('특장점을 쓰라는 조건은 맨 앞에서 묻고, 겹치는 줄은 한 번만 짧게 물으며, "있는 분들은" 줄과 "반영"은 묻지 않음 (2026-12-19)', got.map(a => `${a.topic}|${a.q}`).join(' / ')
+          === '특장점|어떤 점이 가장 좋았나요? / 책 속 매듭 도안을 소품에 이용했던 방식|도안, 어떻게 써 봤나요? / 다른 매듭책과 비교해 편했던 점|비교해 보니 무엇이 달랐나요?', got.map(a => a.q).join(' / '));
+      }
       ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
         && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
       // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
@@ -728,7 +760,7 @@
       okBtn().click();
       await until(() => !!answer);
       const tail = '혼자 쉬고 싶은 사람에게 추천해요\n아이와 갈 곳 찾는 사람에게 추천해요', kept0 = `평일 오후에 다녀왔어요\n[메뉴] 라떼가 고소했어요 또 시켰어요\n[첫 문단] 문을 열자 빵 냄새가 났어요\n${tail}`;
-      const want = `문을 열자 빵 냄새가 났어요\n평일 오후에 다녀왔어요\n라떼가 고소했어요 또 시켰어요\n${tail}`;      // 보낼 때는 이름표를 빼요 (지어낸 "메뉴가 …"가 메모의 말로 세어지지 않게)
+      const want = `첫 문단에 쓸 경험: 문을 열자 빵 냄새가 났어요\n평일 오후에 다녀왔어요\n라떼가 고소했어요 또 시켰어요\n${tail}`;      // 보낼 때는 이름표를 빼요 (지어낸 "메뉴가 …"가 메모의 말로 세어지지 않게)
       ok('질문 넷: 조건마다 "가이드: ○○"가 붙고, 적은 답만 경험 메모 줄로 처음 초안 요청에 실림 (비운 칸은 안 실림). 대가를 숨기는 말은 창에서 알림', four && tags && told && quiet && !!sent && sent.memo === want && !('previous' in sent));
       const wait4 = bigText() === '초안을 만들고 있어요' && all('#draft-ask .d-lsteps li').map(li => li.textContent).join() === '답을 글 재료로 정리하기,글 설계 만들기,초안 쓰기,가이드와 맞춰 보기'
         && all('#draft-ask .d-lsteps li')[2].className === 'now' && !$('draft-ask-see') && !q('#draft-ask .d-q .modal-row') && S.view === 'input';
@@ -1132,7 +1164,7 @@
         const asked = calls === 0;
         await passAsk(() => calls === 1 && S.view === 'draft' && !$('draft-busy') && !q('dialog.modal'));
         ok('"답 고쳐서 다시 만들기": 질문 창을 지나야 AI를 부르고, 적은 답만 보내고 지난 초안은 보내지 않으며, 초안이 새 초안으로 바뀜',
-          asked && calls === 1 && sent.memo === me && !('previous' in sent) && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
+          asked && calls === 1 && sent.memo === `첫 문단에 쓸 경험: ${me}` && !('previous' in sent) && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
           && all('#draft-text mark.example').length === 1 && $('draft-text').textContent.includes(me)
           && $('draft-todos-count').textContent === '1곳' && all('#draft-todos .d-todo').map(b => b.textContent).join().endsWith('번째 문단 1곳'));
         // 마지막 초안과 적은 답은 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
@@ -1500,7 +1532,7 @@
     lone.append(...tidy(readerParts(locked, { copy: copyText }).map(p => [p.line, p.body])));
     const orderLocked = lone.querySelector('#reader-order-line').textContent === '가이드가 정한 차례예요.';
     ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 화면 맨 위의 띠로 생기며(받는 동안 한 줄), 칸마다 한 줄이 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
-      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.7' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.8' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
       const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;

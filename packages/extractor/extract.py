@@ -1801,6 +1801,9 @@ def split_shots(guide: str, kept: list[dict]) -> None:
 # ponytail: 모두 낱말 꼴로만 봐요 (우리 기준). 목록 밖 꼴은 AI 답 그대로예요
 OPTIONAL = re.compile(r"지\s*않(?:아|으셔)도\s*(?:됩|돼|되|괜찮|좋|무방)|안\s*[가-힣]{1,4}도\s*(?:됩|돼|되|괜찮)|선택\s*사항")     # 하지 않아도 되는 것은 조건이 아니에요
 VAGUE_LINE = re.compile(r"(?:꼼꼼|성실|정성|성의)[^\n,]{0,20}(?:포스팅|리뷰|후기|작성|글)\S*\s*부탁[^\n]*$")                        # 기준이 없는 당부
+# 이름이 "자연스러운 리뷰", "자연스럽게 작성"처럼 당부 말과 흔한 말뿐이면 기준이 없는 당부예요 (2026-12-19 카티 결정). "솔직한 후기"는 정답지가 조건으로 봐서 두지 않아요
+PLEA = re.compile(r"자연스(?:러운|럽게|러움)|생생(?:한|하게)?")
+PLEA_REST = re.compile(r"(?:직접|실제|본인|경험|체험|사용|방문|기반|바탕|중심|느낀|내용|리뷰|후기|포스팅|글|콘텐츠|작성|있는|위주|대로|점)(?:으로|하기|한|된|로|을|를|의|에|후)?|[\s.·,()]+")
 # 신청·결제·동의·운영 안내: 글에서 볼 수 없는 일이라 "원고 밖"이에요
 OUTSIDE_LINE = re.compile(r"(?:신청|지원)\s*(?:을\s*)?(?:부탁|바랍|해\s*주세요)|동의(?:하시는|하신|해\s*주신)\s*분|수정\s*요청이?\s*있을|(?:체험|캠페인|체험단)\s*입니다\s*[.!]*$"
                           r"|본인\s*부담|양해\s*(?:부탁|바랍)|책임지지\s*않|(?:결제|구매)[^\n]{0,20}(?:부탁|주셔야)|전달\s*(?:부탁|해\s*주)|이메일\s*[:：]|후기를\s*작성합니다|필수\s*확인\s*$|당일\s*예약|예약\s*(?:문의|부탁)|일정\s*조율|방문\s*후\s*체험|체험\s*진행|부담(?:입니다|이에요|예요)?\s*[.!]*$|포토\s*리뷰|영수증|마이\s*페이지"
@@ -1820,6 +1823,11 @@ def _cited(kept: list[dict], ln: tuple) -> list[dict]:
     return [c for c in kept if any(q["start"] < ln[1] and ln[0] < q["end"] for q in (c["guide_quote"], *c.get("extra_quotes", [])))]
 
 
+def plea(label: str) -> bool:
+    """조건 이름에 당부 말이 있고 나머지는 흔한 말뿐인지 ("직접 경험한 자연스러운 리뷰"). "나무 향을 자연스럽게"처럼 쓸 것이 있으면 아니에요."""
+    return bool(PLEA.search(label)) and not PLEA_REST.sub("", PLEA.sub(" ", label))
+
+
 def drop_plain_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     """AI가 조건으로 낸 줄 가운데 조건이 아닌 것: 선택 줄, 기준 없는 당부, 안내 주소 줄. 선택 줄의 "쓰면 안 되는 말"도 여기서 버려요."""
     lines = _guide_lines(guide)
@@ -1832,7 +1840,7 @@ def drop_plain_lines(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             _drop(kept, dropped, c, OPTIONAL_LINE, "링크는 선택이라고 한 줄이에요")
         elif c["type"] == "link" and "배너" in line and not re.search(r"링크|주소|URL|https?", line, re.I):
             _drop(kept, dropped, c, DUPLICATE, "배너 줄은 배너 항목으로 봐요")
-        elif ai_judgment(c) and VAGUE_LINE.search(line) and not REFER_UP.search(line):
+        elif ai_judgment(c) and (plea(c["label"]) or VAGUE_LINE.search(line) and not REFER_UP.search(line)):
             _drop(kept, dropped, c, OPTIONAL_LINE, "기준이 없는 당부예요")
         elif ai_judgment(c) and TITLE_LINE.match(line) and not REQUEST_WORDS.search(line):
             _drop(kept, dropped, c, OPTIONAL_LINE, "글 제목 예시예요")

@@ -420,8 +420,8 @@ function titlePicker(id, titles, now, at) {
   input.value = now.text;
   const fix = h('p', { class: 'hint title-fix', id: `${id}-fix` });
   const say = () => {
-    const left = titleMarks(input.value, marks);
-    fix.replaceChildren(...left.flatMap(p => [h('mark', { class: 'example', text: p }), ' ']), left.length ? TITLE_FIX : '');
+    const left = titleMarks(input.value, marks), parts = left.filter(p => p.length * 2 < input.value.trim().length);      // 제목이 거의 통째로 고칠 자리면 되풀이하지 않아요 (2026-12-19)
+    fix.replaceChildren(...parts.flatMap(p => [h('mark', { class: 'example', text: p }), ' ']), left.length ? TITLE_FIX : '');
     fix.hidden = !left.length;
   };
   say();
@@ -607,11 +607,11 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
     return !at ? more : bar(at.state === 'busy' ? loadNode('reader', { id: 'reader-hint', title: at.text, small: true, tag: 'p', steps: ['가이드 살펴보기', '읽을 사람 고르기', '글 설계 정리하기'] })
       : h('p', { class: 'hint', id: 'reader-hint', role: 'status', text: at.text }), more);
   }
-  const parts = readerParts(done, onReader), detail = parts.length ? button(readerOpen ? '접기' : '자세히 보기', 'd-small-link', () => openReader(readerOpen ? '' : 'all'), { id: 'reader-more' }) : null;
+  // 점검 결과의 접힌 띠에는 "펼치기"가 이미 있어서 "자세히 보기"를 두지 않아요 (2026-12-19)
+  const parts = readerParts(done, onReader), detail = onReader.open && parts.length ? button(readerOpen ? '접기' : '자세히 보기', 'd-small-link', () => openReader(readerOpen ? '' : 'all'), { id: 'reader-more' }) : null;
   const folds = !onReader.open && !!parts.length, inside = h('div', { id: 'reader-body', hidden: folds && !barOpen });
   // 접힌 한 줄: 읽을 사람과 고를 이유
   const sum = folds && h('span', { class: 'd-fold-sum', hidden: barOpen }, parts.filter(p => ['who', 'why'].includes(p.id)).map(p => h('span', {}, h('b', { text: p.name }), ` ${p.line.textContent}`)));
-  if (folds) detail.hidden = !barOpen;
   // 줄 왼쪽의 작은 캐릭터 (2026-12-19 카티 결정). 유형을 모르면 그림 없이 그대로예요
   const type = folds && renamed(done.promreader || null, onReader.names && onReader.names());
   const face = type && readerFace(type.code, parts.find(p => p.id === 'who').line.textContent, '40');
@@ -619,7 +619,6 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
     barOpen = !barOpen;
     inside.hidden = !barOpen;
     sum.hidden = barOpen;
-    detail.hidden = !barOpen;
     fold.setAttribute('aria-expanded', String(barOpen));
     fold.lastChild.textContent = barOpen ? '접기' : '펼치기';
   } }, face, h('span', { class: 'd-h2', text: '글 설계' }), sum, h('span', { class: 'd-fold-go', text: barOpen ? '접기' : '펼치기' }));
@@ -628,7 +627,7 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
       h('span', { class: 'reader-tab-name', text: p.name }), p.line))),
     ...parts.map(p => h('div', { class: 'reader-panel', id: `reader-panel-${p.id}`, 'data-part': p.id, hidden: !partOpen(p.id) }, h('p', { class: 'reader-panel-name', text: p.name }), p.body)));
   return bar(folds ? h('h2', { class: 'd-fold-h' }, fold) : h('div', { class: 'd-plan-top' }, h('h2', { class: 'd-h2', text: '글 설계' }), more, detail),
-    folds ? h('div', { class: 'd-fold-acts' }, more, detail) : null, inside);
+    folds && more ? h('div', { class: 'd-fold-acts' }, more) : null, inside);
 }
 
 // "더 많이 눌리게" 카드는 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로 둬요

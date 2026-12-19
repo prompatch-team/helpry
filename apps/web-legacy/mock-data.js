@@ -324,7 +324,7 @@ const MOCK = {
        "rule_id": "p4",
        "label": "바깥 링크",
        "status": "kept",
-       "note": "바깥 링크가 0개예요",
+       "note": "가이드에 없는 바깥 링크가 없어요",
        "draft_spans": [],
        "group": "kept"
       },
@@ -497,7 +497,7 @@ const MOCK = {
       "rule_id": "p4",
       "label": "바깥 링크",
       "status": "kept",
-      "note": "바깥 링크가 0개예요",
+      "note": "가이드에 없는 바깥 링크가 없어요",
       "draft_spans": [],
       "group": "kept"
      },
@@ -1195,7 +1195,7 @@ const MOCK = {
        "rule_id": "p4",
        "label": "바깥 링크",
        "status": "kept",
-       "note": "가이드에 없는 바깥 링크가 0개예요",
+       "note": "가이드에 없는 바깥 링크가 없어요",
        "draft_spans": [],
        "group": "kept"
       },
@@ -1478,7 +1478,7 @@ const MOCK = {
       "rule_id": "p4",
       "label": "바깥 링크",
       "status": "kept",
-      "note": "가이드에 없는 바깥 링크가 0개예요",
+      "note": "가이드에 없는 바깥 링크가 없어요",
       "draft_spans": [],
       "group": "kept"
      },
@@ -2104,7 +2104,7 @@ const MOCK = {
        "rule_id": "p4",
        "label": "바깥 링크",
        "status": "kept",
-       "note": "가이드에 없는 바깥 링크가 0개예요",
+       "note": "가이드에 없는 바깥 링크가 없어요",
        "draft_spans": [],
        "group": "kept"
       },
@@ -2356,7 +2356,7 @@ const MOCK = {
       "rule_id": "p4",
       "label": "바깥 링크",
       "status": "kept",
-      "note": "가이드에 없는 바깥 링크가 0개예요",
+      "note": "가이드에 없는 바깥 링크가 없어요",
       "draft_spans": [],
       "group": "kept"
      },
@@ -3082,7 +3082,7 @@ const MOCK = {
        "rule_id": "p4",
        "label": "바깥 링크",
        "status": "kept",
-       "note": "바깥 링크가 0개예요",
+       "note": "가이드에 없는 바깥 링크가 없어요",
        "draft_spans": [],
        "group": "kept"
       },
@@ -3394,7 +3394,7 @@ const MOCK = {
       "rule_id": "p4",
       "label": "바깥 링크",
       "status": "kept",
-      "note": "바깥 링크가 0개예요",
+      "note": "가이드에 없는 바깥 링크가 없어요",
       "draft_spans": [],
       "group": "kept"
      },

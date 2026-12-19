@@ -617,11 +617,11 @@ def tone_hits(draft: dict, conditions: dict | None, kind: str | None) -> dict[st
     return found
 
 
-PAST_ENDS = ("어요", "습니다", "다")      # "갔어요", "했습니다", "골랐다"의 끝 (말투 카드가 다른 말투여도 세게)
+PAST_ENDS = ("어요", "습니다", "다", "음")      # "갔어요", "했습니다", "골랐다", "먹었음"의 끝 (말투 카드가 다른 말투여도 세게)
 
 
 def is_past(sentence: str) -> bool:
-    """지난 일로 끝나는 문장인지 ("~했어요", "~갔어요", "~었습니다"). "있어요", "~겠어요"는 아니에요 (#342)."""
+    """지난 일로 끝나는 문장인지 ("~했어요", "~갔어요", "~었습니다", "~했음"). "있어요", "~겠어요"는 아니에요 (#342)."""
     text = unmark(sentence).rstrip(" .!?~…\"')")
     for end in PAST_ENDS:
         if text.endswith(end) and len(text) > len(end):

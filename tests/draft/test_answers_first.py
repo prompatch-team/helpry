@@ -62,6 +62,18 @@ class Marks(unittest.TestCase):
         made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, "guide") for s in said])]}, NONE, None)
         self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [True, True, False])
 
+    def test_facts_written_in_the_guide_are_not_examples(self):
+        guide = ("솔바람 찻집\n위치: 달빛역 3번 출구 앞 건물 2층\n쑥 라떼 6,500원, 밤 양갱 4,000원\n벽은 회벽과 원목의 조합입니다\n"
+                 "양갱은 어린이도 먹기 괜찮은 무첨가 재료를 씁니다\n찻잎 봉투와 설명서가 상자에 함께 들어 있습니다")
+        def marks(said):
+            made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, "guide") for s in said])]}, NONE, None, None, None, frozenset(), "", guide)
+            return [p["example"] for p in made["blocks"][0]["parts"]]
+        facts_ = ["쑥 라떼는 6,500원이었어요.", "가게는 달빛역 3번 출구 앞 건물 2층에 있었어요.", "메뉴는 쑥 라떼와 밤 양갱이 있었어요.", "벽은 회벽과 원목을 섞어서 꾸몄어요.",
+                  "상자에는 찻잎 봉투와 설명서가 함께 들어 있었어요.", "양갱은 어린이도 괜찮은 무첨가 재료를 쓴다고 해요."]
+        self.assertEqual(marks(facts_), [False] * len(facts_))
+        lived = ["저는 쑥 라떼를 6,500원에 마셨어요.", "달빛역 3번 출구에서 금방 걸어갔어요.", "벽은 낡은 회벽이었어요.", "벽이 원목이라 아늑했어요.", "원목 벽 앞에 앉아 있었어요.", "건물 2층이 한적한 곳이었어요."]
+        self.assertEqual(marks(lived), [True] * len(lived))
+
     def test_what_the_blogger_wrote_loses_the_mark(self):
         made = sentences(["지난주 수요일 저녁에 친구와 다녀왔어요.", "국수가 나오기 전에 그릇 사진부터 찍었어요.", "주방이 훤히 보였어요."], self.MEMO)
         self.assertEqual(list(made.values()), [False, False, False])
@@ -107,6 +119,30 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(draft.disclosure_lead(said, None, "페이백 있음")[0], ["달맞이에서 원고료를 받아 썼어요"])      # 가이드 문구가 먼저
         for phrase in phrases.FIXED_DISCLOSURES:
             self.assertTrue(draft.clear_disclosure(phrase))
+
+
+    def test_a_guide_phrase_that_hides_the_reward_is_not_used(self):
+        """2026-12-19 카티 결정: "체험단으로 참여했습니다"는 받은 것을 밝히지 않아서 쓰지 않고, 가이드에 맞는 고정 문구를 써요. 점검도 그 문구를 지킨 것으로 봐요."""
+        for phrase in ("솔바람 찻집 체험단으로 참여했습니다", "솔바람 서포터즈로 활동하고 있습니다"):
+            for guide, want in (("국수 2인분 제공", self.BASE), ("원고료: 3만 원", self.FEE), ("구매 후 페이백 5,000원", self.BACK)):
+                doc = {**NONE, "conditions": [cond("c1", "disclosure", phrase=phrase, position="top")]}
+                made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [block("text", part(phrase, "guide")), block("text", part("국물이 진했어요.", "example"))]}, doc, None), doc, guide_text=guide)
+                self.assertEqual(made["blocks"][0]["text"], want)
+                self.assertNotIn(phrase, draft.text_of(made))
+                out = engine.check(doc, {**draft.to_request(made, conditions=doc), "guide_text": guide})
+                self.assertEqual((out["results"][0]["status"], out.get("disclosure_example", self.BASE)), ("kept", want))      # 기본 문구는 화면이 갖고 있어서 싣지 않아요
+        clear = "솔바람 체험단으로 차를 제공받아 썼습니다"      # 받은 것을 밝힌 문구는 그대로
+        self.assertEqual(draft.disclosure_lead({**NONE, "conditions": [cond("c1", "disclosure", phrase=clear, position="top")]}, None, "원고료: 3만 원")[0], [clear])
+
+    def test_hiding_phrase_read_as_a_required_phrase_becomes_the_disclosure(self):
+        guide = "본문에 '솔바람 체험단으로 참여했습니다'를 적어 주세요"
+        row = lambda phrase: [{"type": "required_phrase", "label": "꼭 넣을 문구", "countable": True, "params": {"phrase": phrase, "scope": "body"}, "guide_quote": {"text": guide, "start": 0, "end": len(guide)}}]
+        kept = row("솔바람 체험단으로 참여했습니다")
+        extract.fill_gaps(guide, kept, [])
+        self.assertEqual(kept[0]["type"], "disclosure")
+        kept = row("솔바람 체험단")
+        extract.fill_gaps(guide, kept, [])
+        self.assertEqual(kept[0]["type"], "required_phrase")
 
 
 class GuideLines(unittest.TestCase):

@@ -180,7 +180,7 @@ class Click(unittest.TestCase):
         self.assertEqual(codes("시장에서 먹은 한 끼", loose), [("keyword", "hold")])              # 가이드가 정하지 않은 메인 키워드는 우리 기준이라 직접 볼 것
 
     def test_preview_uses_the_guide_sponsor_words_as_they_are(self):
-        """가이드 협찬 문구가 분명하면 그 글자 그대로 한 줄, '체험단'만이면 고정 문구 + 가이드 문구로 두 줄을 다 써요 (초안과 같아요)."""
+        """가이드 협찬 문구가 분명하면 그 글자 그대로 한 줄, '체험단'만이면 고정 문구 한 줄이에요 (초안과 같아요. 2026-12-19)."""
         def with_phrase(phrase):
             c = conds("시장 백반 맛집")
             c["conditions"].append({"id": "c9", "type": "disclosure", "label": "협찬 문구", "countable": True, "params": {"phrase": phrase}})
@@ -190,8 +190,8 @@ class Click(unittest.TestCase):
         self.assertEqual(len(clear["lines"]), 2)
         fake = Fake(answer())
         vague = run(fake, conditions=with_phrase("체험단 후기"))["click"]["first_lines"]
-        self.assertEqual(([x["from"] for x in vague["lines"]], vague["note"]), (["fixed", "guide"], reader.SPONSOR_FULL))
-        self.assertIn("네가 쓸 줄 수: 0", fake.calls[0]["messages"][0]["content"])
+        self.assertEqual(([x["from"] for x in vague["lines"]], vague["note"]), (["fixed", "guess"], None))
+        self.assertIn("네가 쓸 줄 수: 1", fake.calls[0]["messages"][0]["content"])
         copied = run(Fake(answer(first_lines=["업체로부터 식사를 제공받아 작성했어요.", "반찬 여섯 가지가 매일 새로 나와요."])))["click"]["first_lines"]
         self.assertEqual([x["text"] for x in copied["lines"]][1:], ["반찬 여섯 가지가 매일 새로 나와요."])   # AI가 따라 쓴 협찬 줄은 버리고 다음 줄을 써요
         easy = run(Fake(answer(first_lines=["무게가 가벼워 들고 다니기 편해요."])))["click"]["first_lines"]["lines"][-1]["text"]

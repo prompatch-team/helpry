@@ -36,7 +36,22 @@ DISCLOSURE_TERMS = [
 UNCLEAR_TERMS = [
     "체험단",
     "체험 후기",
+    "서포터즈",          # 서포터즈는 2026-12-19 카티 결정 (같은 까닭: 무엇을 받았는지 말하지 않아요)
+    "서포터스",
 ]
+# 협찬을 알리는 말 (2026-12-02 저녁): 가이드 협찬 문구에 이 말이 하나라도 있으면 분명한 문구로 봐요. "체험단에 지원해"의 '지원'은 세지 않아요 ('지원받'만)
+SPONSOR_WORDS = re.compile(r"제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
+
+
+def clear_disclosure(phrase) -> bool:
+    """협찬이라고 분명히 읽히는 문구인지: 대가성 표현(DISCLOSURE_TERMS)이 들어 있을 때. 띄어쓰기는 보지 않아요."""
+    flat = re.sub(r"\s+", "", phrase or "")
+    return any(re.sub(r"\s+", "", term) in flat for term in DISCLOSURE_TERMS)
+
+
+def vague_disclosure(phrase) -> bool:
+    """가이드 협찬 문구에 받은 것을 알리는 말이 하나도 없는지 ("체험단으로 참여했습니다"). 이런 문구는 쓰지 않고 고정 문구를 써요 (2026-12-19 카티 결정)."""
+    return bool(phrase) and not clear_disclosure(phrase) and not SPONSOR_WORDS.search(phrase)
 
 # 모호한 대가성 표현 (원칙 점검 p2). 띄어쓰기가 달라도 찾아요.
 # 근거: 공정위 추천·보증 심사지침 (2024-12-01 시행)

@@ -337,6 +337,12 @@ class Fill(unittest.TestCase):
         doc, _ = build("안내\n- 본문은 1,500자 이상 써 주세요\n", said("length", "본문은 1,500자 이상 써 주세요", "1,500자 이상", min=1500))
         self.assertEqual([(c["type"], c["params"].get("min")) for c in doc["conditions"]], [("length", 1500)])
 
+    def test_name_is_kept_only_when_the_guide_has_it(self):
+        """2026-12-19: AI가 찾은 가게·제품 이름은 가이드에 그대로 있을 때만 실어요. 빈자리와 옛 답(칸 없음)에는 없어요."""
+        guide = "[물결 찻집] 체험단 안내\n○○ 지점 방문\n본문 1,000자 이상\n"
+        name = lambda **raw: ex.build(guide, {"campaign_type": "체험", "conditions": [], **raw})[0].get("product_name")
+        self.assertEqual([name(product_name=n) for n in (" 물결 찻집 ", "물결찻집", "○○ 지점", "", None, 3)] + [name()], ["물결 찻집"] + [None] * 6)
+
     def test_photo_keyword_and_link_the_ai_left_out(self):
         """2026-12-04 카티 결정: 한 줄에 조건이 여럿 든 가이드에서 AI가 사진 수·키워드 횟수·링크를 빠뜨리면 코드가 원문에서 메워요."""
         from packages.checker import engine
@@ -345,20 +351,21 @@ class Fill(unittest.TestCase):
         guide = f"달빛국수 체험단 안내\n{first}\n{second}\n"
         doc, _ = build(guide, said("length", first, "900자 이상", min=900))
         self.assertEqual(sorted(((c["type"], c["label"], c["params"], c.get("source"), c["guide_quote"]["text"]) for c in doc["conditions"]),
-                                key=lambda item: ("length", "photo_count", "keyword_count", "link").index(item[0])), [
+                                key=lambda item: ("length", "photo_count", "video_count", "keyword_count", "link").index(item[0])), [
             ("length", "900자 이상", {"min": 900, "count_spaces": None}, None, first[3:]),
             ("photo_count", "사진 12장 이상", {"min": 12, "include_video": True}, "rule", first),
+            ("video_count", "동영상 1개 이상", {"min": 1}, "rule", first),                    # 2026-12-19: 동영상도 있어야 해요
             ("keyword_count", "키워드 4번 이상", {"keywords": [], "min": 4, "pick": "any", "scope": "title_and_body", "free": True}, "rule", second),
             ("link", "링크 넣기", {"min": 1, "url": None}, "rule", second)])
         request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "후기", "draft_text": "짧은 글이에요.",
                    "photo_count": 3, "video_count": 0, "has_map": None, "links": [], "hashtags": [], "media": []}
         got = {r["label"]: r["status"] for r in engine.check(doc, request)["results"]}
-        self.assertEqual(got, {"900자 이상": "missing", "사진 12장 이상": "missing", "키워드 4번 이상": "hold", "링크 넣기": "hold"})     # 키워드는 블로거가 적을 때까지 보류
+        self.assertEqual(got, {"900자 이상": "missing", "사진 12장 이상": "missing", "동영상 1개 이상": "missing", "키워드 4번 이상": "hold", "링크 넣기": "hold"})     # 키워드는 블로거가 적을 때까지 보류
         self.assertEqual({r["label"]: r["status"] for r in engine.check(doc, {**request, "input_mode": "html", "counts_source": "parsed"})["results"]}["링크 넣기"], "missing")
         # AI가 뽑았으면 만들지 않아요
         doc, _ = build(guide, said("length", first, "900자 이상", min=900), said("photo_count", first, "사진", min=12),
                        said("keyword_count", second, "키워드", keywords=["키워드"], min=4), said("link", second, "링크", min=1))
-        self.assertEqual([c for c in doc["conditions"] if c.get("source") == "rule"], [])
+        self.assertEqual([c["type"] for c in doc["conditions"] if c.get("source") == "rule"], ["video_count"])
         # 이런 줄에서는 만들지 않아요: 무엇이 찍힌 사진인지 말하는 줄, 권장, 지도 링크, 링크를 막는 줄, 배너 줄, 다른 리뷰의 줄,
         # 그리고 조건이 하나뿐인 줄 (AI가 놓친 한 줄짜리 조건은 메우지 않아요)
         for line, never in (("글은 900자 이상, 음식 사진 3장 이상 넣어 주세요", "photo_count"), ("글은 900자 이상, 사진은 10장 이상 권장해요", "photo_count"),

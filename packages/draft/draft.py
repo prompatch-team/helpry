@@ -373,6 +373,8 @@ FEELING = {"기분", "마음"}              # 그 규칙에서 빼는 느낌 말
 FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
 PEOPLE = {"저희", "우리", "제가", "저는", "남편", "아내", "친구", "아이", "가족", "엄마", "아빠", "동생", "언니", "오빠", "누나", "형이"}      # 사람을 가리키는 말은 새 주어로 세지 않아요 (from_memo. 우리 기준)
 SEQUENCE = re.compile(r"하고|한\s*(?:뒤|후|다음)|하고\s*나서|하고서|(?:^|\s)(?:뒤|후|다음)에?(?:\s|$)")      # 메모 줄에서 차례를 말하는 이음 (flipped. 우리 기준)
+LINK_PLACE = "[링크]"                   # 가이드가 주소 없이 링크를 넣으라고 했을 때의 자리 (2026-12-19)
+TYPED_MIN, TYPED_EXTRA = 5, 3             # 글자 그대로 든 답으로 보는 길이(띄어쓰기 빼고)와, 같이 둘 수 있는 메모 밖 낱말 수 (우리 기준)
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
@@ -1215,6 +1217,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                         return True
         return False
 
+    # 이름표("쓰기 시작한 때: ")를 뗀 메모 줄. 이만큼 긴 줄이 글자 그대로 든 문장은 블로거가 적은 답이에요 (from_memo)
+    squash = lambda s: re.sub(r"[\s.,!?~]+", "", s)
+    typed = [t for t in (squash(re.sub(r"^[^:：]{1,20}[:：]", "", line)) for line in raw_lines) if len(t) >= TYPED_MIN]
+
     def from_memo(sentence: str) -> bool:
         """메모와 맞는 문장인지 코드가 정해요 (AI가 적은 출처는 보지 않아요): 메모가 있고, 메모에 없는 평가 낱말·숫자·권유가 없고,
         흔한 낱말을 뺀 낱말의 절반 이상이 메모에 있을 때 (앞 두 글자로 봐요. "친절했어요"는 메모의 "친절"과 맞아요).
@@ -1245,6 +1251,12 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
         mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
+        # 적은 답이 글자 그대로 들었으면 메모의 말이에요 (2026-12-19 카티 결정: "지난달 초부터 이 교재를 펼쳐 봤어요"가 "교재를" 때문에 [예시]였어요).
+        # 메모에 없는 평가 낱말이나 새 주어(이·가·은·는)가 있거나 메모 밖 낱말이 많으면 아래 규칙대로 봐요
+        fresh = [w for w in words if w[:2] not in MEMO_STOP | FILLER and memo_key(w) not in memo_stems]
+        if (any(t in squash(sentence) for t in typed) and not any(w in sentence and w not in memo_text for w in CLAIMS)
+                and len(fresh) <= TYPED_EXTRA and not any(w[-1] in "이가은는" for w in fresh)):
+            return True
         # 낱말이 맞아도 차례나 뜻이 메모와 다르면 메모의 말이 아니에요 (2026-12-11 카티 결정. 애매하면 [예시]로 남겨요):
         # 차례: 메모 줄에서 "하고·한 뒤·후·다음·나서"로 이은 두 일이 문장에서는 거꾸로 나와요 ("호숫가 산책하고 체크아웃" → "체크아웃하고 호숫가를 산책했어요")
         # 뜻: 메모에 없는 것을 주어·목적어로 세웠어요 ("상자 열면 쿠키가 나옴" → "상자를 열면 오르골이 되는"). 아래 규칙들보다 먼저 봐요
@@ -1293,6 +1305,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
 
     blocks, photos = [], 0
 
+    told_memo: list[set] = []                         # 앞에서 쓴 메모 문장마다 든 메모 낱말
     said: list[str] = []                              # 앞에서 쓴 문장 (같은 사실을 두 번 쓴 문장을 빼요)
     counted = [w for words, _, _ in keyword_items(conditions) for w in words]
     no_cons = bans_cons(conditions, guide or "")
@@ -1355,6 +1368,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             # 고칠 때 키워드가 든 문장은 둬요: 빼면 지난 초안보다 키워드가 줄어요 (처음 초안은 이어 쓰기가 채워요)
             if sentence_core(sentence) and sentence_core(sentence) in map(sentence_core, said) and not (old_examples and any(w in sentence for w in counted)):
                 continue
+            if not blanked and not {"guide", "style"} & set(source) and from_memo(sentence):
+                mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)} & memo_stems
+                if len(mine) >= MEMO_LINE_HITS and any(mine <= t for t in told_memo) and not any(w in sentence for w in counted):
+                    continue                          # 새로 담은 것 없이 같은 답을 되풀이했어요 (2026-12-19)
+                told_memo.append(mine)
             said.append(sentence)
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
@@ -1724,6 +1742,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
     for p in of("link"):
         if p.get("url") and not any(b["kind"] == "link" and b["text"] == p["url"] for b in blocks):
             blocks.insert(tail(), {"kind": "link", "text": p["url"], "fixed": True, "parts": []})
+    if any(not p.get("url") for p in of("link")) and not any(b["kind"] == "link" for b in blocks):      # 주소를 안 적은 가이드: 블로거가 넣을 자리 (2026-12-19)
+        blocks.insert(tail(), {"kind": "link", "text": LINK_PLACE, "fixed": True, "parts": []})
     for kind, cond_type in (("video", "video_count"), ("map", "map")):
         if of(cond_type) and not any(b["kind"] == kind for b in blocks):
             blocks.insert(tail(), {"kind": kind, "text": PLACE[kind], "fixed": True, "parts": []})
@@ -1896,17 +1916,16 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             head = "" if NOT_SCENE.search(head) else unmark(head)
             scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told[last + 1:] if fresh(s)), "")
             last = max(last, told_at(scene))
-            if not scene and id(b) not in again and n > 1 and told:
-                scene = f"{BLANK_MARK} 장면"            # 추천 장면을 다 쓰고도 남은 자리: 블로거가 채워요
             if not scene and id(b) in again:
-                # 다음 후보가 없으면 빈칸 장면 (블로거가 채워요). 한 문단 밑에서 둘을 넘으면 앞 장면을 다른 쪽에서 찍게 해요 (장면 말을 지어내지 않아요)
+                # 다음 후보가 없으면 자리만 둬요 (2026-12-19: "○○ 장면"은 무엇을 찍으라는지 알 수 없었어요). 한 문단 밑에서 둘을 넘으면 앞 장면을 다른 쪽에서 찍게 해요
                 other = [f"{again[id(b)]} {a}" for a in ("다른 각도", "가까이에서") if f"{again[id(b)]} {a}" not in used]
-                scene = other[0] if blanks >= 2 and other else f"{BLANK_MARK} 장면"
-                blanks += scene.startswith(BLANK_MARK)
+                scene = other[0] if blanks >= 2 and other else ""
+                blanks += not scene
             empty -= 1
             if n == 1 and scene not in subjects:
                 scene = f"{COVER} - {scene}" if scene else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
-            used.append(scene)
+            if scene:
+                used.append(scene)
         b["text"] = f"[사진 {n}: {scene}]" if scene else f"[사진 {n}]"
     # 대상이 붙은 사진 조건은 그 대상의 자리가 조건 장수만큼 꼭 있어야 해요 (2026-12-13 카티 결정). 모자라면 다른 장면의 자리를 바꿔요:
     # 그 대상을 말한 문단 뒤의 자리가 먼저, 그다음은 뒤쪽 자리. 대표 사진 자리는 마지막에 써요
@@ -2230,7 +2249,7 @@ def to_request(draft: dict, conditions: dict | None = None) -> dict:
         line = PLACE.get(b["kind"], b["text"])
         if b["kind"] in PLACE:
             media.append({"kind": b["kind"], "start": pos})
-        if b["kind"] == "link":
+        if b["kind"] == "link" and b["text"] != LINK_PLACE:
             links.append({"url": b["text"], "start": pos})
         lines.append(line)
         pos += len(line) + 2                           # 문단 사이는 빈 줄 하나("\n\n")
@@ -2389,7 +2408,7 @@ def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
     """메모를 문장으로 다듬지 않고 그대로 옮긴 줄 (2026-12-02 저녁 실제 초안에서 본 일). "더 다듬기" 목록에 넣어요.
     메모 조각(쉼표·줄바꿈으로 나눈 것)과 띄어쓰기·문장 부호를 빼고 똑같은 메모 문장이에요."""
     squash = lambda s: re.sub(r"[\s.,!?~·]+", "", s or "")
-    chunks = {squash(c) for c in re.split(r"[,\n·/]+", memo or "") if squash(c)}
+    chunks = {squash(c) for c in re.split(r"[,\n·/]+", memo or "") if squash(c) and not re.search(r"[요다][.!~]*\s*$", c)}      # 문장으로 적은 답은 다듬을 것이 없어요 (2026-12-19)
     # 몇째 문단인지와 그 줄 앞부분을 같이 알려요 (2026-12-08 카티 결정). 문단은 초안의 글 문단을 위에서부터 세요 (사진 자리는 빼요)
     texts = [b for b in draft.get("blocks") or [] if b.get("kind") == "text"]
     found = [(i, unmark(p["text"]).strip()) for i, b in enumerate(texts, 1) for p in b.get("parts") or []

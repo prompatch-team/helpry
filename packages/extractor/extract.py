@@ -1351,6 +1351,16 @@ CONTACT_ASK = re.compile(r"연락처[^\n]{0,20}?(?:소개|기재|적어|넣어|�
 CONTACT_NOT = re.compile(r"넣지|쓰지|적지|말아|마세요|금지|빼\s*주|제외|않")
 
 
+VIDEO_TOO = re.compile(r"동영상[을를]?\s*포함(?:하여|해서|해\s|하고)")      # "(동영상 포함)"은 장수에 같이 센다는 말이라 여기 들지 않아요
+
+
+def add_video(guide: str, kept: list[dict]) -> None:
+    shot = next((c for c in kept if c["type"] == "photo_count" and VIDEO_TOO.search(c["guide_quote"]["text"])), None)
+    if shot and not any(c["type"] == "video_count" for c in kept):
+        q = shot["guide_quote"]
+        kept.append(_rule(guide, (q["start"], q["end"], q["text"]), {"type": "video_count", "label": "동영상 1개 이상", "min": 1}))
+
+
 def add_contact(guide: str, kept: list[dict]) -> None:
     if any("연락처" in s for c in kept for s in (c["label"], (c.get("params") or {}).get("question")) if isinstance(s, str)):
         return
@@ -2778,6 +2788,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     move_outside_lines(guide, kept)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
+    add_video(guide, kept)                   # "동영상을 포함하여 사진 N장"은 동영상도 있어야 해요 (2026-12-19)
     add_contact(guide, kept)                 # 연락처를 소개해 달라는 줄을 AI가 놓쳤거나 같은 줄 규칙으로 버렸으면 항목으로 (2026-12-11)
     tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
     if read and shape != "gangnam":          # 이 형식의 "가이드라인" 칸은 원고 밖으로 옮긴 줄이에요
@@ -2794,7 +2805,19 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     doc["conditions"] = kept
     if not has_length(doc):
         doc["suggested_chars"] = suggested(raw.get("suggested_chars") if isinstance(raw, dict) else None)
+    name = found_name(guide, raw.get("product_name") if isinstance(raw, dict) else None)
+    if name:
+        doc["product_name"] = name
     return doc, dropped
+
+
+NAME_MAX = 60                        # 초안 요청의 product_name 한도와 같아요
+
+
+def found_name(guide: str, name) -> str | None:
+    """AI가 찾은 가게·제품 이름 (2026-12-19 카티 결정). 가이드에 그대로 있는 한 줄짜리 이름만 써요. 블로거가 확인하고 고쳐요."""
+    name = name.strip() if isinstance(name, str) else ""
+    return name if 1 < len(name) <= NAME_MAX and "\n" not in name and name in guide and not re.search(r"[○◯△□]{2,}|ㅇㅇ", name) else None
 
 
 CHARS_LEAST, CHARS_MOST, CHARS_DEFAULT = 800, 3000, 1000      # 가이드에 글자 수가 없을 때 AI가 정한 길이의 범위와, 못 받았을 때의 길이 (우리 기준. 공백 빼고)

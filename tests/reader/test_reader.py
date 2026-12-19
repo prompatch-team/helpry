@@ -175,6 +175,11 @@ class Engine(unittest.TestCase):
         self.assertNotIn("여드름", json.dumps(out["readers"], ensure_ascii=False))
         self.assertEqual(out["to_check"], ["백반 가격"])                                # 다시 부른 답을 써요
 
+    def test_things_to_check_are_names_only(self):
+        """2026-12-19: "용량을 가서 확인할 것은 저희가 확인할 수 없어요"처럼 이어져서 이름만 남겨요."""
+        out = run(Fake(answer(to_check=["주차 자리가 어떤지 직접 확인할 것", "1인 자리 수를 가서 확인할 것"])))
+        self.assertEqual(out["to_check"], ["주차 자리", "1인 자리 수"])
+
     def test_guide_rules_are_not_things_to_check(self):
         out = run(Fake(answer(to_check=["사진 15장 이상 준비", "본문 1,200자 맞추기", "키워드 넣기", "1인 자리 수", "주차 자리"])))
         self.assertEqual(out["to_check"], ["1인 자리 수", "주차 자리"])

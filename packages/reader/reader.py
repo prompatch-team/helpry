@@ -73,7 +73,7 @@ SYSTEM = "\n\n".join((
     """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(체험단 가이드)를 읽고, 이 글을 읽을 사람, 이 가게·제품을 고를 이유, 눌리고 끝까지 읽히게 쓰는 방향을 JSON으로 내.""",
     icp_prompt.RULE,
     usp_prompt.RULE,
-    """[사실] 가이드에 없는 사실을 지어내지 마. 가격, 위치, 지역 이름, 영업시간, 메뉴·제품 이름, 경력, 연혁, 혜택, 숫자를 가이드에서 못 찾으면 쓰지 말고 to_check에 "가서 확인할 것"으로 짧게 적어. 가이드에 이미 적힌 조건(사진 장수, 글자 수, 키워드, 마감)과 병이나 치료를 떠올리게 하는 말은 to_check에 넣지 마. 제품 이름은 <product>에 있는 것만 써. 할인·혜택은 가이드에 있을 때만 써.""",
+    """[사실] 가이드에 없는 사실을 지어내지 마. 가격, 위치, 지역 이름, 영업시간, 메뉴·제품 이름, 경력, 연혁, 혜택, 숫자를 가이드에서 못 찾으면 쓰지 말고 to_check에 무엇인지만 짧은 명사로 적어 ("~확인할 것"을 붙이지 마). 가이드에 이미 적힌 조건(사진 장수, 글자 수, 키워드, 마감)과 병이나 치료를 떠올리게 하는 말은 to_check에 넣지 마. 제품 이름은 <product>에 있는 것만 써. 할인·혜택은 가이드에 있을 때만 써.""",
     BAN_RULE,
     click_prompt.RULE,
     """[말투] 화면에 문장으로 보이는 why, problem_why, versus_why는 해요체로 끝내 (예: "~예요", "~해요", "~돼요"). "~다", "~한다", "~줌"으로 끝내지 마. 이 지시문의 칸 이름과 "글 꼴", "찾는 때" 같은 안쪽 말은 어느 칸에도 쓰지 마. 블로거가 바로 알아듣는 말로만 써.""",
@@ -141,6 +141,8 @@ TIME_END = re.compile(r"(?:에|때|전|후|중|날|쯤|마다|무렵|동안)$")
 NOUN_END = {"보임": "보인다는 점", "구움": "굽는다는 점", "주심": "주신다는 점", "었음": "었다는 점", "았음": "았다는 점", "했음": "했다는 점", "팜": "판다는 점",      # 메모에서 온 이유 (2026-12-12)
             "있음": "있다는 점", "없음": "없다는 점", "옴": "온다는 점", "함": "한다는 점", "됨": "된다는 점", "짐": "진다는 점",
             "줌": "준다는 점", "둠": "둔다는 점", "씀": "쓴다는 점", "봄": "본다는 점", "감": "간다는 점", "임": "이라는 점"}
+# "용량과 구성을 가서 확인할 것"의 끝말 (2026-12-19): 화면이 "○○은 저희가 확인할 수 없어요"로 이어서 명사만 남겨요
+CHECK_TAIL = re.compile(r"(?:[을를이가]?\s*(?:어떤지|어떻게\s*되는지|얼마인지))?[을를은는]?\s*(?:직접|가서|미리)?\s*확인(?:할\s*것|하기|해\s*주세요|\s*필요)?[.\s]*$")
 NUMBER = re.compile(r"\d[\d,.]*")
 # 끊긴 가설 문장 ("…을 검색창에", "…미리 검색해 볼"): 때(when)의 끝말과 검색 말이 부딪힌 것이에요 (#180)
 BROKEN = re.compile(r"(?:[을를요]|미리|먼저) (?:검색창에|검색해 볼)")
@@ -425,6 +427,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     read_to_end = order_checks.build(ctx, typed, parts)      # 글 꼴의 칸을 엔진 5 차례로 (검사를 통과하면) 두고 그 차례를 옮겨요 (#292)
 
     asked = [unseen(t, ctx) for t in data.get("to_check") or [] if isinstance(t, str)]      # 가이드의 가게 정보에 있는 것은 빼요 (2026-12-11)
+    asked = [CHECK_TAIL.sub("", " ".join(t.split())) if t else t for t in asked]
     to_check = [ctx.blank(cut(t, 80)) for t in asked if t and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
     return {"version": VERSION, "readers": readers, "reasons": reasons, "reasons_thin": usp_own.thin(reasons, ctx), "promreader": typed,
             "search": path_checks.build(ctx),

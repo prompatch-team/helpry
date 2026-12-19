@@ -18,7 +18,7 @@
         "additionalProperties": false,
         "properties": {
           "kind": {"enum": ["text", "photo", "video", "map", "link"]},
-          "text": {"type": "string", "description": "복사할 글자. 사진 자리는 \"[사진 1: 설명]\", 지도는 \"[지도]\", 동영상은 \"[동영상]\", 링크는 주소"},
+          "text": {"type": "string", "description": "복사할 글자. 사진 자리는 \"[사진 1: 설명]\", 지도는 \"[지도]\", 동영상은 \"[동영상]\", 링크는 주소 (가이드에 주소가 없으면 \"[링크]\")"},
           "fixed": {"type": "boolean", "description": "코드가 넣은 것 (협찬 문구, 모자란 키워드의 예시 문단, 꼭 넣을 문구, 태그 줄, 링크·지도·동영상 자리)"},
           "parts": {
             "type": "array",

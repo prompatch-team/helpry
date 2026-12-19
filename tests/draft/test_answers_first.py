@@ -57,6 +57,11 @@ class Marks(unittest.TestCase):
         made = sentences(["친구도 국수가 나오기 전에 그릇 사진을 여러 장 찍었어요.", "국수를 먹으며 친구와 저녁 늦게까지 떠들었어요."], self.MEMO)
         self.assertEqual(list(made.values()), [True, True])
 
+    def test_guide_lines_turned_into_experience_are_examples(self):
+        said = ["사진은 직접 본 화면을 썼어요.", "이렇게 쓰면 혼자서도 막히지 않아요.", "설명서가 상자에 들어 있어요."]
+        made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, "guide") for s in said])]}, NONE, None)
+        self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [True, True, False])
+
     def test_what_the_blogger_wrote_loses_the_mark(self):
         made = sentences(["지난주 수요일 저녁에 친구와 다녀왔어요.", "국수가 나오기 전에 그릇 사진부터 찍었어요.", "주방이 훤히 보였어요."], self.MEMO)
         self.assertEqual(list(made.values()), [False, False, False])

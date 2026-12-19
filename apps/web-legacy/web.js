@@ -99,7 +99,8 @@ const PromPatchWeb = (() => {
   // ── 02 내 캠페인 ──
   // 지금 단계: 점검했으면 고칠 것 수, 초안이 있으면 "초안 완료", 아니면 "가이드만 넣음" (보관함에 둔 것으로 세요)
   function stage(c) {
-    const left = c.last ? Object.values(c.last).filter(s => s === 'missing').length : 0;
+    const kept = c.last && checkKept(c);               // 둔 결과가 있으면 결과 화면과 같은 셈이에요 (예시는 문장마다 한 곳)
+    const left = kept ? fixSpots([...kept.result.results, ...kept.result.principles].filter(r => r.status === 'missing')) : c.last ? Object.values(c.last).filter(s => s === 'missing').length : 0;
     if (c.last) return { kids: ['점검 완료, ', h('b', { class: 'd-c-fix', text: `고칠 것 ${left}` })], act: '결과 보기', go: () => seeResult(c) };
     if (VAULT.made(c.id)) return { kids: ['초안 완료, 점검 전'], act: '이어서 쓰기', go: () => openSaved(c, true) };
     return { kids: ['가이드만 넣음'], act: '열기', go: () => openSaved(c, false) };

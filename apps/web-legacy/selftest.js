@@ -692,6 +692,12 @@
       ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
         && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
       // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
+      {
+      const row = (text, from) => ({ kind: 'text', text, parts: [{ text, from: [from], example: from === 'example' }] }), ex = [1, 2, 3, 4, 5, 6].map(i => row(`[예시] ${i}번 문장이에요.`, 'example'));
+      const spots = blocks => [...new Set(Draft.todos({ blocks }).map(t => t.head))].join('|');
+      ok('소제목이 없는 초안의 바꿀 곳은 문단 다섯씩 묶고, 여는 문장은 소제목으로 보지 않음 (2026-12-19)', spots([row('모래알 공방을 소개해 드릴게요.', 'head'), ...ex]) === '1~5번째 문단|6~7번째 문단'
+        && spots(ex) === '1~5번째 문단|6번째 문단' && spots([row('찾아가는 길', 'head'), ...ex]) === '찾아가는 길');
+      }
       const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
       ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문. 애매하면 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
         && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장',
@@ -733,7 +739,7 @@
       answer.yes({ version: '0.7', model: 'claude-sonnet-5-5', title: '지어낸 제목', examples: 1, blocks: [{ kind: 'text', text: ex, parts: [{ text: ex, from: ['example'], example: true }] }],
         progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
       await until(() => !!$('draft-ask-see'));
-      const readyNow = bigText() === '초안이 준비됐어요' && $('draft-ask-ready-line').textContent === '[예시] 문장 1곳만 내 경험으로 바꾸면 돼요.' && all('#draft-ask .d-lsteps li').every(li => li.className === 'done') && S.view === 'input';
+      const readyNow = bigText() === '초안이 준비됐어요' && $('draft-ask-ready-line').textContent === '[예시] 문장 1곳을 내 경험으로 바꿔 주세요.' && all('#draft-ask .d-lsteps li').every(li => li.className === 'done') && S.view === 'input';
       $('draft-ask-see').click();
       await settle();
       ok('만드는 동안 같은 창에 로딩 네 단계가 보이고 끝은 답이 왔을 때. 못 만들면 까닭과 "다시 만들기", 다 되면 "초안 보기"로 초안 화면에 가며 적은 답이 캠페인에 남음', wait4 && fail1 && again && readyNow
@@ -984,10 +990,10 @@
         && S.view === 'draft' && q('.draft-main').contains($('draft-box')) && $('back-input').textContent === '가이드 고치기'
         && [...$('side').children].map(e => e.id).join() === 'draft-todos,draft-redo-card,draft-check'
         // 내 경험으로 바꿀 곳 (2026-12-16): 소제목마다 한 줄이고 몇 곳인지 보여요
-        && $('draft-todos-count').textContent === '2곳' && all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '글 첫머리 2곳'
+        && $('draft-todos-count').textContent === '2곳' && all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '1~3번째 문단 2곳'
         && all('#draft-text mark.example').map(m => m.dataset.todoAt).join() === '1,2'
         && all('#draft-groups .group-chip').map(b => b.dataset.group).join() === 'photos,look,advice-list'
-        && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '사진 2개|직접 확인할 것 1개|조언 2개'
+        && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '사진에서 확인 2개|직접 확인할 것 1개|조언 2개'
         && chip('photos', 'draft').getAttribute('aria-selected') === 'true' && groupsShown() === 'photos' && !$('draft-out').textContent.includes('개 반영')
         && $('draft-bar').contains($('draft-copy')) && $('draft-copy').textContent === '본문 복사' && all('#draft-box button').filter(x => x.textContent.includes('본문 복사')).length === 0      // 본문 복사 단추는 아래 막대에 하나뿐
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
@@ -1124,7 +1130,7 @@
         ok('"답 고쳐서 다시 만들기": 질문 창을 지나야 AI를 부르고, 적은 답만 보내고 지난 초안은 보내지 않으며, 초안이 새 초안으로 바뀜',
           asked && calls === 1 && sent.memo === me && !('previous' in sent) && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
           && all('#draft-text mark.example').length === 1 && $('draft-text').textContent.includes(me)
-          && $('draft-todos-count').textContent === '1곳' && all('#draft-todos .d-todo').map(b => b.textContent).join() === '글 첫머리 1곳');
+          && $('draft-todos-count').textContent === '1곳' && all('#draft-todos .d-todo').map(b => b.textContent).join().endsWith('번째 문단 1곳'));
         // 마지막 초안과 적은 답은 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
         // 다시 만들려면 확인 칸(가이드 확인)을 다시 지나요
         const kept = PromPatchVault.made(S.campaign);
@@ -1375,7 +1381,7 @@
   // 요약 (2026-12-16 새 시안): 제목은 "N곳만 고치면 돼요", 그 옆에 숫자 셋(고칠 것·확인할 것·통과). 칩을 누르면 그 묶음만 보여요. 처음에는 고칠 것이 보여요.
   // 사진에서 확인할 것과 조언은 0이면 칩이 없어요. 통과는 가이드 조건 전체 가운데 지킨 조건이에요
   const groupN = k => allItems().inside.filter(([, r]) => groupOf(r) === k).length;
-  const photoN = groupN('photo'), adviceN = groupN('advice') + all('#advice > [data-tip]').length, lookN0 = all('#look > li').reduce((n, li) => n + (li.querySelectorAll('.sub-cards > li').length || 1), 0);
+  const photoN = groupN('photo'), adviceN = groupN('advice') + all('#advice > [data-tip]').length, lookN0 = all('#look > li').reduce((n, li) => n + (li.querySelectorAll('.sub-cards > li').length || 1), 0) + all('#outside > li').length;      // 글 밖에서 할 일도 같은 묶음에 보여서 같이 세요 (2026-12-19)
   const passN = S.res.result.results.filter(r => r.status === 'kept').length;
   ok('요약은 고칠 것 수를 말하고, 숫자 셋과 칩의 수가 서로 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
     $('summary').textContent === `${fix}곳${fix > 3 ? '을' : '만'} 고치면 돼요` && $('summary-line').textContent.startsWith(`가이드 조건 ${S.doc.conditions.length}개 중 ${passN}개를 통과했어요.`)
@@ -1857,7 +1863,7 @@
       { r: { note: '사진 내용은 직접 확인해 주세요', label: '메뉴' } }]);
     ok('직접 확인할 것은 같은 말끼리 묶고 항목 이름은 하나하나 둠', same.map(l => l.map(e => e.r.label).join('+')).join() === '외관+메뉴,맛');
   }
-  ok('원고 밖 조건은 직접 볼 것 안에 따로 보여 주고 개수에서 뺌', $('outside-list') && $('group-look').contains($('outside-list')) && !q('#look [data-key="condition:c14"]')
+  ok('원고 밖 조건은 직접 볼 것 안에 따로 보여 줌', $('outside-list') && $('group-look').contains($('outside-list')) && !q('#look [data-key="condition:c14"]')
     && q('#outside-list h3').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
   const lookNotes = all('#look > li, #photo-check > li').map(n => n.textContent);
   ok('직접 확인할 것마다 무엇을 할지 "확인해 주세요"가 카드에 보임', lookNotes.length >= 2 && lookNotes.every(t => t.includes('확인해 주세요')));
@@ -2005,7 +2011,12 @@
       S.res.result.principles.push(r);
       const fixes = fixNotes(), last = fixes[fixes.length - 1], box = document.createElement('div');
       box.append(proofSheet({ title: '', draft_text: '[예시] 가 [예시] 나' }, [last], null), noteCard('principle', r, { n: last.n }));
+      render();
+      const spots = String(fixes.length + 1);                // 카드는 한 장이지만 예시가 두 곳이에요
+      ok('남은 예시 문장은 문장마다 한 곳으로 세고, 제목·숫자·칩·묶음 제목이 같은 수임 (2026-12-19)', $('summary').textContent.startsWith(`${spots}곳`)
+        && q('#summary-counts > div').textContent === `${spots}고칠 것` && chip('fix').textContent === `고칠 것 ${spots}` && $('fix-title').textContent === `고칠 것 ${spots}개`);
       S.res.result.principles.pop();
+      render();
       ok('남은 예시 문장은 맨 뒤에 번호 없이 두고, 글에는 옅은 표시만 함', last.r === r && last.n === null && fixes.slice(0, -1).every((x, i) => x.n === i + 1)
         && box.querySelectorAll('mark.m-ex').length === 2 && !box.querySelector('button.n, mark.m-miss, [data-n]'));
     }

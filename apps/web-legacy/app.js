@@ -764,7 +764,7 @@ function liveLine(r) {
     return p.min != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이상)` : p.max != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이하)` : '';
   };
   return [
-    ['fix', `고칠 것 ${all.filter(x => x.status === 'missing').length}개`],
+    ['fix', `고칠 것 ${fixSpots(all.filter(x => x.status === 'missing'))}개`],
     ['chars', len ? `글자 ${len.actual.toLocaleString()}자${range(cond(len.condition_id), len, '자')}` : `글자 ${Array.from(S.draft).length.toLocaleString()}자`],
     ...r.results.filter(x => cond(x.condition_id).type === 'keyword_count' && Number.isFinite(x.actual)).map(x => {
       const c = cond(x.condition_id);
@@ -1438,7 +1438,8 @@ function viewResult() {
   const bait = h('li', { class: 'note-card look hold', id: 'bait-line' }, h('div', { class: 'card-main' }, h('span', { class: 'card-text' },
     h('span', { class: 'label', text: '제목과 대표 사진' }), h('strong', { class: 'say', text: '글 내용과 맞는지 직접 확인해 주세요' }))));
   const got = aiReader(), asks = readerToCheck(got && got.got());      // 글 설계가 비워 둔 것도 여기 한 장이에요 (2026-12-13)
-  const lookCount = look.length + 1 + (asks ? 1 : 0);
+  const lookCount = look.length + 1 + (asks ? 1 : 0) + outside.length;      // 그 묶음에 보이는 것 모두 (2026-12-19: 글 밖에서 할 일이 빠져 목록과 달랐어요)
+  const fixCount = fixSpots(notes.map(e => e.r));
   // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
   const again = async () => {
     S.error = null;
@@ -1453,7 +1454,7 @@ function viewResult() {
   // 사진에서 확인할 것과 조언은 0이면 탭이 없어요 (2026-12-08. 확장 패널이 좁아요). 할 일이 하나도 없으면 탭 자리에 "고칠 것이 없어요" 한 줄이에요
   // (제목과 대표 사진을 봐 달라는 카드는 늘 있어서 할 일로 세지 않고 그 아래에 둬요)
   const idle = !(notes.length + photoHolds.length + look.length + (asks ? 1 : 0) + adviceCount + outside.length);
-  const tabs = idle ? h('p', { class: 'clean', id: 'nothing-to-do', text: '고칠 것이 없어요' }) : groupChips('result', '할 일', [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
+  const tabs = idle ? h('p', { class: 'clean', id: 'nothing-to-do', text: '고칠 것이 없어요' }) : groupChips('result', '할 일', [{ id: 'fix', label: `고칠 것 ${fixCount}`, cls: notes.length ? 'has-fix' : '' },
     photoHolds.length ? { id: 'photo-check', label: `사진에서 확인 ${photoHolds.length}` } : null, { id: 'look', label: `직접 볼 것 ${lookCount}` },
     adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null].filter(Boolean));
 
@@ -1488,9 +1489,9 @@ function viewResult() {
       backTop,
       tidy(banners).length ? h('div', { class: 'd-banners' }, banners) : null,
       h('section', { class: 'd-card d-sumc', id: 'sum-card' },
-        h('div', {}, h('h1', { class: 'd-ttl', id: 'summary', tabindex: '-1', text: !notes.length ? '고칠 것이 없어요.' : `${notes.length}곳${notes.length > 3 ? '을' : '만'} 고치면 돼요` }),
+        h('div', {}, h('h1', { class: 'd-ttl', id: 'summary', tabindex: '-1', text: !notes.length ? '고칠 것이 없어요.' : `${fixCount}곳${fixCount > 3 ? '을' : '만'} 고치면 돼요` }),
           h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개를 통과했어요.${checks ? ' 사진과 직접 볼 것은 한 번 확인해 주세요.' : ''}` })),
-        h('div', { class: 'd-cnt', id: 'summary-counts' }, count(notes.length, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '통과', 'd-c-ok'))),
+        h('div', { class: 'd-cnt', id: 'summary-counts' }, count(fixCount, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '통과', 'd-c-ok'))),
       got && readerBar(got),
     h('div', { class: 'd-cols d-cols-check proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),
@@ -1500,7 +1501,7 @@ function viewResult() {
         tabs,
         idle ? h('ol', { class: 'notes' }, bait) : [
         groupPanel('result', 'fix', h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
-          h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
+          h('h2', { id: 'fix-title', text: `고칠 것 ${fixCount}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
             : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요.' }))),
         photoHolds.length ? groupPanel('result', 'photo-check', h('section', { class: 'side-group', id: 'photo-check-list', 'aria-labelledby': 'photo-check-title' },

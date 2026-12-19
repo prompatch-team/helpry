@@ -617,6 +617,33 @@ def tone_hits(draft: dict, conditions: dict | None, kind: str | None) -> dict[st
     return found
 
 
+PAST_ENDS = ("어요", "습니다", "다")      # "갔어요", "했습니다", "골랐다"의 끝 (말투 카드가 다른 말투여도 세게)
+
+
+def is_past(sentence: str) -> bool:
+    """지난 일로 끝나는 문장인지 ("~했어요", "~갔어요", "~었습니다"). "있어요", "~겠어요"는 아니에요 (#342)."""
+    text = unmark(sentence).rstrip(" .!?~…\"')")
+    for end in PAST_ENDS:
+        if text.endswith(end) and len(text) > len(end):
+            x = text[-len(end) - 1]
+            code = ord(x) - 0xAC00
+            return x not in "있겠" and 0 <= code < 11172 and code % 28 == 20      # 받침 ㅆ
+    return False
+
+
+def past_run(draft: dict) -> int:
+    """본문에서 지난 일 끝("~했어요")이 가장 길게 이어진 문장 수 (#342 카티 점검 12/19: "~했어요" 문장이 20문장 넘게 이어졌어요).
+    문단이 바뀌어도 이어서 세요. 코드가 넣은 줄(fixed)과 소제목은 건너뛰고, 다른 끝 문장이 나오면 끊겨요. 표현 목록으로는 안 잡혀서 따로 세요."""
+    run = best = 0
+    for b in draft.get("blocks") or []:
+        if b.get("kind") != "text" or b.get("fixed") or is_head_block(b):
+            continue
+        for p in b.get("parts") or []:
+            run = run + 1 if is_past(p.get("text") or "") else 0
+            best = max(best, run)
+    return best
+
+
 def swap_outside(pattern: re.Pattern, to, text: str, keep: list[str]) -> tuple[str, int]:
     """keep(가이드가 정한 말)이 있는 자리는 두고 나머지만 바꿔요. (바꾼 글, 바꾼 수).
     키워드 글자가 바뀌면 횟수가 줄어요 (키워드 "에어웨이브 청소기", 2026-12-14)."""
@@ -2856,6 +2883,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     kind = tone_kind(conditions, product, guide_text)
     if previous or fix:
         draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())      # 피할 표현에 걸린 수 (#342)
+        draft["past_run"] = past_run(draft)                                         # "~했어요"가 가장 길게 이어진 수 (#342)
         return drop_wrap(draft)
     # 처음 초안 (2026-12-11 카티 결정): 넘친 키워드(가이드 횟수 + 1 넘게)는 예시 문장을 빼서 줄이고,
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
@@ -2875,6 +2903,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
+    draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
     return drop_wrap(draft)
 
 

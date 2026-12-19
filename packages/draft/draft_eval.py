@@ -403,6 +403,7 @@ def main() -> int:
                 except client.AIError as why:
                     print(f"{name}: 개연성 재기 실패 ({why.code})")
             row["tone_hits"] = final.get("tone_hits", 0)
+            row["past_run"] = final.get("past_run", 0)
             if not args.no_tone and calls < args.max_calls:
                 calls += 1
                 try:
@@ -438,6 +439,7 @@ def main() -> int:
             "AI 말투 근거 없는 지적(합)": tones.get("근거 없음", 0),
             "AI 말투 종류별": tones.get("종류별", {}),
             "피할 표현에 걸린 수(합, 줄어야 해요)": sum(r["tone_hits"] for r in rows),
+            "\"~했어요\"가 가장 길게 이어진 문장 수(평균, 줄어야 해요)": round(sum(r["past_run"] for r in rows) / len(rows), 1),
             "예시 문장 수(평균)": round(sum(r["examples"] for r in rows) / len(rows), 1),
             "[예시] 표시 없는 경험·평가 문장(합, 0이어야 해요)": sum(r["unmarked"] for r in rows),
             "효능 문장(합, 0이어야 해요)": sum(r["efficacy"] for r in rows),

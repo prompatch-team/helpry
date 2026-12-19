@@ -39,6 +39,7 @@
     },
     "examples": {"type": "integer", "minimum": 0, "description": "남은 예시 문장 수 (제목 포함)"},
     "tone_hits": {"type": "integer", "minimum": 0, "description": "#342 (2026-12-16): 본문에서 피할 AI 말투 표현(packages/draft/ai_tone.json의 공통 + 업종 목록)에 걸린 수. 가이드가 정한 낱말 안과 말투 카드의 인사·마무리 줄은 세지 않아요. 화면에는 아직 보이지 않아요. 이 칸이 없는 옛 초안도 있어요"},
+    "past_run": {"type": "integer", "minimum": 0, "description": "#342 (2026-12-19): 본문에서 지난 일 끝(\"~했어요\", \"~갔어요\")으로 끝나는 문장이 가장 길게 이어진 수. 코드가 넣은 줄과 소제목은 건너뛰어요. 화면에는 보이지 않아요. 이 칸이 없는 옛 초안도 있어요"},
     "progress": {
       "type": "object",
       "description": "화면 한 줄에 쓰는 숫자: \"가이드 항목 N개 중 M개 반영 · 남은 일: 예시 문장 K곳 바꾸기, 글 X자 더, 사진 올린 뒤 다시 점검\"",

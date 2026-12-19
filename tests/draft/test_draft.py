@@ -2816,3 +2816,18 @@ class AiTone(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
             made = draft.make(DOC, CARD, guide_text="카페 방문 후기")
         self.assertEqual(made["tone_hits"], 1)
+        self.assertEqual(made["past_run"], 2)          # "들어왔어요", "시켰어요" 두 문장이 이어져요
+
+    def test_past_endings_are_told_from_others(self):
+        for s in ("문을 열었어요.", EX + "메뉴를 골랐어요.", "커피를 마셨습니다.", "자리에 앉았다.", "향이 좋았어요!"):
+            self.assertTrue(draft.is_past(s), s)
+        for s in ("자리가 있어요.", "다음엔 덜 단 걸로 고르겠어요.", "창가 쪽이 제일 밝아요.", "라떼예요.", "어요"):
+            self.assertFalse(draft.is_past(s), s)
+
+    def test_past_run_counts_the_longest_chain_across_paragraphs(self):
+        made = {"title": "", "blocks": [
+            block("text", part("달빛 카페에서 제공받아 쓴 글입니다", "guide")) | {"fixed": True},
+            block("text", part(EX + "문을 열었어요.", "example"), part(EX + "자리에 앉았어요.", "example")),
+            block("text", part(EX + "메뉴를 골랐어요.", "example"), part(EX + "창가 쪽이 제일 밝아요.", "example"), part(EX + "라떼를 시켰어요.", "example")),
+        ]}
+        self.assertEqual(draft.past_run(made), 3)

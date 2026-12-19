@@ -355,6 +355,7 @@ dialog.modal .hint { margin-top: 8px; }
 .d-choice { min-height: 40px; padding: 0 16px; border: 1px solid #DCE1E7; border-radius: 999px; background: #FFFFFF; color: #4E5968; font-size: 14.5px; font-weight: 700; transition: background-color .15s, border-color .15s, color .15s; }
 @media (hover: hover) { .d-choice:hover { background: #F2F4F6; border-color: #C5CCD5; color: #191F28; } }
 .d-choice[aria-pressed="true"] { background: #E8F8EE; border-color: #03C75A; color: #0B7A3E; }
+.d-own { margin-top: 10px; }
 .d-qwords { margin-top: 20px; }
 .d-qwords h3 { margin: 0; font-size: 15px; }
 .d-qwords h3 span { font-weight: 500; color: #6B7280; }
@@ -385,6 +386,7 @@ dialog.get-ext h3 { font-size: 16px; }
 .d-fold-h { margin: 0; font: inherit; }
 button.d-fold { display: flex; align-items: center; gap: 16px; width: 100%; padding: 18px 24px; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 button.d-fold:focus-visible { outline-offset: -3px; }
+.d-fold .reader-face { width: 40px; height: 40px; margin: -8px 0; border-radius: 10px; }
 .d-fold-sum { flex: 1; min-width: 0; display: flex; gap: 20px; overflow: hidden; font-size: 15px; font-weight: 400; color: #333D4B; white-space: nowrap; }
 .d-fold-sum[hidden] { display: none; }
 .d-fold-sum > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

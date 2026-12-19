@@ -242,6 +242,17 @@ class HotpotCase(unittest.TestCase):
         for text in ("수분크림", "립밤", "촉촉한 토너", "스킨 토너"):         # 화장품 낱말은 그대로예요
             self.assertEqual(pr.industry("", text, [], "ship")["kind"], "화장품·뷰티", text)
 
+    def test_color_names_do_not_pick_the_industry(self):
+        """색 이름 "크림"으로 담요가 화장품이 돼서 "손등 위 제형" 사진 자리가 나왔어요 (2026-12-19). 가이드는 지어낸 것이에요."""
+        head = "[제품 체험단] 포근결 무릎 담요\n제공 내역: 무릎 담요 1장 (택배 발송)\n"
+        for line in ("- 색은 크림과 올리브 두 가지입니다.", "색상: 크림, 올리브", "크림 / 베이지 / 차콜 가운데 하나를 골라 주세요", "크림색과 올리브색이 있어요", "컬러 - 라떼, 커피"):
+            self.assertEqual(pr.industry(head + line, "포근결 무릎 담요", [], "ship")["kind"], "기타", line)
+        self.assertEqual(pr.industry("", "포근결 무릎 담요 크림색", [], "ship")["kind"], "기타")
+        got = pr.decide({"version": "0.4", "conditions": []}, head + "- 색은 크림과 올리브 두 가지입니다.", "포근결 무릎 담요", [], {}, "ship", "가볍고 따뜻함", "", NO_AI)
+        self.assertNotIn("제형", str(got["shots"]) + str(got["layout"]))
+        for line in ("이슬결 수분크림, 색은 하얀색이에요", "이슬결 크림을 손등에 발라 주세요\n색상은 하얀색입니다"):      # 진짜 크림은 그대로 화장품이에요
+            self.assertEqual(pr.industry(line, "이슬결", [], "ship")["kind"], "화장품·뷰티", line)
+
     def test_caution_lines_do_not_pick_the_industry(self):
         head = "붉은솥 체험단 안내 (지어낸 가이드)\n- 스무 명까지 앉는 넓은 자리가 있어요.\n"
         for line in ("- 손에 핸드크림이나 립밤 바른 장면은 넣지 마세요.\n", "- 립스틱 바른 입술이 사진에 나오지 않게 해 주세요.\n"):

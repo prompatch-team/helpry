@@ -621,13 +621,13 @@ class Principles(unittest.TestCase):
         """'체험단'·'체험 후기'만 있는 문장은 협찬 표시로 보지 않고 애매한 표현으로 알려요 (공정위 지침의 명확하지 않은 예, 지어낸 글)."""
         ask = cond("disclosure", {"phrase": None, "position": "top"})
         three = lambda out: [out["results"][0]["status"], rule(out, "p1")["status"], rule(out, "p2")["status"]]
-        for word in ("체험단", "체험 후기", "체험후기"):
+        for word in ("체험단", "체험 후기", "체험후기", "서포터즈"):
             text = f"모래알 카페 {word}예요.\n\n라떼가 고소했어요."
             # 서식째 붙이거나 확장으로 읽어서 배너가 없는 것을 알 때: 협찬 항목, p1, p2 모두 고칠 것
             out = run(ask, req(text, title="모래알 카페"))
             self.assertEqual(three(out), ["missing"] * 3, word)
             self.assertEqual([cut(text, s) for s in rule(out, "p2")["draft_spans"]], [word])
-            self.assertIn("만으로는 협찬인지 알기 어려워요", rule(out, "p2")["note"])
+            self.assertIn("만으로는 협찬인지 알기 어려워요. 원고료나 제품 제공처럼 받은 것을 분명히 적어 주세요", rule(out, "p2")["note"])
             # 글만 붙여 넣어 배너 그림을 못 볼 때: 고치라고 하지 않고 직접 볼 것
             unseen = run(ask, req(text, title="모래알 카페", input_mode="text"))
             self.assertEqual(three(unseen), ["hold"] * 3, word)
@@ -646,12 +646,27 @@ class Principles(unittest.TestCase):
         only_mid = run(ask, req("라떼가 고소했어요.\n\n솔직한 체험 후기였어요.", title="모래알 카페"))
         self.assertEqual(three(only_mid), ["missing", "missing", "kept"])
 
-    def test_guide_phrase_with_only_an_unclear_word_stays_kept(self):
-        """가이드가 정한 문구가 '체험단'뿐이면 잘 지킨 것은 그대로 두고, 공정위가 어떻게 보는지 한 줄을 더해요."""
+    def test_guide_phrase_that_hides_the_reward_is_not_kept(self):
+        """가이드가 정한 문구가 '체험단', '서포터즈'뿐이면 그대로 써도 잘 지킨 것이 아니에요. 직접 확인할 것으로 두고 받은 것을 적으라고 알려요 (2026-12-19 카티 결정)."""
+        for phrase in ("모래알 카페 체험단으로 다녀온 후기입니다.", "모래알 카페 서포터즈로 활동하고 있습니다."):
+            for position in ("top", None):
+                ask = cond("disclosure", {"phrase": phrase, "position": position})
+                body = phrase + "\n\n라떼가 고소했어요."
+                three = lambda out: [out["results"][0], rule(out, "p1"), rule(out, "p2")]
+                for kw in ({}, {"input_mode": "text"}):
+                    out = run(ask, req(body, title="모래알 카페", **kw))
+                    self.assertEqual([x["status"] for x in three(out)], ["hold"] * 3)
+                    self.assertEqual([x["group"] for x in three(out)], ["look"] * 3)
+                    for x in three(out):
+                        self.assertRegex(x["note"], "원고료나 제품 제공처럼 받은 것")
+                    self.assertEqual([cut(body, s) for s in out["results"][0]["draft_spans"]], [phrase])
+                # 받은 것을 같이 적었거나 맨 위 배너가 있으면 잘 지킨 것이에요
+                for good in (req("음료를 제공받아 썼어요. " + body, title="모래알 카페"), req(body, title="모래알 카페", banner_top=True)):
+                    self.assertEqual([x["status"] for x in three(run(ask, good))], ["kept"] * 3)
+                # 분명한 문구가 뒤쪽에만 있으면 앞으로 옮기라고 해요
+                late = run(cond("disclosure", {"phrase": phrase, "position": "top"}), req(body + "\n\n음료를 제공받아 썼어요.", title="모래알 카페"))
+                self.assertEqual([x["status"] for x in three(late)][:2], ["missing"] * 2)
         phrase = "모래알 카페 체험단으로 다녀온 후기입니다."
-        for position in ("top", None):
-            out = run(cond("disclosure", {"phrase": phrase, "position": position}), req(phrase + "\n\n라떼가 고소했어요.", title="모래알 카페"))
-            self.assertEqual([out["results"][0]["status"], rule(out, "p1")["status"], rule(out, "p2")["status"]], ["kept"] * 3)
         # 가이드 문구에 대가성 표현이 함께 있으면 그 줄을 붙이지 않아요
         clear = "모래알 카페 체험단으로 음료를 제공받아 쓴 후기입니다."
         out = run(cond("disclosure", {"phrase": clear, "position": "top"}), req(clear + "\n\n라떼가 고소했어요.", title="모래알 카페"))

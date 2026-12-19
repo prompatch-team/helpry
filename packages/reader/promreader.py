@@ -99,6 +99,11 @@ HEAD_FIXED = ("협찬 문구", "가이드가 정한 첫 문단", "총평", "대�
 TAIL_FIXED = ("지도", "링크", "마무리 · 태그")
 COMMON_PARTS = ("위치 한 줄", "한눈에 정리", "아쉬운 점", "정리", PRACTICAL, "위치", "가는 길", "구하는 길")
 NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
+# 색을 말하는 줄에서는 색 이름으로도 쓰는 낱말을 업종 낱말로 세지 않아요 (2026-12-19: "색은 크림과 올리브"인 담요가 화장품으로 잡혀 "손등 위 제형" 사진 자리가 나왔어요).
+# "수분크림"처럼 붙여 쓴 말은 그대로 세요.
+# ponytail: 색을 말하는 낱말이 줄에 없으면("옵션: 크림 / 올리브") 놓쳐요 (우리 기준). 놓치는 것이 보이면 낱말을 늘려요
+COLOR_LINE = re.compile(r"색상|색깔|컬러|베이지|아이보리|그레이|네이비|카키|(?<![가-힣])색(?:은|는|이|[:：\s]|$)|(?:크림|라떼|커피)\s?색")
+COLOR_NAME = re.compile(r"(?<![가-힣])(?:크림|라떼|커피)")
 SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
@@ -137,7 +142,8 @@ def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
     # 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 봐요
     plain = plain_of(guide)
     for text in (product, body_of(plain, words)):
-        hits = {k: len(re.findall(v[0], text or "")) for k, v in INDUSTRY.items()}
+        said = "\n".join(COLOR_NAME.sub("", ln) if COLOR_LINE.search(ln) else ln for ln in (text or "").split("\n"))
+        hits = {k: len(re.findall(v[0], said)) for k, v in INDUSTRY.items()}
         best = max(hits, key=hits.get)
         # 받는 교재에 강의가 딸려 와도 보내 주는 것은 교재예요 (2026-12-08 카티 결정. 우리 기준): 배송이면서 제품 이름에 교재 낱말이 있거나,
         # 가이드 글에서 교재 낱말이 강의 낱말과 같거나 더 많으면 교재·도서. 방문·온라인이면 지금처럼 더 많이 걸린 쪽이에요

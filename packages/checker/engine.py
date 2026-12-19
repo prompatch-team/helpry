@@ -43,7 +43,7 @@ SENTENCE = re.compile(r"[^.!?\n]+")
 URL = re.compile(r"https?://[^\s<>\"'()\[\]]+")
 INLINE_MARK = re.compile("|".join(re.escape(m) for m in MARKS))      # 줄 가운데에 글자로 들어온 "[사진]" 같은 자리 글자
 # AI 초안에서 가져온 글의 표시 (2026-12-19 카티 결정): 글자 수에 넣지 않아요. "[사진 1: 가게 입구]" 같은 자리 줄과 "[예시]" 글자예요. 사진 아래에 쓴 설명은 지금처럼 세요
-DRAFT_MARKS = re.compile(r"\[(?:사진|동영상|지도)(?: \d+)?(?:: [^\]\n]*)?\]|\[예시\] ?")
+DRAFT_MARKS = re.compile(r"\[(?:사진|동영상|지도|링크)(?: \d+)?(?:: [^\]\n]*)?\]|\[예시\] ?")
 WORD_CHAR = re.compile(r"[0-9A-Za-z가-힣]")
 
 
@@ -638,7 +638,7 @@ def body_front_note(d: Draft, spans: list[dict]) -> str:
     return "" if min(body) < first + BODY_FRONT_CHARS else ". 글 앞부분에도 한 번 넣어 보세요"
 
 
-FREE_EMPTY = "직접 고른 키워드를 확인할 수 없어요. 키워드를 적어 주세요"
+FREE_EMPTY = "직접 고른 키워드는 저희가 알 수 없어요. 횟수를 직접 확인해 주세요"
 
 
 def keyword_spots(d: Draft, field: str, text: str, word: str) -> list[tuple[dict, bool]]:
@@ -1276,6 +1276,8 @@ def rule_hold(c, p, d):
         return result(c, "hold", HOLD_ABOUT_PHOTO)
     if c.get("type") == "outside_draft":
         label = (c.get("label") or "").strip().rstrip(".,:")
+        if re.search(r"(?:주의|안내|유의|참고)\s*사항$", label):      # 머리 줄만 있어서 무엇을 볼지 모르는 것 (2026-12-19)
+            return result(c, "hold", f'가이드의 "{label}"을 읽어 보고 확인해 주세요')
         return result(c, "hold", f"{label}{josa(label, 'eul')} 확인해 주세요" if label else CHECK_YOURSELF)
     if phrases.conflicts(c) and p.get("question"):      # 가이드 안에서 말이 다른 곳: 무엇이 다른지 그대로 보여 줘요
         return result(c, "hold", p["question"])
@@ -1612,7 +1614,7 @@ def p4(conds, d):
     said = f"{'가이드에 없는 ' if taken else ''}바깥 링크가 {extra}개예요"
     if extra > EXTRA_LINK_LIMIT:
         return principle("p4", label, "hold", f"{said}. 줄여 보세요", [l["span"] for l in outside if l["span"]])
-    return principle("p4", label, "kept", said)
+    return principle("p4", label, "kept", said if extra else "가이드에 없는 바깥 링크가 없어요")
 
 
 def p5(d):
@@ -1691,7 +1693,7 @@ def copied_spans(guide: str, d, conds: list[dict]) -> list[tuple[int, int]]:
         while start >= 0:
             wanted[start:start + len(literal)] = b"\x01" * len(literal)
             start = flat.find(literal, start + 1)
-    for m in URL.finditer(d.text):
+    for m in [*URL.finditer(d.text), *DRAFT_MARKS.finditer(d.text)]:      # 사진 자리의 장면 말은 올릴 글이 아니에요 (2026-12-19)
         a, b = bisect.bisect_left(at, m.start()), bisect.bisect_left(at, m.end())
         wanted[a:b] = b"\x01" * (b - a)
     pieces = {source[i:i + n] for i in range(len(source) - n + 1)}

@@ -47,7 +47,7 @@ const PromPatchVault = (() => {
     // 읽은 마감일이 이미 지울 날을 넘겼으면(옛 가이드, 잘못 읽은 날짜) 모르는 것으로 둬요. 넣자마자 지워지지 않게요
     const due = Calendar.deadline(now.guide);
     const c = old || { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), savedAt: Calendar.today(),
-      name: name.trim() || Calendar.nameOf(now.guide), deadlineFrom: 'guide',
+      name: name.trim() || (now.doc && now.doc.product_name) || Calendar.nameOf(now.guide), deadlineFrom: 'guide',
       deadline: due && Calendar.addDays(due, KEEP_AFTER_DEADLINE) >= Calendar.today() ? due : null };
     // 이름 칸에 적은 이름이 있으면, 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 그 이름으로 바꿔요 (2026-12-11 카티 결정:
     // 가이드 첫 줄 이름이 남아서 보관함·대시보드에 적은 이름이 안 보였어요). 적은 이름은 한 번 쓰고 비워요.

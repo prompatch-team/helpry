@@ -55,10 +55,10 @@ const PromPatchWeb = (() => {
   }
 
   // ── 화면 맨 위의 줄: 내 캠페인 / 캠페인 이름 · 마감까지 N일, 그리고 세 단계 ──
-  // 캠페인 이름 (2026-12-11 결정): 넣어 둔 캠페인 이름 → 이름 칸에 적은 이름 → 가이드 첫 줄 차례예요
+  // 캠페인 이름 (2026-12-11 결정): 넣어 둔 캠페인 이름 → 이름 칸에 적은 이름 → 가이드에서 찾은 이름(2026-12-19) → 가이드 첫 줄 차례예요
   const campName = (c, guide) => {
     const line = String(guide || '').split(/\r?\n/).map(s => s.trim()).find(s => s && !/^[-*#\s]+$/.test(s));
-    return (c && c.name) || VAULT.typed() || (line || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인';
+    return (c && c.name) || VAULT.typed() || foundName(guide) || (line || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인';
   };
   const picked = () => S.campaign && VAULT.get(S.campaign);
   // 아직 넣지 않은 캠페인에서 가이드나 이름 칸을 고치면 맨 위의 이름만 바꿔요 (화면을 다시 그리지 않아서 칸의 초점이 그대로예요).
@@ -280,8 +280,8 @@ const PromPatchWeb = (() => {
       h('p', { class: 'd-zone-how' }, '블로그 글쓰기 화면에서 본문을 클릭하고', h('br'), key('Ctrl'), ' + ', key('A'), ' 로 전체를 고른 뒤 ', key('Ctrl'), ' + ', key('C'), ' 로 복사해 오세요.',
         h('br'), '사진은 [사진] 자리로 바뀌어 들어와요.'));
     return [topBar('check'), pad(p.back,
-      h('div', {}, h('h1', { class: 'd-ttl', id: 'post-page-title', tabindex: '-1', text: again ? '고친 글을 다시 붙여 넣어 주세요' : '다 쓴 글을 붙여 넣어 주세요' }),
-        h('p', { class: 'd-lead', text: again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' })),
+      h('div', {}, h('h1', { class: 'd-ttl', id: 'post-page-title', tabindex: '-1', text: S.fromDraft ? '초안을 내 글로 고쳐 주세요' : again ? '고친 글을 다시 붙여 넣어 주세요' : '다 쓴 글을 붙여 넣어 주세요' }),
+        h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' })),
       topError('post'), p.warn, lastFixes(),
       h('div', { class: 'd-paper' },
         h('label', { class: 'offscreen', for: 'post-title', text: '글 제목' }), p.title,

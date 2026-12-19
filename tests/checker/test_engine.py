@@ -1628,6 +1628,10 @@ class CopiedGuide(unittest.TestCase):
         self.assertEqual([cut(request["draft_text"], s) for s in got["draft_spans"]], [self.INTRO])
         self.assertEqual((got["note"], got["group"]), ("가이드와 똑같은 문장이 1곳 있어요. 내 말로 바꿔 보세요", "advice"))
 
+    def test_photo_places_are_not_copies(self):
+        """2026-12-19: 초안의 "[사진 N: 장면]" 자리는 올릴 글이 아니에요."""
+        self.assertEqual(self.p8(f"창가에 앉았어요.\n\n[사진 2: {self.INTRO}]\n\n빵이 나왔어요.")[0]["status"], "kept")
+
     def test_spacing_and_line_breaks_do_not_hide_a_copy(self):
         body = "달빛정원은 매일아침 직접 구운 빵과\n제철 과일로 브런치를  준비합니다. 그래서 가 봤어요."
         got, request = self.p8(body)
@@ -1774,7 +1778,7 @@ class HunCheck(unittest.TestCase):
         none = rule(run([], req("다녀왔어요.", links=links)), "p4")
         self.assertTrue(none["note"].startswith("바깥 링크가 4개예요"), none["note"])        # 뺀 것이 없으면 적지 않아요
         few = rule(run(conds, req("다녀왔어요.", links=links[:1])), "p4")
-        self.assertEqual(few["note"], "가이드에 없는 바깥 링크가 0개예요")
+        self.assertEqual(few["note"], "가이드에 없는 바깥 링크가 없어요")
 
 
 class DeployCheck(unittest.TestCase):

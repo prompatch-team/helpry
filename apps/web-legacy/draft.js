@@ -70,9 +70,11 @@ const Draft = (() => {
   // 보낼 메모: 질문 창의 이름표("[메뉴] ")는 빼고, 첫 문단에 쓸 경험을 맨 앞에 둬요. 이름표가 같이 가면 서버가 메모의 말로 세어서
   // 지어낸 "메뉴가 다양했어요"에서 [예시] 표시가 빠져요 (2026-12-16)
   const MOMENT = '첫 문단';
+  // 직접 적은 때와 사람은 이름표로 바꿔 보내요 (2026-12-19: "이때부터 써 봤어요: 지난달 초"를 AI가 그대로 베껴 말이 어색했어요)
+  const SENT_AS = { '이때 다녀왔어요': '다녀온 때', '이때부터 써 봤어요': '쓰기 시작한 때', '같이 갔어요': '같이 간 사람', '이 사람이 썼어요': '쓴 사람' };
   const sentMemo = text => {
     const lines = text.split('\n'), first = line => line.startsWith(`[${MOMENT}] `);
-    return [...lines.filter(first), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '')).join('\n').trim();
+    return [...lines.filter(first), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '').replace(/^([^:]+)(?=: )/, (all, lead) => SENT_AS[lead] || all)).join('\n').trim();
   };
   const memoPart = () => (hasMemo() ? { memo: Array.from(sentMemo(memo)).slice(0, MEMO_MAX).join('') } : {});
   // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 적은 답에 있으면 질문 창에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
@@ -91,21 +93,23 @@ const Draft = (() => {
   const NAME_LINE = /^[\s\-*•·▶■□◆◇>#]*(?:[[(【]\s*(?:제품|상품|업체|매장|가게|브랜드|캠페인)\s*(?:명|이름)\s*[\])】]\s*[:：\-]?|(?:제품|상품|업체|매장|가게|브랜드|캠페인)\s*(?:명|이름)\s*[:：\-])[ \t]*(.+)$/m;
   const GUIDE_BLANK = /[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])/;     // ai/draft.py의 GUIDE_BLANK와 같아요
   const PRODUCT_HELP = '가이드에서 찾은 이름이에요. 다르면 고쳐 주세요.';
+  const PRODUCT_MINE = '이 이름으로 초안을 써요.';
   const PRODUCT_NEED = '가이드에서 이름을 못 찾았어요. 적어야 초안을 만들 수 있어요.';
   function guessProduct(guide, doc) {
-    const line = String(guide || '').match(NAME_LINE);
+    const line = String(guide || '').match(NAME_LINE), read = doc && doc.product_name;      // read: 가이드를 읽으면서 AI가 찾은 이름 (2026-12-19). 옛 결과에는 없어요
     const named = ((doc && doc.conditions) || []).filter(c => c.type === 'exact_phrase').map(c => params(c).allowed);
-    const pick = [line && line[1], ...named].map(s => (typeof s === 'string' ? s.trim().replace(/[\s.,·]+$/, '') : '')).find(s => s && !GUIDE_BLANK.test(s));
+    const pick = [read, line && line[1], ...named].map(s => (typeof s === 'string' ? s.trim().replace(/[\s.,·]+$/, '') : '')).find(s => s && !GUIDE_BLANK.test(s));
     return pick ? Array.from(pick).slice(0, PRODUCT_MAX).join('') : '';
   }
   const productPart = name => { const s = String(name || '').trim(); return s ? { product_name: Array.from(s).slice(0, PRODUCT_MAX).join('') } : {}; };
   // 이름 칸 하나 (확인 창 안에 들어가요). at: { product() 지금 이름, setProduct(이름, 저장할지) }. 비우면 창의 확인 단추가 꺼져요
   function productBox(id, at, title = '제품·가게 이름') {
-    const help = h('p', { class: 'd-name-help', id: `${id}-help`, text: at.product().trim() ? PRODUCT_HELP : PRODUCT_NEED });
+    const found = at.found ? at.found() : at.product(), say = v => (!v.trim() ? PRODUCT_NEED : v.trim() === found ? PRODUCT_HELP : PRODUCT_MINE);
+    const help = h('p', { class: 'd-name-help', id: `${id}-help`, text: say(at.product()) });
     const input = h('input', { type: 'text', id, class: 'd-inp', autocomplete: 'off', maxlength: String(PRODUCT_MAX),
       placeholder: '가게 이름이나 제품 이름', 'aria-describedby': `${id}-help` });
     input.value = at.product();
-    input.addEventListener('input', () => { at.setProduct(input.value, false); help.textContent = input.value.trim() ? PRODUCT_HELP : PRODUCT_NEED; });
+    input.addEventListener('input', () => { at.setProduct(input.value, false); help.textContent = say(input.value); });
     input.addEventListener('change', () => at.setProduct(input.value, true));
     return [h('h3', {}, h('label', { for: id, text: title })), input, help];
   }
@@ -282,19 +286,28 @@ const Draft = (() => {
   const HINT_MOMENT = '예: 처음 봤을 때 생각보다 커서 놀랐어요';      // 어떤 가게나 제품에도 맞는 말 (2026-12-19 카티 결정)
   const ASK_MAX = 4, MOMENT_MAX = 200, OWN = '직접 적기', OWN_MAX = 30;
   // 가이드 조건에서 물어볼 것: 꼭 찍으라는 사진의 대상과, 글로 적으라는 조건. 하지 말라는 것과 사실·형식(가격, 링크, 글자 수 등)은 빼요 (우리 기준 낱말)
-  const NOT_ASKED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|지도|주소|문구|기간|등록|제목|글자|키워드|가격|예약|원료|성분|효능|효과|표기|이름|명칭|리뷰|공지|직접 확인|소개|정보|메뉴판|작성|솔직|자연스|말투|구매|결제|[하되][고여는]|해서?\s/;
-  const PHOTO_LOOK = /분위기|느낌|밝|선명|화질|가로|세로|대표|썸네일|워터마크|얼굴|인물|직접 찍/;      // 대상이 아니라 사진의 모양을 말하는 조건
-  // "메뉴와 창가 자리"를 둘로: 받침에 맞는 와·과만 조사로 봐요 ("사과 케이크"는 나누지 않아요)
-  const splitTopic = s => s.replace(/([가-힣])([와과])\s+(?!함께|같이)/g, (all, ch, j) => ((ch.charCodeAt(0) - 0xAC00) % 28 ? '과' : '와') === j ? `${ch},` : all).split(/[,·/]|\s및\s/);
-  const cleanTopic = s => s.replace(/^[^:：]*[:：]/, '').replace(/에서\s*(?:직접\s*)?찍은\s/, '의 ').replace(/\([^)]*\)/g, ' ').replace(/\d+\s*장(?:\s*이상)?/g, ' ').replace(/(?:에 대한|에 관한)\s*\S*\s*$/, '')
+  const NOT_ASKED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|지도|주소|문구|기간|등록|제목|글자|키워드|가격|예약|원료|성분|효능|효과|표기|이름|명칭|리뷰|공지|직접 확인|소개|정보|메뉴판|작성|솔직|배너|자연스|말투|구매|결제|[하되][고여는]|해서?\s/;
+  const PHOTO_LOOK = /분위기|느낌|배경|촬영|이미지|밝|선명|화질|가로|세로|대표|썸네일|워터마크|얼굴|인물|직접 찍/;      // 대상이 아니라 사진의 모양을 말하는 조건
+  // "메뉴와 창가 자리"를 둘로: 받침에 맞는 와·과만 조사로 봐요 ("사과 케이크"는 나누지 않아요). 뒤가 두 글자뿐이면("꽃 장식과 모양") 혼자서는 무엇인지 몰라서 그대로 둬요
+  // 글 조건의 가운뎃점은 나누지 않아요 ("짧은형·긴형 매듭 순서"는 한 가지예요. 2026-12-19)
+  const splitTopic = (s, photo) => s.replace(/([가-힣])([와과])\s+(?!함께|같이|\S{1,2}(?:\s+(?:언급|강조|소개))?\s*$)/g, (all, ch, j) => ((ch.charCodeAt(0) - 0xAC00) % 28 ? '과' : '와') === j ? `${ch},` : all).split(photo ? /[,·/]|\s및\s/ : /[,/]|\s및\s/);
+  const cleanTopic = s => s.replace(/^[^:：]*[:：]/, '').replace(/에서\s*(?:직접\s*)?찍은\s/, '의 ').replace(/\([^)]*\)/g, ' ').replace(/\d+\s*장(?:\s*이상)?/g, ' ').replace(/(?:에 대한|에 관한)\s*\S*\s*$/, '').replace(/\s*(?:등 \d+가지|언급|강조|중심)\s*$/, '')
     .replace(/(?:사진|모습|장면|컷|필수|포함|이상|\s|:)+$/, '').replace(/\s+/g, ' ').trim().replace(/(?:[는은던]|바른)$/, '$& 장면');      // "손등에 바른" 사진 → "손등에 바른 장면"
+  // 묶은 미션에서 겪은 일을 묻는 줄 (2026-12-19: 묶음은 이름만 읽어서 "활용해 본 경험", "전에 쓰던 것과 비교" 같은 줄을 못 물었어요). 먼저 물어요
+  const MISSION = /^가이드의 이 내용을 글에 적었는가: /, LIVED = /경험(?:담)?$|(?:써|먹어|입어|만들어|사용해|해)\s*본|[활이사]용한|[활이사]용했|비교해|견줘|직접\s*만든|유용했|좋았던|편했던|느낀/;
+  const NOT_LIVED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|가격|원료|성분|효능|효과|부정|[할될] 수 있/;
+  function livedOf(doc) {
+    const lines = doc.conditions.filter(c => c.type === 'judgment' && params(c).about !== 'photo' && !params(c).unverified && MISSION.test(params(c).question) && params(c).question.includes(' / '))
+      .flatMap(c => params(c).question.replace(MISSION, '').split(' / ')).map(s => s.replace(/[[\]]/g, '').replace(/\s*(?:을|를)?\s*(?:소개|작성|설명|언급|강조|안내)(?:하기|해\s*주세요)?[.!]?\s*$/, '').trim());
+    return [...new Set(lines)].filter(s => s.length >= 4 && s.length <= 60 && LIVED.test(s) && !NOT_LIVED.test(s));
+  }
   function topicsOf(doc) {
-    const out = [];
+    const out = livedOf(doc);
     for (const c of doc.conditions) {
       const p = params(c), photo = c.type === 'photo_count' && !p.gif ? p.subject : '', scene = c.type === 'judgment' && p.about === 'photo' && !PHOTO_LOOK.test(c.label) ? c.label : '';
       const raw = p.unverified ? '' : photo || scene || (c.type === 'judgment' && p.about !== 'photo' ? c.label : '');
       if (!raw || NOT_ASKED.test(raw.replace('메뉴판', ''))) continue;
-      for (const t of splitTopic(raw).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !out.includes(t)) out.push(t);
+      for (const t of splitTopic(raw, photo || scene).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !out.includes(t)) out.push(t);
     }
     return out;
   }

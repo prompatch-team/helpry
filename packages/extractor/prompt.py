@@ -129,6 +129,11 @@ SYSTEM_PROMPT = """\
 가이드에 글자 수가 있으면 0이에요. 없으면 이 가이드가 넣으라는 내용과 사진을 무리 없이 담을 본문 길이를 100자 단위로 정해요 (공백을 뺀 글자 수).
 넣을 내용이 두세 가지면 1,000자쯤, 네다섯 가지면 1,500자쯤, 더 많거나 자세히 써 달라면 2,000자 넘게요.
 조건이 아니라서 conditions에는 넣지 않아요.
+
+## product_name
+
+리뷰할 가게나 제품의 이름이에요. 가이드에 적힌 글자 그대로 옮겨요 (지점 이름이 붙어 있으면 지점까지).
+체험단 사이트 이름, "체험권"·"2인 세트" 같은 제공 내역의 말, 빈자리(○○)는 이름이 아니에요. 가이드에 이름이 없으면 빈 글자예요.
 """
 
 _TEXT = {"type": "string"}
@@ -201,6 +206,7 @@ LARGE_PROMPT = f"""\
 - label: 블로거가 한눈에 알아볼 짧은 이름.
 - campaign_type: 받은 자료로만 쓰면 "기자단", 직접 겪고 쓰면 "체험", 알 수 없으면 "모름".
 - suggested_chars: 가이드에 글자 수가 있으면 0, 없으면 넣을 내용에 알맞은 본문 길이(공백을 뺀 글자 수, 100자 단위).
+- product_name: 리뷰할 가게나 제품의 이름을 가이드 글자 그대로. 체험단 사이트 이름과 "체험권" 같은 말은 빼고, 없으면 빈 글자.
 
 다 적은 뒤 가이드를 한 번 더 훑어, 조건이 되지 않은 요구 줄이 남았는지 확인해요.
 """
@@ -226,7 +232,8 @@ OUTPUT_SCHEMA = {
             },
         },
         "suggested_chars": {"type": "integer"},
+        "product_name": {"type": "string"},
     },
-    "required": ["campaign_type", "conditions", "suggested_chars"],
+    "required": ["campaign_type", "conditions", "suggested_chars", "product_name"],
     "additionalProperties": False,
 }

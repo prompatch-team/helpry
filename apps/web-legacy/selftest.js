@@ -631,7 +631,7 @@
     // 제품 이름 칸 (#142): 보관함의 이름을 채워 두고, 비우면 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장해요
     {
       await pickDraft();
-      const filled = $('draft-product').value === '시험 제품' && $('draft-product-help').textContent === '가이드에서 찾은 이름이에요. 다르면 고쳐 주세요.';
+      const filled = $('draft-product').value === '시험 제품' && $('draft-product-help').textContent === '이 이름으로 초안을 써요.'      // 가이드에서 찾은 이름이 아니에요;
       const pageOf = id => $(id).closest('.d-qpage'), shown = () => all('#draft-ask .d-qpage').findIndex(p => !p.hidden);
       const firstPage = shown() === 0 && pageOf('draft-product').hidden === false && !all('#draft-ask .d-choice').some(b => b.getAttribute('aria-pressed') !== 'false') && !$('draft-ask-next').disabled && $('draft-ask-skip').hidden;
       $('draft-ask-next').click();
@@ -653,7 +653,8 @@
       $('draft-words').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));      // Enter는 확인이에요
       await passAsk(() => !!$('draft-fail') && !q('dialog.modal'));
       const kept = VAULT.get('cselftest1').product === '지어낸 빵집' && VAULT.get('cselftest1').words === '';      // 검색어는 비웠어도 창을 본 표시로 남아요
-      const guessed = Draft.guessProduct('지어낸 안내\n- 제품명 : 솔빛 크림\n', null) === '솔빛 크림' && Draft.guessProduct('업체명: ○○베이커리', null) === ''
+      const read = Draft.guessProduct('[광고] 물결 찻집 2인 이용권 안내', { conditions: [], product_name: '물결 찻집' }) === '물결 찻집';      // 가이드를 읽으면서 찾은 이름 (2026-12-19)
+      const guessed = read && Draft.guessProduct('지어낸 안내\n- 제품명 : 솔빛 크림\n', null) === '솔빛 크림' && Draft.guessProduct('업체명: ○○베이커리', null) === ''
         && Draft.guessProduct('안내만 있어요', { conditions: [{ type: 'exact_phrase', params: { allowed: '이슬결' } }] }) === '이슬결';
       ok('제품 이름 칸: 보관함의 이름을 채워 두고, 비우면 단추가 꺼지고, 적고 Enter를 누르면 넘어가며 보관함 캠페인에 같이 저장함. 가이드의 "제품명:" 줄과 정한 표기에서 찾고 빈자리(○○)는 채우지 않음',
         filled && off && on && kept && guessed && Draft.banOk());
@@ -689,6 +690,9 @@
           topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }).map(a => a.q).join(' / ')
           === '\'제품을 손등에 바른 장면\', 겪은 대로 적어 주세요 / \'책상 위의 제품\', 겪은 대로 적어 주세요 / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
         && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'photo_count', x, { subject: `${x}${x} 코너 사진`, min: 1 })) }).length === 4);
+      const asked = (...labels) => Draft.asksOf({ conditions: labels.map((l, i) => (Array.isArray(l) ? topic(`m${i}`, 'judgment', l[0], { question: `가이드의 이 내용을 글에 적었는가: ${l.slice(1).join(' / ')}` }) : topic(`m${i}`, 'judgment', l, { question: '적었는가' }))) }).map(a => a.topic).join(' | ');
+      ok('묶은 미션은 겪은 일을 묻는 줄을 먼저 묻고, 글 조건은 가운뎃점에서 나누지 않으며, 끝의 "언급"은 뗌 (2026-12-19)', asked('반죽 재료 언급', ['매듭 순서 등 4가지', '평매듭·감기매듭 같은 종류별 순서 소개', '부록 도안으로 컵 받침을 엮은 경험 소개', '전에 보던 책과 견줘 좋았던 점 작성', '저자 이름 소개'])
+        === '부록 도안으로 컵 받침을 엮은 경험 | 전에 보던 책과 견줘 좋았던 점 | 반죽 재료 | 매듭 순서' && asked('짧은형·긴형 매듭 순서', '체험단 배너 넣기') === '짧은형·긴형 매듭 순서');
       ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
         && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
       // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
@@ -809,7 +813,7 @@
         answer = sent = null;
         okBtn().click();
         await until(() => !!answer);
-        const memo = '이때 다녀왔어요: 지난주 토요일\n친구와 같이 갔어요\n데이트 장소 찾는 사람에게 추천해요\n이런 사람에게 추천해요: 캠핑을 좋아하는 사람', first = !!sent && sent.memo === memo;
+        const memo = '다녀온 때: 지난주 토요일\n친구와 같이 갔어요\n데이트 장소 찾는 사람에게 추천해요\n이런 사람에게 추천해요: 캠핑을 좋아하는 사람', first = !!sent && sent.memo === memo;
         answer.no(new Error('지어낸 실패'));
         await until(() => !!$('draft-ask-close'));
         $('draft-ask-close').click();
@@ -1473,18 +1477,18 @@
     const kept2 = panels() === 'reader-panel-order';
     tab('order').click();
     ok('글 설계 띠: 칸을 누르면 그 칸만 펼쳐지고, 다른 칸을 누르면 바뀌고, 다시 그려도 그대로이며, 한 번 더 누르면 접힘', open1 && open2 && kept2 && panels() === '');
-    // 점검 결과에서는 한 줄로 접혀 있고, 누르면 네 칸이 보여요. "자세히 보기"는 네 칸의 내용을 모두 펴요 (2026-12-16)
-    const folded = $('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'false' && $('reader-more').hidden && $('reader-fold').textContent.includes('점심시간이 짧은 근처 직장인');
+    // 점검 결과에서는 한 줄로 접혀 있고, 누르면 네 칸이 보여요. "펼치기"가 있어서 "자세히 보기"는 초안 화면에만 있어요 (2026-12-19)
+    const folded = $('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'false' && !$('reader-more') && $('reader-fold').textContent.includes('점심시간이 짧은 근처 직장인');
     const small = q('#reader-fold > img');               // 줄 왼쪽의 작은 캐릭터 (2026-12-19). 대체 글은 읽을 사람이에요
     const faced = !!small && small === $('reader-fold').firstChild && small.getAttribute('src') === 'assets/promreader/QGVJ.png' && small.alt === '점심시간이 짧은 근처 직장인' && small.getBoundingClientRect().width === 40;
     $('reader-fold').click();
-    const unfolded = !$('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'true' && !$('reader-more').hidden && q('.d-fold-sum').hidden;
-    $('reader-more').click();
-    const allOpen = all('#reader-card .reader-panel').every(p => !p.hidden) && $('reader-more').textContent === '접기' && $('reader-order-line').textContent === '협찬 표시 › 반찬 소개';
-    $('reader-more').click();
+    const unfolded = !$('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'true' && q('.d-fold-sum').hidden;
+    openReader('all');
+    const allOpen = all('#reader-card .reader-panel').every(p => !p.hidden) && $('reader-order-line').textContent === '협찬 표시 › 반찬 소개';
+    openReader('');
     const shutAgain = panels() === '';
     $('reader-fold').click();
-    ok('점검 결과의 글 설계는 한 줄로 접혀 있고 누르면 펼쳐지며, "자세히 보기"는 전체 차례까지 모두 폄. 줄 왼쪽에 읽을 사람의 작은 캐릭터가 있음', folded && faced && unfolded && allOpen && shutAgain && $('reader-body').hidden);
+    ok('점검 결과의 글 설계는 한 줄로 접혀 있고 누르면 펼쳐지며, "자세히 보기"를 겹쳐 두지 않음. 줄 왼쪽에 읽을 사람의 작은 캐릭터가 있음', folded && faced && unfolded && allOpen && shutAgain && $('reader-body').hidden);
     ok('글 차례 한 줄은 본문 소제목만 넷까지이고 더 있으면 "외 N개"', orderLine(['협찬 표시', '대표 사진', '위치 한 줄', '자리', '주문', '지도', '마무리 · 태그']) === '자리 › 주문'
       && orderLine(['협찬 표시', '가', '나', '다', '라', '마', '바', '지도']) === '가 › 나 › 다 › 라 외 2개');
     const typed = $('reader-panel-who').children[1] === $('reader-strip') && $('reader-type').textContent === '지어낸 유형 이름'

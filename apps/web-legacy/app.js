@@ -136,8 +136,9 @@ function dueNow() {
   const day = saved ? saved.deadline : Calendar.deadline(S.readGuide);
   return day ? { name: saved ? saved.name : nameNow(), day } : null;
 }
-// 아직 넣지 않은 캠페인의 이름: 이름 칸에 적은 이름, 없으면 가이드 첫 줄 (2026-12-11 카티 결정: 넣으면 보관함·대시보드에도 이 이름이에요)
-const nameNow = () => (VAULT && VAULT.typed && VAULT.typed()) || Calendar.nameOf(S.readGuide);
+// 아직 넣지 않은 캠페인의 이름: 이름 칸에 적은 이름, 가이드에서 찾은 가게·제품 이름, 없으면 가이드 첫 줄 (2026-12-11 카티 결정: 넣으면 보관함·대시보드에도 이 이름이에요)
+const foundName = guide => (S.doc && guide === S.readGuide && S.doc.product_name) || '';
+const nameNow = () => (VAULT && VAULT.typed && VAULT.typed()) || foundName(S.readGuide) || Calendar.nameOf(S.readGuide);
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
 const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
@@ -689,7 +690,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   redo: makeDraft,
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm)
-const confirmAt = { product: productNow, setProduct, words: () => wordsNow(), setWords: text => setWords(text) };
+const confirmAt = { product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text) };
 const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요

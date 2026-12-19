@@ -1626,14 +1626,12 @@ class WebShell(unittest.TestCase):
         self.assertIn("h('aside', { class: 'd-card side', id: 'side', 'aria-label': '확인 결과' },", app)
 
     def test_no_try_a_sample_and_no_data_menu_on_the_site(self):
-        """2026-12-16: "예시로 해 보기"는 내 캠페인 아래의 작은 단추로 남아요 (전에는 index.html의 대시보드에 있었어요). 가이드와 글을 채우기만 해요.
+        """2026-12-19 카티 결정: 내 캠페인 아래의 "초안 만들기"와 "예시로 해 보기" 단추를 뺐어요.
         2026-12-04 결정: 점검 화면의 "예시로 해 보기"는 단추, 안내 글, 예시 실행을 모두 뺐어요. 예시 데이터(mock-data.js)는 시험이 쓰니 남겨요.
         사이트의 파일로 내보내기·가져오기·모두 지우기는 가려요. 코드(vault.js, menuOf, dataPage)는 그대로 두고 가린 자리에 짧게 적어요."""
         app, web = read("app.js"), read("web.js")
-        for word in ("runSample", "trySample", "sampleGuide", "try-sample", "data-sample"):
+        for word in ("runSample", "trySample", "sampleGuide", "try-sample", "data-sample", "예시로 해 보기", "load-sample", "loadSample", "quick-draft", "openQuickDraft"):
             self.assertNotIn(word, app + web, word)
-        self.assertNotIn("예시로 해 보기", app)
-        self.assertEqual(web.count("button('예시로 해 보기',"), 1)
         self.assertIn("if (!VAULT) return;", app)
         self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 예시 데이터는 그대로예요
         top = app[app.index("function topButtons()"):app.index("// 고른 캠페인의 머리")]

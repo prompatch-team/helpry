@@ -634,7 +634,7 @@
       const pageOf = id => $(id).closest('.d-qpage'), shown = () => all('#draft-ask .d-qpage').findIndex(p => !p.hidden);
       const firstPage = shown() === 0 && pageOf('draft-product').hidden === false && !all('#draft-ask .d-choice').some(b => b.getAttribute('aria-pressed') !== 'false') && !$('draft-ask-next').disabled && $('draft-ask-skip').hidden;
       $('draft-ask-next').click();
-      const second = shown() === 1 && !$('draft-ask-skip').hidden && !$('draft-ask-moment').value;
+      const second = shown() === 1 && $('draft-ask-moment').placeholder === '예: 처음 봤을 때 생각보다 커서 놀랐어요' && !$('draft-ask-skip').hidden && !$('draft-ask-moment').value;
       $('draft-ask-skip').click();
       ok('질문 창: 이름은 채워 두고 나머지는 안 고른 채로 시작하며, 안 골라도 "다음"으로 감. 꼭 넣을 조건이 없는 가이드는 그 질문을 빼고 셋. 이름·확인 질문에는 건너뛰기가 없음', firstPage && second && shown() === 2
         && all('#draft-ask .d-qbar i').length === 3 && q('#draft-ask .d-qn').textContent === '질문 3 / 3' && $('draft-ask-skip').hidden && !okBtn().hidden);

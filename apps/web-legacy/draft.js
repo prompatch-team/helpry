@@ -72,9 +72,10 @@ const Draft = (() => {
   const MOMENT = '첫 문단';
   // 직접 적은 때와 사람은 이름표로 바꿔 보내요 (2026-12-19: "이때부터 써 봤어요: 지난달 초"를 AI가 그대로 베껴 말이 어색했어요)
   const SENT_AS = { '이때 다녀왔어요': '다녀온 때', '이때부터 써 봤어요': '쓰기 시작한 때', '같이 갔어요': '같이 간 사람', '이 사람이 썼어요': '쓴 사람' };
+  const MOMENT_LEAD = '첫 문단에 쓸 경험: ';       // 서버(packages/draft/draft.py의 MOMENT_LEAD)가 이 말로 첫 문단에 둘 답을 알아봐요 (2026-12-19)
   const sentMemo = text => {
     const lines = text.split('\n'), first = line => line.startsWith(`[${MOMENT}] `);
-    return [...lines.filter(first), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '').replace(/^([^:]+)(?=: )/, (all, lead) => SENT_AS[lead] || all)).join('\n').trim();
+    return [...lines.filter(first).map(l => MOMENT_LEAD + l.slice(MOMENT.length + 3)), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '').replace(/^([^:]+)(?=: )/, (all, lead) => SENT_AS[lead] || all)).join('\n').trim();
   };
   const memoPart = () => (hasMemo() ? { memo: Array.from(sentMemo(memo)).slice(0, MEMO_MAX).join('') } : {});
   // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 적은 답에 있으면 질문 창에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
@@ -286,7 +287,7 @@ const Draft = (() => {
   const HINT_MOMENT = '예: 처음 봤을 때 생각보다 커서 놀랐어요';      // 어떤 가게나 제품에도 맞는 말 (2026-12-19 카티 결정)
   const ASK_MAX = 4, MOMENT_MAX = 200, OWN = '직접 적기', OWN_MAX = 30;
   // 가이드 조건에서 물어볼 것: 꼭 찍으라는 사진의 대상과, 글로 적으라는 조건. 하지 말라는 것과 사실·형식(가격, 링크, 글자 수 등)은 빼요 (우리 기준 낱말)
-  const NOT_ASKED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|지도|주소|문구|기간|등록|제목|글자|키워드|가격|예약|원료|성분|효능|효과|표기|이름|명칭|리뷰|공지|직접 확인|소개|정보|메뉴판|작성|솔직|배너|자연스|말투|구매|결제|[하되][고여는]|해서?\s/;
+  const NOT_ASKED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|지도|주소|문구|기간|등록|제목|글자|키워드|가격|예약|원료|성분|효능|효과|표기|이름|명칭|리뷰|공지|직접 확인|반영|소개|정보|메뉴판|작성|솔직|배너|자연스|말투|구매|결제|[하되][고여는]|해서?\s/;
   const PHOTO_LOOK = /분위기|느낌|배경|촬영|이미지|밝|선명|화질|가로|세로|대표|썸네일|워터마크|얼굴|인물|직접 찍/;      // 대상이 아니라 사진의 모양을 말하는 조건
   // "메뉴와 창가 자리"를 둘로: 받침에 맞는 와·과만 조사로 봐요 ("사과 케이크"는 나누지 않아요). 뒤가 두 글자뿐이면("꽃 장식과 모양") 혼자서는 무엇인지 몰라서 그대로 둬요
   // 글 조건의 가운뎃점은 나누지 않아요 ("짧은형·긴형 매듭 순서"는 한 가지예요. 2026-12-19)
@@ -296,25 +297,44 @@ const Draft = (() => {
   // 묶은 미션에서 겪은 일을 묻는 줄 (2026-12-19: 묶음은 이름만 읽어서 "활용해 본 경험", "전에 쓰던 것과 비교" 같은 줄을 못 물었어요). 먼저 물어요
   const MISSION = /^가이드의 이 내용을 글에 적었는가: /, LIVED = /경험(?:담)?$|(?:써|먹어|입어|만들어|사용해|해)\s*본|[활이사]용한|[활이사]용했|비교해|견줘|직접\s*만든|유용했|좋았던|편했던|느낀/;
   const NOT_LIVED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|가격|원료|성분|효능|효과|부정|[할될] 수 있/;
+  // 그런 사정이 있는 사람에게만 하는 줄 ("고양이가 있는 분들은 …"): 블로거가 그런지 몰라서 묻지 않아요 (2026-12-19. 서버의 draft.py IF_HAVE와 같은 무늬)
+  const IF_HAVE = /(?:있는|있으신|계신|키우는|키우시는|기르는|기르시는|해당하시는)\s*(?:분|경우|리뷰어|블로거)(?:들|님)*\s*(?:은|는|께서는|이라면|만|에는|엔|에만|,|:)|있(?:으시)?(?:다면|으면|으시면)|있을\s*(?:경우|때|시)|계시(?:다)?면/;
+  const onlyIf = c => IF_HAVE.test((c.guide_quote || {}).text || '');
+  // 같은 것을 두 번 묻지 않게: 내용 낱말(앞 두 글자)이 절반 넘게 겹치면 같은 질문이에요 (2026-12-19: 말만 조금 다른 두 줄을 둘 다 물었어요)
+  const COMMON = new Set(['경험', '활용', '이용', '사용', '방법', '실제', '직접', '자신', '나만', '관련', '내용', '함께']);
+  const gist = s => new Set((s.match(/[가-힣A-Za-z0-9]{2,}/g) || []).map(w => w.slice(0, 2)).filter(w => !COMMON.has(w)));
+  const alike = (a, b) => { const x = gist(a), y = gist(b), n = [...x].filter(w => y.has(w)).length; return n * 2 > Math.min(x.size, y.size); };
   function livedOf(doc) {
     const lines = doc.conditions.filter(c => c.type === 'judgment' && params(c).about !== 'photo' && !params(c).unverified && MISSION.test(params(c).question) && params(c).question.includes(' / '))
       .flatMap(c => params(c).question.replace(MISSION, '').split(' / ')).map(s => s.replace(/[[\]]/g, '').replace(/\s*(?:을|를)?\s*(?:소개|작성|설명|언급|강조|안내)(?:하기|해\s*주세요)?[.!]?\s*$/, '').trim());
-    return [...new Set(lines)].filter(s => s.length >= 4 && s.length <= 60 && LIVED.test(s) && !NOT_LIVED.test(s));
+    return lines.filter(s => s.length >= 4 && s.length <= 60 && LIVED.test(s) && !NOT_LIVED.test(s) && !IF_HAVE.test(s))
+      .reduce((out, s) => (out.some(x => alike(x, s)) ? out : [...out, s]), []);
   }
   function topicsOf(doc) {
-    const out = livedOf(doc);
+    const lived = livedOf(doc), selling = doc.conditions.find(c => c.type === 'judgment' && params(c).about !== 'photo' && !params(c).unverified && !onlyIf(c)
+      && SELLING.test(c.label) && !SELLING_NO.test(c.label));
+    const out = [...(selling ? [(SELLING.exec(selling.label) || [''])[0].replace(/^(?:제품|상품|업체|매장|가게)[의 ]*/, '')] : []), ...lived];
     for (const c of doc.conditions) {
+      if (c === selling || onlyIf(c)) continue;
       const p = params(c), photo = c.type === 'photo_count' && !p.gif ? p.subject : '', scene = c.type === 'judgment' && p.about === 'photo' && !PHOTO_LOOK.test(c.label) ? c.label : '';
       const raw = p.unverified ? '' : photo || scene || (c.type === 'judgment' && p.about !== 'photo' ? c.label : '');
       if (!raw || NOT_ASKED.test(raw.replace('메뉴판', ''))) continue;
-      for (const t of splitTopic(raw, photo || scene).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !out.includes(t)) out.push(t);
+      for (const t of splitTopic(raw, photo || scene).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !out.includes(t) && !lived.some(x => alike(x, t))) out.push(t);
     }
     return out;
   }
   // 칸마다의 질문. 겪은 장면을 적게 물어요 (2026-12-16 카티 결정). 조건 말 뒤에는 받침과 상관없는 "에서"만 붙여요.
   // 맞는 질문이 없는 조건은 어느 조건에나 맞는 말로 물어요 (2026-12-19. 전에는 "○○에서 무엇을 보고"라 글 쓰는 방식 같은 조건에서 어색했어요)
-  const ASK_ANY = t => `'${t}', 겪은 대로 적어 주세요`, HINT_ANY = '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요';
+  const ASK_ANY = t => (t.length <= 20 ? `'${t}', 어땠나요?` : thing(t) ? `${thing(t)}, 해 보니 어땠나요?` : '해 보니 어땠나요?'), HINT_ANY = '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요';
+  // 제품의 특장점을 쓰라는 조건 (2026-12-19 카티 결정): "소개" 때문에 안 물었어요. 꼭 쓸 것이라 맨 앞에서 물어요
+  const SELLING = /특장점|장점|강점|(?:제품|상품|업체|매장|가게)[의 ]*특징/, SELLING_NO = /단점|않|금지|말(?:기|아|것)|반영/;
+  // 묶은 미션의 긴 줄은 무엇을 겪었는지만 짧게 물어요. 자세한 것은 아래 "가이드:" 줄에 있어요 (2026-12-19 카티 결정)
+  const thing = t => { const m = /([가-힣A-Za-z0-9]{2,12}?)(?:[을를]|\s중)\s/.exec(`${t} `); return m && !/^(?:내용|경험|방법|과정|자신|실제)$/.test(m[1]) ? m[1] : ''; };
   const ASK_AS = [
+    [/^(?=.*(?:특장점|장점|강점|특징)).{1,20}$/, () => '어떤 점이 가장 좋았나요?', '예: 한 손으로 열려서 아침에 편했어요'],
+    [/비교해|견줘|비교한/, () => '비교해 보니 무엇이 달랐나요?', '예: 전에 쓰던 것보다 가벼워서 손이 덜 아팠어요'],
+    [/^.{9,}[활이사]용/, t => (thing(t) ? `${thing(t)}, 어떻게 써 봤나요?` : '어떻게 써 봤나요?'), '예: 자기 전에 10분씩 따라 해 봤어요'],
+    [/^.{9,}만[들든]/, t => (thing(t) ? `${thing(t)}, 만들어 보니 어땠나요?` : '만들어 보니 어땠나요?'), '예: 두 번 만에 모양이 잡혔어요'],
     [/메뉴(?!판)|음식|디저트|음료|커피|라떼|빵|케이크|식사|요리|반찬/, () => '무엇을 먹었고, 맛은 어땠나요?', '예: 시그니처 라떼. 우유 맛이 진하고 달지 않았어요'],
     [/창가|창밖|전망|테라스|루프탑/, t => `${t}에서 무엇이 보였나요?`, '예: 바다가 바로 보이고 오전에 햇빛이 잘 들었어요'],
     [/외관|입구|간판/, t => `${t}에서 무엇이 먼저 눈에 들어왔나요?`, '예: 하얀 벽에 파란 간판이 멀리서도 보였어요'],
@@ -325,7 +345,7 @@ const Draft = (() => {
     for (const t of topicsOf(doc)) {
       const hit = ASK_AS.find(([re]) => re.test(t)), q = (hit && hit[1] ? hit[1] : ASK_ANY)(t);
       const same = out.find(x => x.q === q);
-      if (same) { if (`${same.topic}, ${t}`.length <= 30) same.topic += `, ${t}`; } else if (out.length < ASK_MAX) out.push({ topic: t, q, hint: hit ? hit[2] : HINT_ANY });
+      if (same) { if (`${same.topic}, ${t}`.length <= 60) same.topic += `, ${t}`; } else if (out.length < ASK_MAX) out.push({ topic: t, q, hint: hit ? hit[2] : HINT_ANY });
     }
     return out;
   }
@@ -398,7 +418,7 @@ const Draft = (() => {
     const lines = () => answers.flatMap(a => a());
     const whole = () => [...lines(), more ? more.value : ''].join('\n').trim();
     function sync() {
-      const nameless = !at.product().trim(), long = Array.from(whole()).length > MEMO_MAX;
+      const nameless = !at.product().trim(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
       next.disabled = nameless;
       make_.disabled = nameless || !agree.checked || long;
       const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
@@ -451,7 +471,9 @@ const Draft = (() => {
       if (began || closed) return;
       began = true;
       nameOk = wordsOk = true;
+      const before = memo;
       memo = whole();
+      if (memo !== before && at.answered) at.answered();      // 답이 바뀌면 글 설계도 그 답으로 다시 받아요 (2026-12-19)
       at.setWords(box.value.trim());
       at.setProduct(at.product(), true);                // 적은 이름과 검색어는 이때 캠페인에 같이 둬요 (app.js의 savedNow)
       if (ban) banAck = true; else banOk = true;
@@ -629,7 +651,7 @@ const Draft = (() => {
       groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)))];
   }
 
-  return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
+  return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
     banAck: () => banAck, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)

@@ -125,6 +125,29 @@ def payback(text) -> bool:
     return False
 
 
+# 협찬 문구가 가이드에 정해져 있지 않을 때 쓰는 고정 문구 (2026-12-19 카티 결정: 원고료·페이백이면 그 말로). 초안, 글 설계의 미리보기, 점검의 예시가 같이 써요.
+# 화면(apps/web-legacy/app.js의 DISCLOSURE_EXAMPLE)은 첫째 문구만 갖고 있고, 나머지는 점검 결과의 disclosure_example로 받아요
+DISCLOSURE_EXAMPLE = "본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다."
+DISCLOSURE_FEE = "본 포스팅은 업체로부터 원고료를 지원받아 작성했습니다."
+DISCLOSURE_PAYBACK = "본 포스팅은 업체로부터 제품을 제공받고 구매 금액의 일부를 돌려받아 작성했습니다."
+FIXED_DISCLOSURES = (DISCLOSURE_EXAMPLE, DISCLOSURE_FEE, DISCLOSURE_PAYBACK)
+# 원고료가 없다는 줄. "안 지키면 원고료가 지급되지 않아요"처럼 앞에 조건이 붙은 줄(PAYBACK_IF)은 원고료를 주는 캠페인의 불이익 안내예요 (페이백과 같은 생각)
+NO_FEE = re.compile(r"없|않|안\s*(?:드|나|돼|되)|미지급|불가|제외|환수|회수|반환|반납|청구|취소|원고료\s*[:：]?\s*(?:0\s*원|[xX✕✗×])")
+FEE_SAID = re.compile(r"원고료[를을]?\s*(?:지원\s*|제공\s*)?받")      # 협찬 문구 예시일 때가 많아서 세지 않아요
+ALL_BACK = re.compile(r"전액|전부|100\s*%")      # 모두 돌려받으면 "일부"가 아니라서 기존 문구예요
+
+
+def fixed_disclosure(guide) -> str:
+    """가이드 글에 맞는 고정 협찬 문구. 원고료나 페이백 가운데 하나로 분명할 때만 그 문구고, 둘 다이거나 애매하면 기존 문구예요."""
+    lines = guide.splitlines() if isinstance(guide, str) else []
+    paid = [bool(not NO_FEE.search(ln) or PAYBACK_IF.search(ln[:ln.index("원고료")])) for ln in lines if "원고료" in ln and not FEE_SAID.search(ln)]
+    fee = bool(paid) and all(paid)
+    back = [ln for ln in lines if payback(ln)]
+    if fee == bool(back) or any(ALL_BACK.search(ln) for ln in back):
+        return DISCLOSURE_EXAMPLE
+    return DISCLOSURE_FEE if fee else DISCLOSURE_PAYBACK
+
+
 # 가이드 안에서 말이 다른 곳 (조건 뽑기가 붙이는 이름의 앞말). 내 글이 아니라 가이드를 볼 일이라 AI에게 묻지 않아요
 CONFLICT = "가이드 안에서 말이 달라요"
 

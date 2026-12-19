@@ -127,7 +127,11 @@ function productNow() {
 }
 function setProduct(name, keep) {
   S.product = { guide: S.readGuide, name: String(name) };
-  if (keep && VAULT && S.campaign) VAULT.keep(S.campaign, savedNow());
+  if (!keep || !VAULT || !S.campaign) return;
+  // 가이드에서 이름을 못 찾아 가이드 첫 줄이 이름이 된 캠페인은 적은 이름으로 바꿔요 (2026-12-19 카티 결정). 블로거가 적거나 고친 이름은 그대로예요
+  const saved = VAULT.get(S.campaign), typed = Array.from(String(name).trim()).slice(0, 30).join('');
+  const first = !!saved && !!typed && !foundName(S.readGuide) && saved.name === Calendar.nameOf(saved.guide);
+  VAULT.keep(S.campaign, { ...savedNow(), ...(first ? { name: typed } : {}) });
 }
 // 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
 function dueNow() {
@@ -619,7 +623,7 @@ const backs = (label, id, go) => [SOURCE && id === 'back-input' ? null : button(
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
 // 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
-const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요. 말투 카드가 있으면 내 제목의 글자 수도 가요.';
+const READER_SENDS = '글 설계도 같이 받아요. 가이드와 제품 이름, 적은 키워드와 답이 AI로 가요. 말투 카드가 있으면 내 제목의 글자 수도 가요.';
 // 말투 카드의 제목 글자 수 (최소·최대 숫자 둘뿐이에요. 2026-12-13): 추천 제목과 제목 길이 조언이 같은 범위를 쓰게 두 요청에 실어요. 너무 긴 것은 문단을 잰 옛 카드라 빼요
 const titleLength = () => {
   const size = (((VOICE && VOICE.get()) || {}).title || {}).length;
@@ -690,7 +694,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   redo: makeDraft,
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm)
-const confirmAt = { product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text) };
+const confirmAt = { product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text), answered };
 const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
@@ -1150,6 +1154,11 @@ function setWords(text) {
   S.readerRun = null;
   if (S.reader) S.reader = { ...S.reader, old: true };
 }
+// 질문 창의 답이 바뀌었으면 글 설계를 그 답으로 다시 받게 해요 (2026-12-19 카티 결정: "안 키워요"라고 적었는데 읽을 사람이 반려동물과 사는 사람이었어요)
+function answered() {
+  S.readerRun = null;
+  if (S.reader) S.reader = { ...S.reader, old: true };
+}
 // 독자 엔진 자동 실행 (2026-12-06 밤 카티 결정. 전에는 "글 설계 받기" 단추를 눌러야 받았어요):
 // 점검하면 가이드를 다 읽은 뒤에, 초안은 만들기 바로 전에 한 번 불러요. 이 가이드의 추천을 받아 뒀으면(이 기기의 캠페인) 다시 부르지 않아요.
 // 받는 중에 또 부르면 같은 요청을 기다려요 (두 번 부르지 않아요). 못 받으면 null이고 까닭 한 줄만 남겨요 (S.readerRun). 점검과 초안은 그대로 이어 가요.
@@ -1172,7 +1181,7 @@ function autoReader(making = false) {
   const work = async () => {
     try {
       const w = readerKeywords();
-      const request = { version: '0.7', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength() };
+      const request = { version: '0.8', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength(), ...Draft.memoPart() };
       let got = null;
       for (let i = 0; i < 2 && !got; i++) {
         if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);

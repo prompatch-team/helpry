@@ -363,7 +363,7 @@ def preview(data: dict, ctx: common.Ctx) -> dict:
     """미리보기 첫 두 줄: 협찬 줄(코드, 가이드 문구 그대로 또는 고정 문구) + AI가 쓴 나머지 줄. 검사에 걸리거나 해요체가 아닌 줄은 빼요."""
     if ctx.locked["first"]:
         return {"lines": [], "locked": True, "note": ctx.locked["first"]}
-    lines = [{"text": s[:300], "from": "guide" if s != draft.DISCLOSURE_EXAMPLE else "fixed"} for s in ctx.sponsor]
+    lines = [{"text": s[:300], "from": "guide" if s not in draft.rules.phrases.FIXED_DISCLOSURES else "fixed"} for s in ctx.sponsor]
     for raw in ai_lines(data, ctx):
         text = ctx.blank(common.cut(raw, 80))
         if text and common.haeyo(text) and not common.bad_words(text, ctx) and not common.who_guess(text, ctx):

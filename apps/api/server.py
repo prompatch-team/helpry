@@ -744,7 +744,7 @@ async def api_reader(request: Request):
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]))
+              guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))
     require_shape("reader-result", made)
     return made
 

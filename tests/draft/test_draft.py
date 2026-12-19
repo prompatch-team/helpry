@@ -1397,7 +1397,7 @@ class MadeUpDownsides(unittest.TestCase):
     """2026-12-12 카티 결정 (테스터 의견): 초안이 아쉬운 점을 지어내지 않아요. 가이드가 적어 달라고 했거나 메모에 있을 때만이에요. 가이드와 글은 지어낸 것이에요."""
 
     PLAIN = {"version": "0.4", "conditions": []}
-    BLOCKS = [("국물이 진했어요.",), ("조금 아쉬웠던 점",), ("주차 자리가 넉넉하지 않았어요.", "그래도 음식이 빨리 나와서 좋았어요."), ("마무리",), ("다음에는 가족과 가고 싶어요.",)]
+    BLOCKS = [("국물이 진했어요.",), ("조금 아쉬웠던 점",), ("주차 자리가 넉넉하지 않았어요.", "그래도 음식이 빨리 나와서 좋았어요."), ("마무리",), ("다음에는 일찍 가고 싶어요.",)]
 
     def texts(self, rows, doc=None, memo=None, guide=None):
         raw = {"title": "", "blocks": [block("text", *(part(s, "example") for s in r)) if r != "사진" else block("photo") for r in rows]}
@@ -1412,7 +1412,7 @@ class MadeUpDownsides(unittest.TestCase):
             self.assertNotIn(draft.ASK_CONS_RULE, sent(guide), guide)
 
     def test_a_made_up_section_and_sentences_are_dropped(self):
-        self.assertEqual(self.texts(self.BLOCKS), ["국물이 진했어요.", "그래도 음식이 빨리 나와서 좋았어요.", "마무리", "다음에는 가족과 가고 싶어요."])
+        self.assertEqual(self.texts(self.BLOCKS), ["국물이 진했어요.", "그래도 음식이 빨리 나와서 좋았어요.", "마무리", "다음에는 일찍 가고 싶어요."])
         self.assertEqual(self.texts([("양이 적어 아쉬웠어요.", "향은 은은했어요."), ("맛은 별로였어요.",), ("긴 글을 원하면 아쉬울 수 있어요.",)]), ["향은 은은했어요."])
         self.assertEqual(self.texts([("단점",), "사진", ("금방 식었어요.",), ("내일 또 갈래요.",)]), self.texts(["사진", ("내일 또 갈래요.",)]))
         self.assertEqual(self.texts([("좋았던 점과 아쉬운 점",), ("국물이 진했어요.",)]), ["좋았던 점", "국물이 진했어요."])
@@ -1486,7 +1486,7 @@ class Quality1210q(unittest.TestCase):
         self.assertFalse(marked("둘이서 반반 냄비로 두 가지 국물을 먹을 수 있어서 좋았어요."))
         old = "저희는 반반 냄비로 두 가지 국물을 골라 먹었어요."
         self.assertFalse(marked(old, frozenset({old})))                                    # 고친 뒤에도 그대로 남은 지난 예시 문장
-        self.assertTrue(marked("반반 냄비가 있어서 다음에는 부모님과 다시 오고 싶어요."))      # 메모 낱말 둘만 빌린 문장
+        self.assertTrue(marked("반반 냄비가 있어서 다음에는 일찍 다시 오고 싶어요."))      # 메모 낱말 둘만 빌린 문장
         self.assertTrue(marked("둘이서 반반 냄비로 국물을 먹었는데 직원이 친절하고 매장도 깔끔해서 좋았어요."))
         self.assertTrue(marked("국물이 진하고 고기도 부드러워서 만족스러웠어요."))
 
@@ -2290,7 +2290,7 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual(sum(1 for t in body if draft.EMOJI.search(t)), 3)                  # 문장 100개에 50번 → 여섯에 셋
         self.assertTrue("카드의 문장 길이" in draft.SYSTEM_PROMPT)
         self.assertEqual(draft.fill_slots("[매장명]이벤트", "달빛나루"), "달빛나루이벤트")       # 한 글자 조사 뒤에 글자가 붙으면 조사가 아니에요
-        long = draft.tidy({"title": "x", "blocks": [block("text", *[part("달빛역 근처에서 퇴근하고 동료들과 오래 머물며 이야기를 나누기 좋은 곳이었어요.", "example")] * 3)]}, doc, card)
+        long = draft.tidy({"title": "x", "blocks": [block("text", *[part("달빛역 근처에서 퇴근하고 들러서 오래 머물며 이야기를 나누기 좋은 곳이었어요.", "example")] * 3)]}, doc, card)
         notes = [n for n in draft.extra_notes(long, doc, None, card) if n["label"] == "말투 카드보다 긴 문장"]
         self.assertTrue(notes and notes[0]["group"] == "advice", notes)
         self.assertFalse([n for n in draft.extra_notes(made, doc, None, card) if n["label"] == "말투 카드보다 긴 문장"])

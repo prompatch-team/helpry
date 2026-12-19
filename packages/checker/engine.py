@@ -2277,8 +2277,9 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     if view:                      # 셀 키워드가 있을 때만 (2026-12-02 밤)
         out["keyword_view"] = view
     said = [p for p in guide_disclosures(conds) if not unclear_only(p)]
-    if said:                      # 협찬 문구 예시: 가이드가 정한 문구가 있을 때만
-        out["disclosure_example"] = said[0]
+    fixed = phrases.fixed_disclosure(guide)
+    if said or fixed != phrases.DISCLOSURE_EXAMPLE:      # 협찬 문구 예시: 가이드가 정한 문구, 없으면 원고료·페이백 문구 (2026-12-19). 둘 다 아니면 화면의 고정 문구예요
+        out["disclosure_example"] = said[0] if said else fixed
     if d.flat:                    # 안내가 있을 때만 칸을 넣어요 (없으면 결과가 지금과 같아요)
         out["notices"] = [{"kind": "flat_paste", "note": FLAT_NOTICE}]
     return grouped(out, conds)

@@ -691,9 +691,10 @@
       ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
         && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
       // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
-      const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 네이버 카페 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
-      ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
-        && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장']) === 'visit,visit,visit,visit');
+      const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
+      ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문. 애매하면 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
+        && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장',
+          '노을 샤브\n제공 상품: 2인 세트\n구매 영수증 첨부', '소담 왁싱\n제품 구매는 선택']) === 'visit,visit,visit,visit,visit,visit');
       let sent = null, answer = null;
       Api.draft = (d, request) => { sent = request; return new Promise((yes, no) => { answer = { yes, no }; }); };
       const open = async () => { S.doc.conditions = [...conds, ...doc.conditions]; await pickDraft(); };

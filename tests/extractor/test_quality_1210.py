@@ -282,8 +282,7 @@ class JudgeSkipsExamples(unittest.TestCase):
         llm = lambda request: ({"results": [{"id": "q1", "status": "missing", "reason": "아쉬운 점이 있어요", "quote": "미리 알았으면 좋았을 점도 보였어요"}]}, None)
         got = judge.judge(doc, text, llm=llm, mode="full")[0][0]
         self.assertEqual(got["status"], "hold")
-        self.assertIn(judge.CHECK_YOURSELF, got["note"])
-        self.assertNotIn("예시", got["note"])                 # 예시 문장이 남았다는 말은 고칠 것(p9)에만 해요 (2026-12-15)
+        self.assertEqual(got["note"], judge.ONLY_EXAMPLE)     # 빠졌다고 하지 않고 바꿔 쓰라고 해요 (2026-12-19 카티 결정)
         own = lambda request: ({"results": [{"id": "q1", "status": "missing", "reason": "아쉬운 점이 있어요", "quote": "라떼가 부드러웠어요"}]}, None)
         self.assertEqual(judge.judge(doc, text, llm=own, mode="full")[0][0]["status"], "missing")
 

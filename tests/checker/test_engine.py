@@ -1307,6 +1307,14 @@ class NewCountingRules(unittest.TestCase):
         # 사진 설명 안의 키워드는 그대로 찾아요
         self.assertEqual(one("keyword_count", {"keywords": ["설명"], "min": 1}, request)["actual"], 1)
 
+    def test_draft_marks_are_not_counted_as_text(self):
+        """2026-12-19 카티 결정: 초안에서 가져온 글의 [예시] 글자와 사진·동영상·지도 자리 줄은 글자 수에 넣지 않아요."""
+        count = lambda text: one("length", {"min": 1, "count_spaces": True}, req(text))["actual"]
+        plain = count("첫 문장이에요. 둘째 문장이에요.")
+        self.assertEqual(count("[예시] 첫 문장이에요. [예시] 둘째 문장이에요."), plain)
+        self.assertEqual(count("첫 문장이에요. 둘째 문장이에요.\n[사진 1: 창가 자리와 화분]\n[사진 2]\n[동영상]\n[지도]"), plain)
+        self.assertGreater(count("첫 문장이에요. 둘째 문장이에요. [참고: 쉬는 날]"), plain)      # 블로거가 쓴 대괄호는 세요
+
     def test_space_rule_follows_the_guide_and_defaults_to_with_spaces(self):
         text = "가나 다라\n마바"
         silent = one("length", {"min": 1, "count_spaces": None}, req(text))
@@ -2088,6 +2096,11 @@ class Advice(unittest.TestCase):
         self.assertEqual(card["suggest"]["field"], "body")
         self.assertIn("○○", card["suggest"]["text"])
         self.assertEqual(long_hello[:card["suggest"]["at"]].split("\n")[-1], "안녕하세요 이웃님들.")      # 인사 바로 다음 자리
+
+    def test_press_guides_are_not_asked_for_experience(self):
+        for kind, said in (("기자단", "내 말로"), ("방문형", "내 경험으로")):
+            out = engine.check({"version": "0.4", "campaign_type": kind, "conditions": []}, req("[예시] 전통 매듭은 세 갈래예요."))
+            self.assertIn(said, rule(out, "p9")["note"])
 
     def test_title_number_skips_example_sentences(self):
         text = "\n".join(["[예시] 가격은 12,000원이었어요.", "", "제가 직접 3번 마셔 봤어요."])

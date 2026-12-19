@@ -225,8 +225,15 @@ class HotpotCase(unittest.TestCase):
     def test_restaurant_words_pick_restaurant(self):
         for product in ("붉은솥 훠궈", "붉은솥 마라탕", "붉은솥 샤브샤브", "붉은솥 버섯전골"):
             self.assertEqual(pr.industry("", product, [], "visit")["kind"], "음식점", product)
-        self.assertEqual(pr.industry("", "붉은솥", ["역삼 회식 장소"], "visit")["kind"], "음식점")
         self.assertEqual(pr.industry("- 스무 명 단체석이 있어요.", "붉은솥", [], "visit")["kind"], "음식점")
+
+    def test_platform_notices_and_keyword_lines_do_not_pick_the_industry(self):
+        """2026-12-19: 안내 줄의 플랫폼 이름과 해시태그에 든 "맛집"으로 악기 가게가 음식점이 됐어요."""
+        head = "새벽소리 악기사 체험단 안내 (지어낸 가이드)\n- 통기타를 사고파는 가게예요.\n"
+        for line in ("- 기타 이벤트 안내는 가나다맛집 사이트 공지에서만 확인할 수 있어요.\n", "- 포인트는 가나다맛집 페이백으로 드려요.\n",
+                     "- 태그: #동네맛집 #주말여행\n", "- 필수 키워드: 동네 맛집\n", "동네 맛집, 주말 여행\n"):
+            self.assertEqual(pr.industry(head + line, "새벽소리 악기사", ["동네 맛집", "주말 여행"], "visit")["kind"], "기타", line)
+        self.assertEqual(pr.industry("붉은솥 훠궈 체험단 모집 안내\n- 페이백 캠페인이에요.", "", [], "visit")["kind"], "음식점")      # 제목 줄은 세요
 
     def test_short_beauty_words_inside_other_words_are_not_beauty(self):
         for text in ("소스바와 아이스크림은 셀프예요", "생크림 듬뿍", "토너먼트 경기", "스킨십"):

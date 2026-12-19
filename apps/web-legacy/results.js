@@ -248,6 +248,8 @@ function paint(text, field, layers) {
 // 교정지 한 장: 제목 줄과 본문. notes는 고칠 곳 메모(번호와 위치), picked는 고른 항목(그 자리를 더 진하게).
 // tips는 펼쳐 둔 "도움이 될 팁"이에요. 번호 없이 차분한 색(m-tip)으로만 표시해요.
 const isExamples = r => r.rule_id === 'p9';      // 남은 예시 문장
+// 고칠 것은 곳으로 세요: 카드는 한 장이어도 남은 예시 문장은 문장마다 한 곳이에요 (2026-12-19 카티 결정). 제목·탭·목록·내 캠페인이 같이 써요
+const fixSpots = list => list.reduce((n, r) => n + (isExamples(r) ? r.draft_spans.length : 1), 0);
 // request가 null이면 다시 연 지난 결과예요: 내 글은 저장하지 않아서 글 자리에 안내만 둬요 (2026-12-18)
 const POST_GONE = '내 글은 저장하지 않아요. 글을 다시 점검하면 고칠 자리를 여기에 표시해 드려요.';
 function proofSheet(request, notes, picked, tips = []) {
@@ -278,7 +280,7 @@ function sayParts(note) {
   for (const s of rest) (/["#]/.test(s) && !s.replace(/"[^"]*"/g, '').includes('주세요') ? list : more).push(s);      // 할 일은 작은 글씨로 내리지 않아요
   let say = first;
   // 묶은 미션을 AI가 본 결과는 몇 개가 남았는지까지 굵은 줄이에요 (2026-12-18): "빠진 것 같아요 · 미션 4개 중 2개를 못 찾았어요"
-  if (/ 것 같아요$/.test(first) && /^미션 \d+개/.test(more[0] || '')) {
+  if (/ 것 같아요$/.test(first) && /^(미션 \d+개|내 글에서 못 찾았어요)/.test(more[0] || '')) {
     const [count, ...left] = more.shift().split(': ');
     say = `${first} · ${count}`;
     if (left.length) list.push(left.join(': '));

@@ -1226,7 +1226,7 @@ class DraftBox(unittest.TestCase):
         code = read("draft.js")
         self.assertIn("leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9')", code)      # 묶음은 서버가 준 값
         self.assertNotIn("고칠 것 $", code)
-        self.assertIn("text: '내 경험으로 바꿀 곳' }", code)                                           # 2026-12-16: 칩 대신 카드예요
+        self.assertIn("text: `${own()} 바꿀 곳` }", code)                                           # 2026-12-16: 칩 대신 카드예요
         self.assertNotIn("todo_total", code)                                                       # 2026-12-18: 다듬기가 없어져서 바꾼 곳은 세지 않고 남은 곳만 보여요
         self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),", code)
         # 같은 말은 묶어요. 묶는 코드는 점검 결과 화면과 같은 것이에요
@@ -1541,7 +1541,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("p.example ? exampleMark(p.text, words, at.get(p).n) : blanks(p.text)", code)
         self.assertIn("return h('mark', { class: 'example d-ex', title: EXAMPLE_NOTE, 'data-todo-at': String(n) },", code)
         self.assertIn("at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : blanks(s)));", code)
-        self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
+        self.assertIn("if (left) still.textContent = examplesLeft(left);", code)
         app = read("app.js")
         self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
         self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요

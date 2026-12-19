@@ -1192,15 +1192,26 @@ def own_words(c: dict) -> bool:
     return any(isinstance(q, dict) and isinstance(q.get("text"), str) and OWN_WORDS.search(q["text"]) for q in quotes)
 
 
+# 가이드가 정한 문구를 그대로 썼는데 그 문구가 받은 것을 밝히지 않을 때 (2026-12-19 카티 결정: 잘 지킨 것이 아니에요).
+# 가이드와 공정위 기준이 부딪치는 것이라 고칠 것이 아니라 직접 확인할 것으로 두고, 둘 다 지키는 길을 알려요 (GUIDE_BOTTOM과 같은 생각)
+GUIDE_VAGUE = "가이드 문구만으로는 받은 것을 알 수 없어요. 원고료나 제품 제공처럼 받은 것도 분명히 적어 주세요"
+
+
+def vague_said(conds, d) -> list[dict]:
+    """가이드가 정한 애매한 협찬 문구("체험단으로 참여했습니다")를 글에 쓴 자리."""
+    return disclosure_hits(d, [c["params"]["phrase"] for c in countable(conds, "disclosure") if phrases.vague_disclosure(c["params"].get("phrase"))], use_terms=False)
+
+
 def rule_disclosure(c, p, d):
     phrase = p.get("phrase")
-    alone = not phrase and not banner_asked_apart(c, d)       # 문구를 정하지 않았고 배너와 문구를 각각 요구하지도 않았을 때만 배너가 문구를 대신해요
+    vague = vague_said([c], d)
+    alone = (not phrase or bool(vague)) and not banner_asked_apart(c, d)       # 문구를 정하지 않았고(애매한 문구를 쓴 것도) 배너와 문구를 각각 요구하지도 않았을 때만 배너가 문구를 대신해요
     position = p.get("position")
     if position not in (None, "top"):
         return result(c, "hold", "협찬 문구의 위치는 저희가 확인할 수 없어요. 직접 확인해 주세요")
+    if phrases.vague_disclosure(phrase):     # 가이드 문구가 '체험단'뿐이면 분명한 협찬 문구를 찾아요 (2026-12-19 카티 결정: 초안도 그 문구를 쓰지 않아요)
+        phrase = None
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
-    if not hits and phrases.vague_disclosure(phrase):     # 가이드 문구가 '체험단'뿐이면 분명한 협찬 문구를 써도 지킨 것이에요 (2026-12-19 카티 결정: 초안도 그 문구를 쓰지 않아요)
-        phrase, hits = None, disclosure_hits(d, [], use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     slot = ANY_SLOT.search(phrase) if phrase and not hits else None
     if slot and slot_left("\n".join(x for x in (d.title, d.text) if x), phrase):
@@ -1218,6 +1229,8 @@ def rule_disclosure(c, p, d):
         return result(c, "hold", banner_guess_note(), hits[:1])
     if hits:
         return result(c, "missing", "협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요" + banner_unseen(d, not alone), hits)
+    if vague:
+        return result(c, "hold", GUIDE_VAGUE, vague[:1])
     if alone and d.banner_top is None:
         return result(c, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
@@ -1413,9 +1426,9 @@ def countable(conds: list[dict], kind: str) -> list[dict]:
 
 
 def guide_disclosures(conds) -> list[str]:
-    """가이드가 정한 협찬 문구들."""
+    """가이드가 정한 협찬 문구들. 받은 것을 밝히지 않는 문구("체험단으로 참여했습니다")는 협찬 표시로 보지 않아서 빼요 (2026-12-19 카티 결정)."""
     return [c["params"]["phrase"] for c in countable(conds, "disclosure")
-            if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
+            if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip() and not phrases.vague_disclosure(c["params"]["phrase"])]
 
 
 def p1(conds, d):
@@ -1434,6 +1447,9 @@ def p1(conds, d):
     if hits:
         return principle("p1", label, "missing",
                          "협찬 표시를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요" + banner_unseen(d, None), hits)
+    vague = vague_said(conds, d)
+    if vague:
+        return principle("p1", label, "hold", GUIDE_VAGUE, vague[:1])
     if d.banner_top is None:            # 글만 붙여 넣어서 배너 그림을 볼 수 없어요. 없다고 하지 않아요
         return principle("p1", label, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
@@ -1468,10 +1484,11 @@ def p2(conds, d):
     notes = ["\"받을 수 있음\" 같은 애매한 표현을 분명하게 고쳐 주세요"] if spans else []
     unclear, word = unclear_top(conds, d)
     if unclear:
-        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. \"제공받아 썼어요\"처럼 분명하게 적어 주세요" + banner_unseen(d, None))
+        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. 원고료나 제품 제공처럼 받은 것을 분명히 적어 주세요" + banner_unseen(d, None))
     if spans or unclear:
         # 글만 붙여 넣어 배너 그림을 못 볼 때는 고치라고 하지 않아요. 맨 위 배너가 협찬 표시일 수 있어요
-        status = "missing" if spans or d.banner_top is not None else "hold"
+        # 가이드가 시킨 애매한 문구를 쓴 것도 고치라고 하지 않아요 (GUIDE_VAGUE)
+        status = "missing" if spans or d.banner_top is not None and not vague_said(conds, d) else "hold"
         return principle("p2", label, status, ". ".join(notes), spans + unclear)
     return principle("p2", label, "kept", "애매한 협찬 표현이 없어요")
 
@@ -2271,7 +2288,7 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
            "tips": extra}
     if view:                      # 셀 키워드가 있을 때만 (2026-12-02 밤)
         out["keyword_view"] = view
-    said = [p for p in guide_disclosures(conds) if not phrases.vague_disclosure(p)]
+    said = guide_disclosures(conds)
     fixed = phrases.fixed_disclosure(guide)
     if said or fixed != phrases.DISCLOSURE_EXAMPLE:      # 협찬 문구 예시: 가이드가 정한 문구, 없으면 원고료·페이백 문구 (2026-12-19). 둘 다 아니면 화면의 고정 문구예요
         out["disclosure_example"] = said[0] if said else fixed

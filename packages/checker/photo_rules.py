@@ -91,9 +91,9 @@ def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], read
 
     static = engine.check(conditions, request)
     principles = [new for p in static["principles"] if p["rule_id"] == "p1" for new in [changed(p)] if new]
-    # 가이드가 문구를 정한 협찬 조건은 그 문구가 글에 있어야 해서 사진으로 바꾸지 않아요
+    # 가이드가 문구를 정한 협찬 조건은 그 문구가 글에 있어야 해서 사진으로 바꾸지 않아요 (받은 것을 밝히지 않는 문구는 정하지 않은 것과 같아요)
     loose = {c["id"] for c in engine.countable(conditions["conditions"], "disclosure")
-             if not c["params"].get("phrase") and c["params"].get("position") in (None, "top")}
+             if (not c["params"].get("phrase") or phrases.vague_disclosure(c["params"]["phrase"])) and c["params"].get("position") in (None, "top")}
     # 체험단 배너를 맨 위에 넣으라는 가이드 항목(params.banner)도 p1과 같은 배너를 보는 것이라 같이 바꿔요 (2026-12-01)
     loose |= {c["id"] for c in conditions["conditions"] if c.get("type") == "judgment" and (c.get("params") or {}).get("banner") == "top"}
     results = [new for r in static["results"] if r["condition_id"] in loose for new in [changed(r)] if new]

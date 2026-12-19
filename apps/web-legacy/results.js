@@ -470,11 +470,11 @@ function renamed(t, names) {
     axes: t.axes.map((a, i) => ({ ...a, title: found[i].title, label: found[i].label })) };
 }
 // 캐릭터 그림 (2026-12-06 카티 결정): 이 서버에 둔 16장뿐이에요. 글자가 16가지 꼴일 때만 주소를 만들어요 (붙여 넣은 글의 그림 주소와 상관없어요).
-// 꾸밈이라 대체 글은 비워요 (이름이 바로 옆에 글자로 있어요). 못 불러오면 그림 자리를 없애고 글자만 보여 줘요
+// 꾸밈이라 대체 글은 비워요 (이름이 바로 옆에 글자로 있어요). 접힌 "글 설계" 줄에서는 읽을 사람이 대체 글이에요 (2026-12-19). 못 불러오면 그림 자리를 없애고 글자만 보여 줘요
 const READER_CODE = /^[QT][GP][VM][JB]$/;
-function readerFace(code) {
+function readerFace(code, alt = '', size = '64') {
   if (!READER_CODE.test(String(code))) return null;
-  const face = h('img', { class: 'reader-face', src: `assets/promreader/${code}.png`, alt: '', width: '64', height: '64', decoding: 'async' });
+  const face = h('img', { class: 'reader-face', src: `assets/promreader/${code}.png`, alt, width: size, height: size, decoding: 'async' });
   face.addEventListener('error', () => face.remove());
   return face;
 }
@@ -610,6 +610,9 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
   // 접힌 한 줄: 읽을 사람과 고를 이유
   const sum = folds && h('span', { class: 'd-fold-sum', hidden: barOpen }, parts.filter(p => ['who', 'why'].includes(p.id)).map(p => h('span', {}, h('b', { text: p.name }), ` ${p.line.textContent}`)));
   if (folds) detail.hidden = !barOpen;
+  // 줄 왼쪽의 작은 캐릭터 (2026-12-19 카티 결정). 유형을 모르면 그림 없이 그대로예요
+  const type = folds && renamed(done.promreader || null, onReader.names && onReader.names());
+  const face = type && readerFace(type.code, parts.find(p => p.id === 'who').line.textContent, '40');
   const fold = folds && h('button', { type: 'button', class: 'd-fold', id: 'reader-fold', 'aria-expanded': String(barOpen), 'aria-controls': 'reader-body', onclick: () => {
     barOpen = !barOpen;
     inside.hidden = !barOpen;
@@ -617,7 +620,7 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
     detail.hidden = !barOpen;
     fold.setAttribute('aria-expanded', String(barOpen));
     fold.lastChild.textContent = barOpen ? '접기' : '펼치기';
-  } }, h('span', { class: 'd-h2', text: '글 설계' }), sum, h('span', { class: 'd-fold-go', text: barOpen ? '접기' : '펼치기' }));
+  } }, face, h('span', { class: 'd-h2', text: '글 설계' }), sum, h('span', { class: 'd-fold-go', text: barOpen ? '접기' : '펼치기' }));
   inside.append(h('div', { class: 'd-strip reader-tabs' }, parts.map(p => h('button', { type: 'button', class: 'd-plan reader-tab', 'data-part': p.id,
       'aria-expanded': String(partOpen(p.id)), 'aria-controls': `reader-panel-${p.id}`, onclick: () => openReader(readerOpen === p.id ? '' : p.id) },
       h('span', { class: 'reader-tab-name', text: p.name }), p.line))),

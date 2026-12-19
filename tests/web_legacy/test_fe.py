@@ -1330,7 +1330,7 @@ class DraftBox(unittest.TestCase):
         self.assertIsNone(got["empty"])
         code = read("results.js")
         self.assertIn("const READER_CODE = /^[QT][GP][VM][JB]$/;", code)
-        self.assertIn("src: `assets/promreader/${code}.png`, alt: ''", code)
+        self.assertIn("src: `assets/promreader/${code}.png`, alt, width: size", code)
         self.assertEqual(code.count("h('img'"), 1)                              # 화면의 그림은 이 캐릭터 하나뿐이에요
         faces = sorted(p.name for p in (FE / "assets" / "promreader").iterdir())
         self.assertEqual(faces, sorted("".join(c) + ".png" for c in itertools.product("QT", "GP", "VM", "JB")))

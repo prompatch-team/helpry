@@ -680,15 +680,20 @@
       const doc = { conditions: [topic('q1', 'photo_count', '메뉴 사진 3장 이상', { subject: '메뉴 사진', min: 3 }), topic('q2', 'judgment', '창가 자리 사진', { question: '있는가', about: 'photo' }),
         topic('q3', 'judgment', '다른 가게와 비교하지 않기', { question: '없는가' }), topic('q4', 'judgment', '1인 좌석에 대한 느낌', { question: '있는가' }), topic('q5', 'photo_count', 'GIF 1개', { gif: true, min: 1 }),
         topic('q6', 'link', '링크 1개', {}), topic('q7', 'judgment', '밝은 분위기의 사진', { question: '밝은가', about: 'photo' })] };
-      const made = Draft.asksOf(doc, 'visit');
-      ok('질문 칸은 가이드 조건에서 코드로 만듦: 사진 대상과 글로 적을 조건만이고 금지·링크·사진 모양은 뺌. 맞는 질문이 없으면 겪은 장면을 물음', made.map(a => `${a.topic}|${a.q}`).join(' / ')
-        === '메뉴|무엇을 먹었고, 맛은 어땠나요? / 창가 자리|창가 자리에서 무엇이 보였나요? / 1인 좌석|1인 좌석에서 무엇을 보고 어떻게 느꼈나요?'
+      const made = Draft.asksOf(doc);
+      ok('질문 칸은 가이드 조건에서 코드로 만듦: 사진 대상과 글로 적을 조건만이고 금지·링크·사진 모양은 뺌. 맞는 질문이 없으면 어느 조건에나 맞는 말로 물음', made.map(a => `${a.topic}|${a.q}`).join(' / ')
+        === '메뉴|무엇을 먹었고, 맛은 어땠나요? / 창가 자리|창가 자리에서 무엇이 보였나요? / 1인 좌석|\'1인 좌석\', 겪은 대로 적어 주세요'
+        && made[2].hint === '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요'
         && Draft.asksOf({ conditions: [topic('s1', 'photo_count', '손등 사진', { subject: '제품을 손등에 바른 사진', min: 1 }), topic('s2', 'photo_count', '책상 사진', { subject: '책상 위에서 찍은 제품', min: 1 }),
-          topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }, 'visit').map(a => a.q).join(' / ')
-          === '제품을 손등에 바른 장면에서 무엇을 보고 어떻게 느꼈나요? / 책상 위의 제품에서 무엇을 보고 어떻게 느꼈나요? / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
-        && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'photo_count', x, { subject: `${x}${x} 코너 사진`, min: 1 })) }, 'visit').length === 4);
+          topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }).map(a => a.q).join(' / ')
+          === '\'제품을 손등에 바른 장면\', 겪은 대로 적어 주세요 / \'책상 위의 제품\', 겪은 대로 적어 주세요 / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
+        && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'photo_count', x, { subject: `${x}${x} 코너 사진`, min: 1 })) }).length === 4);
       ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
         && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
+      // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
+      const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 네이버 카페 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
+      ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
+        && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장']) === 'visit,visit,visit,visit');
       let sent = null, answer = null;
       Api.draft = (d, request) => { sent = request; return new Promise((yes, no) => { answer = { yes, no }; }); };
       const open = async () => { S.doc.conditions = [...conds, ...doc.conditions]; await pickDraft(); };
@@ -770,6 +775,53 @@
       answer.no(new Error('지어낸 실패'));
       await until(() => !$('draft-busy'));
       ok('다시 물을 때는 적은 답이 채워져 있고, 건너뛰면 고치던 것만 되돌리며 전에 적어 둔 메모 줄은 그대로임. 만드는 동안 창을 닫으면 초안 화면에서 로딩이 이어짐', back && kept && follows);
+      // "직접 적기" (2026-12-19 카티 결정): 고르는 질문마다 짧은 칸이 열리고, 적은 말은 고른 답처럼 보내고, 다시 열면 채워져 있어요
+      {
+        await toInput();
+        Draft.forget();
+        await open();
+        const own = i => all('#draft-ask .d-choice').filter(b => b.textContent === '직접 적기')[i], on = b => b.getAttribute('aria-pressed') === 'true', when = $('draft-own-when'), who = $('draft-own-who'), fans = $('draft-own-fans');
+        const shut = all('#draft-ask .d-own').length === 3 && all('#draft-ask .d-own').every(e => e.hidden && e.maxLength === 30);
+        press('평일 오전');
+        own(0).click();
+        const swapped = on(own(0)) && !on(all('#draft-ask .d-choice')[0]) && !when.hidden && document.activeElement === when;
+        type(when, '지난주 토요일');
+        own(1).click();
+        type(who, '직장 동료');
+        press('친구');                                    // 다른 답을 고르면 칸이 닫히고 적던 말은 보내지 않아요
+        const closed = who.hidden && !on(own(1));
+        $('draft-ask-next').click();
+        $('draft-ask-next').click();
+        press('데이트 장소 찾는 사람');
+        own(2).click();
+        type(fans, ' 캠핑을  좋아하는 사람 ');
+        const both = on(own(2)) && all('#draft-ask .d-qpage:not([hidden]) .d-choice').filter(on).length === 2;      // 여러 개 고르는 질문은 같이 골라요
+        $('draft-ask-next').click();
+        $('draft-ban-ok').click();
+        answer = sent = null;
+        okBtn().click();
+        await until(() => !!answer);
+        const memo = '이때 다녀왔어요: 지난주 토요일\n친구와 같이 갔어요\n데이트 장소 찾는 사람에게 추천해요\n이런 사람에게 추천해요: 캠핑을 좋아하는 사람', first = !!sent && sent.memo === memo;
+        answer.no(new Error('지어낸 실패'));
+        await until(() => !!$('draft-ask-close'));
+        $('draft-ask-close').click();
+        await settle();
+        await open();
+        const back = !$('draft-own-when').hidden && $('draft-own-when').value === '지난주 토요일' && on(own(0)) && $('draft-own-who').hidden && $('draft-own-fans').value === '캠핑을 좋아하는 사람' && on(own(2)) && !$('draft-ask-more');
+        $('draft-ask-next').click();
+        $('draft-ask-next').click();
+        type($('draft-own-fans'), '고치다 만 말');
+        $('draft-ask-skip').click();                       // 건너뛰면 고치던 말만 되돌려요
+        $('draft-ban-ok').click();
+        answer = sent = null;
+        okBtn().click();
+        await until(() => !!answer);
+        ok('고르는 질문마다 "직접 적기"가 있고, 누르면 30자 칸이 열리며, 적은 말이 고른 답처럼 요청에 실리고 다시 열어도 남아 있음', shut && swapped && closed && both && first && back && sent.memo === memo);
+        answer.no(new Error('지어낸 실패'));
+        await until(() => !!$('draft-ask-close'));
+        $('draft-ask-close').click();
+        await settle();
+      }
       // 조건이 적은 가이드처럼 메모가 한도를 넘으면 자르지 않고 막아요
       await toInput();
       Draft.forget();
@@ -1415,6 +1467,8 @@
     ok('글 설계 띠: 칸을 누르면 그 칸만 펼쳐지고, 다른 칸을 누르면 바뀌고, 다시 그려도 그대로이며, 한 번 더 누르면 접힘', open1 && open2 && kept2 && panels() === '');
     // 점검 결과에서는 한 줄로 접혀 있고, 누르면 네 칸이 보여요. "자세히 보기"는 네 칸의 내용을 모두 펴요 (2026-12-16)
     const folded = $('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'false' && $('reader-more').hidden && $('reader-fold').textContent.includes('점심시간이 짧은 근처 직장인');
+    const small = q('#reader-fold > img');               // 줄 왼쪽의 작은 캐릭터 (2026-12-19). 대체 글은 읽을 사람이에요
+    const faced = !!small && small === $('reader-fold').firstChild && small.getAttribute('src') === 'assets/promreader/QGVJ.png' && small.alt === '점심시간이 짧은 근처 직장인' && small.getBoundingClientRect().width === 40;
     $('reader-fold').click();
     const unfolded = !$('reader-body').hidden && $('reader-fold').getAttribute('aria-expanded') === 'true' && !$('reader-more').hidden && q('.d-fold-sum').hidden;
     $('reader-more').click();
@@ -1422,7 +1476,7 @@
     $('reader-more').click();
     const shutAgain = panels() === '';
     $('reader-fold').click();
-    ok('점검 결과의 글 설계는 한 줄로 접혀 있고 누르면 펼쳐지며, "자세히 보기"는 전체 차례까지 모두 폄', folded && unfolded && allOpen && shutAgain && $('reader-body').hidden);
+    ok('점검 결과의 글 설계는 한 줄로 접혀 있고 누르면 펼쳐지며, "자세히 보기"는 전체 차례까지 모두 폄. 줄 왼쪽에 읽을 사람의 작은 캐릭터가 있음', folded && faced && unfolded && allOpen && shutAgain && $('reader-body').hidden);
     ok('글 차례 한 줄은 본문 소제목만 넷까지이고 더 있으면 "외 N개"', orderLine(['협찬 표시', '대표 사진', '위치 한 줄', '자리', '주문', '지도', '마무리 · 태그']) === '자리 › 주문'
       && orderLine(['협찬 표시', '가', '나', '다', '라', '마', '바', '지도']) === '가 › 나 › 다 › 라 외 2개');
     const typed = $('reader-panel-who').children[1] === $('reader-strip') && $('reader-type').textContent === '지어낸 유형 이름'

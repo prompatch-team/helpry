@@ -2465,6 +2465,11 @@ def _soft_length(guide: str, line: tuple, n: int) -> dict:
     return soft
 
 
+UNCLEAR_PHRASE = re.compile(r"체험단|체험\s*후기|서포터[즈스]")
+JOINED = re.compile(r"참여|선정|활동|당첨")
+IN_POST = re.compile(r"^(?!.*(?:문의|신청|댓글|리뷰\s*란)).*(?:본문|포스팅|글\s*(?:맨|첫|위|아래|안|상단|하단|끝)|최?상단|최?하단|맨\s*(?:위|아래|앞|끝))")      # 글에 넣으라는 줄 (문의할 때 남기는 말은 아니에요)
+
+
 def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     lines = _guide_lines(guide)
     spans = other_review_spans(lines)
@@ -2488,9 +2493,11 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     # ② 협찬 표현이 든 "꼭 넣을 문구"는 협찬 표시예요. 가이드가 예로 든 문구면 문구를 비우고, 자리 말(맨 위 등)이 있으면 담아요
     for c in [c for c in kept if c["type"] == "required_phrase" and c["params"].get("scope") != "title"]:
         phrase, q = c["params"]["phrase"], c["guide_quote"]
-        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in phrases.DISCLOSURE_TERMS) and not REWARD_PHRASE.search(phrase):
-            continue
         line = _line_of(lines, q["start"]) or q["text"]
+        # 받은 것을 밝히지 않는 문구("체험단으로 참여했습니다")도 협찬 표시 자리예요. 꼭 넣을 문구로 두면 초안이 그대로 써요 (2026-12-19 카티 결정)
+        unclear = UNCLEAR_PHRASE.search(phrase) and phrases.vague_disclosure(phrase) and (_disclosure_ask(line) or JOINED.search(phrase) and IN_POST.search(line))
+        if not phrases.clear_disclosure(phrase) and not REWARD_PHRASE.search(phrase) and not unclear:
+            continue
         at = line.find(phrase)
         example = at >= 0 and bool(EXAMPLE_BEFORE.search(line[:at]) or EXAMPLE_AFTER.match(line[at + len(phrase):]))
         if any(k["type"] == "disclosure" and k["guide_quote"]["start"] < q["end"] and q["start"] < k["guide_quote"]["end"] for k in kept):

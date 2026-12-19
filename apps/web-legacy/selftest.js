@@ -701,17 +701,18 @@
     {
       const realDraft = Api.draft, conds = S.doc.conditions, guide0 = S.readGuide, quote = { text: '지어낸', start: 0, end: 3 };
       const topic = (id, type, label, params) => ({ id, type, label, countable: type !== 'judgment', params, guide_quote: quote });
-      const doc = { conditions: [topic('q1', 'photo_count', '메뉴 사진 3장 이상', { subject: '메뉴 사진', min: 3 }), topic('q2', 'judgment', '창가 자리 사진', { question: '있는가', about: 'photo' }),
+      const doc = { conditions: [topic('q1', 'judgment', '메뉴 언급', { question: '있는가' }), topic('q2', 'judgment', '창가 자리 언급', { question: '있는가' }),
+        topic('q8', 'photo_count', '착용샷 사진', { subject: '착용샷', min: 1 }), topic('q9', 'judgment', '컵을 든 모습', { question: '있는가', about: 'photo' }), topic('q10', 'judgment', '받은 컵으로 단독 촬영', { question: '있는가' }),
         topic('q3', 'judgment', '다른 가게와 비교하지 않기', { question: '없는가' }), topic('q4', 'judgment', '1인 좌석에 대한 느낌', { question: '있는가' }), topic('q5', 'photo_count', 'GIF 1개', { gif: true, min: 1 }),
         topic('q6', 'link', '링크 1개', {}), topic('q7', 'judgment', '밝은 분위기의 사진', { question: '밝은가', about: 'photo' })] };
       const made = Draft.asksOf(doc);
-      ok('질문 칸은 가이드 조건에서 코드로 만듦: 사진 대상과 글로 적을 조건만이고 금지·링크·사진 모양은 뺌. 맞는 질문이 없으면 어느 조건에나 맞는 말로 물음', made.map(a => `${a.topic}|${a.q}`).join(' / ')
+      ok('질문 칸은 가이드 조건에서 코드로 만듦: 글로 적을 조건만이고 사진 조건·금지·링크는 뺌 (2026-12-19). 맞는 질문이 없으면 어느 조건에나 맞는 말로 물음', made.map(a => `${a.topic}|${a.q}`).join(' / ')
         === '메뉴|무엇을 먹었고, 맛은 어땠나요? / 창가 자리|창가 자리에서 무엇이 보였나요? / 1인 좌석|\'1인 좌석\', 어땠나요?'
         && made[2].hint === '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요'
         && Draft.asksOf({ conditions: [topic('s1', 'photo_count', '손등 사진', { subject: '제품을 손등에 바른 사진', min: 1 }), topic('s2', 'photo_count', '책상 사진', { subject: '책상 위에서 찍은 제품', min: 1 }),
           topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }).map(a => a.q).join(' / ')
-          === '\'제품을 손등에 바른 장면\', 어땠나요? / \'책상 위의 제품\', 어땠나요? / 외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
-        && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'photo_count', x, { subject: `${x}${x} 코너 사진`, min: 1 })) }).length === 4);
+          === '외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
+        && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'judgment', `${x}${x} 코너 언급`, { question: '있는가' })) }).length === 4);
       const asked = (...labels) => Draft.asksOf({ conditions: labels.map((l, i) => (Array.isArray(l) ? topic(`m${i}`, 'judgment', l[0], { question: `가이드의 이 내용을 글에 적었는가: ${l.slice(1).join(' / ')}` }) : topic(`m${i}`, 'judgment', l, { question: '적었는가' }))) }).map(a => a.topic).join(' | ');
       ok('묶은 미션은 겪은 일을 묻는 줄을 먼저 묻고, 글 조건은 가운뎃점에서 나누지 않으며, 끝의 "언급"은 뗌 (2026-12-19)', asked('반죽 재료 언급', ['매듭 순서 등 4가지', '평매듭·감기매듭 같은 종류별 순서 소개', '부록 도안으로 컵 받침을 엮은 경험 소개', '전에 보던 책과 견줘 좋았던 점 작성', '저자 이름 소개'])
         === '부록 도안으로 컵 받침을 엮은 경험 | 전에 보던 책과 견줘 좋았던 점 | 반죽 재료 | 매듭 순서' && asked('짧은형·긴형 매듭 순서', '체험단 배너 넣기') === '짧은형·긴형 매듭 순서');

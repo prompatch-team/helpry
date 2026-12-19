@@ -593,11 +593,11 @@ class ResearchRules(unittest.TestCase):
         shapes = {
             "협찬 항목이 없는 가이드": ([cond("k", "keyword_count", keywords=["하늘계단 카페"], min=1, pick="any", scope="body")], draft.DISCLOSURE_EXAMPLE, None),
             "분명한 문구": ([self.disclosure(self.CLEAR, "top")], self.CLEAR, None),
-            "체험단뿐인 문구": ([self.disclosure(self.VAGUE, "top")], draft.DISCLOSURE_EXAMPLE + "\n" + self.VAGUE, None),
+            "체험단뿐인 문구": ([self.disclosure(self.VAGUE, "top")], draft.DISCLOSURE_EXAMPLE, None),
             "분명한 문구를 맨 아래에": ([self.disclosure(self.CLEAR, None, "협찬 문구는 글 맨 아래에 넣어주세요"), cond("h", "hashtag", tags=["#하늘계단카페"], pick="each"),
                               cond("l", "link", min=1, url="https://example.invalid/cafe")], self.CLEAR, self.CLEAR),
             "문구 없이 맨 아래에": ([self.disclosure(None, None, "공정위 문구는 글 하단에 넣어주세요")], draft.DISCLOSURE_EXAMPLE, draft.DISCLOSURE_EXAMPLE),
-            "체험단뿐인 문구를 맨 아래에": ([self.disclosure(self.VAGUE, None, "문구는 글 맨 아래에 넣어주세요")], draft.DISCLOSURE_EXAMPLE, self.VAGUE),
+            "체험단뿐인 문구를 맨 아래에": ([self.disclosure(self.VAGUE, None, "문구는 글 맨 아래에 넣어주세요")], draft.DISCLOSURE_EXAMPLE, draft.DISCLOSURE_EXAMPLE),
         }
         for name, (conds, first, last) in shapes.items():
             doc, made = self.made(conds)
@@ -701,11 +701,11 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual(draft.too_many(made, doc), [])                                    # 가이드 문구 안의 "달빛정원"은 세지 않아요
         status, _ = self.verdict(doc, made)
         self.assertEqual((status["k"], status["d"], status["p1"]), ("missing", "kept", "kept"))
-        # '체험단'만 있는 문구일 때만 고정 문구를 위에 한 줄 더
+        # '체험단'만 있는 문구는 쓰지 않고 고정 문구 (2026-12-19 카티 결정)
         vague = [cond("d", "disclosure", phrase="달빛정원 체험단", position="top")]
         made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [block("text", part("라떼 맛있었음", "example"))]}, {"version": "0.4", "conditions": vague}, card),
                                 {"version": "0.4", "conditions": vague}, card)
-        self.assertEqual(made["blocks"][0]["text"], draft.DISCLOSURE_EXAMPLE + "\n달빛정원 체험단")
+        self.assertEqual(made["blocks"][0]["text"], draft.DISCLOSURE_EXAMPLE)
         self.assertTrue(draft.vague_disclosure("달빛정원 체험단") and not draft.vague_disclosure(phrase))
         self.assertTrue(draft.vague_disclosure("달빛정원 체험단에 지원해 쓴 글"))           # '지원해'는 협찬을 알리는 말이 아니에요 ('지원받'만)
         self.assertFalse(draft.vague_disclosure("달빛정원에서 음료를 지원받아 쓴 글"))

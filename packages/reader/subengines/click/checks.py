@@ -15,7 +15,6 @@ from ... import reader as common
 FIRST_LOCK = re.compile(r"(?:첫|도입)\s*(?:문단|부분|줄|문장|머리)|서두|도입부|맨\s*(?:위|앞)|최?상단")
 COVER_LOCK = re.compile(r"대표\s*(?:사진|이미지)|썸네일|첫\s*(?:번째\s*)?(?:사진|이미지)|메인\s*(?:사진|이미지)")
 PREVIEW_LINES = 2                         # 검색 결과 미리보기에 보이는 줄 수 (우리 기준)
-SPONSOR_FULL = "협찬 문구가 미리보기 두 줄을 다 차지해요"
 REPEAT_MAX = 2                           # 추천 제목에 같은 낱말은 두 번까지 (우리 기준)
 TITLES_MAX = 3                           # 추천 제목은 세 개를 보여 주고 블로거가 하나 골라요 (2026-12-06 밤 카티 결정)
 # 제목에 쓰지 않는 말 (2026-12-06 밤 카티 결정): 체중 감소, 몸의 기능이 바뀐다는 말, 약과 견주는 말.
@@ -368,7 +367,7 @@ def preview(data: dict, ctx: common.Ctx) -> dict:
         text = ctx.blank(common.cut(raw, 80))
         if text and common.haeyo(text) and not common.bad_words(text, ctx) and not common.who_guess(text, ctx):
             lines.append({"text": (common.EXAMPLE if common.is_example(ctx.without_names(text)) else "") + text, "from": "guess"})
-    return {"lines": lines, "locked": False, "note": None if ctx.free_lines else SPONSOR_FULL}
+    return {"lines": lines, "locked": False, "note": None}
 
 
 # 아래 check_* 는 common.problems가 정해진 차례로 불러요 (맨 앞 까닭이 화면 말이 돼서 차례가 곧 결과예요)

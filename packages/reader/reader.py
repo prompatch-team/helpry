@@ -34,7 +34,7 @@ from .subengines.usp import checks as usp_checks
 from .subengines.usp import own as usp_own
 from .subengines.usp import prompt as usp_prompt
 # 서브 엔진으로 옮긴 이름은 여기서도 그대로 써요 (reader.too_many, reader.NO_WORDS처럼)
-from .subengines.click.checks import (COVER_LOCK, FIRST_LOCK, PREVIEW_LINES, SPONSOR_FULL,  # noqa: F401
+from .subengines.click.checks import (COVER_LOCK, FIRST_LOCK, PREVIEW_LINES,  # noqa: F401
                                       ai_lines, too_many)
 from .subengines.icp.checks import who_guess  # noqa: F401
 from .subengines.order.checks import DISCLOSURE_PART, ORDER_LOCK  # noqa: F401
@@ -238,7 +238,7 @@ class Ctx:
         self.title_goal = draft.title_goal({"title": {"length": req.get("title_length")}}, conditions, self.guide)
         # 미리보기 첫 두 줄 (2026-12-05 카티 결정): 협찬 줄은 늘 맨 위예요. 초안과 같은 줄을 코드가 넣고 AI는 나머지 줄만 써요
         self.sponsor = draft.disclosure_lead(conditions, self.product, self.guide)[0]
-        self.free_lines = max(0, PREVIEW_LINES - len(self.sponsor))
+        self.free_lines = PREVIEW_LINES - len(self.sponsor)      # 협찬 줄은 늘 한 줄이에요 (2026-12-19)
         self.known = "\n".join([self.guide, self.memo, self.product, *(w["word"] for w in self.words)])
         self.facts = facts.guide_facts(self.guide)      # 가이드에 적힌 가게 정보 줄 (2026-12-11)
 

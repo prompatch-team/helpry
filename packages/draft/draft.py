@@ -235,6 +235,13 @@ ADVICE = re.compile(r"보세요|보셔도|보시길|보시면|추천해|추천�
 # 높임 과거 "셨"도요 (2026-12-11 품질 6회차: 가이드 줄로 적힌 "보여 주셨어요"가 [예시] 없이 남았어요)
 # 글자를 하나씩 적지 않고 받침이 ㅆ인 글자를 모두 봐요 (2026-12-19: "썼어요"가 빠져 있었어요). "있·겠"은 지난 일이 아니에요
 PAST = "".join(ch for ch in map(chr, range(0xAC00 + 20, 0xD7A4, 28)) if ch not in "있겠")
+# 가게나 제품이 그렇다는 말 (2026-12-19 카티 결정: 가이드에 적힌 사실에는 [예시]를 붙이지 않아요). 지난 일 어미로 끝나도 블로거가 겪은 일이 아니에요.
+# ponytail: 동사 목록이라 다른 말로 쓴 사실("원목을 썼어요")은 [예시]로 남아요. 겪은 일에 표시가 빠지는 것보다 나아서 좁게 둬요
+THING_PAST = re.compile(r"꾸몄|꾸며졌|만들어졌|구성됐|구성되었|이루어졌|이뤄졌|들어갔|담겼|실렸|적혔|쓰였|준비됐|준비되었|마련됐|마련되었|위치했|자리했"
+                        r"|(?:들어|적혀|실려|놓여|담겨|쓰여|붙어|되어|돼|마련되어|준비되어)\s*있었|있었|(?<=[가-힣0-9])이었|였")
+FACT_JOIN = re.compile(r"섞|더해|나누|나눠|합쳐|모아|함께|같이|(?:가게|매장|메뉴|제품|위치|가격)[는은이가]")      # 사실을 잇거나 무엇의 사실인지 말하는 흔한 말
+HEARSAY = re.compile(r"다고 (?:해요|합니다|해)[.!~]*$")                  # "○○를 쓴다고 해요": 가게의 말을 옮긴 문장
+BLOGGER = re.compile(r"(?<![가-힣])(?:저|제|나|내|우리|저희)(?:[는가도의를]|\s)|직접|실제로|앉아|서서")
 EXPERIENCE = re.compile(rf"[{PAST}](어요|어서|습니다|음|다\b|고요|네요|지만|는데|던|답니다)|더라고요|더라구요|더라")
 # 화장품·건강 제품의 효능을 단정하는 말 (2026-12-02 카티 결정: 예시로도 쓰지 않아요). 이 말이 든 문장은 코드가 빼요 (가이드가 정한 낱말 안은 빼고 봐요).
 # ponytail: 낱말 무늬라서 "기분이 회복됐어요"처럼 효능이 아닌 문장도 빠질 수 있어요. 빠져도 예시 문장 하나라 블로거가 채우면 돼요
@@ -432,9 +439,8 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
 # 협찬 문구가 가이드에 정해져 있지 않을 때 넣는 고정 문구 (AI가 만들지 않아요). 원고료·페이백 문구와 고르는 규칙은 packages/checker/phrases.py에 있어요
 DISCLOSURE_EXAMPLE = rules.phrases.DISCLOSURE_EXAMPLE
-# 협찬을 알리는 말 (2026-12-02 저녁): 가이드 협찬 문구에 이 말이 하나라도 있으면 분명한 문구로 보고 가이드 문구 한 줄만 넣어요.
-# 하나도 없을 때('체험단'·'체험 후기'만)만 고정 문구를 위에 한 줄 더 넣어요. "체험단에 지원해"의 '지원'은 세지 않아요 ('지원받'만)
-SPONSOR_WORDS = re.compile(r"제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
+# 협찬을 알리는 말과 분명한 문구인지 보는 규칙은 점검과 같이 써요 (packages/checker/phrases.py)
+SPONSOR_WORDS, clear_disclosure, vague_disclosure = rules.phrases.SPONSOR_WORDS, rules.phrases.clear_disclosure, rules.phrases.vague_disclosure
 # 소제목으로 보는 글: 마침표·물음표 같은 끝이 없고 30자 안인 한 줄 (우리 기준). AI가 소제목을 다음 문장들과 한 문단에 넣을 때가 있어서 따로 떼요
 HEAD_MAX = 30
 SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ네]$")      # 음슴체 끝("~임", "~됨", "~듯"), 웃음·"~네"도 문장 끝이에요
@@ -1251,6 +1257,16 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                     at = sentence.find(form, at + 1)
         return "".join(" " if hit else ch for ch, hit in zip(sentence, covered))
 
+    guide_heads = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", f"{guide_lines(conditions)} {guide or ''} {product or ''}")}
+
+    def guide_fact(sentence: str, rest: str) -> bool:
+        """지난 일처럼 썼지만 가이드에 있는 가게·제품의 사실인지: 동사가 가게·제품 이야기이고, 나머지 내용 낱말이 모두 가이드에 있을 때만."""
+        m = THING_PAST.search(sentence)
+        if not m or BLOGGER.search(sentence) or EXPERIENCE.search(THING_PAST.sub(" ", rest)):
+            return False
+        words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", THING_PAST.sub(" ", sentence)) if not FACT_JOIN.match(w) and not re.fullmatch(r"어요|습니다|고요|네요|지만|는데", w)]
+        return len(words) >= 2 and all(w[:2] in guide_heads for w in words)
+
     def plain(sentence: str, source: list[str]) -> bool:
         """표시 없이 둘 문장인지: 태그만 있는 줄, 말투 카드의 인사·마무리, 경험·평가·권유·모르는 숫자가 없는 가이드 안내 문장."""
         if not TAG.sub("", sentence).strip():
@@ -1260,7 +1276,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             return True
         if "guide" not in source:
             return False
-        return not (EXPERIENCE.search(rest) or ADVICE.search(rest) or any(w in rest for w in CLAIMS)
+        told_so = bool(HEARSAY.search(sentence)) and not BLOGGER.search(sentence)      # 옮긴 말이면 가이드에 그대로 있는 평가 낱말은 가게의 말이에요
+        return not (EXPERIENCE.search(rest) and not guide_fact(sentence, rest) or ADVICE.search(rest) or any(w in rest and not (told_so and w in (guide or "")) for w in CLAIMS)
                     or any(n not in known_numbers for n in NUMBER.findall(sentence)))
 
     raw_lines = [line for line in MEMO_LINE.split(memo or "") if line.strip()]
@@ -1787,12 +1804,11 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
         return end
 
     # 협찬 문구 (2026-12-01 카티 결정, 조사 기준 B1): 제목이나 첫 부분에, 분명한 표현으로.
-    # - 첫 줄: 가이드 문구가 분명한 표현이면 그 문구, 아니면('체험단'만 있거나 문구가 없으면) 고정 문구. 가이드에 협찬 항목이 없어도 넣어요 (체험단 글이라서요).
-    # - 가이드 문구가 분명하지 않으면 고정 문구 바로 아랫줄(같은 문단)에 가이드 문구도 그대로 둬요 (가이드가 정한 문구라서 빼지 않아요).
-    # - 가이드가 맨 아래라고 했으면 맨 아래에 가이드 문구를 넣고, 첫 부분에도 한 줄 둬요 (맨 아래는 이 함수의 끝에서 넣어요).
+    # - 가이드 문구가 분명한 표현이면 그 문구, 아니면('체험단'만 있거나 문구가 없으면) 고정 문구만 (2026-12-19 카티 결정). 가이드에 협찬 항목이 없어도 넣어요 (체험단 글이라서요).
+    # - 가이드가 맨 아래라고 했으면 맨 아래에 같은 문구를 넣고, 첫 부분에도 한 줄 둬요 (맨 아래는 이 함수의 끝에서 넣어요).
     lead, asked, low = disclosure_lead(conditions, product, guide_text)
     top = lead[0]
-    squash = lambda s: re.sub(r"\s+", "", s or "")
+    squash = lambda s: re.sub(r"\s+", "", unmark(s or "")).rstrip(".!")      # "[예시]"가 붙은 채로 온 가이드 문구도 알아봐요
     same = {squash(s) for s in lead + ([asked] if asked else []) + [(p.get("phrase") or "") for p in of("disclosure")] if s}
     # AI가 본문에 따로 쓴 협찬 문구 줄은 빼요 (말투 카드 인사가 두 줄 사이에 끼지 않게).
     # 말을 바꿔 쓴 협찬 문장(예시 문장에 "제공받", "협찬" 같은 말)도 빼요 (2026-12-06 밤. 가이드에 없는 받은 것을 지어내서 한 줄 더 쓴 적이 있어요).
@@ -2312,26 +2328,15 @@ def fill_slots(text: str, name: str | None) -> str:
 
 
 def disclosure_lead(conditions: dict, product: str | None = None, guide_text: str | None = None) -> tuple[list[str], str, bool]:
-    """글 맨 위 협찬 줄 (한 줄 또는 두 줄), 가이드 문구, 가이드가 맨 아래라고 했는지. 독자 엔진의 미리보기 첫 두 줄도 이 줄을 써요 (2026-12-05).
-    2026-12-02 저녁 카티 결정: 가이드 문구가 분명하면(협찬을 알리는 말이 있으면) 가이드 문구 한 줄만. '체험단'만일 때만 고정 문구를 위에 한 줄 더.
+    """글 맨 위 협찬 줄 (한 줄), 쓸 수 있는 가이드 문구, 가이드가 맨 아래라고 했는지. 독자 엔진의 미리보기 첫 두 줄도 이 줄을 써요 (2026-12-05).
+    가이드 문구가 분명하면(협찬을 알리는 말이 있으면) 가이드 문구, '체험단'만이면 가이드 문구를 쓰지 않고 고정 문구예요 (2026-12-19 카티 결정. 전에는 두 줄을 다 썼어요).
     문구 속 이름 자리("[매장명]")는 이름이나 ○○으로 채워요 (2026-12-10 감사: 자리 표시가 그대로 남았어요)."""
     shown = [c for c in conditions.get("conditions") or [] if c.get("type") == "disclosure"][:1]
     asked = fill_slots(((shown[0].get("params") or {}).get("phrase") or "").strip(), product) if shown else ""
     low = bool(shown) and rules.wants_bottom(shown[0])
-    top = asked if asked and not vague_disclosure(asked) else rules.phrases.fixed_disclosure(guide_text)
-    return [top] + ([asked] if asked and asked != top and not low else []), asked, low
-
-
-def vague_disclosure(phrase: str) -> bool:
-    """협찬을 알리는 말이 하나도 없는 문구인지 ('체험단', '체험 후기'만. 2026-12-02 저녁). 이때만 고정 문구를 위에 한 줄 더 넣어요."""
-    return bool(phrase) and not clear_disclosure(phrase) and not SPONSOR_WORDS.search(phrase)
-
-
-def clear_disclosure(phrase: str) -> bool:
-    """협찬이라고 분명히 읽히는 문구인지: 점검기가 아는 대가성 표현(packages/checker/phrases.py: 제공받, 협찬, 원고료 …)이 들어 있을 때.
-    '체험단', '체험 후기'만 있는 문구는 아니에요 (공정위 추천·보증 심사지침의 명확하지 않은 문구 예)."""
-    flat = re.sub(r"\s+", "", phrase or "")
-    return any(re.sub(r"\s+", "", term) in flat for term in rules.phrases.DISCLOSURE_TERMS)
+    if vague_disclosure(asked):
+        asked = ""
+    return [asked or rules.phrases.fixed_disclosure(guide_text)], asked, low
 
 
 def guide_lines(conditions: dict) -> str:

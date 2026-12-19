@@ -1092,13 +1092,6 @@ def loose(term: str) -> re.Pattern:
     return re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
 
 
-def unclear_only(text: str) -> str | None:
-    """text에 대가성 표현 없이 명확하지 않은 표현('체험단', '체험 후기')만 있으면 그 표현. 아니면 None."""
-    if any(term in text for term in phrases.DISCLOSURE_TERMS):
-        return None
-    return next((term for term in phrases.UNCLEAR_TERMS if loose(term).search(text)), None)
-
-
 # 가이드가 협찬 문구의 자리를 글 맨 아래로 정했는지는 가이드 문장의 낱말로 읽어요 (2026-12-01, 낱말 목록은 우리 기준).
 # 조건 형식의 자리 칸에는 "맨 위"만 있어요. 형식은 바꾸지 않아요
 # "마지막으로, 아래 문구를 …"의 "마지막으로"는 자리가 아니라 차례를 말하는 것이라 빼요
@@ -1206,6 +1199,8 @@ def rule_disclosure(c, p, d):
     if position not in (None, "top"):
         return result(c, "hold", "협찬 문구의 위치는 저희가 확인할 수 없어요. 직접 확인해 주세요")
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
+    if not hits and phrases.vague_disclosure(phrase):     # 가이드 문구가 '체험단'뿐이면 분명한 협찬 문구를 써도 지킨 것이에요 (2026-12-19 카티 결정: 초안도 그 문구를 쓰지 않아요)
+        phrase, hits = None, disclosure_hits(d, [], use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     slot = ANY_SLOT.search(phrase) if phrase and not hits else None
     if slot and slot_left("\n".join(x for x in (d.title, d.text) if x), phrase):
@@ -2276,7 +2271,7 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
            "tips": extra}
     if view:                      # 셀 키워드가 있을 때만 (2026-12-02 밤)
         out["keyword_view"] = view
-    said = [p for p in guide_disclosures(conds) if not unclear_only(p)]
+    said = [p for p in guide_disclosures(conds) if not phrases.vague_disclosure(p)]
     fixed = phrases.fixed_disclosure(guide)
     if said or fixed != phrases.DISCLOSURE_EXAMPLE:      # 협찬 문구 예시: 가이드가 정한 문구, 없으면 원고료·페이백 문구 (2026-12-19). 둘 다 아니면 화면의 고정 문구예요
         out["disclosure_example"] = said[0] if said else fixed

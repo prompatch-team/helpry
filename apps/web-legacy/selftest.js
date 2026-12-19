@@ -352,7 +352,7 @@
       Object.assign(S, was);
       if (id) { delete PromPatchVault.get(id).made; await PromPatchVault.keep(id, {}); }      // 다른 시험에 남지 않게 지워요
     }
-    // 내 캠페인의 "초안 만들기" (2026-12-16): 분석한 가이드가 없으면 가이드 넣기로 가서 분석부터 하라고 알려요. 골라 둔 캠페인이 있을 때 가이드를 고쳐
+    // 분석 전에 "초안 만들기"를 누르면 분석부터 하라고 알려요. 골라 둔 캠페인이 있을 때 가이드를 고쳐
     // 만들면 고친 가이드의 캠페인으로 만들고, 골라 둔 캠페인은 그대로예요. 초안과 글 설계는 지어낸 실패로 바꿔서 AI로 가지 않아요
     {
       const picked = S.campaign, before = JSON.stringify(PromPatchVault.get(picked) || null);
@@ -364,20 +364,19 @@
       Draft.forget();
       await toInput();
       type($('guide'), two.guide);
-      $('side-vault').click();
-      $('quick-draft').click();
+      $('choose-draft').click();
       const sent0 = await until(() => pane() === 'pane-guide') && S.view === 'input' && !q('dialog.modal') && reads === 0 && $('choose-draft-why').getAttribute('role') === 'alert'
         && $('choose-draft').getAttribute('aria-disabled') === 'true';
       await makeNow();
       const now = S.campaign && PromPatchVault.get(S.campaign);
-      ok('내 캠페인의 "초안 만들기": 분석 전이면 가이드 넣기로 보냄. 가이드를 고쳐 만들면 골라 둔 캠페인은 그대로이고, 고친 가이드의 캠페인으로 만듦', sent0 && reads === 1 && !!$('draft-fail') && !!picked && !!sentDoc
+      ok('"초안 만들기"는 분석 전이면 만들지 않고 까닭을 알림. 가이드를 고쳐 만들면 골라 둔 캠페인은 그대로이고, 고친 가이드의 캠페인으로 만듦', sent0 && reads === 1 && !!$('draft-fail') && !!picked && !!sentDoc
         && JSON.stringify(PromPatchVault.get(picked)) === before && S.campaign !== picked && !!now && now.guide === two.guide.replace(/\r\n?/g, '\n'));
       ok('가이드를 읽으면서 정한 글 길이가 초안 요청까지 그대로 감', !!sentDoc && sentDoc.suggested_chars === 1800);
       Api.draft = realDraft;
       Api.extract = realExtract;
       Api.reader = realReader;
     }
-    // 초안에서 온 표시는 다른 캠페인으로 넘어가지 않아요 (2026-12-15): "이 초안으로 점검" 뒤에 내 캠페인에서 "예시로 해 보기"로 새로 시작하면,
+    // 초안에서 온 표시는 다른 캠페인으로 넘어가지 않아요 (2026-12-15): "이 초안으로 점검" 뒤에 "새 캠페인"으로 새로 시작하면,
     // 점검하고 "다시 점검"으로 돌아와 글을 고쳐도 누르기 전에는 서버로 가지 않아요. 표시를 손으로 넣지 않고 단추를 눌러서 가요
     {
       const realDraft = Api.draft, realReader = Api.reader, line = '[예시] 지어낸 문장이에요.';
@@ -392,16 +391,18 @@
       await settle();
       const marked = !!S.fromDraft && S.fromDraft === S.campaign;
       $('side-vault').click();
-      $('load-sample').click();
+      $('new-camp').click();
       await settle();
-      const cleared = S.fromDraft === null;
+      const cleared = S.fromDraft === null && !$('guide').value && !$('draft').value;
+      type($('guide'), one.guide);
+      type($('draft'), one.request.draft_text);
       $('choose-check').click();
       const checked = await passAsk(() => !!$('edit'));
       await until(() => S.aiState === 'done' && !S.judging);
       const before = sent('/api/check');
       const typeOwn = async text => { $('edit') && $('edit').click(); await settle(); type($('draft'), text); await new Promise(r => setTimeout(r, 1200)); };
       await typeOwn('내가 직접 쓴 글이에요.');
-      ok('초안에서 온 표시는 새 캠페인(예시로 해 보기)으로 넘어가지 않고, 다시 점검으로 돌아와 글을 쳐도 누르기 전에는 서버로 가지 않음',
+      ok('초안에서 온 표시는 새 캠페인으로 넘어가지 않고, 다시 점검으로 돌아와 글을 쳐도 누르기 전에는 서버로 가지 않음',
         made && marked && cleared && checked && sent('/api/check') === before);
       S.fromDraft = 'c다른캠페인';                          // 다른 길에서 표시가 남아도 지금 캠페인의 것이 아니면 보내지 않아요
       await typeOwn('내가 직접 쓴 글이에요. 한 줄 더 썼어요.');

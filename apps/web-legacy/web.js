@@ -146,10 +146,7 @@ const PromPatchWeb = (() => {
         h('div', { id: 'shelf-body' }, rows())),
       h('p', { class: 'd-after' }, '초안은 ', link('말투 카드', () => show('input', 'voice')), '에 저장된 내 말투로 써요. 네이버 에디터에서 바로 점검하려면 ',
         link('크롬 확장', openExtension), '을 설치해 주세요.'),
-      h('p', { class: 'd-after' }, VAULT.keepNote()),
-      // 시안에 자리가 없던 두 길 (전에는 대시보드의 빠른 시작)
-      h('div', { class: 'd-quick' }, button('초안 만들기', 'd-btn d-sec d-sm', openQuickDraft, { id: 'quick-draft' }),
-        button('예시로 해 보기', 'd-btn d-sec d-sm', loadSample, { id: 'load-sample' }))))];
+      h('p', { class: 'd-after' }, VAULT.keepNote())))];
   }
 
   // ── 03 가이드 넣기 ──
@@ -352,18 +349,6 @@ function openExtension() {
   if (box) box.showModal();
 }
 
-async function openQuickDraft() {
-  if (typeof Draft === 'object' && Draft.has()) return show('draft', 'draft-page-title');
-  if (typeof VAULT === 'object' && VAULT) {
-    await VAULT.load().catch(() => {});
-    const all = VAULT.all().sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
-    const withDraft = all.find(c => VAULT.made(c.id));
-    if (withDraft) return openSaved(withDraft, true);
-    if (!S.guide.trim() && all[0]) openSaved(all[0], false);
-  }
-  return makeDraft();                                  // 분석 전이면 가이드 넣기 화면으로 가요
-}
-
 function resetComposer() {
   if (typeof Draft === 'object' && Draft) Draft.forget();
   Object.assign(S, {
@@ -381,17 +366,6 @@ function resetComposer() {
 
 function openNewCampaign() {
   resetComposer();
-  openShell();
-  show('input', 'guide');
-}
-
-function loadSample() {
-  const sample = Api.scenarios ? Api.scenarios[0] : null;
-  if (!sample) return openNewCampaign();
-  resetComposer();
-  const request = sample.request || {};
-  Object.assign(S, { guide: sample.guide || '', draft: request.draft_text || '',
-    extra: { ...fresh(), title: request.title || '', photo: request.photo_count ?? null, video: request.video_count ?? null, map: request.map_count ?? null } });
   openShell();
   show('input', 'guide');
 }

@@ -156,7 +156,6 @@ h1, h2, h3 { letter-spacing: normal; line-height: normal; font-weight: 700; }
 .d-empty { margin: 0; padding: 20px 24px; border-top: 1px solid #E5E8EB; font-size: 15px; color: #4E5968; }
 .d-after { margin: 20px 0 0; padding: 0 24px; font-size: 14.5px; line-height: 1.7; color: #4E5968; }
 .d-after + .d-after { margin-top: 4px; }
-.d-quick { display: flex; gap: 10px; margin-top: 16px; padding: 0 24px; flex-wrap: wrap; }
 /* 03 가이드 넣기 */
 .d-cols-guide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .d-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 24px; }

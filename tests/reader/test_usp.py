@@ -13,6 +13,13 @@ class Usp(unittest.TestCase):
         out = run(Fake(answer(reasons=[{"text": "혼자 앉는 자리", "quote": ""}])))
         self.assertEqual((out["reasons"][0]["source"], out["hypothesis"]["grade"]), ("guess", "tentative"))
 
+    def test_campaign_notices_are_not_reasons(self):
+        """2026-12-19: 페이백, 동시 모집 같은 체험단 안내가 고를 이유가 돼서 초안에 들어갔어요."""
+        good = {"text": "혼자 앉는 자리", "quote": ""}
+        for bad in ({"text": "부담 없는 체험", "quote": "포인트로 드리는 페이백 캠페인입니다."}, {"text": "세트 캠페인 동시 모집", "quote": ""}):
+            out = run(Fake(answer(reasons=[bad, good])))
+            self.assertEqual([r["text"] for r in out["reasons"]], ["혼자 앉는 자리"], bad)
+
 
 class Score(unittest.TestCase):
     """정답지 견주기(usp/eval/score.py). 정답지 파일이 아니라 이 테스트 안에서만 쓰는 지어낸 값이에요."""

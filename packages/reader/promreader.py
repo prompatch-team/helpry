@@ -15,6 +15,7 @@ import re
 
 from packages.checker import engine as rules
 from packages.draft import draft
+from packages.extractor import facts
 
 from . import promreader_names as names
 
@@ -119,6 +120,8 @@ def has(conditions: dict, kind: str) -> list[dict]:
 # 넣지 말라는 사진 조건과 주의 줄 (우리 기준). "나오지 않게·찍히지 않도록"도 넣지 말라는 말이에요 (2026-12-10). "빠지지 않게"는 넣으라는 말이라 빼요
 DONT = re.compile(r"넣지|금지|말아|마세요|말\s*것|제외|안\s*돼|안\s*됩|노출하지|찍지|올리지|삼가|주의|(?:나오|보이|비치|찍히|담기|드러나)지\s*않")
 
+WORD_LIST = re.compile(r"키워드|태그|#\S")      # 키워드·해시태그를 적은 줄
+
 
 def photo_rules(conditions: dict) -> list[dict]:
     """사진을 봐야 아는 조건 (judgment의 about: photo). 장수 없이 어떤 장면을 넣으라거나 넣지 말라는 것이에요."""
@@ -126,17 +129,19 @@ def photo_rules(conditions: dict) -> list[dict]:
 
 
 def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
-    """업종 세 칸: 업종, 만나는 방식, 표현 제한. 제품 이름 → 키워드 → 가이드 차례로 먼저 걸린 곳에서 가장 많이 걸린 업종이에요."""
+    """업종 세 칸: 업종, 만나는 방식, 표현 제한. 제품 이름 → 가이드 차례로 먼저 걸린 곳에서 가장 많이 걸린 업종이에요.
+    체험단 플랫폼의 운영 안내 줄과 키워드·해시태그 줄은 세지 않아요 (2026-12-19 카티 결정: 안내 줄의 플랫폼 이름에 든 "맛집"으로
+    먹는 곳이 아닌 가게가 음식점이 됐어요). words(키워드)는 가이드에서 키워드를 늘어놓은 줄을 찾는 데만 써요."""
     kind = OTHER[0]
     # 주의·넣지 말라는 줄과 문장은 업종을 고를 때 세지 않아요 (2026-12-10: 사진 주의 줄의 낱말로 업종이 바뀔 수 있어요).
     # 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 봐요
     plain = plain_of(guide)
-    for text in (product, " ".join(words), plain):
+    for text in (product, body_of(plain, words)):
         hits = {k: len(re.findall(v[0], text or "")) for k, v in INDUSTRY.items()}
         best = max(hits, key=hits.get)
-        # 받는 교재에 강의가 딸려 와도 보내 주는 것은 교재예요 (2026-12-08 카티 결정. 우리 기준): 배송이면서 제품 이름·키워드에 교재 낱말이 있거나,
+        # 받는 교재에 강의가 딸려 와도 보내 주는 것은 교재예요 (2026-12-08 카티 결정. 우리 기준): 배송이면서 제품 이름에 교재 낱말이 있거나,
         # 가이드 글에서 교재 낱말이 강의 낱말과 같거나 더 많으면 교재·도서. 방문·온라인이면 지금처럼 더 많이 걸린 쪽이에요
-        if best == "교육·강의" and hits["교재·도서"] and meet == "ship" and (text is not plain or hits["교재·도서"] >= hits["교육·강의"]):
+        if best == "교육·강의" and hits["교재·도서"] and meet == "ship" and (text is product or hits["교재·도서"] >= hits["교육·강의"]):
             best = "교재·도서"
         if hits[best]:
             kind = best
@@ -145,6 +150,12 @@ def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
         kind = "시술·관리"                        # 이름은 "네일"이어도 시술을 받는 글이에요 (2026-12-10)
     claims = "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"
     return {"kind": kind, "meet": meet_of(guide, meet), "claims": claims}
+
+
+def body_of(plain: str, words: list[str]) -> str:
+    """업종을 고를 때 보는 글: 운영 안내 줄과 키워드·해시태그 줄(키워드가 둘 이상 든 줄도)을 뺀 가이드."""
+    return "\n".join(ln for ln in plain.split("\n")
+                     if not facts.OPERATION.search(ln) and not WORD_LIST.search(ln) and sum(w in ln for w in words if w) < 2)
 
 
 def plain_of(guide: str) -> str:

@@ -93,7 +93,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - <memo>가 없으면 이 칸은 없는 거야.
 
 [대가] 이 글은 업체에서 제품이나 서비스를 받고 쓰는 협찬 글이야. "내돈내산", "광고 아님", "협찬 아님", "제 돈으로 샀어요"처럼
-  대가를 받지 않았다는 말은 제목과 본문 어디에도 쓰지 마. "구매 후기", "구매 리뷰"처럼 직접 산 것처럼 보이는 말도 쓰지 마.
+  대가를 받지 않았다는 말은 제목과 본문 어디에도 쓰지 마. "구매 후기", "구매 리뷰", "직접 골라서 썼어요"처럼 스스로 고르거나 산 것처럼 보이는 말도 쓰지 마.
   말투 카드의 제목 습관이나 메모에 그런 말이 있어도 쓰지 마.
 
 [출처] 문장마다 적어.
@@ -260,6 +260,9 @@ DENIAL = re.compile(r"내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주�
                     r"|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)"
                     r"|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)"
                     r"|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)")
+
+# 스스로 골라 쓴 것처럼 보이는 예시 (2026-12-19). 메모에 적은 것은 블로거가 겪은 일이라 두고, AI가 지어낸 문장에서만 빼요
+SELF_PICKED = re.compile(r"직접\s*(?:골라|고르고|선택해)서?\s*(?:썼|쓴|써|샀|산)")
 
 
 def store_look(text: str) -> bool:
@@ -1336,8 +1339,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
-            if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
-                continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
+            if (BODY_CHANGE.search(without_terms(sentence)) or SELF_PICKED.search(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
+                continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25), 스스로 골라 썼다는 예시 문장
             # 소제목은 둬요. 고칠 때 키워드가 든 문장도 둬요: 빼면 지난 초안보다 키워드가 줄어요 (아래 같은 문장 빼기와 같아요)
             if (store_look(without_terms(sentence)) and not blanked and not is_head(sentence) and not {"guide", "style"} & set(source)
                     and not touches_memo(sentence) and not (old_examples and any(w in sentence for w in counted))):
@@ -2579,12 +2582,13 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     wait = {c["id"]: (phrases.missions(c), missions_left(c, draft)) for c in conditions.get("conditions") or [] if phrases.missions(c)} if draft and conditions else {}
 
     def row(r: dict) -> dict:
-        """묶은 미션은 아직 못 찾은 줄만 보여 줘요: "교재 구성 소개 (6개 중 4개 남음)"."""
+        """묶은 미션은 코드가 글에서 확인하지 못한 줄만 보여 줘요: "교재 구성 소개 (6개 중 4개 남음)". 낱말로만 봐서 다른 말로 쓴 줄과
+        [예시]로 쓴 줄도 남아요. 그래서 빠졌다고 하지 않고 확인해 달라고 해요 (2026-12-19)."""
         if r.get("condition_id") not in wait:
             return {"label": r["label"], "note": r["note"]}
         every, rest = wait[r["condition_id"]]
-        return {"label": re.sub(r" 등 \d+가지$", "", r["label"]) + f" ({len(every)}개 중 {len(rest)}개 남음)",
-                "note": f"아직 글에서 못 찾은 미션이에요: {phrases.mission_list(rest)}"}
+        return {"label": re.sub(r" 등 \d+가지$", "", r["label"]) + (f" ({len(every)}개 중 {len(rest)}개 남음)" if len(every) > 1 else ""),
+                "note": f"이 내용이 글에 담겼는지 확인해 주세요: {phrases.mission_list(rest)}"}
     out = [{**row(r), "status": r["status"], "group": r["group"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold") and r.get("condition_id") not in done]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
@@ -2790,6 +2794,8 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
     found = facts.guide_facts(guide_text)
     if found:
         parts.append(FACTS_RULE + f"\n<guide_facts>\n{as_data(facts.lines(found))}\n</guide_facts>")
+    if conditions.get("campaign_type") == "기자단":     # 처음 초안과 같은 규칙 (2026-12-19: 빠져 있어서 이어 쓴 문단에만 겪은 말이 나왔어요)
+        parts.append(PRESS_RULE)
     if bans_cons(conditions, guide_text or ""):
         parts.append(NO_CONS_RULE)
     if memo and memo.strip():

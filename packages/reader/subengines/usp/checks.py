@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 
+from packages.extractor import facts
+
 from ... import reader as common
 
 # 고를 이유를 맨 앞 읽을 사람과 잇기 (우리 기준, 2026-12-08, #177)
@@ -42,23 +44,24 @@ def first_reader(data: dict, ctx: common.Ctx) -> dict | None:
 
 
 def named(data: dict) -> list[dict]:
-    """AI 답의 고를 이유 가운데 text가 있는 것."""
-    return [r for r in data.get("reasons") or [] if isinstance(r, dict) and (r.get("text") or "").strip()]
+    """AI 답의 고를 이유 가운데 text가 있는 것. 체험단 운영 안내(모집, 페이백, 예약 규칙)에서 온 것은 읽을 사람의 이유가 아니라 빼요 (2026-12-19)."""
+    return [r for r in data.get("reasons") or [] if isinstance(r, dict) and (r.get("text") or "").strip()
+            and not facts.OPERATION.search(f"{r['text']} {r.get('quote') or ''}") and not re.search("캠페인|체험단|모집", r["text"])]
 
 
 # common.problems가 정해진 차례로 불러요 (맨 앞 까닭이 화면 말이 돼서 차례가 곧 결과예요)
 def check_some(reasons: list[dict]) -> list[str]:
     out = []
     if not reasons:
-        out.append("reasons가 비었어요. 고를 이유를 하나 이상 내 주세요")
+        out.append("reasons가 비었어요. 고를 이유를 하나 이상 내 주세요. 캠페인 모집, 페이백, 예약 규칙 같은 체험단 안내는 이유가 아니에요")
     return out
 
 
 def build(data: dict, ctx: common.Ctx) -> list[dict]:
     """AI 답 → 결과의 reasons. 걸린 이유는 빼고, 숫자·지역은 비우고, 출처를 달아요."""
     reasons = []
-    for r in data.get("reasons") or []:
-        text = ctx.blank(common.cut((r or {}).get("text"), 60)) if isinstance(r, dict) else ""
+    for r in named(data):
+        text = ctx.blank(common.cut(r["text"], 60))
         if not text or common.bad_words(text, ctx):
             continue
         q = (r.get("quote") or "").strip()

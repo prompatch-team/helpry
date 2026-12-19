@@ -42,6 +42,8 @@ HEADER_LINES = 5              # 맨 위 몇 줄 안에 "프로파일"이 있으�
 SENTENCE = re.compile(r"[^.!?\n]+")
 URL = re.compile(r"https?://[^\s<>\"'()\[\]]+")
 INLINE_MARK = re.compile("|".join(re.escape(m) for m in MARKS))      # 줄 가운데에 글자로 들어온 "[사진]" 같은 자리 글자
+# AI 초안에서 가져온 글의 표시 (2026-12-19 카티 결정): 글자 수에 넣지 않아요. "[사진 1: 가게 입구]" 같은 자리 줄과 "[예시]" 글자예요. 사진 아래에 쓴 설명은 지금처럼 세요
+DRAFT_MARKS = re.compile(r"\[(?:사진|동영상|지도)(?: \d+)?(?:: [^\]\n]*)?\]|\[예시\] ?")
 WORD_CHAR = re.compile(r"[0-9A-Za-z가-힣]")
 
 
@@ -185,7 +187,7 @@ class Draft:
             if key not in MARKS and not drop:
                 marks = len(INLINE_MARK.findall(clean))
                 self.inline_marks += marks
-                counted.append(INLINE_MARK.sub("", clean) if marks else clean)      # 자리 글자는 글자 수에 넣지 않아요
+                counted.append(DRAFT_MARKS.sub("", clean))      # 자리 글자는 글자 수에 넣지 않아요
         self.text = "\n".join(search)
         body = "\n".join(counted)
         self.chars = len(re.sub(r"\s", "", body))        # 공백 제외
@@ -1729,14 +1731,14 @@ def p11(conds, d):
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
 
 
-def p9(d):
+def p9(d, press: bool = False):
     """AI 초안의 [예시] 표시가 남아 있는지 (2026-12-02 카티 결정). 남았으면 고칠 것이에요: 블로거가 자기 경험으로 바꿔 쓸 자리라서요.
     초안 점검과 점검 결과 모두 이 규칙을 써요. 남은 게 없으면 결과에 넣지 않아요."""
     spans = [span("title", s, s + len(EXAMPLE_TAG)) for s in find_all(d.title or "", EXAMPLE_TAG)] \
         + [body_span(s, s + len(EXAMPLE_TAG)) for s in find_all(d.text, EXAMPLE_TAG)]
     if not spans:
         return None
-    return principle("p9", "남은 예시 문장", "missing", f"예시 문장이 {len(spans)}곳 남아 있어요. 내 경험으로 바꿔 주세요", spans)
+    return principle("p9", "남은 예시 문장", "missing", f"예시 문장이 {len(spans)}곳 남아 있어요. 내 {'말로' if press else '경험으로'} 바꿔 주세요", spans)      # 기자단은 겪은 일을 쓰지 않아요
 
 
 LIST_MIN = 3                  # p10: 제목에 가이드 낱말(키워드·이름·태그)이 이만큼 이상이고 (우리 기준)
@@ -2251,7 +2253,7 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     listed = p10(conds, d)
     if listed:                                        # 제목이 키워드 나열 같을 때만 (없으면 결과가 지금과 같아요)
         principles.append(listed)
-    left_over = p9(d)
+    left_over = p9(d, conditions.get("campaign_type") == "기자단")
     if left_over:                                     # [예시] 표시가 남았을 때만 (없으면 결과가 지금과 같아요)
         principles.append(left_over)
     bought = p11(conds, d)

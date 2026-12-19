@@ -588,7 +588,7 @@ def as_reference(item: dict) -> dict:
     """글 AI가 낸 결과 하나를 화면에 나갈 모양으로: 상태는 늘 hold, 설명은 "지킨 것 같아요. (이유). 직접 확인해 주세요"."""
     lean = AI_LEANS.get(item["status"])
     reason = item["note"].rstrip(". ")
-    if reason in (ai_judge.NO_QUOTE, LOOK_YOURSELF):      # 할 일이 이미 들어 있는 문장
+    if reason in (ai_judge.NO_QUOTE, ai_judge.ONLY_EXAMPLE, LOOK_YOURSELF):      # 할 일이 이미 들어 있는 문장
         return {**item, "status": "hold", "note": reason}
     note = ". ".join(part for part in (lean, reason, LOOK_YOURSELF) if part)
     return {**item, "status": "hold", "note": note}

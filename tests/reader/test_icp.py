@@ -130,6 +130,12 @@ class ThreeReaders(unittest.TestCase):
         out = run(fake)
         self.assertEqual((self.names(out), len(fake.calls), out["failed"]), (["근처 직장인"], 2, None))    # 화면이 "더 찾지 못했어요"로 알려요
 
+    def test_the_prompt_has_no_person_to_copy(self):
+        """2026-12-19: 다시 부를 때 지시문의 예시 사람을 가이드와 상관없이 그대로 냈어요."""
+        from packages.reader.subengines.icp import prompt
+        for said in ("직장인", "점심", "총무", "혼자 사는"):
+            self.assertNotIn(said, prompt.RULE)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -119,13 +119,15 @@ class MissionCount(unittest.TestCase):
         self.assertIn("6개 중 1개", r["note"])
         mixed = f"{SAID[0]} [예시] {SAID[1]} {SAID[2]}\n" + "\n".join(SAID[3:])           # 한 문단에 예시가 섞인 초안
         (r,), _ = judge.judge(DOC, mixed, llm=fake(range(6)))
-        self.assertEqual([x in r["note"] for x in LINES], [False, True, False, False, False, False])
+        self.assertEqual((r["status"], r["note"]), ("hold", judge.ONLY_EXAMPLE))           # [예시]로만 있는 줄은 못 찾은 것이 아니에요 (2026-12-19)
+        (r,), _ = judge.judge(DOC, mixed.replace(SAID[5], ""), llm=fake(range(6)))
+        self.assertEqual([x in r["note"] for x in LINES], [False] * 5 + [True])            # 정말 못 찾은 줄만 적어요
 
     def test_other_conditions_still_look_at_the_whole_line_for_examples(self):
         plain = {**DOC, "conditions": [{**ITEM, "params": {"question": "교재를 소개했는가"}}]}
         llm = lambda request: ({"results": [{"id": ITEM["id"], "status": "kept", "quote": SAID[0], "reason": "소개했어요"}]}, None)
         (r,), _ = judge.judge(plain, f"{SAID[0]} [예시] 재미있었어요.", llm=llm)
-        self.assertEqual((r["status"], r["note"]), ("hold", judge.CHECK_YOURSELF))
+        self.assertEqual((r["status"], r["note"]), ("hold", judge.ONLY_EXAMPLE))
 
     def test_one_request_and_no_change_without_missions(self):
         llm = fake(range(6))

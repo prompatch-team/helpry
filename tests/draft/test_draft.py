@@ -1441,6 +1441,18 @@ class PromptLines1210(unittest.TestCase):
         press = {**DOC, "campaign_type": "기자단"}
         self.assertIn(draft.PRESS_RULE, draft.build_request(press, None)["messages"][0]["content"])
         self.assertNotIn(draft.PRESS_RULE, draft.build_request(DOC, None)["messages"][0]["content"])
+        # 이어 쓰기에도 같은 규칙이 가요 (2026-12-19: 빠져 있어서 이어 쓴 문단에만 겪은 말이 나왔어요)
+        short = {"title": "t", "blocks": [{**block("text", part("매듭은 세 갈래예요.", "example")), "text": "매듭은 세 갈래예요."}]}
+        self.assertIn(draft.PRESS_RULE, draft.grow_request(press, None, short, 300)["messages"][0]["content"])
+        self.assertNotIn(draft.PRESS_RULE, draft.grow_request(DOC, None, short, 300)["messages"][0]["content"])
+
+    def test_made_up_sentences_never_say_the_blogger_picked_it(self):
+        """2026-12-19: 받아서 쓰는 협찬 글에 "직접 골라서 썼어요"라는 예시가 나왔어요."""
+        made = lambda memo=None: " ".join(b["text"] for b in draft.tidy({"title": "매듭 책 후기", "blocks": [
+            block("text", part("책은 제가 직접 골라서 썼어요.", "memo" if memo else "example"), part("실 색은 직접 골랐어요.", "example"))]}, DOC, None, memo)["blocks"])
+        self.assertNotIn("골라서 썼어요", made())
+        self.assertIn("직접 골랐어요", made())                  # 쓰면서 고른 일은 그대로예요
+        self.assertIn("골라서 썼어요", made("책은 제가 직접 골라서 썼어요"))      # 블로거가 적은 것은 둬요
 
     def test_no_downside_paragraph_when_the_guide_bans_negative_content(self):
         ban = {**cond("j", "judgment", countable=False, question="부정적 이야기를 넣었는가"), "label": "부정적 이야기 금지"}

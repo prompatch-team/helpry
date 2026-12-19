@@ -85,6 +85,7 @@ SENTENCE_STOP = re.compile(r"\n|[.!?~…]\s+")      # 문장이 끝나는 자리
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
 CHECK_YOURSELF = "직접 확인해 주세요"
 NO_QUOTE = "내 글에서 이 내용을 못 찾았어요. 직접 확인해 주세요"
+ONLY_EXAMPLE = "[예시]를 내 말로 바꿔 주세요"      # 초안의 [예시] 문장에만 있는 내용 (2026-12-19 카티 결정: 빠졌다고 하지 않아요)
 
 
 def qualitative(conditions: dict) -> list[dict]:
@@ -201,21 +202,27 @@ def evidence(draft_text: str, quote: str, stop: re.Pattern = LINE_STOP) -> tuple
 
 def count_missions(lines: list[str], said, draft_text: str) -> tuple[str, str, list[dict]] | None:
     """묶은 미션의 (판단, 까닭, 근거 자리들). 줄마다 AI가 "kept"라 하고 그 근거 문장이 원고에 있을 때만 쓴 것으로 세요.
-    모두 썼을 때만 kept이고, 하나라도 못 찾았으면 남은 줄을 적어요. AI가 줄마다의 답을 하나도 안 냈으면 None이에요."""
+    모두 썼을 때만 kept이고, 하나라도 못 찾았으면 그 줄을 적어요. [예시] 문장에만 있는 줄은 못 찾은 것이 아니라 바꿔 쓸 것이에요. AI가 줄마다의 답을 하나도 안 냈으면 None이에요."""
     answers = {m["n"]: m for m in said if isinstance(m, dict) and isinstance(m.get("n"), int)} if isinstance(said, list) else {}
     if not answers.keys() & set(range(1, len(lines) + 1)):
         return None
-    left, spans = [], []
+    left, examples, spans = [], 0, []
     for n, line in enumerate(lines, 1):
         m = answers.get(n) or {}
         quote = str(m.get("quote") or "").strip()
         span, example = evidence(draft_text, quote, SENTENCE_STOP) if m.get("status") == "kept" and quote else (None, False)
-        if span is None or example:
+        if example:
+            examples += 1
+        if span is None:
             left.append(line)
         elif span not in spans:
             spans.append(span)
+    if not left and examples:
+        return "hold", ONLY_EXAMPLE, spans
     if not left:
         return "kept", f"미션 {len(lines)}개가 모두 보여요", spans
+    if len(lines) == 1:
+        return "missing", f"내 글에서 못 찾았어요: {phrases.mission_list(left)}", spans
     return "missing", f"미션 {len(lines)}개 중 {len(left)}개를 못 찾았어요: {phrases.mission_list(left)}", spans
 
 
@@ -252,7 +259,6 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                 spans = [span]
                 if example:
                     # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32).
-                    # 예시 문장이 남았다는 말은 고칠 것(점검기의 p9)에만 해요 (2026-12-15: 같은 내용은 한 묶음에만)
-                    status, reason = "hold", CHECK_YOURSELF
+                    status, reason = "hold", ONLY_EXAMPLE
         out[c["id"]] = as_result(c, status, reason, spans)
     return [out[c["id"]] for c in conds if c["id"] in out], info

@@ -15,11 +15,13 @@ from __future__ import annotations
 import base64
 import collections
 import hashlib
+import http.server
 import json
 import os
 import re
 import shutil
 import socket
+import socketserver
 import subprocess
 import tempfile
 import threading
@@ -350,12 +352,54 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
             ask(f"/json/new?chrome-extension://{ext_id}/{page}", "PUT")
             arrived.wait(timeout=wait)
         finally:
-            if os.name == "nt":                # 브라우저가 띄운 하위 프로세스까지 닫아요
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-            else:
-                proc.kill()
-            proc.wait(timeout=30)
+            close(proc)
     return log.read_text(encoding="utf-8", errors="replace")
+
+
+def close(proc: subprocess.Popen) -> None:
+    if os.name == "nt":                # 브라우저가 띄운 하위 프로세스까지 닫아요
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        proc.kill()
+    proc.wait(timeout=30)
+
+
+def page_result(browser: str, page: str, wait: float = 60) -> tuple[dict | None, str]:
+    """지어낸 화면 하나를 시험 브라우저에 띄우고, 화면이 /out으로 보낸 결과와 브라우저가 남긴 글을 돌려줘요.
+    화면 덤프(--dump-dom)는 쓰지 않아요 (2026-12-19): 엣지가 표준 출력에 아무것도 남기지 않는 PC가 있어서 거기서만 실패했어요."""
+    box, arrived = {}, threading.Event()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = page.encode("utf-8") if self.path == "/" else b""
+            self.send_response(200 if body else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            box["got"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(204)
+            self.end_headers()
+            arrived.set()
+
+        def log_message(self, *args):
+            pass
+
+    # http.server.HTTPServer는 켤 때 PC 이름을 찾아봐서, 이름이 한글인 윈도우에서 멈출 수 있어요. 그래서 그 아래의 서버를 써요
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, socketserver.ThreadingTCPServer(("127.0.0.1", 0), Page) as live:
+        threading.Thread(target=live.serve_forever, daemon=True).start()
+        log = Path(tmp) / "browser.log"
+        with open(log, "wb") as out:
+            proc = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile",
+                                     f"http://127.0.0.1:{live.server_address[1]}/"], stdout=out, stderr=subprocess.STDOUT)
+            try:
+                arrived.wait(timeout=wait)
+            finally:
+                close(proc)
+                live.shutdown()
+        return box.get("got"), log.read_text(encoding="utf-8", errors="replace")
 
 
 # 점검 결과 요약 한 줄 (2026-12-16 새 시안. 숫자는 그 아래에 따로 있어요)
@@ -984,15 +1028,9 @@ class PhotoMarks(unittest.TestCase):
                   "  await new Promise(r => f.onload = r);\n"
                   "  out[name] = f.contentWindow.eval(SRC + '; ppList()').map(t => t.id);\n"
                   " }\n"
-                  " document.getElementById('out').textContent = JSON.stringify(out); })();")
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            page = Path(tmp) / "marks.html"
-            page.write_text(f'<!doctype html><meta charset="utf-8"><body><pre id="out"></pre><script>{script}</script>', encoding="utf-8")
-            done = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile",
-                                   "--virtual-time-budget=4000", "--dump-dom", page.as_uri()], capture_output=True, timeout=120)
-        found = re.search(r'<pre id="out">(\{.*?\})</pre>', done.stdout.decode("utf-8", "replace"), re.S)
-        self.assertTrue(found, "브라우저에서 결과를 받지 못했어요")
-        got = json.loads(found.group(1).replace("&quot;", '"').replace("&amp;", "&"))
+                  " await fetch('/out', { method: 'POST', body: JSON.stringify(out) }); window.close(); })();")
+        got, shown = page_result(browser, f'<!doctype html><meta charset="utf-8"><body><script>{script}</script>')
+        self.assertIsNotNone(got, f"브라우저({browser})에서 결과를 받지 못했어요: " + shown[-800:])
         for name in ("real", "lazy", "other_attr", "wrapper", "bare", "selected", "one"):
             self.assertNotEqual(got[name][0], got[name][1], name)               # 서로 다른 사진은 표시가 달라요
         self.assertEqual(got["twice"][0], got["twice"][1])                      # 진짜 주소가 같으면 같은 사진이에요 (한 번만 찍어요)

@@ -1622,7 +1622,7 @@ class Quality1210q(unittest.TestCase):
 
     def test_required_phrases_go_inside_sentences_not_on_a_lone_last_line(self):
         """꼭 넣을 문구(가게 이름 등)를 글 끝에 한 줄로 따로 붙이지 않아요. 지시문으로 문장 안에 넣게 하고,
-        AI가 빠뜨린 이름은 코드가 덩그러니 붙이지 않고 점검이 고칠 것으로 알려요. 문장인 문구는 마지막 글 문단 끝에 이어 붙여요."""
+        AI가 빠뜨린 이름은 코드가 덩그러니 붙이지 않고 점검이 고칠 것으로 알려요. 문장인 문구는 낱말이 겹치는 문단에, 없으면 마지막 글 문단 끝에 이어 붙여요."""
         self.assertIn("따로 떨어진 한 줄로 두지 마", draft.SYSTEM_PROMPT)
         self.assertNotIn("꼭 넣을 문구는 글자 그대로 한 줄로 써", draft.SYSTEM_PROMPT)
         doc = {"version": "0.4", "conditions": [cond("r", "required_phrase", phrase="달빛국밥", scope="body"),

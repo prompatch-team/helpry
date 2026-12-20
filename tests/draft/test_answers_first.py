@@ -80,24 +80,103 @@ class Marks(unittest.TestCase):
 
 
 class Moment(unittest.TestCase):
-    MEMO = "첫 문단에 쓸 경험: 문을 열자 나무 냄새가 먼저 났어요\n혼자 갔어요"
+    """"가장 기억에 남는 순간" (2026-12-20 카티 결정): 첫 문장은 그 순간으로 가게·제품을 소개하는 한 줄, 다음 줄은 언제·누구와,
+    겪은 장면은 내용이 맞는 문단에 지난 일 꼴로. 12/19에는 답을 첫 문단 맨 앞에 그대로 둬서 겪은 순간이 다녀온 때보다 먼저 나왔어요."""
+    NAME = "솔방울 베이커리 카페"
+    MEMO = "다녀온 때: 주말 오전\n같이 간 사람: 동생\n첫 문단에 쓸 경험: 빵을 자르자마자 무화과 향이 확 올라왔어요"
+    INTRO, WHEN, SCENE = "빵을 자르는 순간 무화과 향이 확 퍼지던 곳, 솔방울 베이커리 카페예요.", "주말 오전에 동생과 다녀왔어요.", "빵을 자르자마자 무화과 향이 확 올라왔어요."
+    BREAD = "[예시] 무화과 깜빠뉴를 골랐어요."
 
-    def make(self, blocks, guide="찻집 체험단", memo=MEMO):
+    def make(self, blocks, guide="솔방울 베이커리 카페 체험단", memo=MEMO, doc=NONE):
         sent = []
-        with mock.patch.object(draft, "call_llm", lambda r: (sent.append(r), ({"title": "찻집", "blocks": blocks}, None))[1]):
-            made = draft.make({**NONE, "suggested_chars": 1}, None, memo=memo, guide_text=guide)
+        with mock.patch.object(draft, "call_llm", lambda r: (sent.append(r), ({"title": "빵집", "blocks": blocks}, None))[1]):
+            made = draft.make({**doc, "suggested_chars": 1}, None, memo=memo, product=self.NAME, guide_text=guide)
         return [b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed")], sent[0]["messages"][0]["content"]
 
-    def test_goes_first(self):
-        first, then = block("text", part("찻집을 찾고 있었어요.", "example")), block("text", part("차를 골랐어요.", "example"), part("문을 열자 나무 냄새가 먼저 났어요.", "memo"))
-        texts, asked = self.make([first, then])
-        self.assertEqual(texts, ["문을 열자 나무 냄새가 먼저 났어요.", "[예시] 찻집을 찾고 있었어요. [예시] 차를 골랐어요."])
+    def test_intro_line_then_when_and_the_scene_stays_in_its_paragraph(self):
+        bread = block("text", part("무화과 깜빠뉴를 골랐어요.", "example"), part(self.SCENE, "memo"))
+        texts, asked = self.make([block("text", part(self.INTRO, "memo"), part(self.WHEN, "memo")), bread])
+        self.assertEqual(texts, [f"{self.INTRO} {self.WHEN}", f"{self.BREAD} {self.SCENE}"])      # 소개 줄에 [예시]가 없고, 장면은 되풀이로 빠지지 않아요
         self.assertIn(draft.MOMENT_RULE, asked)
-        self.assertEqual(self.make([first])[0][0], "문을 열자 나무 냄새가 먼저 났어요.")      # AI가 빠뜨리면 적은 그대로
-        texts, asked = self.make([first, then], "첫 문단에는 가게 이름을 소개해 주세요")       # 가이드가 첫 문단을 정했으면 가이드대로
-        self.assertTrue(texts[0].startswith("[예시] 찻집을 찾고 있었어요."))
+        self.assertLessEqual(set(re.findall(r'"([^"]+)"', draft.MOMENT_RULE)), {draft.MOMENT_LEAD, "memo"})      # 지시문에 베낄 보기 문장이 없어요
+        # 끝이 바뀐 낱말("켜자"와 "켜는", "물들었어요"와 "물드는")도 답의 말이에요. 제품도 같아요
+        memo = "쓰기 시작한 때: 지난달 초\n첫 문단에 쓸 경험: 불을 켜자 책상이 노을빛으로 물들었어요"
+        for said in ("불을 켜는 순간 책상이 노을빛으로 물드는 조명이에요.", "노을빛으로 책상이 물드는 달무리 스탠드를 소개해요."):      # 둘째는 실제 AI가 쓴 꼴
+            made = draft.tidy({"title": "", "blocks": [block("text", part(said, "memo"))]}, NONE, None, memo, "달무리 스탠드")
+            self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [False], said)
+
+    def test_an_intro_line_with_made_up_facts_keeps_the_mark(self):
+        for made_up in ("무화과 향이 확 올라오는 빵과 달콤한 크림이 있는 솔방울 베이커리 카페예요.", "빵을 자르면 무화과 향이 확 올라오는 30년 된 솔방울 베이커리 카페예요.",
+                        "빵을 자르면 무화과 향이 확 올라오고 주차장과 테라스도 넓은 솔방울 베이커리 카페예요."):
+            texts, _ = self.make([block("text", part(made_up, "memo"), part(self.WHEN, "memo")), block("text", part(self.SCENE, "memo"))])
+            self.assertTrue(texts[0].startswith(draft.EXAMPLE_MARK), made_up)
+
+    def test_the_scene_does_not_come_before_when_and_who(self):
+        """AI가 전처럼 겪은 순간을 맨 앞에 써도 언제·누구와 줄 뒤로 가요."""
+        texts, _ = self.make([block("text", part(self.SCENE, "memo"), part(self.WHEN, "memo")), block("text", part("무화과 깜빠뉴를 골랐어요.", "example"))])
+        self.assertEqual(texts, [f"{self.WHEN} {self.SCENE}", self.BREAD])
+        texts, _ = self.make([block("text", part(self.INTRO, "memo"), part(self.SCENE, "memo"), part(self.WHEN, "memo"))])
+        self.assertEqual(texts, [f"{self.INTRO} {self.WHEN} {self.SCENE}"])
+
+    def test_a_scene_the_ai_left_out_goes_after_the_second_line(self):
+        first = block("text", part(self.INTRO, "memo"), part(self.WHEN, "memo"), part("가게를 찾고 있었어요.", "example"))
+        self.assertEqual(self.make([first])[0], [f"{self.INTRO} {self.WHEN} {self.SCENE} [예시] 가게를 찾고 있었어요."])
+        alone = "첫 문단에 쓸 경험: 빵을 자르자마자 무화과 향이 확 올라왔어요"      # 언제·누구와를 적지 않았으면 둘째 줄 뒤, 한 줄뿐이면 그 뒤
+        self.assertEqual(self.make([block("text", part("가게를 찾고 있었어요.", "example"))], memo=alone)[0], [f"[예시] 가게를 찾고 있었어요. {self.SCENE}"])
+        own = "이 글은 업체로부터 빵을 제공받아 작성한 후기예요."      # AI가 따로 쓴 협찬 줄 문단은 첫 문단이 아니에요
+        self.assertEqual(self.make([block("text", part(own, "guide")), first])[0][-1], f"{self.INTRO} {self.WHEN} {self.SCENE} [예시] 가게를 찾고 있었어요.")
+
+    def test_the_guide_first_paragraph_wins(self):
+        first = block("text", part("가게를 찾고 있었어요.", "example"))
+        texts, asked = self.make([first, block("text", part(self.SCENE, "memo"))], "첫 문단에는 가게 이름을 소개해 주세요")
+        self.assertTrue(texts[0].startswith("[예시] 가게를 찾고 있었어요."))
         self.assertNotIn(draft.MOMENT_RULE, asked)
         self.assertNotIn(draft.MOMENT_RULE, self.make([first], memo="혼자 갔어요")[1])
+
+
+class Phrase(unittest.TestCase):
+    """AI가 빠뜨린 꼭 넣을 문구 (2026-12-20 카티 결정): 낱말이 가장 많이 겹치는 문단에 넣고, 거의 같은 문장이 있으면 그 문장과 바꿔요.
+    전에는 마지막 문단 끝에 붙여서 "추천하고 싶어요. 무화과 깜빠뉴는 매일 오전에 구워요."처럼 흐름이 끊겼어요."""
+    NAME, SAID = "솔방울 베이커리 카페", "무화과 깜빠뉴는 매일 오전에 구워요."
+    DOC = {**NONE, "conditions": [cond("r", "required_phrase", phrase=SAID, scope="body")]}
+    FIRST, LAST = [("솔방울 베이커리 카페에 다녀왔어요.", "example"), ("무화과 빵이 궁금했어요.", "example")], [("또 가고 싶어요.", "example"), ("추천하고 싶어요.", "example")]
+
+    def fill(self, *paragraphs, doc=DOC, memo=None):
+        body = [block("text", *[part(s, source) for s, source in p]) for p in paragraphs]
+        made = draft.fill_fixed(draft.tidy({"title": "x", "blocks": body}, doc, None, memo, self.NAME), doc, None, self.NAME)
+        return [b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+
+    def test_goes_into_the_paragraph_that_shares_the_most_words(self):
+        texts = self.fill(self.FIRST, [("무화과 깜빠뉴를 골랐어요.", "example"), ("겉이 바삭했어요.", "example")], self.LAST)
+        self.assertEqual(texts[1], f"[예시] 무화과 깜빠뉴를 골랐어요. {self.SAID} [예시] 겉이 바삭했어요.")
+        self.assertEqual(texts[2], "[예시] 또 가고 싶어요. [예시] 추천하고 싶어요.")
+        texts = self.fill(self.FIRST[:1], [("커피를 마셨어요.", "example"), ("자리가 편했어요.", "example")], self.LAST)      # 겹치는 문단이 없으면 전처럼 끝에
+        self.assertTrue(texts[-1].endswith(f"추천하고 싶어요. {self.SAID}"), texts)
+
+    def test_takes_the_place_of_a_sentence_that_says_nearly_the_same(self):
+        texts = self.fill(self.FIRST, [("무화과 깜빠뉴는 매일 오전에 굽는 대표 메뉴예요.", "guide"), ("겉이 바삭했어요.", "example")], self.LAST)
+        self.assertEqual(texts[1], f"{self.SAID} [예시] 겉이 바삭했어요.")
+        self.assertEqual(" ".join(texts).count("매일 오전"), 1)
+
+    def test_blogger_answers_and_keyword_sentences_are_not_replaced(self):
+        mine = "무화과 깜빠뉴는 매일 오전에 굽는다고 들었어요."
+        texts = self.fill(self.FIRST, [(mine, "memo"), ("겉이 바삭했어요.", "example")], self.LAST, memo="무화과 깜빠뉴는 매일 오전에 굽는다고 들었어요")
+        self.assertTrue(texts[1].startswith(f"{mine} {self.SAID}"), texts)
+        counted = {**NONE, "conditions": [*self.DOC["conditions"], cond("k", "keyword_count", keywords=["동네 빵집"], min=1, pick="any", scope="body")]}
+        keyword = "동네 빵집의 무화과 깜빠뉴는 매일 오전에 굽는 메뉴예요."
+        texts = self.fill(self.FIRST, [(keyword, "guide"), ("겉이 바삭했어요.", "example")], self.LAST, doc=counted)
+        self.assertIn("동네 빵집의 무화과 깜빠뉴는", texts[1])
+        self.assertIn(self.SAID, texts[1])
+
+    def test_the_first_paragraph_with_the_intro_line_is_not_picked(self):
+        """소개 줄에 이름과 "무화과"가 있어도 문구는 빵 문단에 들어가요 (두 규칙을 같이 켠 초안)."""
+        blocks = [block("text", part(Moment.INTRO, "memo"), part(Moment.WHEN, "memo")),
+                  block("text", part("무화과 깜빠뉴를 골랐어요.", "example"), part(Moment.SCENE, "memo")), block("text", *[part(s, source) for s, source in self.LAST])]
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "빵집", "blocks": blocks}, None)):
+            made = draft.make({**self.DOC, "suggested_chars": 1}, None, memo=Moment.MEMO, product=self.NAME, guide_text="솔방울 베이커리 카페 체험단")
+        texts = [b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+        self.assertEqual(texts[0], f"{Moment.INTRO} {Moment.WHEN}")
+        self.assertEqual(texts[1], f"[예시] 무화과 깜빠뉴를 골랐어요. {self.SAID} {Moment.SCENE}")
 
 
 class Disclosure(unittest.TestCase):

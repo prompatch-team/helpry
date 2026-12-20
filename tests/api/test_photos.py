@@ -261,6 +261,9 @@ class Subjects(PhotoCase):
         principles, results = photos.disclosure_patch(doc(banner), request(banner=True), pictures, faint)
         self.assertEqual(([p["status"] for p in principles], [(r["condition_id"], r["status"]) for r in results]), (["hold"], [("c1", "hold")]))
         self.assertEqual(results[0]["note"], principles[0]["note"])
+        # 판단 보류인 배너 항목은 "사진에서 확인할 것" 묶음이에요: 사진 확인 조각도, 배너를 못 찾은 코드 결과도 (2026-12-20)
+        engine.grouped({"results": results, "principles": []}, [banner])
+        self.assertEqual((results[0]["group"], engine.check(doc(banner), request())["results"][0]["group"]), ("photo", "photo"))
         clear = [{"n": 1, "text": DISCLOSURE, "legible": "clear"}]
         principles, results = photos.disclosure_patch(doc(banner), request(banner=True), pictures, clear)
         self.assertEqual(([p["status"] for p in principles], [r["status"] for r in results]), (["kept"], ["kept"]))

@@ -1622,7 +1622,7 @@ class Quality1210q(unittest.TestCase):
 
     def test_required_phrases_go_inside_sentences_not_on_a_lone_last_line(self):
         """꼭 넣을 문구(가게 이름 등)를 글 끝에 한 줄로 따로 붙이지 않아요. 지시문으로 문장 안에 넣게 하고,
-        AI가 빠뜨린 이름은 코드가 덩그러니 붙이지 않고 점검이 고칠 것으로 알려요. 문장인 문구는 마지막 글 문단 끝에 이어 붙여요."""
+        AI가 빠뜨린 이름은 코드가 덩그러니 붙이지 않고 점검이 고칠 것으로 알려요. 문장인 문구는 낱말이 겹치는 문단에, 없으면 마지막 글 문단 끝에 이어 붙여요."""
         self.assertIn("따로 떨어진 한 줄로 두지 마", draft.SYSTEM_PROMPT)
         self.assertNotIn("꼭 넣을 문구는 글자 그대로 한 줄로 써", draft.SYSTEM_PROMPT)
         doc = {"version": "0.4", "conditions": [cond("r", "required_phrase", phrase="달빛국밥", scope="body"),
@@ -2830,10 +2830,24 @@ class AiTone(unittest.TestCase):
         self.assertEqual(made["past_run"], 2)          # "들어왔어요", "시켰어요" 두 문장이 이어져요
 
     def test_past_endings_are_told_from_others(self):
-        for s in ("문을 열었어요.", EX + "메뉴를 골랐어요.", "커피를 마셨습니다.", "자리에 앉았다.", "향이 좋았어요!", "줄 서서 먹었음"):
+        for s in ("문을 열었어요.", EX + "메뉴를 골랐어요.", "커피를 마셨습니다.", "자리에 앉았다.", "향이 좋았어요!", "줄 서서 먹었음", "라떼를 시켰어요 😊", "완전 맛있었음ㅋㅋ"):
             self.assertTrue(draft.is_past(s), s)
         for s in ("자리가 있어요.", "다음엔 덜 단 걸로 고르겠어요.", "창가 쪽이 제일 밝아요.", "라떼예요.", "어요", "자리 있음", "또 갈 듯함"):
             self.assertFalse(draft.is_past(s), s)
+        # 이모지와 ㅋㅋ가 어떤 차례로 섞여 있어도 떼고 봐요
+        for s in ("라떼를 시켰어요 😊ㅋㅋ", "라떼를 시켰어요ㅋㅋ 😊!!", "줄 서서 먹었음ㅠㅠ…"):
+            self.assertTrue(draft.is_past(s), s)
+
+    def test_past_endings_are_quick_on_long_runs(self):
+        """기호·공백·ㅋ·이모지가 아주 길게 이어진 문장도 금방 봐요 (2026-12-20. 전에는 2만 자에 3~4초 걸렸어요). 답도 그대로예요."""
+        import time
+        n, slowest = 20_000, 0.5        # 초 (우리 기준). 고칠 때는 0.05초 안으로 쟀고, 느린 기기에서도 흔들리지 않게 넉넉히 둬요
+        for run in (" ", "!", "ㅋ", "😊", "ㅋ!", "ㅠ 😊"):
+            for s, past in (("라떼를 시켰어요" + run * n, True), ("라떼를 시켰어요" + run * n + "가", False), (run * n + "자리에 앉았다.", True), (run * n, False)):
+                started = time.perf_counter()
+                got = draft.is_past(s)
+                self.assertLess(time.perf_counter() - started, slowest, repr(run))
+                self.assertEqual(got, past, (run, s[:8], s[-8:]))
 
     def test_past_run_counts_the_longest_chain_across_paragraphs(self):
         made = {"title": "", "blocks": [

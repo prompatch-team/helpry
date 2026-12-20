@@ -250,6 +250,7 @@ WORD_TAIL = re.compile(r"(?:이에요|예요|에요|어요|아요|해요|돼요|
 ROW_FREE = re.compile(r"있(?:어요|습니다|고|는|다고|으며)|하(?:면|고|는)|해(?:야|요)|합니다|한다고|돼요|됩니다|된다고|되는|써요|씁니다|쓴다고|걸려요|걸립니다|걸린다고|이번")
 ROW_MONEY = re.compile(r"\d[\d,.]*\s*[만천]?\s*원")          # "2만 원"과 "20,000원"은 같은 값이에요
 # 글 안의 지도·링크 자리를 가리키는 말: 가게의 사실이 아니라 가이드 줄이 없어도 돼요
+TELLS_DEAL = re.compile(r"(?:후기|글|리뷰|포스팅)(?:이에요|예요|입니다)[.!~]*$")      # 협찬을 알리는 줄의 끝
 POINTS = re.compile(r"\s*(?:자세한 )?(?:위치|정보|내용)[은는]? 아래 (?:지도|링크)에서 (?:확인할|볼) 수 있(?:어요|습니다)[.!~]*\s*")
 DENIES = re.compile(r"(?<![가-힣])(?:안|못) |없|않|불가|금지")
 BLOGGER = re.compile(r"(?<![가-힣])(?:저|제|나|내|우리|저희)(?:[는가도의를]|\s)|직접|실제로|앉아|서서")
@@ -1341,7 +1342,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     def guide_look(sentence: str, rest: str) -> bool:
         """가이드의 한 줄에 있는 낱말로만 쓴 문장인지 ("통창이라 낮에는 밝아요"). 블로거 말("저", "직접")이 들면 아니에요.
         AI가 출처를 "guide"로 적어도 이것이 아니면 [예시]를 붙여요: 평가가 없는 묘사("우드 톤이에요")도 지어낸 것일 수 있어요 (#385 카티 12/20)."""
-        if POINTS.fullmatch(rest):
+        if POINTS.fullmatch(rest) or clear_disclosure(sentence) and TELLS_DEAL.search(sentence) and not any(w in rest for w in CLAIMS):      # 협찬 줄은 가게의 사실이 아니에요
             return True
         words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", rest) if not FACT_JOIN.match(w)]
         return not BLOGGER.search(rest) and same_row(words, sentence)

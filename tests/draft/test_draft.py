@@ -1979,9 +1979,10 @@ class Quality1210q(unittest.TestCase):
         doc = {"version": "0.4", "conditions": []}
         guide = "포장이 깔끔한 제품입니다. 사용 장면도 넣어 주세요\n인테리어 사진 3장\n주차 불가\n예약은 하루 전까지 문자로 남겨 주세요\n테라스 자리가 있습니다"
         flag = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None, guide=guide)["blocks"][0]["parts"][0]["example"]
-        for s in ["인테리어가 깔끔해요.", "인테리어는 우드 톤이에요.", "사용 장면이 깔끔해요.", "주차가 돼요.", "테라스 자리가 없어요.", "예약은 전화로 남겨요.", "테라스 자리가 3개 있어요."]:
+        for s in ["인테리어가 깔끔해요.", "인테리어는 우드 톤이에요.", "사용 장면이 깔끔해요.", "주차가 돼요.", "테라스 자리가 없어요.", "예약은 전화로 남겨요.", "제공받은 자리는 우드 톤이에요.", "테라스 자리가 3개 있어요."]:
             self.assertTrue(flag(s), s)
-        for s in ["포장이 깔끔해요.", "주차는 불가예요.", "예약은 하루 전까지 문자로 남겨요.", "테라스 자리가 있어요."]:
+        for s in ["포장이 깔끔해요.", "주차는 불가예요.", "예약은 하루 전까지 문자로 남겨요.", "테라스 자리가 있어요.",
+                  "이 글은 업체로부터 빵을 제공받아 작성한 후기예요."]:
             self.assertFalse(flag(s), s)
 
     def test_store_words_stay_in_headings_and_in_keyword_sentences_when_fixing(self):

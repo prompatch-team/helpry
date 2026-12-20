@@ -1405,7 +1405,9 @@ ADVICE_RULES = ("p3", "p4", "p5", "p7", "p8", "p10")
 def group_of(item: dict, cond: dict | None = None) -> str:
     if item["status"] != "hold":
         return "fix" if item["status"] == "missing" else "kept"
-    if cond and (cond.get("type") == "photo_count" or (cond.get("params") or {}).get("about") == "photo"):
+    params = (cond or {}).get("params") or {}
+    # 배너 항목(banner: "top")도 그림이라 글자로 찾을 수 없어요. 사진에서 확인할 것이에요 (2026-12-20 카티 결정. 전에는 직접 확인할 것)
+    if cond and (cond.get("type") == "photo_count" or params.get("about") == "photo" or params.get("banner") == "top"):
         return "photo"
     return "advice" if item.get("rule_id") in ADVICE_RULES else "look"
 

@@ -1331,12 +1331,14 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         """"가장 기억에 남는 순간"을 가게·제품 소개 한 줄로 바꿔 쓴 문장(지난 일 꼴이 아니고 그 답의 낱말이 절반 넘게 든 문장)이면, 답의 말로만 썼는지.
         소개 줄이 아니면 None이에요. 2026-12-20 카티 결정: 적은 답에서 나온 말이라 [예시]를 붙이지 않고, 답에 없는 사실을 더했으면 [예시]예요.
         답의 말로 보는 것: 답에 없는 평가 낱말·숫자·권유·다른 사람이 없고, 답 밖 낱말이 INTRO_EXTRA개까지일 때. 가이드 낱말과 이름은 빼고 봐요.
-        ponytail: 끝이 바뀐 낱말("켜자"와 "켜는", "물들었어요"와 "물드는")은 첫 글자로 맞춰요. 첫 글자가 같은 다른 낱말은 못 걸러요"""
+        인사·협찬 줄·소제목을 뺀 글의 첫 문장만 봐요 (본문의 지금 꼴 문장이 답의 낱말을 빌려 [예시]를 잃지 않게).
+        ponytail: 낱말은 앞 두 글자로 맞추고, 꾸미는 꼴로 끝이 바뀐 짧은 낱말("켜자"와 "켜는", "물들었어요"와 "물드는")만 첫 글자로 맞춰요"""
         rest = without_terms(sentence)
         words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", rest) if w[:2] not in MEMO_STOP | FILLER | INTRO_WORDS]
-        if is_past(sentence) or sum(1 for m in moment_words if any(w[0] == m[0] for w in words)) * 2 <= len(moment_words):
+        same = lambda w, m: w[:2] == m[:2] or (w[0] == m[0] and len(w) <= 3 and w[-1] in "는던")
+        if is_past(sentence) or sum(1 for m in moment_words if any(same(w, m) for w in words)) * 2 <= len(moment_words):
             return None
-        fresh = [w for w in words if not any(w[0] == m[0] for m in moment_words)]
+        fresh = [w for w in words if not any(same(w, m) for m in moment_words)]
         return (len(fresh) <= INTRO_EXTRA and not any(w in rest and w not in memo_text for w in CLAIMS) and not ADVICE.search(rest) and not ACTOR.search(sentence)
                 and all(n in known_numbers or n in memo_numbers for n in NUMBER.findall(sentence)))
 
@@ -1515,9 +1517,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             # 고칠 때 키워드가 든 문장은 둬요: 빼면 지난 초안보다 키워드가 줄어요 (처음 초안은 이어 쓰기가 채워요)
             if sentence_core(sentence) and sentence_core(sentence) in map(sentence_core, said) and not (old_examples and any(w in sentence for w in counted)):
                 continue
-            lead_in = None if intro_seen or blanked or is_head(sentence) else intro(sentence)      # 기억에 남는 순간의 소개 한 줄 (처음 것만). 아니면 None
-            if lead_in is not None:
+            lead_in = None                            # 기억에 남는 순간의 소개 한 줄이면 [예시]를 뗄지. 글의 첫 문장만 봐요 (intro)
+            if not intro_seen and kind == "text" and not is_head(sentence) and "style" not in source and not clear_disclosure(sentence):
                 intro_seen.append(sentence)
+                lead_in = None if blanked else intro(sentence)
             if not blanked and not {"guide", "style"} & set(source) and from_memo(sentence):
                 mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)} & memo_stems
                 if len(mine) >= MEMO_LINE_HITS and any(mine <= t for t in told_memo) and not any(w in sentence for w in counted):
@@ -1735,6 +1738,11 @@ def follow_layout(draft: dict, reader: dict | None) -> int:
     return sum(1 for at, i in enumerate(order) if at != i)
 
 
+def opening_only(b: dict) -> bool:
+    """인사(말투 카드)나 AI가 따로 쓴 협찬 줄만 있는 문단인지. 글의 첫 문단을 찾을 때 건너뛰어요."""
+    return all("style" in p["from"] or clear_disclosure(p["text"]) for p in b["parts"])
+
+
 def moment_line(memo: str | None) -> str:
     """질문 창의 "가장 기억에 남는 순간"에 적은 답 (이름표는 떼요). 안 적었으면 빈 글자."""
     return next((ln.split(": ", 1)[1].strip() for ln in (memo or "").splitlines() if ln.startswith(f"{MOMENT_LEAD}: ")), "")
@@ -1759,8 +1767,7 @@ def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = Non
     keys = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
     want, blocks = keys(moment), draft["blocks"]
     # 첫 문단: 인사와, AI가 따로 쓴 협찬 줄만 있는 문단은 건너뛰어요 (실제 AI: 협찬 줄 문단에 장면이 붙었어요)
-    body = [i for i, b in enumerate(blocks) if b["kind"] == "text" and b.get("parts") and not is_head_block(b)
-            and not all("style" in p["from"] or clear_disclosure(p["text"]) for p in b["parts"])]
+    body = [i for i, b in enumerate(blocks) if b["kind"] == "text" and b.get("parts") and not is_head_block(b) and not opening_only(b)]
     def scene(p: dict) -> bool:
         n = len(want & keys(p["text"]))
         return not p["example"] and (n >= MEMO_LINE_HITS or n * 2 > len(want)) and is_past(p["text"])
@@ -1918,7 +1925,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
     # 맨 아래·"○○ 아래"로 자리를 정한 문구는 전처럼 한 줄로, 문장인 문구는 낱말이 가장 많이 겹치는 문단에 넣어요
     # (2026-12-20 카티 결정: 마지막 문단 끝에 붙이니 "추천하고 싶어요." 뒤에 가게 사실이 와서 흐름이 끊겼어요). 그 문단에 거의 같은 문장이 있으면
     # 그 문장을 문구로 바꿔 끼워요 (같은 말이 두 번 나오지 않게). 블로거 답으로 쓴 문장과, 바꾸면 키워드가 줄어드는 문장은 바꾸지 않고 옆에 넣어요.
-    # 겹치는 문단이 없으면 전처럼 마지막 글 문단 끝이에요. 첫 문단은 고르지 않아요 (소개 줄의 이름·낱말과 겹쳐요). 겹침은 이름·키워드를 빼고 세요.
+    # 겹치는 문단이 없으면 전처럼 마지막 글 문단 끝이에요. 인사·협찬 줄 문단과 첫 문단은 고르지 않아요 (소개 줄의 이름·낱말과 겹쳐요). 겹침은 이름·키워드를 빼고 세요.
     # 이름 같은 낱말은 덩그러니 붙이지 않아요 (점검이 "고칠 것"으로 알려요). 제목에만 넣는 문구는 본문에 넣지 않아요
     kept_words = [k for p in of("keyword_count") for k in p.get("keywords") or [] if isinstance(k, str) and k.strip()]
     names = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", " ".join([product or "", *kept_words]))}
@@ -1938,7 +1945,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
                 continue
             want = content(phrase)
             shared = lambda s: len(want & content(s))
-            home = max(homes[1:], key=lambda b: shared(b["text"]), default=homes[-1])
+            later = [b for b in homes if not opening_only(b)][1:]      # 인사·협찬 줄 문단과 첫 문단(소개 줄) 다음부터
+            home = max(later, key=lambda b: shared(b["text"]), default=homes[-1])
             new = {"text": phrase, "from": ["guide"], "example": False}
             if not shared(home["text"]):
                 home = homes[-1]

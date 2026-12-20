@@ -111,6 +111,15 @@ class Moment(unittest.TestCase):
             texts, _ = self.make([block("text", part(made_up, "memo"), part(self.WHEN, "memo")), block("text", part(self.SCENE, "memo"))])
             self.assertTrue(texts[0].startswith(draft.EXAMPLE_MARK), made_up)
 
+    def test_sentences_that_only_borrow_answer_words_keep_the_mark(self):
+        """답의 낱말을 빌린 지금 꼴 문장은 소개 줄이 아니에요: 글의 첫 문장이어도, 본문에 있어도 [예시]예요."""
+        borrowed = ("올해 자주 가는 무화과 빵집이에요.", "무화과 향이 올라오는 빵을 자주 사 먹는 편이에요.")
+        for said in borrowed:
+            self.assertTrue(self.make([block("text", part(said, "memo"), part(self.WHEN, "memo"))])[0][0].startswith(draft.EXAMPLE_MARK), said)
+        texts, _ = self.make([block("text", part(self.INTRO, "memo"), part(self.WHEN, "memo")), block("text", part(self.SCENE, "memo"), *[part(s, "memo") for s in borrowed])])
+        self.assertTrue(texts[1].startswith(f"{self.SCENE} {draft.EXAMPLE_MARK}{borrowed[0]}"), texts)
+        self.assertNotIn(borrowed[1], " ".join(texts).replace(draft.EXAMPLE_MARK + borrowed[1], ""))      # 같은 답을 되풀이한 문장은 전처럼 빠지거나 [예시]예요
+
     def test_the_scene_does_not_come_before_when_and_who(self):
         """AI가 전처럼 겪은 순간을 맨 앞에 써도 언제·누구와 줄 뒤로 가요."""
         texts, _ = self.make([block("text", part(self.SCENE, "memo"), part(self.WHEN, "memo")), block("text", part("무화과 깜빠뉴를 골랐어요.", "example"))])
@@ -152,6 +161,18 @@ class Phrase(unittest.TestCase):
         self.assertEqual(texts[2], "[예시] 또 가고 싶어요. [예시] 추천하고 싶어요.")
         texts = self.fill(self.FIRST[:1], [("커피를 마셨어요.", "example"), ("자리가 편했어요.", "example")], self.LAST)      # 겹치는 문단이 없으면 전처럼 끝에
         self.assertTrue(texts[-1].endswith(f"추천하고 싶어요. {self.SAID}"), texts)
+
+    def test_greeting_and_disclosure_paragraphs_do_not_count_as_the_first_paragraph(self):
+        """앞에 인사 문단이나 AI가 따로 쓴 협찬 문단이 있어도 소개 줄이 있는 첫 문단에는 넣지 않아요 (실제 AI 답의 짜임)."""
+        first = [(Moment.INTRO, "memo"), ("오전에 동생과 다녀왔어요.", "example")]
+        bread = [("무화과 깜빠뉴를 골랐어요.", "example"), ("오전이라 빵이 따뜻했어요.", "example")]
+        for opening in ([("안녕하세요 모카예요", "style")], [("이 글은 업체로부터 빵을 제공받아 작성한 후기예요.", "guide")]):
+            body = [block("text", *[part(s, source) for s, source in p]) for p in (opening, first, bread, self.LAST)]
+            card = {"version": "0.5", "made_from": 3, "opening": "안녕하세요 모카예요", "closing": ""}
+            made = draft.fill_fixed(draft.tidy({"title": "x", "blocks": body}, self.DOC, card, Moment.MEMO, self.NAME), self.DOC, card, self.NAME)
+            texts = [b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+            self.assertNotIn(self.SAID, texts[1], opening)
+            self.assertIn(f"무화과 깜빠뉴를 골랐어요. {self.SAID}", texts[2], opening)
 
     def test_takes_the_place_of_a_sentence_that_says_nearly_the_same(self):
         texts = self.fill(self.FIRST, [("무화과 깜빠뉴는 매일 오전에 굽는 대표 메뉴예요.", "guide"), ("겉이 바삭했어요.", "example")], self.LAST)

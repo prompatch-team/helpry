@@ -290,6 +290,34 @@ class Fill(unittest.TestCase):
         doc, _ = build(f"안내\n- {told}\n", said("required_phrase", told, "사진 아래 안내 문장", phrase="배너에 적힌 차례로 신청하시면 돼요"))
         self.assertEqual(kinds(doc), [("required_phrase", "사진 아래 안내 문장")])
 
+    def test_a_trial_banner_line_is_checked_in_photos_not_as_wording(self):
+        """2026-12-20 카티 결정: "체험단 배너를 글 최상단에"처럼 배너를 넣으라는 줄에서 AI가 "꼭 넣을 문구"("체험단 배너")를 내도
+        글자로 찾지 않아요. 배너 항목으로 바꾸고, 판단 보류면 "사진에서 확인할 것" 묶음이에요. "고칠 것"으로 나오지 않아요."""
+        from packages.checker import engine
+        request = {"version": "0.4", "input_mode": "html", "counts_source": "parsed", "title": "달빛국수 다녀온 후기",
+                   "draft_text": "국물이 진했어요.\n면이 쫄깃했어요.", "photo_count": 3, "video_count": 0, "has_map": None,
+                   "links": [], "hashtags": [], "media": []}
+        pasted = {**request, "input_mode": "text", "counts_source": "user"}
+        for line in ("- 체험단 배너를 글 최상단에 넣어 주세요", "1. 체험단 배너: 글 최상단", "- 배너를 글 맨 위에 넣어 주세요"):
+            guide = f"달빛국수 안내\n{line}\n"
+            phrase = said("required_phrase", line, "체험단 배너 최상단", phrase="체험단 배너" if "체험단" in line else "배너", position="top")
+            for given in ((), (phrase,)):            # AI가 그 줄을 놓쳤을 때와 "꼭 넣을 문구"로 냈을 때
+                with self.subTest(line=line, given=len(given)):
+                    doc, _ = build(guide, *given)
+                    (c,) = doc["conditions"]
+                    self.assertEqual((c["type"], c["label"], c["params"]),
+                                     ("judgment", "체험단 배너 넣기", {"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}))
+                    seen = lambda req: [(r["status"], r["group"]) for r in engine.check(doc, req)["results"]]
+                    self.assertEqual(seen(request), [("hold", "photo")])                        # 맨 위에서 배너를 못 찾았을 때
+                    self.assertEqual(seen(pasted), [("hold", "photo")])                         # 글만 붙여 넣어 그림을 못 볼 때
+                    self.assertEqual(seen({**request, "banner_top": True}), [("kept", "kept")])
+        # 배너를 넣지 말라는 줄과, 배너를 말하는 문장을 넣으라는 줄은 배너 항목이 아니에요
+        for line in ("- 체험단 배너는 넣지 않아도 돼요", "- 배너는 넣지 마세요"):
+            self.assertEqual(build(f"달빛국수 안내\n{line}\n")[0]["conditions"], [])
+        told = '사진 아래에 "배너에 적힌 차례로 신청하시면 돼요" 문장을 넣어 주세요'
+        doc, _ = build(f"달빛국수 안내\n- {told}\n", said("required_phrase", told, "사진 아래 안내 문장", phrase="배너에 적힌 차례로 신청하시면 돼요"))
+        self.assertEqual(kinds(doc), [("required_phrase", "사진 아래 안내 문장")])
+
     def test_banners_we_do_not_tell_apart_yet(self):
         """12/10 뒤 할 일 (지금 동작을 적어 둬요): 협찬과 상관없는 배너 줄과 "맨 아래" 배너 줄도 맨 위 협찬 배너 항목으로 만들어요.
         배너 항목은 늘 지킴 아니면 직접 볼 것이라 "고칠 것"으로 나오지는 않아요."""

@@ -72,6 +72,8 @@ const aboutPhoto = c => c.type === 'judgment' && (c.params || {}).about === 'pho
 // AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것 (ai/judge.py의 qualitative와 같아요)
 // 체험단 배너 항목 (judgment의 banner: "top". 2026-12-01): 서버의 코드가 맨 위 배너로 판정해요. 글 AI에 묻지 않아요
 const isBannerItem = c => c.type === 'judgment' && (c.params || {}).banner === 'top';
+// 조건 목록에 붙이는 종류 이름 (지킬 조건 목록과 결과의 가이드 항목이 같이 써요). 사진을 봐야 아는 항목과 배너 항목은 점검 결과의 묶음 이름과 같아요 (2026-12-20)
+const kindName = c => ((c.params || {}).unverified ? '직접 확인할 것' : aboutPhoto(c) || isBannerItem(c) ? '사진에서 확인할 것' : TYPE[c.type] || c.type);
 const qualitative = doc => doc.conditions.filter(c => !c.countable && c.type !== 'outside_draft'
   && c.type !== 'photo_count' && !aboutPhoto(c) && !isBannerItem(c) && !(c.params || {}).unverified);
 function statuses(result) {
@@ -1383,7 +1385,7 @@ function conditionsList() {
   return h('details', { class: 'fold', id: 'conds-list' },
     h('summary', { text: `가이드 항목 ${list.length}개` }),
     h('ol', { class: 'conds' }, list.map(c => h('li', { class: 'cond', 'data-id': c.id },
-      h('span', { class: 'kind', text: c.params.unverified ? '직접 확인할 것' : TYPE[c.type] || c.type }),
+      h('span', { class: 'kind', text: kindName(c) }),
       h('strong', { text: c.label }),
       c.guide_quote.text ? h('q', { class: 'quote', text: c.guide_quote.text }) : null,
       (c.extra_quotes || []).map(x => h('q', { class: 'quote quote-more', text: x.text }))))));
@@ -1465,7 +1467,7 @@ function viewResult() {
   // (제목과 대표 사진을 봐 달라는 카드는 늘 있어서 할 일로 세지 않고 그 아래에 둬요)
   const idle = !(notes.length + photoHolds.length + look.length + (asks ? 1 : 0) + adviceCount + outside.length);
   const tabs = idle ? h('p', { class: 'clean', id: 'nothing-to-do', text: '고칠 것이 없어요' }) : groupChips('result', '할 일', [{ id: 'fix', label: `고칠 것 ${fixCount}`, cls: notes.length ? 'has-fix' : '' },
-    photoHolds.length ? { id: 'photo-check', label: `사진에서 확인 ${photoHolds.length}` } : null, { id: 'look', label: `직접 볼 것 ${lookCount}` },
+    photoHolds.length ? { id: 'photo-check', label: `사진에서 확인 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
     adviceCount ? { id: 'advice', label: `조언 ${adviceCount}` } : null].filter(Boolean));
 
   const due = S.readGuide ? dueNow() : null, drafted = typeof Draft === 'object' && !!Draft.current();
@@ -1500,8 +1502,8 @@ function viewResult() {
       tidy(banners).length ? h('div', { class: 'd-banners' }, banners) : null,
       h('section', { class: 'd-card d-sumc', id: 'sum-card' },
         h('div', {}, h('h1', { class: 'd-ttl', id: 'summary', tabindex: '-1', text: !notes.length ? '고칠 것이 없어요.' : `${fixCount}곳${fixCount > 3 ? '을' : '만'} 고치면 돼요` }),
-          h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개를 통과했어요.${checks ? ' 사진과 직접 볼 것은 한 번 확인해 주세요.' : ''}` })),
-        h('div', { class: 'd-cnt', id: 'summary-counts' }, count(fixCount, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '통과', 'd-c-ok'))),
+          h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개는 문제없어요.${checks ? ' 사진과 직접 확인할 것은 한 번 확인해 주세요.' : ''}` })),
+        h('div', { class: 'd-cnt', id: 'summary-counts' }, count(fixCount, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '문제없음', 'd-c-ok'))),
       got && readerBar(got),
     h('div', { class: 'd-cols d-cols-check proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),

@@ -167,7 +167,7 @@ const PromPatchWeb = (() => {
     if (['map', 'disclosure'].includes(c.type) && place) return place;
     return c.label;
   }
-  const condKind = c => ((c.params || {}).unverified ? '직접 확인할 것' : c.type === 'judgment' && (c.params || {}).about === 'photo' ? '사진에서 확인할 것' : c.type === 'photo_count' && !(c.params || {}).subject ? '사진' : TYPE[c.type] || c.type);
+  const condKind = c => (c.type === 'photo_count' && !(c.params || {}).subject && !(c.params || {}).unverified ? '사진' : kindName(c));
   // 오른쪽 위 카드 (2026-12-16 시안 2): 분석 전 → 분석하는 동안의 로딩 → "지킬 조건 N개". 못 읽었으면 까닭이에요
   const reading = () => VAULT.reading() || (draftReady() && S.aiState === 'reading');
   const failure = () => VAULT.failure() || (draftReady() && S.aiState === 'failed' ? S.aiMsg || '가이드를 끝까지 읽지 못했어요.' : '');

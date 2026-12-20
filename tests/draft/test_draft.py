@@ -1830,7 +1830,7 @@ class Quality1210q(unittest.TestCase):
     def test_honorific_past_from_the_guide_is_an_example(self):
         """가이드 줄로 적혀 와도 "~셨어요"는 겪은 일이라 [예시]예요 (2026-12-11). 가이드 안내 문장은 그대로 표시 없이 둬요."""
         doc = {"version": "0.4", "conditions": []}
-        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None)["blocks"][0]["parts"][0]["example"]
+        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None, guide="예약은 하루 전까지 해 주세요.")["blocks"][0]["parts"][0]["example"]
         self.assertTrue(t("원장님이 디자인을 여러 가지 보여 주셨어요."))
         self.assertFalse(t("예약은 하루 전까지 해 주세요."))
 
@@ -1905,9 +1905,9 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual(texts(made_up + kept), kept)
         self.assertEqual(texts(["직원분들이 정말 친절했어요."], "직원 친절"), ["직원분들이 정말 친절했어요."])
         self.assertEqual(texts(["의자가 딱딱하고 음악이 시끄러웠어요."], "의자가 딱딱했음"), ["의자가 딱딱하고 음악이 시끄러웠어요."])      # 메모의 경험을 잃지 않게 [예시]로
-        self.assertIn("매장 분위기", draft.SYSTEM_PROMPT)
+        self.assertIn("매장 안의 모습과 분위기", draft.SYSTEM_PROMPT)
         self.assertIn("한 문단에 한 번만", draft.SYSTEM_PROMPT)
-        self.assertIn("매장 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
+        self.assertIn("매장 안의 모습과 분위기", draft.LOOKS_RULE)                                  # 이어 쓰기에도 같은 규칙
 
     def test_names_spelled_in_korean_in_the_memo_are_found_by_sound(self):
         """메모가 영어 이름을 한글로 적은 말을 소리로 찾아요 (#292). 지어낸 이름이에요."""
@@ -1973,6 +1973,16 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual(flags("통창이라 낮에는 자연광이 밝아요."), [False])
         self.assertEqual(flags("통창이라 낮에는 아늑해요."), [True])            # "아늑"은 가이드에 없어요
         self.assertEqual(flags("저는 통창이라 낮에 밝아서 좋았어요."), [True])   # 블로거의 느낌
+
+    def test_guide_sentences_need_one_guide_line(self):
+        """AI가 출처를 "guide"로 적어도 낱말이 가이드의 같은 줄에 모두 있을 때만 [예시] 없이 둬요 (#385 카티 12/20)."""
+        doc = {"version": "0.4", "conditions": []}
+        guide = "포장이 깔끔한 제품입니다. 사용 장면도 넣어 주세요\n인테리어 사진 3장\n주차 불가\n예약은 하루 전까지 문자로 남겨 주세요\n테라스 자리가 있습니다"
+        flag = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None, guide=guide)["blocks"][0]["parts"][0]["example"]
+        for s in ["인테리어가 깔끔해요.", "인테리어는 우드 톤이에요.", "사용 장면이 깔끔해요.", "주차가 돼요.", "테라스 자리가 없어요.", "예약은 전화로 남겨요.", "테라스 자리가 3개 있어요."]:
+            self.assertTrue(flag(s), s)
+        for s in ["포장이 깔끔해요.", "주차는 불가예요.", "예약은 하루 전까지 문자로 남겨요.", "테라스 자리가 있어요."]:
+            self.assertFalse(flag(s), s)
 
     def test_store_words_stay_in_headings_and_in_keyword_sentences_when_fixing(self):
         """가게 평가 말이 든 소제목은 빼지 않아요. 고칠 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄어요 (#292)."""
@@ -2333,13 +2343,16 @@ class Quality1210q(unittest.TestCase):
 
     def test_the_prompt_names_the_looks_layouts_and_contents_to_leave_blank(self):
         """8회차 채점 2번 (2026-12-11 카티 결정): 가게·제품의 모습·배치·구성은 예시 문장에도 지어내지 않고 ○○로 비워요. 지어내도 되는 겪은 일은 한 일과 느낌뿐이에요."""
-        for words in ("매장 안 모습(인테리어, 자리 배치, 창가 자리, 깔끔한지)", "메뉴가 다양했어요", "함께 나온 것과 곁들임", "포장·박스·파우치", "목차, 단원 차례", "시설과 비품", "주문·계산·예약하는 방법",
+        for words in ("매장 안의 모습과 분위기", "메뉴나 상품의 종류와 수", "함께 나온 것과 곁들임", "포장·박스·파우치", "목차, 단원 차례", "시설과 비품", "주문·계산·예약하는 방법",
                       "예시 문장이라도 같아", "한 일(간 때, 한 일의 순서, 고른 것)과 그때 든 생각·느낌, 그리고 아래 2)의 매장 모습·분위기뿐이야"):
             self.assertIn(words, draft.SYSTEM_PROMPT)
         # 이어 쓰기의 새 예시 문단에도 처음 초안과 같은 줄을 글자 그대로 걸어요 (2026-12-11 카티 결정)
         req = draft.grow_request({"version": "0.4", "conditions": []}, None, {"title": "t", "blocks": [{**block("text", part("국물이 진했어요.", "example")), "text": "국물이 진했어요."}]}, 300)
         self.assertIn(draft.LOOKS_RULE, req["messages"][0]["content"])
-        self.assertIn("메뉴가 다양했어요", draft.LOOKS_RULE)
+        self.assertIn("메뉴나 상품의 종류와 수", draft.LOOKS_RULE)
+        # 그대로 베낄 수 있는 보기 문장과 낱말 목록은 두지 않아요 (#385 카티 12/20)
+        for words in ("직원 응대는 ○○했어요", "○○ 자리에 앉았어요", "메뉴가 다양했어요", "창가 자리", "아늑한지", "음악·조명"):
+            self.assertNotIn(words, draft.LOOKS_RULE)
 
     def test_a_title_the_guide_gives_is_used_letter_for_letter(self):
         """가이드가 정한 제목은 코드가 글자 그대로 써요. 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 대괄호 말을 붙였어요).
@@ -2494,7 +2507,7 @@ class Quality1210q(unittest.TestCase):
         따로 쓴 안내 문장은 [예시] 없이 남아요."""
         self.assertIn("경험 문장에 섞지 말고 따로 한 문장으로 써", draft.SYSTEM_PROMPT)
         doc = {"version": "0.4", "conditions": []}
-        made = draft.tidy({"title": "", "blocks": [block("text", part("주차는 안 돼요.", "guide"), part("걸어가기 좋았어요.", "example"))]}, doc, None)
+        made = draft.tidy({"title": "", "blocks": [block("text", part("주차는 안 돼요.", "guide"), part("걸어가기 좋았어요.", "example"))]}, doc, None, guide="주차는 안 됩니다.")
         self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [False, True])
         hours = {"version": "0.4", "conditions": [{**cond("h", "judgment", countable=False), "guide_quote": {"text": "여는 시간(매일 11시~21시)을 본문에 적어 주세요", "start": 0, "end": 26}}]}
         made = draft.tidy({"title": "", "blocks": [block("text", part("여는 시간은 매일 11시부터 21시까지예요.", "guide"))]}, hours, None)

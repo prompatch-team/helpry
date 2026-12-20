@@ -67,14 +67,14 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - 가게와 제품의 모습은 셋으로 나눠 (#342 카티 결정 12/19):
   1) <conditions>, <guide_facts>, <product>에 있는 가게·제품의 모습과 특징은 지금 꼴의 묘사 문장으로 써 (끝은 "~이에요", "~해요"). from은 ["guide"]야.
      가이드에 있는 낱말로만 쓰고, 겪은 일·느낌은 섞지 마 (그건 따로 예시 문장으로).
-  2) 매장 안 모습(인테리어, 자리 배치, 창가 자리, 깔끔한지)과 매장 분위기(조용한지, 아늑한지, 음악·조명)는 블로거가 그 자리에서 볼 법한 장면으로 예시를 써도 돼.
+  2) 매장 안의 모습과 분위기는 블로거가 그 자리에서 보고 들을 법한 장면으로 예시를 써도 돼.
      겪은 일 사이사이에 지금 보이는 모습처럼 지금 꼴로 끝내 ("~이에요", "~해요", "~편이에요"). 지난 일 끝("~였어요", "~했어요")으로 쓰지 마.
      from은 ["example"]야 (코드가 [예시]를 붙여). 이 지시의 말을 문장에 옮기지 말고, 그 캠페인에 맞는 장면으로 새로 써.
   3) 그 밖의 가게·제품 사실은 <conditions>, <guide_facts>, <memo>, <product>에 있는 것만 써:
-     가게의 위치, 가는 길, 가는 데 걸린 시간과 거리, 메뉴나 상품의 종류와 수("메뉴가 다양했어요"), 함께 나온 것과 곁들임,
+     가게의 위치, 가는 길, 가는 데 걸린 시간과 거리, 메뉴나 상품의 종류와 수, 함께 나온 것과 곁들임,
      들어 있는 것과 포장·박스·파우치, 책·교재의 짜임(목차, 단원 차례, 뜻풀이 자리), 시설과 비품(샤워, 수건, 쓰는 도구),
-     주문·계산·예약하는 방법, 제품과 용기의 색과 생김새, 직원·사장님의 태도와 응대(친절한지, 설명해 줬는지).
-     거기에 없으면 지어내지 말고 그 낱말 자리만 빈칸 "○○"로 남겨 ("○○ 자리에 앉았어요", "직원 응대는 ○○했어요"). 예시 문장이라도 같아. 빈칸 문장은 글에 그 내용이 꼭 있어야 할 때만 써.
+     주문·계산·예약하는 방법, 제품과 용기의 색과 생김새, 직원·사장님의 태도와 응대.
+     거기에 없으면 지어내지 말고 그 낱말 자리만 빈칸 "○○"로 남겨 (틀: "[무엇]은 ○○"). 예시 문장이라도 같아. 빈칸 문장은 글에 그 내용이 꼭 있어야 할 때만 써.
   배달·택배로 받은 캠페인이면 가게 위치·가는 길 문장은 쓰지 마 (<memo>나 글 꼴이 받은 것이라고 말해).
   그것을 보고 든 느낌("찾기 쉬웠어요", "손에 잘 잡혔어요")은 예시로 써도 돼.
 - 블로거의 사정도 지어내지 마: 같이 간 사람, 가족, 아이, 반려동물, 사는 곳, 직업은 <memo>에 있을 때만 써. 예시 문장이라도 같아.
@@ -245,7 +245,13 @@ PAST = "".join(ch for ch in map(chr, range(0xAC00 + 20, 0xD7A4, 28)) if ch not i
 THING_PAST = re.compile(r"꾸몄|꾸며졌|만들어졌|구성됐|구성되었|이루어졌|이뤄졌|들어갔|담겼|실렸|적혔|쓰였|준비됐|준비되었|마련됐|마련되었|위치했|자리했"
                         r"|(?:들어|적혀|실려|놓여|담겨|쓰여|붙어|되어|돼|마련되어|준비되어)\s*있었|있었|(?<=[가-힣0-9])이었|였")
 FACT_JOIN = re.compile(r"섞|더해|나누|나눠|합쳐|모아|함께|같이|(?:가게|매장|메뉴|제품|위치|가격)[는은이가]")      # 사실을 잇거나 무엇의 사실인지 말하는 흔한 말
-HEARSAY = re.compile(r"다고 (?:해요|합니다|해)[.!~]*$")                  # "○○를 쓴다고 해요": 가게의 말을 옮긴 문장
+# 가이드의 줄과 낱말을 맞춰 볼 때 떼는 끝말과, 줄에 없어도 되는 흔한 말 (#385)
+WORD_TAIL = re.compile(r"(?:이에요|예요|에요|어요|아요|해요|돼요|네요|고요|습니다|합니다|됩니다|입니다|니다|이라|라서|이고|하고|하게|해서|까지|부터|에서|에는|으로|이며|[은는이가을를의에과와도로])$")
+ROW_FREE = re.compile(r"있(?:어요|습니다|고|는|다고|으며)|하(?:면|고|는)|해(?:야|요)|합니다|한다고|돼요|됩니다|된다고|되는|써요|씁니다|쓴다고|걸려요|걸립니다|걸린다고|이번")
+ROW_MONEY = re.compile(r"\d[\d,.]*\s*[만천]?\s*원")          # "2만 원"과 "20,000원"은 같은 값이에요
+# 글 안의 지도·링크 자리를 가리키는 말: 가게의 사실이 아니라 가이드 줄이 없어도 돼요
+POINTS = re.compile(r"\s*(?:자세한 )?(?:위치|정보|내용)[은는]? 아래 (?:지도|링크)에서 (?:확인할|볼) 수 있(?:어요|습니다)[.!~]*\s*")
+DENIES = re.compile(r"(?<![가-힣])(?:안|못) |없|않|불가|금지")
 BLOGGER = re.compile(r"(?<![가-힣])(?:저|제|나|내|우리|저희)(?:[는가도의를]|\s)|직접|실제로|앉아|서서")
 EXPERIENCE = re.compile(rf"[{PAST}](어요|어서|습니다|음|다\b|고요|네요|지만|는데|던|답니다)|더라고요|더라구요|더라")
 # 화장품·건강 제품의 효능을 단정하는 말 (2026-12-02 카티 결정: 예시로도 쓰지 않아요). 이 말이 든 문장은 코드가 빼요 (가이드가 정한 낱말 안은 빼고 봐요).
@@ -1290,7 +1296,23 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                     at = sentence.find(form, at + 1)
         return "".join(" " if hit else ch for ch, hit in zip(sentence, covered))
 
-    guide_heads = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", f"{guide_lines(conditions)} {guide or ''} {product or ''}")}
+    # 가이드의 줄 하나하나 (한 줄에 문장이 여럿이면 문장마다). 여러 줄의 낱말을 섞은 문장을 가이드의 사실로 보지 않으려고 나눠 둬요 (#385 카티 12/20)
+    guide_rows = [row for row in re.split(r"\n|(?<=[.!?])\s+", f"{guide_lines(conditions)}\n{guide or ''}") if row.strip()]
+    product_heads = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", product or "")}
+
+    def same_row(words: list[str], sentence: str) -> bool:
+        """내용 낱말과 숫자가 모두 가이드의 같은 줄에 있는지. 제품·가게 이름은 어느 줄과 함께 써도 돼요.
+        없다·안 된다는 말은 그 줄과 문장이 같아야 해요 ("주차 불가" → "주차가 돼요"는 아니에요).
+        ponytail: 낱말 앞 두 글자로 맞춰요. 한 줄 안의 낱말을 다르게 이은 문장("포장이 깔끔한 인테리어 소품" → "인테리어가 깔끔해요")은 못 가려요"""
+        cores = [c for c in (WORD_TAIL.sub("", w) for w in words if not ROW_FREE.fullmatch(w)) if c and not re.fullmatch(r"\d+[만천]?", c) and c[:2] not in product_heads]
+        figures = lambda s: set(NUMBER.findall(ROW_MONEY.sub(lambda m: f"{won(m.group()) or m.group()}", s)))
+        numbers = figures(without_terms(sentence))
+        for row in guide_rows:
+            heads = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", row)}
+            if (all(c[:2] in heads if len(c) >= 2 else re.search(rf"(?<![가-힣]){re.escape(c)}", row) for c in cores)
+                    and numbers <= figures(row) and bool(DENIES.search(sentence)) == bool(DENIES.search(row))):
+                return True
+        return False
 
     def guide_fact(sentence: str, rest: str) -> bool:
         """지난 일처럼 썼지만 가이드에 있는 가게·제품의 사실인지: 동사가 가게·제품 이야기이고, 나머지 내용 낱말이 모두 가이드에 있을 때만."""
@@ -1298,17 +1320,15 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if not m or BLOGGER.search(sentence) or EXPERIENCE.search(THING_PAST.sub(" ", rest)):
             return False
         words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", THING_PAST.sub(" ", sentence)) if not FACT_JOIN.match(w) and not re.fullmatch(r"어요|습니다|고요|네요|지만|는데", w)]
-        return len(words) >= 2 and all(w[:2] in guide_heads for w in words)
+        return len(words) >= 2 and same_row(words, sentence)
 
-    def guide_look(rest: str) -> bool:
-        """가이드에 있는 낱말로만 쓴 가게·제품 묘사인지 ("통창이라 낮에는 밝아요"): 평가 말이 있어도 가이드의 사실이라 표시 없이 둬요 (#342 카티 결정 12/19).
-        블로거 말("저", "직접")이 없고, 끝말을 뺀 내용 낱말이 둘 넘게 모두 가이드에 있을 때만."""
-        if BLOGGER.search(rest):
-            return False
+    def guide_look(sentence: str, rest: str) -> bool:
+        """가이드의 한 줄에 있는 낱말로만 쓴 문장인지 ("통창이라 낮에는 밝아요"). 블로거 말("저", "직접")이 들면 아니에요.
+        AI가 출처를 "guide"로 적어도 이것이 아니면 [예시]를 붙여요: 평가가 없는 묘사("우드 톤이에요")도 지어낸 것일 수 있어요 (#385 카티 12/20)."""
+        if POINTS.fullmatch(rest):
+            return True
         words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", rest) if not FACT_JOIN.match(w)]
-        words = [re.sub(r"(이에요|예요|에요|어요|아요|해요|네요|고요|습니다|니다|이라|라서|이고|하고|하게|해서)$", "", w) for w in words]
-        words = [w for w in words if len(w) >= 2]
-        return len(words) >= 2 and all(w[:2] in guide_heads for w in words)
+        return not BLOGGER.search(rest) and same_row(words, sentence)
 
     def plain(sentence: str, source: list[str]) -> bool:
         """표시 없이 둘 문장인지: 태그만 있는 줄, 말투 카드의 인사·마무리, 경험·평가·권유·모르는 숫자가 없는 가이드 안내 문장."""
@@ -1319,10 +1339,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             return True
         if "guide" not in source:
             return False
-        told_so = bool(HEARSAY.search(sentence)) and not BLOGGER.search(sentence)      # 옮긴 말이면 가이드에 그대로 있는 평가 낱말은 가게의 말이에요
-        claims = any(w in rest and not (told_so and w in (guide or "")) for w in CLAIMS) and not guide_look(rest)
-        return not (EXPERIENCE.search(rest) and not guide_fact(sentence, rest) or ADVICE.search(rest) or claims
-                    or any(n not in known_numbers for n in NUMBER.findall(sentence)))
+        # 평가 낱말("깔끔")과 숫자는 따로 보지 않아요: 그것도 가이드의 같은 줄에 있어야 해서요 (same_row)
+        return (guide_fact(sentence, rest) if EXPERIENCE.search(rest) else guide_look(sentence, rest)) and not ADVICE.search(rest)
 
     raw_lines = [line for line in MEMO_LINE.split(memo or "") if line.strip()]
 

@@ -130,7 +130,7 @@ const groupOf = r => r.group || (r.status === 'missing' ? 'fix' : r.status === '
 // 문제없는 항목의 머리 둘 (2026-12-18 카티 결정: "통과" 탭을 없애고 결과 맨 아래에 접어 둬요).
 // 바로 셀 수 있는 조건이 없는 가이드(none)면 가이드 조건 자리에 그 까닭을 한 줄로 알려요
 const KEPT_HEADS = [['condition', '가이드 조건'], ['principle', '기본 점검']];
-const NO_COUNTED = '이 가이드는 글자 수·키워드처럼 바로 셀 수 있는 조건이 없어요. 가이드 항목은 \'직접 볼 것\'과 \'사진에서 확인\'에서 확인해 주세요.';
+const NO_COUNTED = '이 가이드는 글자 수·키워드처럼 바로 셀 수 있는 조건이 없어요. 가이드 항목은 \'직접 확인할 것\'과 \'사진에서 확인\'에서 확인해 주세요.';
 const keptRows = (entries, row, none) => KEPT_HEADS.flatMap(([kind, name]) => {
   const mine = entries.filter(e => e.kind === kind);
   if (!mine.length && kind === 'condition' && none) return [h('li', { class: 'kept-head', 'data-head': kind }, h('h3', { text: name })), h('li', { class: 'row plain', id: 'kept-none' }, h('span', { class: 'line', text: NO_COUNTED }))];

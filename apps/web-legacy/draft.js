@@ -393,7 +393,7 @@ const Draft = (() => {
     }
     if (lived) {
       const moment = area(MOMENT, 'draft-ask-moment', HINT_MOMENT, MOMENT_MAX, ' d-ta-l'), fans = chips(['누구에게 추천하고 싶나요?', t.fans, x => `${x}에게 추천해요`, '이런 사람에게 추천해요'], 'draft-own-fans', true);
-      pages.push(page(h('label', { for: 'draft-ask-moment', text: '가장 기억에 남는 순간 하나를 알려 주세요' }), '글의 첫 문단이 되는 경험이에요.',
+      pages.push(page(h('label', { for: 'draft-ask-moment', text: '가장 기억에 남는 순간 하나를 알려 주세요' }), '글에서 그 장면에 맞는 자리에 들어가요.',
         [moment.el, sub(['누구에게 추천하고 싶나요? ', h('span', { class: 'd-opt-word', text: '여러 개 골라도 돼요' })]), fans.node], [moment, fans]));
     }
     const left = rest.join('\n').trim();              // 질문에 없는 줄. 보이지 않는 채로 AI로 보내지 않게 칸으로 보여 줘요

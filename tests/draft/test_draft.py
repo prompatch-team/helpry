@@ -2823,6 +2823,20 @@ class AiTone(unittest.TestCase):
             self.assertTrue(draft.is_past(s), s)
         for s in ("자리가 있어요.", "다음엔 덜 단 걸로 고르겠어요.", "창가 쪽이 제일 밝아요.", "라떼예요.", "어요", "자리 있음", "또 갈 듯함"):
             self.assertFalse(draft.is_past(s), s)
+        # 이모지와 ㅋㅋ가 어떤 차례로 섞여 있어도 떼고 봐요
+        for s in ("라떼를 시켰어요 😊ㅋㅋ", "라떼를 시켰어요ㅋㅋ 😊!!", "줄 서서 먹었음ㅠㅠ…"):
+            self.assertTrue(draft.is_past(s), s)
+
+    def test_past_endings_are_quick_on_long_runs(self):
+        """기호·공백·ㅋ·이모지가 아주 길게 이어진 문장도 금방 봐요 (2026-12-20. 전에는 2만 자에 3~4초 걸렸어요). 답도 그대로예요."""
+        import time
+        n, slowest = 20_000, 0.5        # 초 (우리 기준). 고칠 때는 0.05초 안으로 쟀고, 느린 기기에서도 흔들리지 않게 넉넉히 둬요
+        for run in (" ", "!", "ㅋ", "😊", "ㅋ!", "ㅠ 😊"):
+            for s, past in (("라떼를 시켰어요" + run * n, True), ("라떼를 시켰어요" + run * n + "가", False), (run * n + "자리에 앉았다.", True), (run * n, False)):
+                started = time.perf_counter()
+                got = draft.is_past(s)
+                self.assertLess(time.perf_counter() - started, slowest, repr(run))
+                self.assertEqual(got, past, (run, s[:8], s[-8:]))
 
     def test_past_run_counts_the_longest_chain_across_paragraphs(self):
         made = {"title": "", "blocks": [

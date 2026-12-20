@@ -1502,7 +1502,7 @@ function viewResult() {
       tidy(banners).length ? h('div', { class: 'd-banners' }, banners) : null,
       h('section', { class: 'd-card d-sumc', id: 'sum-card' },
         h('div', {}, h('h1', { class: 'd-ttl', id: 'summary', tabindex: '-1', text: !notes.length ? '고칠 것이 없어요.' : `${fixCount}곳${fixCount > 3 ? '을' : '만'} 고치면 돼요` }),
-          h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개를 통과했어요.${checks ? ' 사진과 직접 확인할 것은 한 번 확인해 주세요.' : ''}` })),
+          h('p', { class: 'd-lead', id: 'summary-line', text: `가이드 조건 ${total}개 중 ${passed}개는 문제없어요.${checks ? ' 사진과 직접 확인할 것은 한 번 확인해 주세요.' : ''}` })),
         h('div', { class: 'd-cnt', id: 'summary-counts' }, count(fixCount, '고칠 것', 'd-c-fix'), count(checks, '확인할 것', 'd-c-look'), count(passed, '문제없음', 'd-c-ok'))),
       got && readerBar(got),
     h('div', { class: 'd-cols d-cols-check proof' },

@@ -622,8 +622,12 @@ PAST_ENDS = ("어요", "습니다", "다", "음")      # "갔어요", "했습니
 
 def is_past(sentence: str) -> bool:
     """지난 일로 끝나는 문장인지 ("~했어요", "~갔어요", "~었습니다", "~했음"). "있어요", "~겠어요"는 아니에요 (#342)."""
-    text = re.sub(r"[^\w가-힣]+$|[ㅋㅎㅠㅜ\s]+$", "", unmark(sentence))       # 끝의 문장부호·이모지·ㅋㅋ는 떼고 봐요 ("갔어요 😊")
-    text = re.sub(r"[ㅋㅎㅠㅜ]+$", "", text).rstrip()
+    # 끝의 문장부호·이모지·ㅋㅋ는 떼고 봐요 ("갔어요 😊"). 정규식 없이 뒤에서부터 한 글자씩 봐요: 기호나 ㅋ이 아주 길게 이어져도 금방 끝나요 (2026-12-20)
+    text = unmark(sentence)
+    cut = len(text)
+    while cut and (text[cut - 1] in "ㅋㅎㅠㅜ" or not (text[cut - 1].isalnum() or text[cut - 1] == "_")):
+        cut -= 1
+    text = text[:cut]
     for end in PAST_ENDS:
         if text.endswith(end) and len(text) > len(end):
             x = text[-len(end) - 1]

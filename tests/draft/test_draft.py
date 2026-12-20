@@ -348,7 +348,7 @@ class Tidy(unittest.TestCase):
         self.assertIn("6,500원", memo["blocks"][0]["text"])                       # 메모에 있는 값은 그대로예요
         self.assertIn("제품·가게의 사실은 지어내지 마", draft.SYSTEM_PROMPT)
         # 가게와 제품의 모습도 빈칸이에요 (2026-12-06 밤 카티 결정). 가는 데 걸린 시간의 수는 코드가 한 번 더 비워요. 겪은 일의 시간(기다린 시간)은 그대로예요
-        self.assertIn("가게와 제품의 모습·배치·구성도 사실이야", draft.SYSTEM_PROMPT)
+        self.assertIn("가게와 제품의 모습은 셋으로 나눠", draft.SYSTEM_PROMPT)
         self.assertEqual(draft.blank_facts("역에서 걸어서 십 분 정도 걸렸어요.", ""), "역에서 걸어서 ○○분 정도 걸렸어요.")
         self.assertEqual(draft.blank_facts("도보 5분이라 가까웠고 라떼는 5분 만에 나왔어요.", ""), "도보 ○○분이라 가까웠고 라떼는 5분 만에 나왔어요.")
         self.assertEqual(draft.blank_facts("역에서 걸어서 5분 걸렸어요.", "메모: 역에서 걸어서 5분"), "역에서 걸어서 5분 걸렸어요.")
@@ -1895,12 +1895,13 @@ class Quality1210q(unittest.TestCase):
         self.assertTrue(draft.one_feeling({"blocks": [{"kind": "text", "text": "", "parts": [ex("국물이 좋았어요."), ex("면도 좋은 편이에요.")]}]}, doc))      # 어미가 달라도 같은 말
 
     def test_made_up_staff_and_mood_are_left_out(self):
-        """직원 태도와 매장 분위기는 가게 모습이라 지어내지 않아요 (#292 카티 결정). 메모·가이드에 없는 평가 [예시] 문장은 빼고,
-        AI가 ○○로 비운 문장, 메모 낱말이 든 문장, 음식·제품을 말한 문장은 그대로예요."""
+        """직원 태도는 지어내지 않아요 (#292 카티 결정). 메모·가이드에 없는 평가 [예시] 문장은 빼고,
+        AI가 ○○로 비운 문장, 메모 낱말이 든 문장, 음식·제품을 말한 문장은 그대로예요.
+        매장 모습·분위기는 12/19부터 [예시]로 둬요 (#342 카티 결정)."""
         doc = {"version": "0.4", "conditions": []}
         texts = lambda ss, memo=None: [draft.unmark(p["text"]) for b in draft.tidy({"title": "", "blocks": [block("text", *[part(s, "example") for s in ss])]}, doc, None, memo)["blocks"] for p in b["parts"]]
-        made_up = ["직원분들이 정말 친절했어요.", "홀 분위기가 포근했어요.", "사장님이 메뉴를 꼼꼼하게 설명해 주셨어요.", "음악이 잔잔하게 흘러서 차분했어요."]
-        kept = ["매장 분위기는 ○○했어요.", "음식이 따뜻하게 나왔어요.", "라떼가 고소했어요."]
+        made_up = ["직원분들이 정말 친절했어요.", "사장님이 메뉴를 꼼꼼하게 설명해 주셨어요."]
+        kept = ["직원 응대는 ○○했어요.", "홀 분위기가 포근했어요.", "음악이 잔잔하게 흘러서 차분했어요.", "음식이 따뜻하게 나왔어요.", "라떼가 고소했어요."]
         self.assertEqual(texts(made_up + kept), kept)
         self.assertEqual(texts(["직원분들이 정말 친절했어요."], "직원 친절"), ["직원분들이 정말 친절했어요."])
         self.assertEqual(texts(["의자가 딱딱하고 음악이 시끄러웠어요."], "의자가 딱딱했음"), ["의자가 딱딱하고 음악이 시끄러웠어요."])      # 메모의 경험을 잃지 않게 [예시]로
@@ -1957,11 +1958,21 @@ class Quality1210q(unittest.TestCase):
     def test_store_words_before_another_subject_are_not_store_looks(self):
         """가게 말 뒤에 다른 임자가 나오면 그 임자를 평가한 말이라 빼지 않아요 (#292: "매장에서 산 크림인데 향이 은은했어요"가 빠졌어요)."""
         for s in ["매장에서 산 크림인데 향이 은은했어요.", "사장님께서 추천해 주신 메뉴가 좋았어요.", "서비스로 받은 음료가 좋았어요.",
-                  "직원이 추천해 준 크림은 촉촉하고 좋았어요.", "가게에서 먹은 빵이 따뜻했어요."]:
+                  "직원이 추천해 준 크림은 촉촉하고 좋았어요.", "가게에서 먹은 빵이 따뜻했어요.",
+                  "매장 안이 조용해서 좋았어요.", "매장 분위기가 포근했어요.", "인테리어가 감성적이에요.", "매장은 넓고 깨끗했어요.", "가게 안은 조명이 은은했어요."]:      # 매장 모습·분위기는 [예시]로 둬요 (#342 12/19)
             self.assertFalse(draft.store_look(s), s)
-        for s in ["직원분이 메뉴를 친절하게 설명해 주셨어요.", "직원분들이 정말 많이 친절했어요.", "매장 안이 조용해서 좋았어요.", "매장 분위기가 포근했어요.",
-                  "인테리어가 감성적이에요.", "사장님이 친절하셨어요.", "매장은 넓고 깨끗했어요.", "가게 안은 조명이 은은했어요."]:
+        for s in ["직원분이 메뉴를 친절하게 설명해 주셨어요.", "직원분들이 정말 많이 친절했어요.", "사장님이 친절하셨어요."]:
             self.assertTrue(draft.store_look(s), s)
+
+    def test_looks_written_only_with_guide_words_stay_unmarked(self):
+        """가이드에 있는 낱말로만 쓴 가게 묘사는 평가 말("밝아요")이 있어도 [예시] 없이 둬요 (#342 카티 결정 12/19).
+        가이드에 없는 낱말이 섞이거나 블로거 말이 들면 지금처럼 [예시]예요."""
+        doc = {"version": "0.4", "conditions": []}
+        guide = "하늘계단 카페는 통창이라 낮에는 자연광이 밝게 들어옵니다."
+        flags = lambda s: [p["example"] for b in draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None, guide=guide)["blocks"] for p in b["parts"]]
+        self.assertEqual(flags("통창이라 낮에는 자연광이 밝아요."), [False])
+        self.assertEqual(flags("통창이라 낮에는 아늑해요."), [True])            # "아늑"은 가이드에 없어요
+        self.assertEqual(flags("저는 통창이라 낮에 밝아서 좋았어요."), [True])   # 블로거의 느낌
 
     def test_store_words_stay_in_headings_and_in_keyword_sentences_when_fixing(self):
         """가게 평가 말이 든 소제목은 빼지 않아요. 고칠 때 키워드가 든 문장도 둬요: 빼면 키워드가 줄어요 (#292)."""
@@ -2322,8 +2333,8 @@ class Quality1210q(unittest.TestCase):
 
     def test_the_prompt_names_the_looks_layouts_and_contents_to_leave_blank(self):
         """8회차 채점 2번 (2026-12-11 카티 결정): 가게·제품의 모습·배치·구성은 예시 문장에도 지어내지 않고 ○○로 비워요. 지어내도 되는 겪은 일은 한 일과 느낌뿐이에요."""
-        for words in ("자리 배치와 간격", "메뉴가 다양했어요", "함께 나온 것과 곁들임", "포장·박스·파우치", "목차, 단원 차례", "시설과 비품", "주문·계산·예약하는 방법",
-                      "예시 문장이라도 같아", "한 일(간 때, 한 일의 순서, 고른 것)과 그때 든 생각·느낌뿐이야"):
+        for words in ("매장 안 모습(인테리어, 자리 배치, 창가 자리, 깔끔한지)", "메뉴가 다양했어요", "함께 나온 것과 곁들임", "포장·박스·파우치", "목차, 단원 차례", "시설과 비품", "주문·계산·예약하는 방법",
+                      "예시 문장이라도 같아", "한 일(간 때, 한 일의 순서, 고른 것)과 그때 든 생각·느낌, 그리고 아래 2)의 매장 모습·분위기뿐이야"):
             self.assertIn(words, draft.SYSTEM_PROMPT)
         # 이어 쓰기의 새 예시 문단에도 처음 초안과 같은 줄을 글자 그대로 걸어요 (2026-12-11 카티 결정)
         req = draft.grow_request({"version": "0.4", "conditions": []}, None, {"title": "t", "blocks": [{**block("text", part("국물이 진했어요.", "example")), "text": "국물이 진했어요."}]}, 300)

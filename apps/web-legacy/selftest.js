@@ -2087,12 +2087,15 @@
     window.scrollTo(0, 0);
     // 좁은 화면의 아래 띠: 고른 항목 한 줄, 앞·뒤, 목록으로
     const total = spots.length, at = spots.findIndex(x => String(x.n) === n);
-    const barText = q('#pick-bar .pick-bar-text').textContent;
+    const barText = q('#pick-bar .pick-bar-text').textContent, barOpen = !$('pick-bar').hidden;
+    const steps = all('#pick-bar [data-step]').length, prevOff = q('#pick-bar [data-step="-1"]').disabled;
     $('pick-bar-list').click();
     ok('아래 띠에서 고칠 것이 아닌 항목은 상태 이름으로 보임: 문제없음, 직접 확인할 것', STATUS.kept === '문제없음' && STATUS.hold === '직접 확인할 것');
-    ok('아래 띠에 고른 항목과 앞·뒤·목록 단추가 있고, "목록"을 누르면 그 카드로 돌아감', !$('pick-bar').hidden
-      && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && all('#pick-bar [data-step]').length === 2
-      && q('#pick-bar [data-step="-1"]').disabled === (at === 0) && document.activeElement === head);
+    ok('아래 띠에 고른 항목과 앞·뒤·목록 단추가 있고, "목록"을 누르면 그 카드로 돌아감', barOpen
+      && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && steps === 2
+      && prevOff === (at === 0) && document.activeElement === head);
+    ok('"목록"을 누르면 고른 것이 풀려 띠가 닫히고 아래 막대(고치고 다시 점검)가 다시 보일 수 있음 (#345)',
+      $('pick-bar').hidden && !li.classList.contains('on') && all('#manuscript mark.on').length === 0);
     $('kept-list').open = true;
     const other = q('#kept button.pick');
     other.click();

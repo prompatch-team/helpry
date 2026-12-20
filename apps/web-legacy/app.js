@@ -1278,6 +1278,11 @@ function pick(key) {
   markPicked(key);
 }
 
+// 고른 항목을 풀어요 (2026-12-20, #345): 좁은 화면에서 아래 띠의 "목록"을 누르면 띠를 닫아서, 숨었던 아래 막대(고치고 다시 점검)가 다시 보여요
+function unpick() {
+  pick(null);
+}
+
 // 좁은 화면의 아래 띠 (2026-12-06): 글과 목록이 위아래라서, 고른 항목 한 줄과 앞·뒤, 목록으로 돌아가기를 화면 아래에 붙여 둬요.
 // 넓은 화면에서는 보이지 않아요 (style.css). 앞·뒤는 글에 자리가 있는 고칠 것만 차례로 돌아요
 function pickBar() {
@@ -1290,7 +1295,7 @@ function pickBar() {
   bar.append(...tidy(step(-1, '‹', '앞 고칠 것'),
     h('span', { class: 'pick-bar-text' }, h('strong', { text: at < 0 ? STATUS[cur[1].status] : `고칠 것 ${at + 1} / ${notes.length}` }), ` · 글에서 ${cur[1].draft_spans.length}곳`),
     step(1, '›', '뒤 고칠 것'),
-    button('목록', 'quiet', () => showCard(document.querySelector('#side [data-key].on')), { id: 'pick-bar-list' })));
+    button('목록', 'quiet', () => { const li = document.querySelector('#side [data-key].on'); unpick(); showCard(li, false); }, { id: 'pick-bar-list' })));
   return bar;
 }
 

@@ -196,12 +196,12 @@ function reveal(el) {
   for (let d = el.parentElement.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
 }
 let stayPut = false;      // 글의 번호표나 아래 띠에서 카드로 갈 때는 글을 다시 움직이지 않아요
-// 카드로 가요: 접힌 칸을 펴고 그 카드를 골라요
-function showCard(li) {
+// 카드로 가요: 접힌 칸을 펴고 그 카드를 골라요. choose가 false면 고르지 않고 자리만 옮겨요 (아래 띠의 "목록", #345)
+function showCard(li, choose = true) {
   if (!li) return;
   reveal(li);
   const pick = li.querySelector('button.pick');
-  if (pick && !li.classList.contains('on')) { stayPut = true; pick.click(); }
+   if (choose && pick && !li.classList.contains('on')) { stayPut = true; pick.click(); }
   li.scrollIntoView({ block: 'nearest', behavior: calmNow() ? 'auto' : 'smooth' });
   const head = li.querySelector('button');
   if (head) head.focus({ preventScroll: true });

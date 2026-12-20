@@ -1423,7 +1423,7 @@
   const photoN = groupN('photo'), adviceN = groupN('advice') + all('#advice > [data-tip]').length, lookN0 = all('#look > li').reduce((n, li) => n + (li.querySelectorAll('.sub-cards > li').length || 1), 0) + all('#outside > li').length;      // 글 밖에서 할 일도 같은 묶음에 보여서 같이 세요 (2026-12-19)
   const passN = S.res.result.results.filter(r => r.status === 'kept').length;
   ok('요약은 고칠 것 수를 말하고, 숫자 셋과 칩의 수가 서로 같으며, 0인 묶음 칩은 없고, 처음에는 고칠 것 묶음만 보임',
-    $('summary').textContent === `${fix}곳${fix > 3 ? '을' : '만'} 고치면 돼요` && $('summary-line').textContent.startsWith(`가이드 조건 ${S.doc.conditions.length}개 중 ${passN}개를 통과했어요.`)
+    $('summary').textContent === `${fix}곳${fix > 3 ? '을' : '만'} 고치면 돼요` && $('summary-line').textContent.startsWith(`가이드 조건 ${S.doc.conditions.length}개 중 ${passN}개는 문제없어요.`)
     && all('#summary-counts > div').map(e => e.textContent).join() === `${fix}고칠 것,${photoN + lookN0}확인할 것,${passN}문제없음`
     && all('#result-groups .group-chip').map(b => b.textContent).join() === [`고칠 것 ${fix}`, photoN ? `사진에서 확인 ${photoN}` : '', `직접 확인할 것 ${lookN0}`, adviceN ? `조언 ${adviceN}` : ''].filter(Boolean).join()
     && all('#result-groups .group-chip').map(b => b.dataset.group).join() === ['fix', photoN ? 'photo-check' : '', 'look', adviceN ? 'advice' : ''].filter(Boolean).join()
@@ -2089,6 +2089,7 @@
     const total = spots.length, at = spots.findIndex(x => String(x.n) === n);
     const barText = q('#pick-bar .pick-bar-text').textContent;
     $('pick-bar-list').click();
+    ok('아래 띠에서 고칠 것이 아닌 항목은 상태 이름으로 보임: 문제없음, 직접 확인할 것', STATUS.kept === '문제없음' && STATUS.hold === '직접 확인할 것');
     ok('아래 띠에 고른 항목과 앞·뒤·목록 단추가 있고, "목록"을 누르면 그 카드로 돌아감', !$('pick-bar').hidden
       && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && all('#pick-bar [data-step]').length === 2
       && q('#pick-bar [data-step="-1"]').disabled === (at === 0) && document.activeElement === head);

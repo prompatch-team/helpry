@@ -59,7 +59,7 @@ class Marks(unittest.TestCase):
 
     def test_guide_lines_turned_into_experience_are_examples(self):
         said = ["사진은 직접 본 화면을 썼어요.", "이렇게 쓰면 혼자서도 막히지 않아요.", "설명서가 상자에 들어 있어요."]
-        made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, "guide") for s in said])]}, NONE, None)
+        made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, "guide") for s in said])]}, NONE, None, guide="설명서가 상자에 들어 있습니다")
         self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [True, True, False])
 
     def test_facts_written_in_the_guide_are_not_examples(self):

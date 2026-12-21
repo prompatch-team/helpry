@@ -385,7 +385,8 @@ dialog.get-ext h3 { font-size: 16px; }
 .d-fold-h { margin: 0; font: inherit; }
 button.d-fold { display: flex; align-items: center; gap: 16px; width: 100%; padding: 18px 24px; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 button.d-fold:focus-visible { outline-offset: -3px; }
-.d-fold .reader-face { width: 40px; height: 40px; margin: -8px 0; border-radius: 10px; }
+.d-fold .reader-face, .d-plan-top .reader-face { width: 40px; height: 40px; margin: -8px 0; border-radius: 10px; }
+.d-plan-top .reader-face { margin-right: 16px; }
 .d-fold-sum { flex: 1; min-width: 0; display: flex; gap: 20px; overflow: hidden; font-size: 15px; font-weight: 400; color: #333D4B; white-space: nowrap; }
 .d-fold-sum[hidden] { display: none; }
 .d-fold-sum > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -666,6 +667,10 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   button.d-fold { gap: 12px; padding: 16px 20px; }
   .d-fold-sum b, .d-fold-sum > span + span { display: none; }
   .d-fold-acts { padding: 0 20px 12px; }
+  /* 초안 화면: 그림이 붙어도 "글 설계"가 두 줄이 되지 않게 좌우를 줄여요 (360px 폭까지. 그림이 없으면 그대로예요) */
+  .d-plan-top:has(> .reader-face) { padding-left: 20px; padding-right: 20px; }
+  .d-plan-top .reader-face { margin-right: 12px; }
+  .d-plan-top > .reader-face ~ .words-change { margin-right: 8px; }
 }
 
 /* ── 누를 수 있는 것의 반응: 올림 / 누름 / 못 누름 (2026-12-16 카티 결정. 웹과 확장이 같이 써요) ──

@@ -1723,6 +1723,12 @@
       await passAsk(() => S.view === 'draft');
       await until(() => !!$('draft-fail'));
       const parts = ['reader-type', 'reader-who', 'reader-why', 'reader-order-line'];
+      // "글 설계" 왼쪽의 작은 캐릭터 (2026-12-21 카티 결정. 점검 결과와 같은 그림). 유형을 모르는 옛 추천은 그림 없이 제목부터예요
+      const small = q('#reader-card .d-plan-top').firstElementChild;
+      const faced = small.tagName === 'IMG' && small.getAttribute('src') === 'assets/promreader/QGVJ.png' && small.alt === '점심시간이 짧은 근처 직장인'
+        && small.getBoundingClientRect().width === 40 && small.nextElementSibling.textContent === '글 설계';
+      const bare = readerBar({ open: true, got: () => ({ ...S.reader.result, promreader: null }), copy: copyText }).querySelector('.d-plan-top');
+      ok('초안 화면의 "글 설계" 왼쪽에 읽을 사람의 작은 캐릭터가 있고, 유형을 모르면 그림 없이 제목부터임', faced && !bare.querySelector('img') && bare.firstElementChild.textContent === '글 설계');
       ok('점검 결과에서 만든 초안: 화면 맨 위의 띠에 받아 둔 글 설계(유형·읽을 사람·고를 이유·글 차례)가 보이고 AI를 다시 부르지 않음. 제목은 보기만 하고(고르는 칸과 복사 단추 없음) 대표 사진과 찍을 사진은 펼치면 있음. 비워 둔 것은 직접 확인할 것에',
         S.view === 'draft' && q('#main .d-cols').previousElementSibling === $('reader-card') && parts.every(id => $('reader-card').contains($(id)))
         && $('reader-panel-click').contains($('reader-shots')) && !!q('#reader-click [data-slot="cover_photo"]') && !q('#reader-click input, #reader-click button') && !q('#reader-card details') && !q('#reader-card .step-box') && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);

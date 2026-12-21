@@ -612,8 +612,8 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
   const folds = !onReader.open && !!parts.length, inside = h('div', { id: 'reader-body', hidden: folds && !barOpen });
   // 접힌 한 줄: 읽을 사람과 고를 이유
   const sum = folds && h('span', { class: 'd-fold-sum', hidden: barOpen }, parts.filter(p => ['who', 'why'].includes(p.id)).map(p => h('span', {}, h('b', { text: p.name }), ` ${p.line.textContent}`)));
-  // 줄 왼쪽의 작은 캐릭터 (2026-12-19 카티 결정). 유형을 모르면 그림 없이 그대로예요
-  const type = folds && renamed(done.promreader || null, onReader.names && onReader.names());
+  // "글 설계" 왼쪽의 작은 캐릭터 (2026-12-19 카티 결정. 초안 화면에도 붙여요: 2026-12-21). 유형을 모르면 그림 없이 그대로예요
+  const type = renamed(done.promreader || null, onReader.names && onReader.names());
   const face = type && readerFace(type.code, parts.find(p => p.id === 'who').line.textContent, '40');
   const fold = folds && h('button', { type: 'button', class: 'd-fold', id: 'reader-fold', 'aria-expanded': String(barOpen), 'aria-controls': 'reader-body', onclick: () => {
     barOpen = !barOpen;
@@ -626,7 +626,7 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
       'aria-expanded': String(partOpen(p.id)), 'aria-controls': `reader-panel-${p.id}`, onclick: () => openReader(readerOpen === p.id ? '' : p.id) },
       h('span', { class: 'reader-tab-name', text: p.name }), p.line))),
     ...parts.map(p => h('div', { class: 'reader-panel', id: `reader-panel-${p.id}`, 'data-part': p.id, hidden: !partOpen(p.id) }, h('p', { class: 'reader-panel-name', text: p.name }), p.body)));
-  return bar(folds ? h('h2', { class: 'd-fold-h' }, fold) : h('div', { class: 'd-plan-top' }, h('h2', { class: 'd-h2', text: '글 설계' }), more, detail),
+  return bar(folds ? h('h2', { class: 'd-fold-h' }, fold) : h('div', { class: 'd-plan-top' }, face, h('h2', { class: 'd-h2', text: '글 설계' }), more, detail),
     folds && more ? h('div', { class: 'd-fold-acts' }, more) : null, inside);
 }
 

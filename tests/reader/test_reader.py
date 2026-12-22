@@ -315,6 +315,26 @@ class GuideFacts1211(unittest.TestCase):
         self.assertIn(draft.MAIN_KEYWORD_RULE, asked)                   # 초안에도 메인 키워드 지시가 가요 (제목을 잠그면 빠져요)
 
 
+class ValuesInTheGuide1222(unittest.TestCase):
+    """가이드에 같은 값이 있으면 확인할 것으로 알리지 않고, 정말 없는 값은 계속 알려요 (2026-12-22 카티 결정). 지어낸 천문대 가이드예요."""
+    DOME = ("언덕 위에서 별을 보는 천문대예요.\n- 관측은 밤 8시부터 새벽 1시까지, 수요일 휴무\n- 주차장은 13대 규모예요.\n- 망원경은 첫째 금요일마다 닦아요.\n"
+            "- 사과 주스는 무료로 제공해요.\n- 전망대에는 앵무새와 함께 올라가도 돼요.\n- 별 사진 인화 여부는 안내대에 확인해 주세요.")
+
+    def left(self, *asked, guide=DOME):
+        return run(Fake(answer(to_check=list(asked), readers=[{**answer()["readers"][1], "quote": ""}], reasons=[])), guide=guide,
+                   conditions=conds("흙빛동 천문대"), product_name="모래결천문대")["to_check"]
+
+    def test_values_the_guide_already_says_are_not_asked(self):
+        self.assertEqual(self.left("주차 가능 대수 13대", "흙빛동 천문대 주차 가능 여부", "주말 영업시간", "모래결천문대 영업시간과 휴무일",
+                                   "전망대 앵무새 동반 가능 여부", "망원경 첫째 금요일 닦음 여부", "사과 주스 무료 제공 여부"), [])
+
+    def test_values_the_guide_does_not_say_are_still_asked(self):
+        missing = ["주차 요금", "브레이크타임", "별 관측 가격", "별 사진 인화 여부"]
+        self.assertEqual(self.left(*missing), missing)
+        self.assertEqual(self.left("주차 가능 대수", "정기 휴무", guide="주차장이 건물 뒤에 있어요.\n영업시간: 20:00~01:00"), ["주차 가능 대수", "정기 휴무"])
+        self.assertEqual(self.left("주말 영업시간", "영업시간", guide="평일에는 밤 8시부터 새벽 1시까지 열어요."), ["주말 영업시간"])
+
+
 class KindsInContract(unittest.TestCase):
     """2026-12-11 품질 점검 5회차 N13: 코드가 내는 업종이 결과 형식의 목록에 없으면 서버가 형식 검사에서 막아요 (시술·관리)."""
 

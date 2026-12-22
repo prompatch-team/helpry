@@ -108,10 +108,20 @@ LOCK_NOTES = {
 # ponytail: 낱말로만 봐요 (우리 기준). "가게 여는 때"처럼 돌려 말한 줄은 남아요. 놓치면 낱말을 늘려요
 FACT_WORDS = {"visit_hours": re.compile(r"(?:방문|체험)\s*(?:가능\s*|할\s*수\s*있는\s*)?시간"),
               "hours": re.compile(r"영업\s*시간|운영\s*시간|여는\s*시간|오픈\s*시간|영업일|휴무|쉬는\s*날|브레이크|라스트\s*오더"),
+              "parking": re.compile(r"주차\s*(?:장|공간|자리)?"),
               "address": re.compile(r"주소|위치|찾아가는\s*길|오시는\s*길|가는\s*길"),
               "reservation": re.compile(r"예약|웨이팅|대기|줄\s*서"),
               "price": re.compile(r"가격|비용|요금|금액")}
-CHECK_FILLER = re.compile(r"확인|여부|정확|자세|미리|현장|가능|정보|상황")
+CHECK_FILLER = re.compile(r"확인|여부|정확|자세|미리|현장|가능|정보|상황|필요|최신")
+# 물은 값이 가이드 줄에 정말 있는지 (2026-12-22 카티 결정: 정말 없는 값은 계속 알려요): (물은 말, 그 줄에 있어야 하는 것)
+FACT_NEEDS = ((re.compile(r"휴무|쉬는\s*날"), re.compile(r"휴무|쉬|쉽|쉼|무휴")),
+              (re.compile(r"(?:영업|운영|여는|오픈)\s*시간"), re.compile(r"\d\s*(?:시|:\s*\d)")),
+              (re.compile(r"대수"), re.compile(r"\d\s*대")))
+EVERY_DAY = re.compile(r"주말|평일|매일")             # 여는 시간을 한 가지로만 적은 가이드면 주말에도 같은 시간이에요
+DAY_SPLIT = re.compile(r"주말|평일|공휴일|[토일]요일|[월화수목금토일]\s*[~\-]\s*[월화수목금토일]")
+SHOP_WORD = re.compile(r"매장|가게|업체|업장")
+YES_NO = re.compile(r"(?:가능\s*+)?여부$")          # "○○ 판매 여부"처럼 그런지 아닌지만 묻는 줄
+ASKED_LINE = re.compile(r"여부|확인|문의")            # 가이드도 모르거나 물어보라고 한 줄
 CHECK_SPLIT = re.compile(r"\s*(?:,|·|/|및)\s*|(?<=[가-힣])(?:와|과)\s+")      # "주소 및 연락처", "영업시간과 웨이팅"
 
 # ── 코드 검사 (우리 기준. 초안 검사의 낱말 목록을 그대로 써요) ───────────────
@@ -276,18 +286,34 @@ READER_SIDE = ("alternative", "wants")   # 읽을 사람 쪽 이야기 ("재료�
 
 def in_facts(part: str, ctx: Ctx) -> bool:
     """to_check 조각 하나가 가이드의 가게 정보에 이미 있는지."""
+    names = {w[:2] for t in [ctx.product, *(w["word"] for w in ctx.words)] for w in t.split()}      # 가게 이름과 검색어 ("○○동 카페 영업시간")
     for kind, rx in FACT_WORDS.items():
-        lines = [squeeze(f["text"]) for f in ctx.facts if f["kind"] == kind]
+        lines = [squeeze(f["text"]) for f in ctx.facts if f["kind"] == kind or dict(facts.KINDS)[kind].search(f["text"])]
         if not lines or not rx.search(part):
             continue
+        if any(ask.search(part) and not any(value.search(line) for line in lines) for ask, value in FACT_NEEDS):
+            continue
         rest = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", rx.sub(" ", part)) if not CHECK_FILLER.search(w)]
+        if kind in ("hours", "parking"):         # 대수는 위에서 봤어요
+            rest = [w for w in rest if w[:2] not in names and not SHOP_WORD.match(w) and not (kind == "parking" and w.startswith("대수"))
+                    and not (kind == "hours" and EVERY_DAY.match(w) and not any(DAY_SPLIT.search(line) for line in lines))]
         if (rest or kind != "price") and all(any(w[:2] in line for line in lines) for w in rest):
             return True
-    return False
+    # 그런지 아닌지만 묻는 줄은, 물은 낱말이 가이드 한 줄에 모두 있으면 이미 적혀 있는 거예요
+    words = YES_NO.sub("", part).split() if YES_NO.search(part) else []
+    return len(words) > 1 and any(all(on_line(w, line) for w in words) for line in ctx.guide.splitlines() if not ASKED_LINE.search(line))
+
+
+def on_line(word: str, line: str) -> bool:
+    """물은 낱말이 가이드 줄에 있는지. "구움"은 "구워요"와, "동반"은 "함께"와 같은 말로 봐요."""
+    named = (ord(word[-1]) - 0xAC00) % 28 == 16 and len(word) == 2      # 받침 ㅁ으로 끝나는 두 글자 ("구움", "열림")
+    return word[:2] in line or named and bool(re.search(rf"(?<![가-힣]){word[0]}", line)) or word == "동반" and bool(re.search(r"함께|같이", line))
 
 
 def unseen(text: str, ctx: Ctx) -> str | None:
     """to_check 한 줄에서 가이드에 있는 것을 빼요. 여럿을 묶은 줄은 가이드에 없는 조각만 남기고, 다 있으면 None이에요."""
+    if in_facts(text, ctx):                      # 나누기 전에 먼저 봐요: "사과 …"가 "과"에서 갈라져 토막이 남지 않게
+        return None
     parts = [x.strip() for x in CHECK_SPLIT.split(text) if x and x.strip()]
     left = [x for x in parts if not in_facts(x, ctx)]
     return text if len(left) == len(parts) else ", ".join(left) or None

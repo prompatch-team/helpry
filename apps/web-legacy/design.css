@@ -204,6 +204,7 @@ h1, h2, h3 { letter-spacing: normal; line-height: normal; font-weight: 700; }
 .d-zone svg { color: #0B7A3E; }
 /* 초안에서 온 글 (2026-12-22): 글자는 textarea가 그리고, 똑같은 자리에 깐 층은 [예시] 문장의 밑줄과 번호만 그려요 (web.js의 fromDraftParts).
    글자 폭과 줄바꿈이 textarea와 같아야 해요: 굵게 하지 않고, 번호는 글자를 밀지 않게 줄 사이에 띄워요 (그래서 줄 간격이 넓어요) */
+#swap-tip { text-wrap: balance; }      /* 좁은 화면에서 마지막 낱말만 다음 줄에 남지 않게 */
 .d-pbody.d-marked { display: grid; grid-template-columns: minmax(0,1fr); }
 .d-pbody.d-marked > textarea, .d-ghost { grid-area: 1 / 1; padding-top: 8px; line-height: 2.35; }
 .d-pbody.d-marked > textarea { overflow: hidden; }      /* 층이 칸의 높이를 잡아서 field-sizing이 없는 브라우저에서도 안에서 스크롤되지 않아요 */

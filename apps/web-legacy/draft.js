@@ -349,6 +349,7 @@ const Draft = (() => {
     .replace(/(?:사진|모습|장면|컷|필수|포함|이상|\s|:)+$/, '').replace(/\s+/g, ' ').trim().replace(/(?:[는은던]|바른)$/, '$& 장면');      // "손등에 바른" 사진 → "손등에 바른 장면"
   // 묶은 미션에서 겪은 일을 묻는 줄 (2026-12-19: 묶음은 이름만 읽어서 "활용해 본 경험", "전에 쓰던 것과 비교" 같은 줄을 못 물었어요). 먼저 물어요
   const MISSION = /^가이드의 이 내용을 글에 적었는가: /, LIVED = /경험(?:담)?$|(?:써|먹어|입어|만들어|사용해|해)\s*본|[활이사]용한|[활이사]용했|비교해|견줘|직접\s*만든|유용했|좋았던|편했던|느낀/;
+  const EMPTY = /^(?:글|본문|제목|필수|대표|순서|구성|형식|문장|문구|내용|미션|지정|조건|포함|넣기|작성|방법|안내|언급|강조|[\s·,/()])+$/;      // 내용 없는 이름은 무엇을 묻는지 몰라요
   const NOT_LIVED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|가격|원료|성분|효능|효과|부정|[할될] 수 있/;
   // 그런 사정이 있는 사람에게만 하는 줄 ("고양이가 있는 분들은 …"): 블로거가 그런지 몰라서 묻지 않아요 (2026-12-19. 서버의 draft.py IF_HAVE와 같은 무늬)
   const IF_HAVE = /(?:있는|있으신|계신|키우는|키우시는|기르는|기르시는|해당하시는)\s*(?:분|경우|리뷰어|블로거)(?:들|님)*\s*(?:은|는|께서는|이라면|만|에는|엔|에만|,|:)|있(?:으시)?(?:다면|으면|으시면)|있을\s*(?:경우|때|시)|계시(?:다)?면/;
@@ -363,17 +364,50 @@ const Draft = (() => {
     return lines.filter(s => s.length >= 4 && s.length <= 60 && LIVED.test(s) && !NOT_LIVED.test(s) && !IF_HAVE.test(s) && !PHOTO_ASK.test(s))
       .reduce((out, s) => (out.some(x => alike(x, s)) ? out : [...out, s]), []);
   }
+  // 글 순서를 정한 가이드 줄 ("글 순서: 외관 → 메뉴판 → 빵", "외관, 메뉴, 후기 순으로"): 겪어야 쓸 수 있는 장면만 하나씩 물어요 (2026-12-22).
+  // 이름이 아니라 가이드 줄에서 읽어요. 이름은 AI가 "글 순서"라고만 붙이기도 해요
+  const ORDER_WORD = /(?:글|포스팅|본문|원고|리뷰|작성|콘텐츠)\s*(?:순서|구성|흐름|차례)|순서|순으로/, ORDER_PART = /\s*(?:→|⇒|➡️?|▶|>|->|,|\/)\s*/;
+  const NO_SCENE = /지도|위치|오시는|주소|영업|시간|정보|가격|인사|도입|서론|본론|결론|요약|총평|마무리|맺음|후기|협찬|문구|배너|링크|태그|소개|예약|이벤트|제목|키워드|영상|않|금지/;
+  const FOOD = /메뉴(?!판)|음식|디저트|음료|커피|라떼|빵|케이크|식사|요리|반찬/;
+  const ENDS = (s, yes, no) => s + ((s.charCodeAt(s.length - 1) - 0xAC00) % 28 ? yes : no);
+  function orderOf(c) {
+    if (c.type !== 'judgment' || params(c).about === 'photo' || params(c).unverified || MISSION.test(params(c).question)) return null;
+    for (const text of [(c.guide_quote || {}).text || '', c.label]) for (const line of text.split('\n')) {
+      if (!ORDER_WORD.test(line)) continue;
+      const m = /(?:순서|구성|흐름|차례)\s*(?:는|은)?\s*[:：]\s*(.+)/.exec(line) || /^(.+?)\s*(?:의\s*)?(?:순서|순|차례)(?:대로|로|으로)/.exec(line) || /(?:순서|구성|흐름|차례)(?:는|은)?\s+(.+)/.exec(line);
+      const parts = m ? m[1].split(ORDER_PART).filter(Boolean) : [];
+      if (parts.length > 1) return parts;
+    }
+    return null;
+  }
+  function scenesOf(parts, room) {
+    const list = [...new Set(parts.map(cleanTopic))].filter(t => t && t.length <= 20 && !NO_SCENE.test(t));
+    let out = [];
+    for (let i = 0; i < list.length; i++) {
+      const board = list[i] === '메뉴판' && FOOD.test(list[i + 1] || '');      // 메뉴판은 고른 것을 묻는 칸에 같이 물어요
+      out.push(board ? [list[i], list[++i]] : [list[i]]);
+    }
+    const size = Math.ceil(out.length / room);                 // 칸보다 장면이 많으면 이웃한 장면끼리 한 칸에 물어요 (버리지 않아요)
+    if (size > 1) out = Array.from({ length: Math.ceil(out.length / size) }, (_, i) => out.slice(i * size, (i + 1) * size).flat());
+    return out.map(g => {
+      const last = g[g.length - 1], topic = g.join(', ');
+      if (g.length === 2 && g[0] === '메뉴판' && FOOD.test(last)) return { topic, q: `메뉴판에서 무엇을 골랐고, ${last} 맛은 어땠나요?`, hint: ASK_AS.find(([re]) => re.test(last))[2] };
+      if (g.length > 1) return { topic, q: `${topic}에서 무엇이 기억에 남았나요?`, hint: HINT_ANY };
+      if (FOOD.test(last)) return { topic, q: `${ENDS(last, '은', '는')} 무엇을 골랐고, 맛은 어땠나요?`, hint: ASK_AS.find(([re]) => re.test(last))[2] };
+      return { topic, ...askOf(last) };
+    });
+  }
   function topicsOf(doc) {
     const lived = livedOf(doc), selling = doc.conditions.find(c => c.type === 'judgment' && params(c).about !== 'photo' && !params(c).unverified && !onlyIf(c)
       && SELLING.test(c.label) && !SELLING_NO.test(c.label));
-    const out = [...(selling ? [(SELLING.exec(selling.label) || [''])[0].replace(/^(?:제품|상품|업체|매장|가게)[의 ]*/, '')] : []), ...lived];
+    const first = [...(selling ? [(SELLING.exec(selling.label) || [''])[0].replace(/^(?:제품|상품|업체|매장|가게)[의 ]*/, '')] : []), ...lived], rest = [];
     for (const c of doc.conditions) {
-      if (c === selling || onlyIf(c)) continue;
+      if (c === selling || onlyIf(c) || orderOf(c) || EMPTY.test(c.label)) continue;
       const p = params(c), raw = c.type === 'judgment' && p.about !== 'photo' && !p.unverified && !PHOTO_ASK.test(c.label) ? c.label : '';
       if (!raw || NOT_ASKED.test(raw.replace('메뉴판', ''))) continue;
-      for (const t of splitTopic(raw).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !out.includes(t) && !lived.some(x => alike(x, t))) out.push(t);
+      for (const t of splitTopic(raw).map(cleanTopic)) if (t && t.length <= 20 && !NOT_ASKED.test(t) && !first.includes(t) && !rest.includes(t) && !lived.some(x => alike(x, t))) rest.push(t);
     }
-    return out;
+    return { first, rest };
   }
   // 칸마다의 질문. 겪은 장면을 적게 물어요 (2026-12-16 카티 결정). 조건 말 뒤에는 받침과 상관없는 "에서"만 붙여요.
   // 맞는 질문이 없는 조건은 어느 조건에나 맞는 말로 물어요 (2026-12-19. 전에는 "○○에서 무엇을 보고"라 글 쓰는 방식 같은 조건에서 어색했어요)
@@ -387,18 +421,21 @@ const Draft = (() => {
     [/비교해|견줘|비교한/, () => '비교해 보니 무엇이 달랐나요?', '예: 전에 쓰던 것보다 가벼워서 손이 덜 아팠어요'],
     [/^.{9,}[활이사]용/, t => (thing(t) ? `${thing(t)}, 어떻게 써 봤나요?` : '어떻게 써 봤나요?'), '예: 자기 전에 10분씩 따라 해 봤어요'],
     [/^.{9,}만[들든]/, t => (thing(t) ? `${thing(t)}, 만들어 보니 어땠나요?` : '만들어 보니 어땠나요?'), '예: 두 번 만에 모양이 잡혔어요'],
-    [/메뉴(?!판)|음식|디저트|음료|커피|라떼|빵|케이크|식사|요리|반찬/, () => '무엇을 먹었고, 맛은 어땠나요?', '예: 시그니처 라떼. 우유 맛이 진하고 달지 않았어요'],
+    [FOOD, () => '무엇을 먹었고, 맛은 어땠나요?', '예: 시그니처 라떼. 우유 맛이 진하고 달지 않았어요'],
     [/창가|창밖|전망|테라스|루프탑/, t => `${t}에서 무엇이 보였나요?`, '예: 바다가 바로 보이고 오전에 햇빛이 잘 들었어요'],
     [/외관|입구|간판/, t => `${t}에서 무엇이 먼저 눈에 들어왔나요?`, '예: 하얀 벽에 파란 간판이 멀리서도 보였어요'],
     [/포장|패키지|구성품|상자|박스/, t => `${t}에서 무엇이 먼저 눈에 들어왔나요?`, '예: 상자를 열자 하나씩 따로 싸여 있었어요'],
     [/손등|바른|발림|제형|질감/, null, '예: 손등에 얇게 펴지고 끈적이지 않았어요']];
+  const askOf = t => { const hit = ASK_AS.find(([re]) => re.test(t)); return { q: (hit && hit[1] ? hit[1] : ASK_ANY)(t), hint: hit ? hit[2] : HINT_ANY }; };
   function asksOf(doc) {
-    const out = [];
-    for (const t of topicsOf(doc)) {
-      const hit = ASK_AS.find(([re]) => re.test(t)), q = (hit && hit[1] ? hit[1] : ASK_ANY)(t);
-      const same = out.find(x => x.q === q);
-      if (same) { if (`${same.topic}, ${t}`.length <= 60) same.topic += `, ${t}`; } else if (out.length < ASK_MAX) out.push({ topic: t, q, hint: hit ? hit[2] : HINT_ANY });
-    }
+    const out = [], order = doc.conditions.map(orderOf).find(Boolean), { first, rest } = topicsOf(doc);
+    const add = list => { for (const t of list) {
+      const { q, hint } = askOf(t), same = out.find(x => x.q === q);
+      if (same) { if (`${same.topic}, ${t}`.length <= 60) same.topic += `, ${t}`; } else if (out.length < ASK_MAX) out.push({ topic: t, q, hint });
+    } };
+    add(first);                       // 특장점과 묶은 미션 → 글 순서의 장면 → 나머지 조건
+    if (order && out.length < ASK_MAX) out.push(...scenesOf(order, ASK_MAX - out.length));
+    add(rest.filter(t => !out.some(x => x.topic.split(', ').some(s => s.includes(t) || t.includes(s)))));
     return out;
   }
   const oneLine = s => s.replace(/\s+/g, ' ').trim();

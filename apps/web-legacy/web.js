@@ -151,7 +151,7 @@ const PromPatchWeb = (() => {
   }
 
   // ── 03 가이드 넣기 ──
-  // 조건 한 줄의 오른쪽 글: 세는 조건은 짧게 줄여 쓰고, 나머지는 서버가 준 항목 이름 그대로예요
+  // 조건 한 줄의 오른쪽 글: 가이드에 적힌 값(문구, 태그, 표기)이 있으면 그 값이고, 세는 조건은 짧게 줄여 써요. 나머지는 서버가 준 항목 이름 그대로예요
   function condText(c) {
     const p = c.params || {}, n = v => Number(v).toLocaleString();
     const some = p.pick === 'any' ? 1 : Number.isInteger(p.pick) ? p.pick : 0;
@@ -164,7 +164,11 @@ const PromPatchWeb = (() => {
     if (c.type === 'length' && size('자')) return `${p.count_spaces === false ? '공백 제외 ' : ''}${size('자')}`;
     if (c.type === 'photo_count' && p.subject) return p.min > 1 ? `${p.subject} ${size('장')}` : p.subject;
     if (c.type === 'photo_count' && size('장')) return size('장');
+    if (['required_phrase', 'disclosure'].includes(c.type) && p.phrase) return `${place ? `${place}, ` : ''}"${p.phrase}"`;
     if (['map', 'disclosure'].includes(c.type) && place) return place;
+    if (c.type === 'hashtag' && (p.tags || []).length) return words(p.tags);
+    if (c.type === 'exact_phrase' && p.allowed) return `"${p.allowed}"`;
+    if (c.type === 'banned_terms' && (p.terms || []).length) return p.terms.join(', ');
     return c.label;
   }
   const condKind = c => (c.type === 'photo_count' && !(c.params || {}).subject && !(c.params || {}).unverified ? '사진' : kindName(c));

@@ -67,5 +67,28 @@ class Path(unittest.TestCase):
         self.assertEqual(words(product_name="솔밭호텔"), ["솔밭호텔", "바닷가숙소"])
 
 
+class SplitKnownTest(unittest.TestCase):
+    """붙여 쓴 검색어를 업종 말로 나눠요 (#359, 2026-12-22). 낱말은 지어낸 거예요."""
+
+    def test_split(self):
+        self.assertEqual(checks.split_known("솔밭동디저트카페"), ["솔밭동", "디저트", "카페"])
+        self.assertEqual(checks.split_known("바닷가펜션"), ["바닷가", "펜션"])
+        self.assertEqual(checks.split_known("솔방울"), ["솔방울"])                 # 업종 말이 없으면 그대로 (이름은 나누지 않아요)
+        self.assertEqual(checks.split_known("빵카페"), ["카페"])                    # 한 글자 조각(빵)은 버려요
+
+    def test_parts_keep_whole_and_pieces(self):
+        self.assertEqual(checks.parts("솔밭동디저트카페"), ["솔밭동디저트카페", "솔밭동", "디저트", "카페"])
+        self.assertEqual(checks.parts("솔밭동 디저트 카페"), ["솔밭동", "디저트", "카페"])   # 띄어 쓴 검색어는 전과 같아요
+
+    def test_glued_word_ties_by_pieces(self):
+        """읽을 사람 설명이 띄어 써도 붙여 쓴 검색어와 이어져요. 겹치는 낱말이 없으면 여전히 잇지 않아요."""
+        result = {"search": {"words": [{"word": "솔밭동디저트카페", "source": "guide"}, {"word": "솔방울", "source": "guide"}]},
+                  "readers": [{"who": "솔밭동 근처 학생", "situation": "공강에 디저트 카페를 찾음", "wants": "", "quote": "", "source": "guess"}],
+                  "promreader": {"axes": [{"axis": "time", "side": "now"}], "industry": {"kind": "카페·디저트", "meet": "visit"}}}
+        ties = checks.ties(result, "")
+        self.assertEqual([t["reader"] for t in ties], [0, None])
+        self.assertEqual(ties[0]["shared"], ["솔밭동", "디저트", "카페"])
+
+
 if __name__ == "__main__":
     unittest.main()

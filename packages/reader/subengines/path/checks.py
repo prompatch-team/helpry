@@ -4,6 +4,9 @@
 """
 from __future__ import annotations
 
+import re
+
+from packages.checker import phrases
 from packages.draft import draft
 
 from ... import reader as common
@@ -36,11 +39,35 @@ def build(ctx: common.Ctx) -> dict:
 READER_FIELDS = ("who", "situation", "wants", "quote")     # 대안(alternative)은 그 사람이 대신 고를 것이라 보지 않아요
 
 
+def known_words() -> list[str]:
+    """붙여 쓴 검색어를 나눌 때 쓰는 아는 말: 업종 낱말(promreader.INDUSTRY·MEAL)과 장소 종류(phrases.PLACE_KINDS).
+    지역 이름(phrases.REGIONS)은 쓰지 않아요: "부산대" 안의 "부산"처럼 더 긴 지명을 잘라요. 지역은 업종 말을 떼고 남은 조각으로 남아요.
+    두 글자 이상만 써요 ("빵" 한 글자는 다른 낱말 속에도 흔해서요). 긴 말부터 찾아요."""
+    from ... import promreader
+    patterns = [v[0] for v in promreader.INDUSTRY.values()] + [promreader.MEAL.pattern]
+    words = {w for p in patterns for w in re.findall(r"[가-힣A-Za-z]{2,}", re.sub(r"\(\?<?[!=][^)]*\)", "", p))}
+    return sorted(words | set(phrases.PLACE_KINDS), key=len, reverse=True)
+
+
+def split_known(word: str) -> list[str]:
+    """붙여 쓴 낱말을 아는 말과 그 사이 조각으로 나눠요 (2026-12-22, #359). 아는 말이 없으면 그대로예요.
+    부산대디저트카페 → 부산대·디저트·카페, 정읍호텔 → 정읍·호텔. 실제 가이드 20개에서 못 이은 검색어 62개 가운데 약 44개가 지역과 업종을 붙여 쓴 것이었어요
+    (읽을 사람 설명은 "부산대 근처 디저트 카페"처럼 띄어 써서 한 덩어리로는 겹치지 않았어요). 한 글자 조각은 버려요."""
+    rx = re.compile("|".join(map(re.escape, known_words())))
+    out, at = [], 0
+    for m in rx.finditer(word):
+        out += [word[at:m.start()], m.group()]
+        at = m.end()
+    return [p for p in out + [word[at:]] if len(p) >= 2] or [word]
+
+
 def parts(word: str) -> list[str]:
-    """겹침을 볼 검색어 낱말. 흔한 낱말(글 종류 말, '되는'·'좋은' 같은 꾸밈말)은 빼요."""
+    """겹침을 볼 검색어 낱말. 흔한 낱말(글 종류 말, '되는'·'좋은' 같은 꾸밈말)은 빼요.
+    붙여 쓴 낱말은 통째와 함께 아는 말로 나눈 조각도 봐요 (split_known, 2026-12-22 #359). 이름·제품 이름은 아는 말이 아니라 나누지 않아요."""
     from packages.draft import draft
+    words = [w for t in draft.title_words(word) for w in dict.fromkeys([t, *split_known(t)])]
     # ponytail: 끝 글자 '는·은'으로 꾸밈말을 거르는 단순한 막이예요. 이름이 '은'으로 끝나 빠지는 일이 잦으면 낱말 목록으로 바꿔요
-    return [p for p in dict.fromkeys(draft.title_words(word)) if p not in draft.TITLE_FRAME and p[-1] not in "는은"]
+    return [p for p in dict.fromkeys(words) if p not in draft.TITLE_FRAME and p[-1] not in "는은"]
 
 
 def ties(result: dict, guide: str) -> list[dict]:

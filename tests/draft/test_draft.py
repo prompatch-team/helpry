@@ -1662,7 +1662,7 @@ class Quality1210q(unittest.TestCase):
         scenes = [re.match(r"\[사진 \d+(?:: (.+))?\]", p).group(1) for p in photos]
         self.assertTrue(all(scenes), photos)
         self.assertEqual(len(scenes), len(set(scenes)), scenes)
-        for want in ("국밥 한 그릇", "메뉴판", "대표 메뉴 가까이", "4~8인 단체석"):
+        for want in ("국밥 한 그릇", "들어가는 길", "반찬", "4~8인 단체석"):                  # 앞 문단과 맞지 않는 추천 사진(메뉴판)은 쓰지 않아요 (2026-12-22)
             self.assertTrue(any(want in s for s in scenes), (want, scenes))
         self.assertFalse(any("얼굴" in s for s in scenes), scenes)
         kinds = [b["kind"] for b in made["blocks"]]
@@ -1696,7 +1696,7 @@ class Quality1210q(unittest.TestCase):
                 self.assertEqual(len(scenes(made)), want, (name, scenes(made)))
                 for subject, n in must.items():
                     self.assertEqual(sum(draft.shows_subject(s, subject) for s in scenes(made)), n, (name, subject, scenes(made)))
-                self.assertFalse([s for s in scenes(made) if "○○" in s])                # 장면이 모자라면 자리만 둬요 (2026-12-19)
+                self.assertFalse([s for s in scenes(made) if "○○" in s])                # 무엇을 찍을지 모르는 장면은 적지 않아요 (2026-12-19)
                 self.assertEqual([re.match(r"\[사진 (\d+)", s).group(1) for s in scenes(made)], [str(k) for k in range(1, want + 1)], name)
 
     def test_photo_prompt_says_the_number_to_keep(self):
@@ -2667,22 +2667,22 @@ class Quality1211(unittest.TestCase):
 
     def test_a_blank_photo_spot_gets_a_scene_after_the_ones_above_it(self):
         """#292 완료 확인 (2026-12-16): 사용 장면 사진 뒤의 빈 자리에 "상자와 구성"이 들어가 앞 장면으로 되돌아갔어요.
-        글 꼴의 찍을 사진은 겪은 차례라서, 빈 자리에는 위의 사진이 쓴 장면보다 뒤의 장면만 줘요. 없으면 자리만 둬요."""
+        글 꼴의 찍을 사진은 겪은 차례라서, 빈 자리에는 위의 사진이 쓴 장면보다 뒤의 장면만 줘요. 없으면 앞 장면을 다른 각도에서 찍게 해요 (2026-12-22 카티 결정: 빈 자리는 없게)."""
         shots = [{"scene": s} for s in ("상자와 구성", "설치하는 모습", "쓰는 장면", "손질하는 모습")]
         photo = lambda t: {"kind": "photo", "text": t, "parts": []}
         blocks = [photo("[사진]"), photo("[사진: 쓰는 장면]"), photo("[사진]"), photo("[사진]")]
         draft.name_photos(blocks, {"conditions": []}, shots)
         self.assertEqual([b["text"] for b in blocks], ["[사진 1: 대표로 쓸 사진 - 상자와 구성]", "[사진 2: 쓰는 장면]",
-                                                      "[사진 3: 손질하는 모습]", "[사진 4]"])
+                                                      "[사진 3: 손질하는 모습]", "[사진 4: 손질하는 모습 다른 각도]"])
 
     def test_same_photo_scene_is_not_used_twice(self):
-        """한 초안 안에서 같은 사진 장면을 다시 쓰지 않아요: 다음 후보로, 없으면 자리만 (A9). 가이드 사진 대상은 여러 장이어도 그대로예요."""
+        """한 초안 안에서 같은 사진 장면을 다시 쓰지 않아요: 다음 후보로, 없으면 다른 각도로 (A9). 가이드 사진 대상은 여러 장이어도 그대로예요."""
         blocks = [{"kind": "photo", "text": "[사진 1: 대추차 한 잔]", "parts": []}, {"kind": "photo", "text": "[사진 2: 찻집 마당]", "parts": []},
                   {"kind": "photo", "text": "[사진 3: 찻집 마당]", "parts": []}, {"kind": "photo", "text": "[사진 4: 대추차 한 잔]", "parts": []}]
         draft.name_photos(blocks, {"conditions": []}, [{"scene": "창가 자리"}])
         scenes = [b["text"] for b in blocks]
         self.assertEqual(scenes[2], "[사진 3: 창가 자리]")
-        self.assertEqual(scenes[3], "[사진 4]")
+        self.assertEqual(scenes[3], "[사진 4: 대추차 한 잔 다른 각도]")
         guided = [{"kind": "photo", "text": "[사진 1: 메뉴판]", "parts": []}, {"kind": "photo", "text": "[사진 2: 메뉴판]", "parts": []}]
         draft.name_photos(guided, {"conditions": [cond("p", "photo_count", min=2, subject="메뉴판")]})
         self.assertEqual([b["text"] for b in guided], ["[사진 1: 메뉴판]", "[사진 2: 메뉴판]"])
@@ -2720,15 +2720,14 @@ class Quality1211(unittest.TestCase):
         
     def test_photo_scene_repeat_is_only_the_same_words(self):
         """되풀이는 띄어쓰기와 끝말(모습·사진)만 뺀 장면 말이 같을 때만이에요. 더 구체적인 장면은 그대로 둬요 (A9 다시).
-        한 문단 밑에서 빈칸 장면이 둘을 넘으면 남은 자리는 앞 장면 말에 "다른 각도"를 붙여요."""
+        남은 자리는 앞 장면 말에 "다른 각도"를 붙여요 (2026-12-22: 자리를 비워 두지 않아요)."""
         p = lambda s: {"kind": "photo", "text": f"[사진 1: {s}]", "parts": []}
         blocks = [p("세면대"), p("세면대 옆 수건장"), p("세면대 모습")]
         draft.name_photos(blocks, {"conditions": []})
-        self.assertEqual([b["text"] for b in blocks], ["[사진 1: 세면대]", "[사진 2: 세면대 옆 수건장]", "[사진 3]"])
-        run = [p("돌담길")] * 1 + [p("돌담길") for _ in range(4)]
+        self.assertEqual([b["text"] for b in blocks], ["[사진 1: 세면대]", "[사진 2: 세면대 옆 수건장]", "[사진 3: 세면대 모습 다른 각도]"])
+        run = [p("돌담길") for _ in range(4)]
         draft.name_photos(run, {"conditions": []})
-        self.assertEqual([b["text"] for b in run], ["[사진 1: 돌담길]", "[사진 2]", "[사진 3]",
-                                                    "[사진 4: 돌담길 다른 각도]", "[사진 5: 돌담길 가까이에서]"])
+        self.assertEqual([b["text"] for b in run], ["[사진 1: 돌담길]", "[사진 2: 돌담길 다른 각도]", "[사진 3: 돌담길 가까이에서]", "[사진 4: 돌담길 옆에서]"])
 
     def test_memo_downside_said_in_other_words_is_still_memo(self):
         """메모의 아쉬운 줄을 다른 아쉬운 말로 옮긴 문장은 메모 문장이에요 (A2: "불편했음"을 "아쉬웠어요"로 써서 [예시]가 남았어요).

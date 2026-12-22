@@ -3,6 +3,7 @@
 AI API를 부르지 않아요. 글·가이드·답은 전부 지어낸 것이에요.
 """
 import unittest
+from unittest import mock
 
 from packages.draft import draft
 from packages.extractor import facts
@@ -81,6 +82,14 @@ class OwnWords(unittest.TestCase):
         self.assertEqual(title("초록 접시를 두 손으로 받은 후기"), "초록 접시를 두 손으로 받은 후기")
         self.assertTrue(title("피아노 연주가 좋았던 후기").startswith(draft.EXAMPLE_MARK))
 
+    def test_a_picked_title_with_the_bloggers_own_search_word_has_no_mark(self):
+        doc, title = need(), "별마을 관측소 코코아 맛 괜찮은 이유"      # "별마을 관측소"는 블로거가 적은 검색어라 가이드에도 답에도 없어요
+        memo = "매점에서 코코아를 마셨어요. " + "별똥별을 세다가 목이 아팠어요. " * 15
+        blocks = [{"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"]}]} for s in ("매점에서 코코아를 마셨어요.", "별똥별을 세다가 목이 아팠어요.")]
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": title, "blocks": blocks}, None)):
+            self.assertFalse(draft.make(doc, None, memo=memo, guide_text="천문대 방문 체험단", reader={"title": title})["title"].startswith(draft.EXAMPLE_MARK))
+            self.assertTrue(draft.make(doc, None, memo=memo, guide_text="천문대 방문 체험단")["title"].startswith(draft.EXAMPLE_MARK))
+
     def test_the_same_answer_is_not_told_twice(self):
         got, _ = self.tidy(part("물레를 돌릴 때 손끝이 간지러웠어요.", "memo"), part("손끝이 간지러웠던 물레 돌리기였어요.", "memo"))
         self.assertEqual(len(got), 1)
@@ -98,11 +107,59 @@ class OwnWords(unittest.TestCase):
         draft.drop_told_twice(made, ["언덕 공방"])
         self.assertEqual([b["text"] for b in made["blocks"]], ["언덕 공방에서 초록 접시를 두 손으로 조심조심 받았어요.", "딸은 토끼 모양 컵을 골랐어요.", "언덕 공방은 혼자 쉬고 싶은 사람에게 추천해요."])
 
-    def test_the_advice_comes_after_the_visit(self):
-        text = lambda s: {"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"], "example": False}]}
-        made = {"blocks": [text("혼자 쉬고 싶은 사람에게 추천해요."), {"kind": "photo", "text": "", "parts": []}, text("언덕 공방에 다녀왔어요."), text("컵을 빚었어요.")]}
-        draft.advise_later(made)
-        self.assertEqual([b["text"] for b in made["blocks"]], ["", "언덕 공방에 다녀왔어요. 혼자 쉬고 싶은 사람에게 추천해요.", "컵을 빚었어요."])
+    def test_the_title_keyword_does_not_hide_a_repeat(self):
+        """첫 문단에 제목 키워드를 붙여 줄여 쓴 답과 뒤에 온전히 쓴 답은 하나예요. 온전한 쪽이 첫 문단에 남아요."""
+        doc = need()
+        doc["conditions"].append(cond("t", "title_keyword", keywords=["은하리 천문대"]))
+        full = "망원경 덮개를 열자 토성 고리가 귀걸이처럼 떠 있어서 다 같이 소리쳤어요."
+        blocks = [{"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"]}]} for s in
+                  ("은하리 천문대의 망원경 덮개를 열자 토성 고리가 귀걸이처럼 떠 있어요.", "매점에서 코코아를 마셨어요.", full)]
+        memo = full + " 매점에서 코코아를 마셨어요. " + "별똥별을 세다가 목이 아팠어요. " * 15
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "은하리 천문대 이야기", "blocks": blocks}, None)):
+            made = draft.make(doc, None, memo=memo, guide_text="은하리 천문대 방문 체험단")
+        said = [p["text"] for b in made["blocks"] for p in b.get("parts") or [] if "토성" in p["text"]]
+        self.assertEqual(said, [full])
+
+    # 적은 답의 자리 (2026-12-22 카티 결정): 도착·주문·기다린 이야기는 앞쪽 맞는 문단 옆, 나온 이야기는 마무리 앞, 추천은 맨 뒤
+    VISIT = ("망원경으로 본 토성 고리가 귀걸이 같았어요.\n관측할 별자리로 전갈자리를 골랐어요. 전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.\n매점에서 코코아를 마셨어요.\n별을 좋아하는 아이에게 추천해요\n"
+             "버스를 잘못 타서 고개를 하나 더 넘었어요. 번호표는 41번이었어요. 기다리며 운석 조각을 만져 봤어요. 집까지 오는 내내 하늘만 봤어요.")
+
+    def place(self, paragraphs, conditions=None, memo=VISIT, visit=True):
+        of = lambda s: "guide" if s.startswith("천문대") else "memo"
+        made = {"blocks": [{"kind": "text", "text": " ".join(p), "parts": [{"text": s, "from": [of(s)], "example": False} for s in p]} for p in paragraphs]}
+        draft.place_told(made, memo, conditions or need(), visit)
+        return [[p["text"] for p in b["parts"]] for b in made["blocks"]]
+
+    INTRO = ["망원경으로 본 토성 고리가 귀걸이 같았어요."]
+    CHOSE, TAIL, COCOA = "관측할 별자리로 전갈자리를 골랐어요.", "전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.", "매점에서 코코아를 마셨어요."
+    WAY, TICKET, WAIT, LEFT = "버스를 잘못 타서 고개를 하나 더 넘었어요.", "번호표는 41번이었어요.", "기다리며 운석 조각을 만져 봤어요.", "집까지 오는 내내 하늘만 봤어요."
+    ADVICE = "별을 좋아하는 아이에게 추천해요."
+
+    def test_late_scenes_go_beside_the_paragraph_they_belong_to(self):
+        got = self.place([self.INTRO, [self.CHOSE, self.TAIL], [self.ADVICE, self.COCOA], ["천문대는 새벽에 문을 닫아요."], [self.WAY, self.TICKET, self.WAIT, self.LEFT]])
+        self.assertEqual(got, [self.INTRO, [self.WAY, self.CHOSE, self.TICKET, self.WAIT, self.TAIL], [self.COCOA], ["천문대는 새벽에 문을 닫아요."], [self.LEFT, self.ADVICE]])
+        # 나온 이야기가 먼저 나오면 마무리 앞으로. 이미 차례가 맞으면 그대로예요
+        got = self.place([self.INTRO, [self.LEFT, self.CHOSE], [self.TAIL, self.COCOA], ["천문대는 새벽에 문을 닫아요."]])
+        self.assertEqual(got, [self.INTRO, [self.CHOSE], [self.TAIL, self.COCOA], [self.LEFT], ["천문대는 새벽에 문을 닫아요.", self.ADVICE]])
+        fine = [self.INTRO, [self.WAY, self.CHOSE, self.TICKET, self.WAIT], [self.TAIL, self.COCOA], [self.LEFT, self.ADVICE]]
+        self.assertEqual(self.place(fine), fine)
+        # 받아 보는 제품이면 추천만 뒤로 보내요
+        self.assertEqual(self.place([[self.ADVICE], [self.COCOA], [self.WAIT]], visit=False), [[self.COCOA], [self.WAIT, self.ADVICE]])
+
+    def test_the_guide_order_comes_first(self):
+        order = lambda row: {"version": "0.4", "conditions": [{**cond("o", "judgment", question=row), "guide_quote": {"text": f"- 글 순서: {row}", "start": 0, "end": 9}}]}
+        self.assertEqual(draft.order_items(order("언덕 → 전갈자리 → 코코아")), ["언덕", "전갈자리", "코코아"])
+        self.assertEqual(draft.order_items(need()), [])
+        got = self.place([self.INTRO, [self.CHOSE, self.TAIL], [self.COCOA], [self.WAY, self.ADVICE]], order("전갈자리 → 코코아 → 언덕"))
+        self.assertEqual(got, [self.INTRO, [self.CHOSE, self.TAIL], [self.COCOA], [self.WAY, self.ADVICE]])           # 가는 길로 시작하지 않는 순서예요
+        fact = "천문대 코코아는 우유로 끓여요."
+        got = self.place([self.INTRO, [fact, self.CHOSE], [self.TAIL], [self.COCOA], [self.ADVICE]], order("외관 → 전갈자리 → 코코아"))
+        self.assertEqual(got, [self.INTRO, [self.CHOSE], [self.TAIL], [self.COCOA, fact, self.ADVICE]])
+
+    def test_a_picked_reader_the_ai_left_out_is_put_back_once(self):
+        got = self.place([self.INTRO, [self.CHOSE], [self.COCOA]])
+        self.assertEqual(got[-1], [self.COCOA, self.ADVICE])
+        self.assertEqual(sum(self.ADVICE in p for p in self.place([[self.ADVICE], self.INTRO, [self.CHOSE], [self.COCOA]])), 1)
 
     def test_the_first_time_is_only_told_by_the_blogger(self):
         got, _ = self.tidy(part("물레를 돌려 본 건 이번이 처음이었어요.", "memo"), memo=self.MEMO + "\n처음 해 보는 사람에게 추천해요")
@@ -127,7 +184,46 @@ class OwnWords(unittest.TestCase):
         self.assertEqual([x for _, x in got], [False, True])
 
 
+    def test_a_shortened_guide_fact_has_no_mark(self):
+        """2026-12-22 카티 결정: 가이드 문장을 줄여 쓴 사실에는 [예시]를 붙이지 않아요. 겪은 일이나 느낌이 섞이면 붙여요."""
+        guide = GUIDE + "\n- 돔 천장이 열리면 은하수가 맨눈에도 보이고, 담요는 무료예요.\n- 입장은 선착순이며 음식 반입은 불가해요.\n- 손수건 준비\n- 유약은 굽는과정에서 색이 바뀌어요.\n- 주차 불가"
+        def marks(*said, by="example"):
+            made = draft.tidy({"title": "", "blocks": [block("text", *[part(s, by) for s in said])]}, need(), None, memo=FEW, guide=guide)
+            return [p["example"] for b in made["blocks"] for p in b["parts"]]
+        self.assertEqual(marks("돔 천장이 열리면 은하수가 맨눈에도 보여요.", "입장은 선착순이에요.", "손수건 준비가 필요해요.", "유약은 굽는 과정에서 색이 바뀌는 거예요."), [False] * 4)
+        self.assertEqual(marks("돔 천장이 열리자 은하수를 맨눈에 봤어요.", "돔 천장이 열리면 은하수가 보여서 가슴이 두근거려요.", "돔에서는 바람 소리가 들려요."), [True] * 3)
+        self.assertEqual(marks("담요는 모두 무료이고 입장은 선착순 방식이에요.", "담요는 모두 무료이고 은하수를 맨눈에 봤어요."), [False, True])      # 가이드의 두 줄을 이어 쓴 사실
+        self.assertEqual(marks("주차가 돼요.", "음식 반입이 가능해요.", by="guide"), [True] * 2)
+
+
 class PhotoScene(unittest.TestCase):
+    def test_every_spot_shows_what_the_paragraph_before_it_says(self):
+        """2026-12-22 카티 결정: 설명은 바로 앞 문단 내용과 맞게, 빈 자리는 없게."""
+        text = lambda *s, by="memo": {"kind": "text", "text": " ".join(s), "parts": [{"text": x, "from": [by], "example": False} for x in s]}
+        shot = lambda s="": {"kind": "photo", "text": f"[사진: {s}]" if s else "[사진]", "parts": []}
+        blocks = [text("흙빛 간판 앞에서 우산을 접었어요."), shot("공방 앞"), text("작업대에 앉아 앞치마를 둘렀어요."), shot("가마 속"), shot(), text("딸이 웃었어요."), shot(),
+                  text("가마 앞에서 초록 접시를 받았어요."), shot("초록 접시"), shot(), text("이 흙은 수고를 덜어 줘요.", by="guide"), shot()]
+        draft.name_photos(blocks, {"conditions": []}, ["물레 앞"])
+        got = [b["text"].split(": ", 1)[-1].rstrip("]") for b in blocks if b["kind"] == "photo"]
+        self.assertEqual(got[:3], ["공방 앞", "작업대", "앞치마"])            # 맞지 않던 "가마 속"은 맞는 문단으로 가요
+        self.assertEqual(got[4:6], ["초록 접시", "가마 속"])
+        self.assertTrue(all(got) and len(set(got)) == len(got), got)
+        self.assertNotIn("수고", " ".join(got))                               # 가이드의 소개말에서 "○○을"은 찍을 것이 아니에요
+
+    def test_the_guide_cover_photo_comes_first(self):
+        row = "대표 사진은 접시 옆면으로 해 주세요"
+        blocks = [{"kind": "photo", "text": f"[사진: {s}]", "parts": []} for s in ("물레 앞", "접시 옆면")]
+        draft.name_photos(blocks, {"conditions": [{**cond("p", "judgment", question=row), "guide_quote": {"text": row, "start": 0, "end": len(row)}}]})
+        self.assertEqual([b["text"] for b in blocks], ["[사진 1: 접시 옆면]", "[사진 2: 접시 옆면 다른 각도]"])
+
+    def test_left_over_spots_are_spread(self):
+        text = lambda s: {"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"], "example": False}]}
+        blocks = [text(f"컵을 {n}개 빚었어요.") for n in range(1, 4)]
+        for _ in range(7):
+            blocks.insert(draft.photo_spot(blocks, len(blocks), len(blocks)), {"kind": "photo", "text": "[사진]", "parts": []})
+        runs = "".join("t" if b["kind"] == "text" else "p" for b in blocks).split("t")[2:]            # 첫 문단 바로 뒤는 두지 않아요
+        self.assertLessEqual(max(map(len, runs)) - min(map(len, runs)), 1, runs)
+
     def test_only_what_to_shoot_is_left(self):
         for line, want in (("- 대표 사진은 접시 옆면으로 해 주세요.", "접시 옆면"), ("※ 물레 앞자리를 메인 사진으로 써 주세요", "물레 앞자리"), ("썸네일: 가마 문이 열린 순간", "가마 문이 열린 순간"), ("공방 전체가 보이게 해 주세요", ""),
                            ("물레가 보이는 사진을 꼭 넣어 주세요.", "물레가 보이는 사진"), ("가이드가 정한 대표 사진", ""), ("모든 접시를 한 장에 담아 주세요.", "")):

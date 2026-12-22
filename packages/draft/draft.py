@@ -2001,8 +2001,13 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, product:
             blocks.insert(tail(), {"kind": "link", "text": p["url"], "fixed": True, "parts": []})
     if any(not p.get("url") for p in of("link")) and not any(b["kind"] == "link" for b in blocks):      # 주소를 안 적은 가이드: 블로거가 넣을 자리 (2026-12-19)
         blocks.insert(tail(), {"kind": "link", "text": LINK_PLACE, "fixed": True, "parts": []})
-    for kind, cond_type in (("video", "video_count"), ("map", "map")):
-        if of(cond_type) and not any(b["kind"] == kind for b in blocks):
+    # 동영상: 동영상 개수, 또는 "움짤 or 동영상"(움짤 개수에 동영상을 같이 셈)이면 자리를 둬요. 움짤만 말한 가이드에는 두지 않아요
+    # (#359, 2026-12-22 카티 결정: 글 차례에는 동영상 칸이 있는데 초안에는 자리가 없었어요. promreader.wants_video와 같은 기준이에요)
+    video = bool(of("video_count")) or any(p.get("include_video") is True for p in of("photo_count"))
+    if not video:
+        blocks[:] = [b for b in blocks if b["kind"] != "video"]
+    for kind, wanted in (("video", video), ("map", bool(of("map")))):
+        if wanted and not any(b["kind"] == kind for b in blocks):
             blocks.insert(tail(), {"kind": kind, "text": PLACE[kind], "fixed": True, "parts": []})
     tags = []
     have_tags = list(dict.fromkeys(TAG.findall(text_of(draft))))

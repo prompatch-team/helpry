@@ -1288,6 +1288,13 @@
           $('draft-to-check').click();
           await settle();
           $('post-side-fold').click();                    // 좁은 화면에서는 펼쳐야 보여요
+          const t = pick('제목 길이'), head = $('post-title'), was = head.value, live = !t.disabled;
+          t.click();
+          const lit2 = head.classList.contains('at-spot') && head.value.slice(head.selectionStart, head.selectionEnd) === was;
+          type(head, '새로 쓴 제목');
+          const fixed = t.disabled && t.textContent.endsWith('고쳤어요') && !head.classList.contains('at-spot');
+          type(head, was);
+          ok('글 고치는 화면의 제목 알림: 누르면 제목 칸으로 가고, 제목을 바꾸면 "고쳤어요". 되돌리면 다시 눌림', live && lit2 && fixed && !t.disabled);
           const box = $('draft'), b = pick('가이드와 같은 문장'), n = () => b.querySelector('.at-n').textContent, chosen = () => box.value.slice(box.selectionStart, box.selectionEnd), seen = [];
           b.focus();
           for (let i = 0; i < 4; i += 1) { b.click(); seen.push(`${n()} ${chosen()} ${spots('#draft-ghost')}`); }

@@ -282,17 +282,16 @@ const PromPatchWeb = (() => {
   // 글을 고칠 때마다 층과 카드만 바꾸고 textarea는 건드리지 않아요 (커서, 한글 입력, 실행 취소가 그대로예요).
   // 글 전체를 바꿔 붙여 넣으면 모두 걷고, 되돌리면 다시 붙여요
   let sideOpen = false;                                 // 좁은 화면에서 목록을 펼쳤는지
-  function fromDraftParts(ta) {
+  function fromDraftParts(ta, title) {
     if (!fromDraftNow()) return null;
     const layer = h('div', { class: 'd-ghost', id: 'draft-ghost', 'aria-hidden': 'true', inert: true });      // inert: 화면 읽기, 선택, 페이지에서 찾기에서도 빠져요
     // 초안 점검 결과를 누르면 그 문장을 골라 보여 줘요 (2026-12-22 카티 결정). 마우스로 눌렀을 때만 글 칸으로 옮겨 가요:
     // 키보드로는 단추에 남아야 Enter로 다음 자리에 가고(칸에 있으면 고른 문장이 지워져요), 휴대폰은 자판이 글을 가리지 않아요
-    const title = () => document.getElementById('post-title');
     const spots = {
-      find: places => [...(places.some(p => p.field === 'title' && title() && p.text === title().value.trim()) ? [{ start: -.5 }] : []), ...Draft.spotsIn(ta.value, places).map(([start, end]) => ({ start, end }))],
-      clear() { Draft.wipe(layer); title().classList.remove('at-spot'); },
+      find: places => [...(places.some(p => p.field === 'title' && p.text === title.value.trim()) ? [{ start: -.5 }] : []), ...Draft.spotsIn(ta.value, places).map(([start, end]) => ({ start, end }))],
+      clear() { Draft.wipe(layer); title.classList.remove('at-spot'); },
       show(hits, i, { byHand, focus }) {
-        const { start, end } = hits[i], box = end ? ta : title();
+        const { start, end } = hits[i], box = end ? ta : title;
         if (end) ta.setSelectionRange(start, end); else { box.classList.add('at-spot'); box.setSelectionRange(0, box.value.length); }
         flashAt(end ? Draft.paint(layer, [start, end]) : box, byHand && matchMedia('(pointer: fine)').matches ? box : focus);
       } };
@@ -328,10 +327,11 @@ const PromPatchWeb = (() => {
     turn();
     draw();
     ta.addEventListener('input', draw);
+    if (check) title.addEventListener('input', () => { spots.clear(); check.recount(); });
     return { layer, side, tip };
   }
   function postPane(p) {
-    const drafted = fromDraftParts(p.draft);
+    const drafted = fromDraftParts(p.draft, p.title.querySelector('textarea'));
     const again = checked(), zone = h('div', { class: 'd-zone', 'aria-hidden': 'true' }, icon('paste', 44),
       h('p', { class: 'd-zone-t', text: '여기를 누르고 본문을 붙여 넣어 주세요' }),
       h('p', { class: 'd-zone-key' }, key('Ctrl'), ' + ', key('V'), ' ', h('span', { text: '맥은' }), ' ', key('⌘'), ' + ', key('V')),

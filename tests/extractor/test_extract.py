@@ -118,7 +118,6 @@ GUIDE = (
 )
 
 
-LEFT = "직접 확인할 가이드 항목"          # AI가 빠뜨린 요구 줄을 코드가 띄운 안내의 이름 (2026-12-17 안전망)
 
 
 def rows(doc: dict) -> list[tuple]:
@@ -557,7 +556,7 @@ class Notices(unittest.TestCase):
         self.assertEqual(([c["guide_quote"]["text"][:2] for c in checked(doc)], dropped[0]["code"]), (["4."], ex.QUOTE_NOT_FOUND))      # 4번 줄은 코드가 만든 항목 (2026-12-17)
         one, n, three = notices(doc)                       # 1·3번 줄은 AI가 안 낸 줄의 안내
         self.assertEqual((one["guide_quote"]["text"][:2], three["guide_quote"]["text"][:2]), ("1.", "3."))
-        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "직접 확인할 가이드 항목", False))
+        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "사진은 12장 이상 올려 주세요", False))       # 안내의 이름은 그 가이드 줄이에요 (2026-12-22)
         self.assertEqual(n["params"], {"question": "가이드의 이 부분을 다시 읽고 확인해 주세요", "unverified": True})
         self.assertEqual(n["guide_quote"]["text"], "2. 사진은 12장 이상 올려 주세요.")       # 코드가 찾은 가이드의 줄
         self.assertEqual(GUIDE[n["guide_quote"]["start"]:n["guide_quote"]["end"]], n["guide_quote"]["text"])
@@ -598,7 +597,7 @@ class Notices(unittest.TestCase):
         result = engine.check(doc, request)
         self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 4})      # AI가 안 낸 1·3·4번 줄도 늘 판단 보류예요 (2026-12-17)
         holds = [r for r in result["results"] if r["status"] == "hold"]
-        self.assertEqual([r["label"] for r in holds], ["직접 확인할 가이드 항목 (동영상)", LEFT, LEFT, "창가 자리 사진을 꼭 넣어 주세요."])
+        self.assertEqual([r["label"] for r in holds], ["직접 확인할 가이드 항목 (동영상)", '본문에 "솔바람 찻집"을 3회 이상 넣어 주세요', "'특효' 단어는 쓰지 말아 주세요", "창가 자리 사진을 꼭 넣어 주세요."])
         hold = holds[0]
         self.assertEqual(hold["label"], "직접 확인할 가이드 항목 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
         self.assertIn("확인해 주세요", hold["note"])
@@ -1147,7 +1146,7 @@ class FasterRequest(unittest.TestCase):
         ai = {"campaign_type": "체험", "conditions": [{"type": "judgment", "label": "가린 칸", "question": "x", "quote": ex.FIXED_MARK}]}
         doc, dropped = ex.build(REVU, ai)
         self.assertEqual([d["code"] for d in dropped], ["FIXED_FIELD"])
-        self.assertFalse(any(c["label"] == ex.NOTICE_LABEL for c in doc["conditions"]))
+        self.assertFalse(any(c["params"].get("unverified") and ex.FIXED_MARK in c["guide_quote"]["text"] or c["label"] == ex.NOTICE_LABEL for c in doc["conditions"]))
 
 
 class FormDetection(unittest.TestCase):

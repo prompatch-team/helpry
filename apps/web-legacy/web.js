@@ -291,6 +291,7 @@ const PromPatchWeb = (() => {
       flashAt(layer.querySelector(`[data-todo-at="${at}"]`), ta);
       ta.setSelectionRange(at, at);
     };
+    const tip = h('p', { class: 'd-lead', id: 'swap-tip', text: '글 전체를 바꾸려면 전체를 선택한 뒤 붙여 넣어 주세요.' });
     let cols = null;
     const draw = () => {
       const on = !!fromDraftNow();                      // app.js의 input이 먼저 돌아서 정해요
@@ -300,6 +301,7 @@ const PromPatchWeb = (() => {
         for (const name of ['d-cols', 'd-cols-draft']) cols.classList.toggle(name, on);
         if (on) { ta.before(layer); cols.append(side); } else { layer.remove(); side.remove(); }
       }
+      tip.hidden = !on;
       if (!on) return;
       const now = Draft.reread(ta.value), n = Draft.todos(now).filter(t => t.n).length;
       layer.replaceChildren(...Draft.ghost(ta.value, now));
@@ -310,7 +312,7 @@ const PromPatchWeb = (() => {
     turn();
     draw();
     ta.addEventListener('input', draw);
-    return { layer, side };
+    return { layer, side, tip };
   }
   function postPane(p) {
     const drafted = fromDraftParts(p.draft);
@@ -321,7 +323,7 @@ const PromPatchWeb = (() => {
         h('br'), '사진은 [사진] 자리로 바뀌어 들어와요.'));
     return [topBar('check'), pad(p.back,
       h('div', {}, h('h1', { class: 'd-ttl', id: 'post-page-title', tabindex: '-1', text: S.fromDraft ? '초안을 내 글로 고쳐 주세요' : again ? '고친 글을 다시 붙여 넣어 주세요' : '다 쓴 글을 붙여 넣어 주세요' }),
-        h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' })),
+        h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' }), drafted && drafted.tip),
       topError('post'), p.warn, lastFixes(),
       withSide(drafted, h('div', { class: 'd-paper' },
         h('label', { class: 'offscreen', for: 'post-title', text: '글 제목' }), p.title,

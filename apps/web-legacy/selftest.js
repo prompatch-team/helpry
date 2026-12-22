@@ -1227,7 +1227,7 @@
         ok('"이 초안으로 점검": 아래 막대의 단추를 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가고, 그 캠페인에 고친 글이 있으면 그 글이 들어감. 전체를 바꿔 붙여 넣으면 초안에서 온 표시가 풀림',
           inBar && put && quietMock && again && S.fromDraft === null);
         // 초안에서 온 글의 [예시] 표시와 남은 일 (2026-12-22 카티 결정). 붙여 넣은 글에는 층도 오른쪽 칸도 없어요
-        const bare = () => !$('draft-ghost') && !$('side') && !q('.d-marked, #pane-post .d-cols'), pasted = bare();
+        const tipped = () => !!$('swap-tip') && !$('swap-tip').hidden, bare = () => !tipped() && !$('draft-ghost') && !$('side') && !q('.d-marked, #pane-post .d-cols'), pasted = bare();
         show('input', 'draft');
         await settle();
         const plain = bare();                                 // 직접 쓴 글로 다시 그려도 전과 같아요
@@ -1273,7 +1273,7 @@
         // 붙여 넣기와 되돌리기 (2026-12-22 카티 결정): 초안을 고치는 중이면 그 자리에 글자만, 전체를 골랐으면 전체를 바꿔요. 되돌리면 글과 글에서 읽은 것이 같이 돌아가요
         const undo = () => document.execCommand('undo'), redo = () => document.execCommand('redo'), held = ta.value, title = $('post-title').value;
         const post = (n, text) => `${'<div class="se-component se-image"><img class="se-image-resource" src="https://example.invalid/1.jpg"></div>'.repeat(n)}<div class="se-component se-text"><p class="se-text-paragraph"><span>${text}</span></p></div>`;
-        const whole = () => ta.value === held && marksOf('#draft-ghost').split('|').length === 4 && $('draft-todos-count').textContent === '4곳' && $('side').isConnected && S.fromDraft === id && S.base === null && S.draft === held;
+        const whole = () => tipped() && $('swap-tip').textContent === '글 전체를 바꾸려면 전체를 선택한 뒤 붙여 넣어 주세요.' && ta.value === held && marksOf('#draft-ghost').split('|').length === 4 && $('draft-todos-count').textContent === '4곳' && $('side').isConnected && S.fromDraft === id && S.base === null && S.draft === held;
         ta.setSelectionRange(3, 3);
         paste(ta, '<b>굵은</b><img src=x>', '굵은\r\n말. ');
         const inside = ta.value === `${held.slice(0, 3)}굵은\n말. ${held.slice(3)}` && ta.selectionStart === 9 && marksOf('#draft-ghost').split('|').length === 4 && S.fromDraft === id && ghost.textContent === `${ta.value}\u200b`;

@@ -94,10 +94,19 @@ class EmptyName(unittest.TestCase):
         return build("안내\n" + line + "\n", {"type": kind, "label": label, "quote": line, **more})[0]["label"]
 
     def test_the_guide_line_is_the_name(self):
-        for label, line, name in (("글 순서", "- 글 순서: 입구 → 물레 → 가마", "글 순서: 입구 → 물레 → 가마"), ("제목 형식", "- 제목 형식: [동네] 달그락 공방 + 자유 문구", "제목 형식: [동네] 달그락 공방 + 자유 문구")):
+        for label, line, name in (("글 순서", "- 글 순서: 입구 → 물레 → 가마", "글 순서: 입구 → 물레 → 가마"), ("글 순서 지키기", "- 글 순서: 입구 → 물레 → 가마", "글 순서: 입구 → 물레 → 가마"), ("제목 형식", "- 제목 형식: [동네] 달그락 공방 + 자유 문구", "제목 형식: [동네] 달그락 공방 + 자유 문구")):
             self.assertEqual(self.name(label, line, question="있는가"), name)
         self.assertEqual(self.name("대표 사진 지정", "- 대표 사진은 완성한 컵으로 해 주세요.", question="있는가", about="photo"), "대표 사진은 완성한 컵으로 해 주세요")
         self.assertIn("손끝에 남는 하루", self.name("필수 문장", '- 본문에 "손끝에 남는 하루" 문장을 꼭 넣어 주세요.', "required_phrase", phrase="손끝에 남는 하루"))
+
+    def test_an_order_read_as_a_mission_is_still_an_order(self):
+        head = "가이드의 이 내용을 글에 적었는가: "
+        line = "- 글 순서: 입구 → 물레 → 가마"
+        cond = build("안내\n" + line + "\n", {"type": "judgment", "label": "글 순서", "quote": line, "question": head + line})[0]
+        self.assertEqual((cond["label"], cond["params"]["question"]), ("글 순서: 입구 → 물레 → 가마", "글이 이 순서를 따르는가: 입구 → 물레 → 가마"))
+        line = "- 컵 빚는 과정을 순서대로 담아 주세요."      # 글 순서가 아니라 겪은 내용이에요
+        cond = build("안내\n" + line + "\n", {"type": "judgment", "label": "컵 빚는 과정", "quote": line, "question": head + line})[0]
+        self.assertTrue(cond["params"]["question"].startswith(head))
 
     def test_a_name_with_content_stays(self):
         for label in ("입구부터 가마까지 순서대로", "물레 사진", "유약 언급"):

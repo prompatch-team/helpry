@@ -2765,8 +2765,9 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
 
 # 내용 없는 이름 ("글 순서", "대표 사진 지정", "필수 문장"): 이름만으로는 무엇을 지킬지 몰라요 (2026-12-22).
 # ponytail: 이 낱말들로만 된 이름만 봐요 (우리 기준). 가이드 낱말이 하나라도 들었으면 그대로 둬요
-EMPTY_NAME = re.compile(r"(?:글|본문|제목|포스팅|콘텐츠|순서|구성|형식|양식|필수|대표|사진|이미지|썸네일|문장|문구|내용|미션|표기|지정|설정|조건|포함|삽입|넣기|작성|방법|방식|안내|사항|언급|강조|표시|명시|첨부|등록|준수|확인|의|및|[\s·,/()]){2,}")
+EMPTY_NAME = re.compile(r"(?:글|본문|제목|포스팅|콘텐츠|순서|구성|형식|양식|필수|대표|사진|이미지|썸네일|문장|문구|내용|미션|표기|지정|설정|조건|포함|삽입|넣기|작성|방법|방식|안내|사항|언급|강조|표시|명시|첨부|등록|준수|확인|지키기|맞추기|따르기|맞게|대로|쓰기|적기|의|및|[\s·,/()]){2,}")
 NAME_CUT = 60
+ORDER_LINE = re.compile(r"(?:글|본문|포스팅|콘텐츠|원고|작성)\s?(?:의\s?)?(?:순서|차례|흐름)\s?[:：]\s?(?=\S)")      # "글 순서: 외관 → 메뉴판"
 
 
 def empty_name(label: str) -> bool:
@@ -2777,7 +2778,12 @@ def name_by_guide(guide: str, kept: list[dict]) -> None:
     """AI가 내용 없는 이름을 붙였으면 그 조건의 가이드 줄을 이름으로 써요. 조건 목록, 점검 결과, 확장이 모두 이 이름을 보여 줘요."""
     lines = _guide_lines(guide)
     for c in kept:
-        if c.get("source") == "rule" or c["type"] == "outside_draft" or c["params"].get("unverified") or phrases.missions(c) or not empty_name(c["label"]):
+        lines_asked = phrases.missions(c)
+        # 글 순서 줄을 "이 내용을 글에 적었는가"로 받으면 점검이 그 줄의 글자를 찾아서 "빠진 것 같아요"라고 해요. 순서를 묻게 바꿔요 (2026-12-22)
+        if len(lines_asked) == 1 and ORDER_LINE.match(_bare(lines_asked[0])):
+            c["params"]["question"] = "글이 이 순서를 따르는가: " + ORDER_LINE.sub("", _bare(lines_asked[0]), count=1)
+            lines_asked = []
+        if c.get("source") == "rule" or c["type"] == "outside_draft" or c["params"].get("unverified") or len(lines_asked) > 1 or not empty_name(c["label"]):
             continue
         said = " ".join(_bare(_line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"]).split()).lstrip("ㄴ ").rstrip(". ")
         if len(said) > len(c["label"]) and not empty_name(said.rstrip(":： ")):

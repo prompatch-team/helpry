@@ -1592,8 +1592,8 @@ class Quality1210q(unittest.TestCase):
 
     def test_the_request_sets_a_length_goal_per_paragraph_and_room_to_write_it(self):
         """AI가 가이드 글자 수만큼 쓰게: 넘겨 쓸 글자 수와 문단마다 쓸 어림을 코드가 셈해 보내요. max_tokens도 그만큼 넉넉하게."""
-        doc = lambda n: {"version": "0.4", "conditions": [cond("n", "length", min=n, count_spaces=False)]}
-        body = draft.build_request(doc(2000), None, memo="찬찬히 적은 답이에요. " * 30)["messages"][0]["content"]      # 답이 적으면 더 짧아요 (test_few_answers)
+        doc = lambda n: {"version": "0.4", "campaign_type": "기자단", "conditions": [cond("n", "length", min=n, count_spaces=False)]}
+        body = draft.build_request(doc(2000), None)["messages"][0]["content"]      # 겪은 일을 묻는 글은 가이드 숫자 바로 위예요 (test_few_answers)
         self.assertIn("[글자 수]", body)
         self.assertIn("2,200자", body)                                                    # 가이드보다 10% 넘게
         self.assertIn("공백 빼고", body)
@@ -2526,7 +2526,7 @@ class Quality1210q(unittest.TestCase):
         self.assertNotIn("본문 전체", goal)
         self.assertNotIn("문장 수로 채워", goal)
         self.assertEqual(draft.shape_of(doc, card)[1], 4)
-        self.assertIn(goal, draft.build_request(doc, card, memo="찬찬히 적은 답이에요. " * 30)["messages"][0]["content"])
+        self.assertIn(goal, draft.build_request({**doc, "campaign_type": "기자단"}, card)["messages"][0]["content"])
         plan = draft.keyword_plan({"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["솔바람 국수"], min=5, pick="any"), cond("c", "length", min=1000)]}, card)
         self.assertIn('"솔바람 국수": 모두 5번, 1, 1, 2, 3, 4번째 문단', plan)      # 문단이 넷이라도 가이드 횟수보다 적게 시키지 않아요
 

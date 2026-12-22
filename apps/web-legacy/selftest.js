@@ -711,11 +711,25 @@
         && made[2].hint === '눈에 띈 점이나 좋았던 점을 한두 문장으로 적어 주세요'
         && Draft.asksOf({ conditions: [topic('s1', 'photo_count', '손등 사진', { subject: '제품을 손등에 바른 사진', min: 1 }), topic('s2', 'photo_count', '책상 사진', { subject: '책상 위에서 찍은 제품', min: 1 }),
           topic('s3', 'judgment', '글 순서: 외관, 메뉴판, 빵, 음료', { question: '순서' }), topic('s4', 'judgment', '직접 방문해 솔직하게 작성', { question: '솔직한가' })] }).map(a => a.q).join(' / ')
-          === '외관에서 무엇이 먼저 눈에 들어왔나요? / 무엇을 먹었고, 맛은 어땠나요?'
+          === '외관에서 무엇이 먼저 눈에 들어왔나요? / 메뉴판에서 무엇을 골랐고, 빵 맛은 어땠나요? / 음료는 무엇을 골랐고, 맛은 어땠나요?'
         && Draft.asksOf({ conditions: ['가', '나', '다', '라', '마'].map((x, i) => topic(`r${i}`, 'judgment', `${x}${x} 코너 언급`, { question: '있는가' })) }).length === 4);
       const asked = (...labels) => Draft.asksOf({ conditions: labels.map((l, i) => (Array.isArray(l) ? topic(`m${i}`, 'judgment', l[0], { question: `가이드의 이 내용을 글에 적었는가: ${l.slice(1).join(' / ')}` }) : topic(`m${i}`, 'judgment', l, { question: '적었는가' }))) }).map(a => a.topic).join(' | ');
       ok('묶은 미션은 겪은 일을 묻는 줄을 먼저 묻고, 글 조건은 가운뎃점에서 나누지 않으며, 끝의 "언급"은 뗌 (2026-12-19)', asked('반죽 재료 언급', ['매듭 순서 등 4가지', '평매듭·감기매듭 같은 종류별 순서 소개', '부록 도안으로 컵 받침을 엮은 경험 소개', '전에 보던 책과 견줘 좋았던 점 작성', '저자 이름 소개'])
         === '부록 도안으로 컵 받침을 엮은 경험 | 전에 보던 책과 견줘 좋았던 점 | 반죽 재료 | 매듭 순서' && asked('짧은형·긴형 매듭 순서', '체험단 배너 넣기') === '짧은형·긴형 매듭 순서');
+      // 글 순서는 이름이 아니라 가이드 줄에서 읽어, 겪어야 쓸 수 있는 장면만 나눠 물어요 (2026-12-22)
+      {
+        const from = (text, label = '글 순서', more = []) => Draft.asksOf({ conditions: [{ ...topic('o1', 'judgment', label, { question: '순서' }), guide_quote: { text, start: 0, end: text.length } }, ...more] });
+        const topics = (...a) => from(...a).map(x => x.topic).join(' | ');
+        ok('이름이 "글 순서"뿐이어도 가이드의 순서 줄을 읽어 많아야 네 칸으로 나눠 물음 (2026-12-22)', topics('- 글 순서: 외관 → 메뉴판 → 빵 → 음료 → 테라스') === '외관 | 메뉴판, 빵 | 음료 | 테라스'
+          && topics('주차장, 입구, 작업실, 가마, 완성품, 총평 순으로 써 주세요') === '주차장, 입구 | 작업실, 가마 | 완성품'
+          && topics('본문 구성은 인사 > 상자 > 물레 > 지도') === '상자 | 물레', topics('- 글 순서: 외관 → 메뉴판 → 빵 → 음료 → 테라스'));
+        const asMission = (...lines) => Draft.asksOf({ conditions: [{ ...topic('o9', 'judgment', '글 순서', { question: `가이드의 이 내용을 글에 적었는가: ${lines.join(' / ')}` }), guide_quote: { text: lines[0], start: 0, end: lines[0].length } }] }).map(a => a.topic).join(' | ');
+        ok('글 순서가 묶은 미션으로 와도 장면을 나눠 묻고, "과정을 순서대로"는 글 순서로 읽지 않음 (2026-12-22)', asMission('글 순서: 외관 → 물레 → 가마') === '외관 | 물레 | 가마'
+          && !asMission('흙 고르기, 물레 과정을 순서대로 담아 주세요').includes('|'), [asMission('글 순서: 외관 → 물레 → 가마'), asMission('흙 고르기, 물레 과정을 순서대로 담아 주세요')]);
+        ok('내용 없는 이름과, 장면이 없는 순서 줄은 묻지 않음 (2026-12-22)', from('글 순서대로 써 주세요').length === 0 && from('글 순서: 인사 → 가게 소개 → 지도').length === 0
+          && Draft.asksOf({ conditions: ['글 순서', '필수 문장', '제목 형식', '강조 내용', '필수 언급 내용'].map((l, i) => topic(`e${i}`, 'judgment', l, { question: '있는가' })) }).length === 0);
+        ok('글 순서로 이미 물은 것은 다른 조건으로 또 묻지 않음 (2026-12-22)', topics('글 순서: 외관 → 물레', '글 순서', [topic('o2', 'judgment', '외관 언급', { question: '있는가' }), topic('o3', 'judgment', '유약 고르기', { question: '있는가' })]) === '외관 | 물레 | 유약 고르기');
+      }
       // 2026-12-19 카티 결정: 특장점은 맨 앞에서 묻고, 같은 것은 한 번만, 짧게. 그런 사정이 있는 사람에게만 하는 줄은 묻지 않아요. 모두 지어낸 조건이에요
       {
         const row = (i, label, text, question = '적었는가') => ({ ...topic(`n${i}`, 'judgment', label, { question }), guide_quote: { text, start: 0, end: text.length } });

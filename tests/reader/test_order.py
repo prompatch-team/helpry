@@ -118,5 +118,49 @@ class Order(unittest.TestCase):
 
 
 
+class VideoSlotTest(unittest.TestCase):
+    """동영상을 넣으라는 조건이 있으면 글 구성 끝 칸에 "동영상"을 둬요 (#359, 2026-12-22 카티 결정). 조건은 지어낸 거예요."""
+
+    def cond(self, *items):
+        return {"conditions": [{"type": t, "params": p} for t, p in items]}
+
+    def test_wants_video(self):
+        from packages.reader import promreader
+        self.assertTrue(promreader.wants_video(self.cond(("video_count", {"min": 1}))))
+        self.assertTrue(promreader.wants_video(self.cond(("photo_count", {"min": 1, "gif": True, "include_video": True}))))   # "움짤 or 동영상"
+        self.assertFalse(promreader.wants_video(self.cond(("photo_count", {"min": 1, "gif": True}))))                       # 움짤만
+        self.assertFalse(promreader.wants_video(self.cond(("photo_count", {"min": 15}), ("map", {}))))
+
+    def test_tail_order(self):
+        """끝 칸 차례: 동영상 → 지도 → 링크 → 마무리 · 태그 (초안도 글 끝에 지도·링크·동영상 자리를 모아요)."""
+        from packages.reader import promreader
+        self.assertEqual(promreader.TAIL_FIXED[:2], ("동영상", "지도"))
+
+
+class RealScoreTest(unittest.TestCase):
+    """실제 가이드 O1 채점 규칙 (#359, packages/reader/subengines/order/eval/real.py). 글 차례는 지어낸 칸 이름이에요."""
+
+    PARTS = ["협찬 문구", "대표 사진", "가", "나", "다", "라", "마", "바", "사", "지도", "링크", "마무리 · 태그"]     # 12칸
+
+    def test_where(self):
+        from packages.reader.subengines.order.eval import real
+        ok = lambda part, where: real.kept(self.PARTS, {"part": part, "where": where})
+        self.assertTrue(ok("협찬 문구", "first"))
+        self.assertTrue(ok("해시태그", "last"))             # 정답지 이름 → 글 꼴 이름 "마무리 · 태그"
+        self.assertTrue(ok("지도", "bottom"))
+        self.assertFalse(ok("지도", "top"))
+        self.assertTrue(ok("대표 사진", "top"))
+        self.assertFalse(ok("링크", "first"))
+        self.assertTrue(ok("링크", "present"))
+        self.assertFalse(ok("동영상", "present"))            # 이 글 차례(PARTS)에는 동영상 칸이 없어요
+
+    def test_half(self):
+        """반으로 나눠요: 12칸이면 0~5번째가 top, 6~11번째가 bottom. 홀수면 가운데 칸은 bottom이에요."""
+        from packages.reader.subengines.order.eval import real
+        five = ["협찬 문구", "가", "지도", "나", "링크"]
+        self.assertTrue(real.kept(five, {"part": "지도", "where": "bottom"}))
+        self.assertFalse(real.kept(five, {"part": "지도", "where": "top"}))
+
+
 if __name__ == "__main__":
     unittest.main()

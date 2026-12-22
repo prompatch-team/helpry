@@ -571,7 +571,7 @@ function readerParts(r, { copy, open = false, names: namesOf = null, checkTitle 
   ].filter(Boolean).map(x => ({ ...x, body: body[x.id] }));
 }
 // 띠의 글 차례 (2026-12-16): 본문 소제목만 넷까지. 협찬 표시·사진·지도·태그 같은 자리와 앞뒤 정리 칸은 전체 차례에만 있어요 (이름은 packages/reader/promreader.py)
-const NOT_HEAD = new Set(['협찬 표시', '협찬 문구', '가이드가 정한 첫 문단', '총평', '대표 사진', '위치 한 줄', '한눈에 정리', '정리', '지도', '링크', '마무리 · 태그']);
+const NOT_HEAD = new Set(['협찬 표시', '협찬 문구', '가이드가 정한 첫 문단', '총평', '대표 사진', '위치 한 줄', '한눈에 정리', '정리', '동영상', '지도', '링크', '마무리 · 태그']);
 function orderLine(parts) {
   const heads = parts.filter(p => !NOT_HEAD.has(p)), more = heads.length - 4;
   return heads.slice(0, 4).join(' › ') + (more > 0 ? ` 외 ${more}개` : '');

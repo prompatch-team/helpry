@@ -96,7 +96,7 @@ PRACTICAL_KINDS = ("음식점", "카페·디저트")
 # 차례 하나 (#292, 2026-12-13 카티 결정): 글 꼴은 칸 목록만 정하고 엔진 5(order)가 칸의 차례를 정해요. 코드가 검사해서 통과하면 그 차례를
 # 초안과 화면에 같이 쓰고, 안 되면 글 꼴 기본 차례예요. 앞뒤 고정 칸은 코드가 두고 엔진 5는 그 사이 칸만 옮겨요 (arrange)
 HEAD_FIXED = ("협찬 문구", "가이드가 정한 첫 문단", "총평", "대표 사진")
-TAIL_FIXED = ("지도", "링크", "마무리 · 태그")
+TAIL_FIXED = ("동영상", "지도", "링크", "마무리 · 태그")
 COMMON_PARTS = ("위치 한 줄", "한눈에 정리", "아쉬운 점", "정리", PRACTICAL, "위치", "가는 길", "구하는 길")
 NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
 # 색을 말하는 줄에서는 색 이름으로도 쓰는 낱말을 업종 낱말로 세지 않아요 (2026-12-19: "색은 크림과 올리브"인 담요가 화장품으로 잡혀 "손등 위 제형" 사진 자리가 나왔어요).
@@ -121,6 +121,10 @@ def mins(conditions: dict, kind: str) -> int | None:
 def has(conditions: dict, kind: str) -> list[dict]:
     return [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == kind]
 
+def wants_video(conditions: dict) -> bool:
+    """동영상을 넣으라는 조건이 있는지 (2026-12-22, #359): 동영상 개수, 또는 "움짤 or 동영상"처럼 움짤 개수에 동영상을 같이 센 것(include_video).
+    움짤만 말한 조건(gif)은 동영상 칸을 두지 않아요."""
+    return bool(has(conditions, "video_count")) or any(p.get("include_video") is True for p in has(conditions, "photo_count"))
 
 # 넣지 말라는 사진 조건과 주의 줄 (우리 기준). "나오지 않게·찍히지 않도록"도 넣지 말라는 말이에요 (2026-12-10). "빠지지 않게"는 넣으라는 말이라 빼요
 DONT = re.compile(r"넣지|금지|말아|마세요|말\s*것|제외|안\s*돼|안\s*됩|노출하지|찍지|올리지|삼가|주의|(?:나오|보이|비치|찍히|담기|드러나)지\s*않")
@@ -278,6 +282,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     elif has(conditions, "link") and not visit:
         blocks.append(("구하는 길", "end", False))
     # 꼭 넣을 문구는 블록이 아니라 글 문장 안에 들어가요 (2026-12-10: 따로 된 블록이라 AI가 글 끝에 한 줄로 썼어요)
+    if wants_video(conditions):           # 초안은 동영상 자리를 두는데 글 구성에는 칸이 없었어요 (2026-12-22, #359: 실제 가이드 20개 중 17개가 동영상을 요구)
+        blocks.append(("동영상", None, False))
     blocks += [(name, None, False) for name, kind in (("지도", "map"), ("링크", "link")) if has(conditions, kind)]
     blocks.append(("마무리 · 태그", "end", False))
 

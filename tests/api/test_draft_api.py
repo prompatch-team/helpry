@@ -306,16 +306,20 @@ class DraftApi(ServerCase):
         전에 읽어 둔 조건 목록에는 없어서 1,000자로 봐요. 옛 화면이 보낸 고른 길이와 "더 길게 쓰기"는 막지 않고 버려요."""
         bare = {**DOC, "conditions": [c for c in DOC["conditions"] if c["type"] != "length"]}
         said = lambda: self.calls[-1]["messages"][0]["content"]
-        r = self.post("/api/draft", {"conditions": {**bare, "suggested_chars": 1800}, "request": REQUEST})
+        full = {**REQUEST, "memo": "창가 자리에 앉아 책을 읽었어요. " * 20}      # 답이 적으면 더 짧게 써요 (2026-12-22)
+        r = self.post("/api/draft", {"conditions": {**bare, "suggested_chars": 1800}, "request": full})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn("1,980자", said())
         self.assertEqual(r.json()["progress"]["chars_short"], 0)
-        r = self.post("/api/draft", {"conditions": bare, "request": {**REQUEST, "version": "0.7", "size": 2000, "grow": False}})
+        r = self.post("/api/draft", {"conditions": bare, "request": {**full, "version": "0.7", "size": 2000, "grow": False}})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn("1,100자", said())
-        self.post("/api/draft", {"conditions": {**DOC, "suggested_chars": 1800}, "request": REQUEST})      # 가이드 글자 수(450자)가 먼저예요
+        self.post("/api/draft", {"conditions": {**DOC, "suggested_chars": 1800}, "request": full})      # 가이드 글자 수(450자)가 먼저예요
         self.assertNotIn("1,980자", said())
         self.assertIn("495자", said())
+        r = self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, "memo": "친구와 갔어요"}})
+        self.assertIn("[답이 적음]", said())
+        self.assertEqual(r.json()["progress"]["goal"], 470)            # 화면에 보내는 목표도 같은 값이에요 (450 + 20)
 
     def test_refusal_falls_back_to_the_small_model_and_says_which(self):
         def refuse_sonnet(request):

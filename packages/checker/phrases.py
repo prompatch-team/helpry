@@ -171,6 +171,25 @@ def conflicts(cond: dict) -> bool:
     return cond.get("type") == "judgment" and str(cond.get("label") or "").startswith(CONFLICT)
 
 
+# 링크 조건이 말한 링크의 이름 (2026-12-22): "구매 링크"와 "유튜브 링크"는 따로 넣을 두 개예요. 조건 뽑기와 점검이 같이 써요.
+# ponytail: 이 이름들만 봐요 (우리 기준). 이름이 없거나("링크 삽입") 겹치면("제품 홈페이지" ↔ "제품 구매") 같은 링크일 수 있어서 하나로 봐요
+LINK_NAMES = {"예약": r"예약", "인스타": r"인스타|instagram", "구매": r"구매|상품|제품|스토어|쇼핑|판매|주문|store|shop", "홈페이지": r"홈페이지|공홈|웹\s*사이트",
+              "유튜브": r"유튜브|youtube", "카카오": r"카카오|카톡|kakao", "지도": r"지도|플레이스|오시는|map"}
+
+
+def link_names(cond: dict) -> set[str]:
+    """링크 조건의 이름표와 주소에서 읽은 이름. 없으면 가이드 문장에서 읽어요."""
+    p, quote = cond.get("params") or {}, (cond.get("guide_quote") or {}).get("text") or ""
+    read = lambda text: {name for name, words in LINK_NAMES.items() if re.search(words, text, re.I)}
+    return read(f'{cond.get("label") or ""} {p.get("url") or ""}') or read(quote)
+
+
+def other_link(a: dict, b: dict) -> bool:
+    """이름이 서로 달라서 따로 넣어야 하는 두 링크인지."""
+    one, two = link_names(a), link_names(b)
+    return bool(one and two) and not one & two
+
+
 # 한 칸의 글쓰기 미션 줄을 묶은 judgment (묶는 것은 packages/extractor/extract.py의 group_missions). 물음 글에서 줄을 다시 꺼내는 곳은 여기 하나예요:
 # 초안의 "직접 확인할 것", 점검기, 글 AI가 같이 써요 (2026-12-17 카티 결정: 미션을 하나씩 세요)
 ASK_HEAD = "가이드의 이 내용을 글에 적었는가: "

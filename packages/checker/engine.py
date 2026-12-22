@@ -208,6 +208,7 @@ class Draft:
         ]
         self.sentence_starts = [start for start, _ in self.sentences]
         self.links = self._links()
+        self.links_asked = 0           # 이름이 달라 따로 넣어야 하는 링크 수 (check가 채워요)
         self.map_starts = [p for m in request.get("media") or []
                            if m.get("kind") == "map" and (p := self.to_norm(m.get("start"))) is not None]
 
@@ -276,11 +277,12 @@ class Draft:
 
     def text_after(self, pos: int) -> bool:
         """pos가 있는 줄 뒤에 글 문단이 있는지. 빈 줄, 해시태그 줄, 주소 줄, [사진] 같은 자리 표시 줄은 글이 아니에요."""
-        for line in self.text[pos:].split("\n")[1:]:
-            words = line.split()
-            if words and line.strip() not in MARKS and not all(w.startswith("#") or URL.fullmatch(w) for w in words):
-                return True
-        return False
+        return any(self.is_writing(line) for line in self.text[pos:].split("\n")[1:])
+
+    @staticmethod
+    def is_writing(line: str) -> bool:
+        words = line.split()
+        return bool(words) and line.strip() not in MARKS and not all(w.startswith("#") or URL.fullmatch(w) for w in words)
 
     def in_first_para(self, pos: int) -> bool:
         return self.first_para[0] <= pos < self.first_para[1]
@@ -941,6 +943,9 @@ def rule_link(c, p, d):
     else:
         actual = len(d.links)
         spans = [l["span"] for l in d.links if l["span"]]
+        if need <= actual < d.links_asked and phrases.link_names(c):      # 어느 링크가 빠졌는지는 몰라요 (2026-12-22)
+            return result(c, "hold", f"링크가 모자라요 {now(actual, d.links_asked, '개')}. 이 링크를 넣었는지 직접 확인해 주세요",
+                          spans, need, actual, "개")
         if actual >= need:
             return result(c, "kept", f"링크 {actual}개가 있어요 (가이드 {need}개 이상)",
                           spans, need, actual, "개")
@@ -951,7 +956,50 @@ def rule_link(c, p, d):
     return result(c, "missing", note, (), need if not url else 1, actual, "개")
 
 
+def links_asked(conds: list[dict]) -> int:
+    """가이드가 이름을 달리해 따로 넣으라고 한 링크의 수 ("구매 링크"와 "유튜브 링크"). 하나뿐이면 0이에요."""
+    apart: list[dict] = []
+    for c in countable(conds, "link"):
+        if phrases.link_names(c) and all(phrases.other_link(c, a) for a in apart):
+            apart.append(c)
+    return len(apart) if len(apart) > 1 else 0
+
+
+def tags_go_last(c: dict) -> bool:
+    """가이드가 태그를 글 맨 아래에 넣으라고 한 항목인지. 협찬 문구처럼 가이드 문장의 낱말로 읽어요 (조건 형식에는 태그 자리가 없어요. 2026-12-22).
+    "하단에 지도, 태그 5개"처럼 자리가 다른 것에 붙은 말과, "하단에 적힌 태그"처럼 태그가 적힌 곳을 말한 것은 보지 않아요."""
+    said = [q.get("text") or "" for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]]
+    return any(BOTTOM_WORDS.search(part) and not TOP_WORDS.search(part) and not re.search(r"하단\s*+(?:의|에\s*+(?:있는|적|안내|기재|제시|나온))|지도|배너|문구|링크|주소|사진|이미지|영상", part)
+               for text in said for part in re.split(r"[,.\n·]", text))
+
+
+def last_tags(d) -> set[str]:
+    """글 맨 아래에 있는 태그: 뒤에 다른 글 줄이 없는 본문 태그와, 본문에 없는 태그(태그 칸에 넣은 것)."""
+    low: set[str] = set()
+    for line in reversed(d.text.split("\n")):
+        low |= {t.lower() for t in BODY_TAG.findall(line)}
+        if d.is_writing(line):
+            break
+    body = {t.lower() for t in BODY_TAG.findall(d.text)}
+    return low | ({"#" + h.lstrip("#").lower() for h in [*(d.req.get("hashtags") or []), *d.tag_area] if isinstance(h, str)} - body)
+
+
+BODY_TAG = re.compile(r"#\w+")
+TAG_PLACE = "태그는 있어요. 가이드대로 글 맨 아래에 있는지 직접 확인해 주세요"
+
+
 def rule_hashtag(c, p, d):
+    out = count_tags(c, p, d)
+    if out["status"] != "kept" or not tags_go_last(c):
+        return out
+    low, tags = last_tags(d), {"#" + t.lstrip("#").lower() for t in p.get("tags") or []}
+    need = (len(tags) if p.get("pick", "each") == "each" else 1) if tags else 0
+    if len(low & tags) < need or len(low) < number(p.get("min") or 0):
+        out.update(status="hold", note=TAG_PLACE)
+    return out
+
+
+def count_tags(c, p, d):
     least = p.get("min")             # "해시태그 5개 이상": 태그 목록 없이 개수만 정하기도 해요 (#83)
     tags = [t if t.startswith("#") else "#" + t for t in strs(p.get("tags") or [], allow_empty=least is not None)]
     need = (len(tags) if p.get("pick", "each") == "each" else 1) if tags else 0
@@ -2251,6 +2299,7 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     conds = conditions.get("conditions") or []
     d.title_locked = title_lock(conds, request.get("guide_text") if title_guide is None else title_guide)["locked"]
     d.exact_words = exact_words(conds)
+    d.links_asked = links_asked(conds)
     # 가이드가 맨 위 배너를 요구한 줄들 (rule_disclosure가 배너와 문구를 각각 요구했는지 볼 때 써요)
     d.banner_asks = [(q.get("start", 0), q.get("end", 0), q.get("text") or "") for c in conds if (c.get("params") or {}).get("banner") == "top"
                      for q in [c.get("guide_quote") or {}]]

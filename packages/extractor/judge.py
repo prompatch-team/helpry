@@ -65,12 +65,14 @@ MISSION_RULE = """[미션] missions가 있는 조건은 missions의 줄마다 �
 - quote: 그 줄의 내용을 쓴 원고 문장을 글자 그대로. 없으면 빈 글자.
 - missions가 없는 조건은 답의 missions를 빈 목록으로 둬."""
 # 글 순서를 묻는 조건이 있을 때만 요청에 더해요 (2026-12-22 카티 결정): 첫 문단은 관심을 끄는 도입이라 순서를 볼 때 빼요.
-# 도입을 따로 나눠 보내고, 도입을 근거로 "어겼다"고 한 판단은 코드가 쓰지 않아요
+# 도입을 따로 나눠 보내요. AI가 어겼다고 해도 도입을 근거로 댔거나, 까닭에서 순서는 맞다고 했거나, 코드가 본 차례가 가이드와 같으면(in_order) 쓰지 않아요
 ORDER_ASK = re.compile(r"(?:글|본문|포스팅|콘텐츠|원고)[^\n]{0,120}(?:순서|차례|순으로|흐름)")
 ORDER_RULE = """[글 순서] order가 true인 조건은 <draft>만 보고 판단해. <intro>는 관심을 끄는 도입이라 순서를 볼 때 빼: 거기에 뒤에 올 이야기가 먼저 나와도 어긴 것이 아니야.
 - 순서의 맨 앞 것이 <intro>에만 있으면 제자리에 있는 것으로 봐. 순서에 없는 이야기(주차, 영업시간, 추천 같은 것)는 어디에 있어도 돼.
-- <draft> 안에서 앞뒤가 바뀌었으면 "missing"이야.
+- 처음 나온 차례만 봐. 뒤에서 다시 나오는 이야기는 어긴 것이 아니야. 처음 나온 차례의 앞뒤가 바뀌었으면 "missing"이야.
 - 다른 조건은 <intro>와 <draft>를 이어진 한 글로 봐."""
+ORDER_ARROW = re.compile(r"→|➔|➜|▶|->")
+ORDER_FINE = re.compile(r"(?:순서|차례)[는가도]?\s*맞")      # "순서는 맞아요. 다만 …"이라면서 어겼다고 한 판단은 쓰지 않아요
 GREETING = re.compile(r"안녕(?:하세요|하십니까)|반갑습니다")
 PHOTO_LINE = re.compile(r"\[(?:사진|동영상|지도|링크)[^\]\n]*\]")
 MISSION_TOKENS = 150                             # 미션 한 줄의 답에 더 두는 토큰 (우리 기준)
@@ -130,6 +132,25 @@ def intro_end(text: str) -> int:
         if said and not GREETING.match(said) and not (len(said) < 80 and phrases.SPONSOR_WORDS.search(said)):
             return after[0]
     return 0
+
+
+def in_order(c: dict, text: str) -> bool:
+    """가이드가 정한 칸("마당 → 물레 → 유약")이 도입 뒤에서 처음 나온 차례가 가이드와 같은지. 뒤에서 다시 나오는 것은 괜찮아요.
+    칸 이름이 둘 넘게 든 문장은 어느 칸의 이야기인지 몰라서 빼요. 글에 이름이 나온 칸이 둘보다 적으면 알 수 없어서 False예요.
+    ponytail: 칸 이름이 글자 그대로 나온 것만 봐요. 다른 말로만 쓴 칸은 차례를 못 봐서 나머지 칸으로 정해요"""
+    said = str((c.get("guide_quote") or {}).get("text") or "")
+    row = next((x for x in [*said.splitlines(), question(c), str(c.get("label") or "")] if len(ORDER_ARROW.findall(x)) > 1), "")
+    names = [x.split() for x in ORDER_ARROW.split(re.split(r"[:：]", row, maxsplit=1)[-1])]
+    if len(names) < 3 or not all(names):
+        return False
+    names[0], names[-1] = names[0][-1:], names[-1][:1]      # "글이 마당 → … → 유약 순서로 되어 있는가"
+    spots: list[list[int]] = [[] for _ in names]
+    for at, s in enumerate(re.split(r"(?<=[.!?])\s+|\n+", PHOTO_LINE.sub("", text[intro_end(text):]))):
+        hit = [i for i, words in enumerate(names) if any(w in s for w in words)] if not s.startswith("#") else []
+        if len(hit) == 1:
+            spots[hit[0]].append(at)
+    seen = [x for x in spots if x]
+    return len(seen) > 1 and all(a[0] < b[0] and sum(x < b[0] for x in a) * 2 >= len(a) for a, b in zip(seen, seen[1:]))      # 잠깐 먼저 스친 말에 속지 않게 절반 넘게 앞에 있어야 해요
 
 
 def scope() -> str:
@@ -283,10 +304,10 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                 info["unsupported"] += 1
             else:
                 spans = [span]
-                if status == "missing" and asks_order(c) and span["end"] <= intro_end(draft_text):
-                    status, reason = "hold", CHECK_YOURSELF      # 순서를 볼 때 빼는 도입을 근거로 댔어요
                 if example:
                     # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32).
                     status, reason = "hold", ONLY_EXAMPLE
+        if status == "missing" and asks_order(c) and (spans and spans[0]["end"] <= intro_end(draft_text) or ORDER_FINE.search(reason) or in_order(c, draft_text)):
+            status, reason = "hold", CHECK_YOURSELF
         out[c["id"]] = as_result(c, status, reason, spans)
     return [out[c["id"]] for c in conds if c["id"] in out], info

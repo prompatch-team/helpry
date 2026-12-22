@@ -127,12 +127,26 @@ class WritingOrder1222(unittest.TestCase):
         self.assertIn(self.POST, plain)
         self.assertNotIn("<intro>", judge.build_request([self.ASK], "한 문단뿐인 글이에요.")["messages"][0]["content"])
 
-    def test_a_complaint_about_the_intro_is_dropped_but_a_real_mix_up_stays(self):
-        def said(quote):
-            out, _ = judge.judge({"conditions": [self.ASK]}, self.POST, llm=fake([{"id": "o1", "status": "missing", "quote": quote, "reason": "유약이 먼저 나와요"}]))
-            return out[0]["status"], out[0]["note"]
-        self.assertEqual(said("유약을 바른 컵이 반짝여서 놀랐어요."), ("hold", judge.CHECK_YOURSELF))
-        self.assertEqual(said("마당에 항아리가 줄지어 있었어요."), ("missing", "유약이 먼저 나와요"))
+    def said(self, post, quote, reason="유약이 먼저 나와요"):
+        out, _ = judge.judge({"conditions": [self.ASK]}, post, llm=fake([{"id": "o1", "status": "missing", "quote": quote, "reason": reason}]))
+        return out[0]["status"], out[0]["note"]
+
+    def test_a_complaint_about_a_post_in_the_guide_order_is_dropped(self):
+        fine = ("hold", judge.CHECK_YOURSELF)
+        self.assertEqual(self.said(self.POST, "유약을 바른 컵이 반짝여서 놀랐어요."), fine)
+        self.assertEqual(self.said(self.POST, "마당에 항아리가 줄지어 있었어요."), fine)
+        again = self.POST + "\n\n막차를 기다리며 마당 의자에 또 누웠어요."      # 뒤에서 다시 나오는 이야기는 괜찮아요
+        self.assertEqual(self.said(again, "막차를 기다리며 마당 의자에 또 누웠어요.", "끝에서 마당을 또 말해요"), fine)
+        other = "컵 이야기예요.\n\n항아리가 줄지어 있었어요.\n\n흙을 만졌어요."      # 칸 이름이 글에 없어서 코드는 차례를 몰라요
+        self.assertEqual(self.said(other, "흙을 만졌어요.", "순서는 맞아요. 다만 유약이 짧아요"), fine)
+        self.assertEqual(self.said(other, "흙을 만졌어요.")[0], "missing")
+
+    def test_a_real_mix_up_is_still_told(self):
+        top, yard, wheel, glaze = "컵이 반짝여서 놀랐어요.", "마당에 항아리가 줄지어 있었어요.", "물레 앞에 앉아 흙을 만졌어요.", "유약은 세 가지에서 골랐어요."
+        for post in ([glaze, yard, wheel], [wheel, yard, glaze], [yard, glaze, wheel], ["마당과 물레와 유약을 다 봤어요. " + glaze, yard, wheel]):
+            self.assertEqual(self.said("\n\n".join([top, *post]), glaze), ("missing", "유약이 먼저 나와요"), post)
+        late = [top, "마당이 넓었어요.", wheel, glaze, yard, "마당 감나무에 감이 열렸어요."]      # 마당을 잠깐 말하고 진짜 이야기는 맨 뒤
+        self.assertEqual(self.said("\n\n".join(late), glaze)[0], "missing")
 
 
 class Client(unittest.TestCase):

@@ -37,6 +37,12 @@ class SoftWords(unittest.TestCase):
         self.assertEqual(one(ban, req("반드시 예뻐져요.", guide_text=guide))["status"], "missing")
         self.assertEqual(one(ban, req("반드시 앞치마를 입고 시작해요."))["status"], "missing")
 
+    def test_a_brand_name_that_is_part_of_the_product_name(self):
+        """브랜드명 자리를 제품 이름으로 채워 점검할 때, 브랜드만 적은 글은 고칠 것이 아니에요. 이름이 아예 없으면 고칠 것이에요."""
+        brand = {**cond("required_phrase", {"phrase": "달그락 물레 세트", "scope": "body"}), "label": "브랜드명 언급"}
+        for text, status in (("달그락에서 받은 상자를 열었어요.", "hold"), ("달그락 물레 세트를 돌렸어요.", "kept"), ("흙을 만졌어요.", "missing")):
+            self.assertEqual(one(brand, req(text))["status"], status, text)
+
     def test_the_same_address(self):
         same = engine.norm_url
         self.assertEqual({same(u) for u in ("https://example.com/Clay/", "http://EXAMPLE.com/Clay", "example.com/Clay")}, {"example.com/Clay"})

@@ -1136,6 +1136,9 @@ def rule_required_phrase(c, p, d):
     if not spans:
         if unknown:
             return result(c, "hold", f"본문에는 꼭 넣을 문구가 없어요. {TITLE_UNKNOWN}")
+        # "브랜드명 언급"을 확인한 제품 이름으로 채웠을 때: 제품 이름의 한 낱말이라도 있으면 브랜드만 적은 것일 수 있어요 (2026-12-22)
+        if str(c.get("label") or "").startswith("브랜드명") and any(find_all(t, w) for _, t in texts for w in phrase.split() if len(w) > 1):
+            return result(c, "hold", SLOT_NOTE.format(slot="브랜드명"))
         return result(c, "missing", f'"{phrase}" 문구를 넣어 주세요')
     if wants_bottom(c):                    # 협찬 문구를 글 맨 아래에 넣으라는 가이드
         return bottom_result(c, d, spans, "문구가")

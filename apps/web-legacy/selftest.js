@@ -823,7 +823,7 @@
         type(more, `${more.value}가나다`);
         const grows = Number(before.match(/지금 ([\d,]+)자/)[1].replace(',', '')) + 3 === Number(say().match(/지금 ([\d,]+)자/)[1].replace(',', ''));
         type(more, '주차가 불편했음');
-        ok('질문 칸은 400자까지이고, 맨 끝에 "더 적고 싶은 이야기" 칸과 지금 몇 자인지가 있음', roomy && grows && need.chars === 900 && need.spaces, JSON.stringify([before, say(), need]));
+        ok('질문 칸은 400자까지이고, 맨 끝에 "더 적고 싶은 이야기" 칸과 지금 몇 자인지가 있음', roomy && grows && need.chars === 1000 && need.spaces, JSON.stringify([before, say(), need]));
       }
       answer = sent = null;
       // 새로 만들기 전에 한 번 더 물어요. 취소하면 질문 창으로 돌아오고 초안은 그대로예요

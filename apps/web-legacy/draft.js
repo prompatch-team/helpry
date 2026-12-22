@@ -450,7 +450,8 @@ const Draft = (() => {
     const lines = doc.conditions.filter(c => c.type === 'judgment' && !params(c).about && !params(c).unverified)
       .flatMap(c => (MISSION.test(params(c).question) ? params(c).question.replace(MISSION, '').split(' / ') : [(c.guide_quote || {}).text || ''])).filter(s => !/않|금지|마세요|말아|주의|삭제|유지|불가|제한|포스팅|본문|작성|첨부|기재|삽입/.test(s));
     const told = Math.min(goal * 0.4, 100 + 1.1 * [...new Set(lines)].join('').length);
-    return { chars: Math.max(300, Math.round((goal - told) / 50) * 50), spaces: !p || p.count_spaces !== false };
+    // 어림만큼 적고도 글이 조금 모자란 일이 있어서 100자를 더 불러요 (2026-12-22 카티 결정)
+    return { chars: Math.max(300, Math.round((goal - told) / 50) * 50) + 100, spaces: !p || p.count_spaces !== false };
   }
   // 글자 수가 모자랄 때 (2026-12-22 카티 결정): 몇 자 모자란지와, 비었거나 짧게 적은 질문을 알려요. 지어낸 말로 채우지 않아서 짧은 글이 그대로 나와요
   function shortNote(doc, d) {

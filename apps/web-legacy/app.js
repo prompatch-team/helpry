@@ -425,6 +425,32 @@ function chooseBar(...more) {
     one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY), wordsLink(),
     more);
 }
+// 칸에 글 넣기 (2026-12-22 카티 결정): 브라우저의 넣기로 넣어서 Ctrl+Z 한 번에 돌아와요 (value를 바꾸면 되돌릴 기록이 지워져요).
+// 줄마다 나는 input은 막아요. 다 넣은 뒤 부른 쪽이 told로 한 번만 알려요 (긴 글에서 줄마다 다시 그리면 몇 초씩 걸려요)
+function putText(box, text, from, to) {
+  const { value } = box, want = value.slice(0, from) + text + value.slice(to), hush = e => e.stopImmediatePropagation();
+  // 크롬은 칸이 한순간이라도 비면 Ctrl+Y에서 첫 줄을 잃어요. 글 끝까지 바꿀 때는 마지막 낱말을 남기고 넣은 뒤 이어서 지워요 (Ctrl+Z는 그대로 한 번이에요)
+  // 마지막 낱말은 뒤에서부터 찾아요. 300자가 넘으면 한 자씩 지우는 데 오래 걸려서 남기지 않아요 (Ctrl+Z는 되고 Ctrl+Y만 틀릴 수 있어요)
+  const blank = i => /\s/.test(value[i - 1]);
+  let cut = to;
+  if (to === value.length) {
+    while (cut > from && blank(cut)) cut--;
+    while (cut > from && !blank(cut)) cut--;
+    if (to - cut > 300) cut = to;
+  }
+  box.focus({ preventScroll: true });
+  box.setSelectionRange(from, cut);
+  addEventListener('input', hush, true);
+  try {
+    if (document.execCommand('insertText', false, text)) for (let i = cut; i < to && box.value.length > want.length; i++) document.execCommand('forwardDelete');
+  } finally { removeEventListener('input', hush, true); }
+  if (box.value === want) return;
+  box.value = want;                                     // 못 넣는 브라우저에서도 글은 들어가요 (그때는 되돌리기만 안 돼요)
+  box.setSelectionRange(from + text.length, from + text.length);
+}
+const told = box => box.dispatchEvent(new Event('input', { bubbles: true }));
+const oneLine = text => text.replace(/[\r\n]+/g, ' ');
+
 function viewInput() {
   const guide = h('textarea', { id: 'guide', class: WEBUI ? 'd-gtext' : 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-err',
     'aria-invalid': fieldError('guide') ? 'true' : null,
@@ -450,29 +476,72 @@ function viewInput() {
   draft.value = S.draft;
   const read = h('p', { class: 'read-line', id: 'draft-read', role: 'status', text: readLine() });
   const draftErr = h('p', { class: 'field-err', id: 'draft-err', role: 'alert', text: fieldError('draft') });
+  // 글 전체를 바꾼 붙여 넣기마다 바꾸기 전과 뒤의 글, 글에서 읽은 것(사진 수, 소제목 등), 제목. 되돌리면 글과 같이 돌아가요 (앞 글의 사진 수로 점검하지 않게)
+  const swaps = [];
+  let swapped = 0;                                      // 지금 글에 들어 있는 바꾸기의 수 (Ctrl+Z로 줄고 Ctrl+Y로 늘어요)
+  const stand = () => ({ text: draft.value, title: S.extra.title, read: { base: S.base, pasteInfo: S.pasteInfo, pasted: S.pasted, scenario: S.scenario, fromDraft: S.fromDraft } });
+  const swapBack = undo => {
+    const one = swaps[undo ? swapped - 1 : swapped];
+    if (!one) return;
+    const [from, to] = undo ? [one.after, one.before] : [one.before, one.after];
+    if (draft.value !== to.text) return;                 // 친 글자를 되돌린 거예요
+    swapped += undo ? -1 : 1;
+    Object.assign(S, to.read);
+    if (S.extra.title === from.title) setTitle(to.title);      // 그 뒤에 블로거가 고친 제목은 그대로 둬요
+  };
   draft.addEventListener('paste', e => {
     e.preventDefault();                                 // 붙여 넣은 서식을 화면에 넣지 않고 분석만 해요
-    const got = Reader.fromPaste(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
+    const plain = e.clipboardData.getData('text/plain'), got = Reader.fromPaste(e.clipboardData.getData('text/html'), plain);
+    const { value, selectionStart: from, selectionEnd: to } = draft;
+    // 초안을 고치는 중이면 그 자리에 글자만 넣어요. 빈칸이거나 전체를 골랐으면 아래처럼 전체를 바꿔요
+    if (fromDraftNow() && (value.slice(0, from) + value.slice(to)).trim()) {
+      const text = zw(plain).replace(/\r\n?/g, '\n') || (got.request ? got.request.draft_text : '');
+      draftErr.textContent = text ? '' : got.error;
+      if (text) { putText(draft, text, from, to); told(draft); }
+      return;
+    }
     if (got.error) { draftErr.textContent = got.error; return; }
-    Object.assign(S, { base: got.request, pasteInfo: got.info, scenario: null, draft: got.request.draft_text, pasted: got.request.draft_text, fromDraft: null });
+    const before = stand();
+    putText(draft, got.request.draft_text, 0, value.length);      // 읽은 본문 글자만 칸에 보여 줘요
+    Object.assign(S, { base: got.request, pasteInfo: got.info, scenario: null, pasted: draft.value, fromDraft: null });
     // 보기 화면 복사는 제목을 찾아 채워요. 블로거가 먼저 적은 제목이 있으면 그대로 둬요
-    if (got.request.title && !S.extra.title.trim()) { S.extra.title = got.request.title; title.value = got.request.title; }
-    draft.value = S.draft;                               // 읽은 본문 글자만 칸에 보여 줘요
+    if (got.request.title && !S.extra.title.trim()) setTitle(got.request.title);
+    swaps.splice(swapped, Infinity, { before, after: stand() });
+    swapped += 1;
     draftErr.textContent = '';
+    told(draft);
+  });
+  draft.addEventListener('input', e => {
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') swapBack(e.inputType === 'historyUndo');
+    S.draft = draft.value;
     read.textContent = readLine();
     syncChoose();
+    liveCount();
   });
-  draft.addEventListener('input', () => { S.draft = draft.value; read.textContent = readLine(); syncChoose(); liveCount(); });
   // 코드 점검 요약 한 줄 (2026-12-11 카티 결정. 웹만: 확장에는 내 글 칸이 없어요). 자리만 잡고 꾸미기는 리릭님 몫이에요
   liveBox = SOURCE ? null : h('p', { class: 'hint draft-live', id: 'draft-live', role: 'status' });
   if (S.fromDraft) liveCount();
   // 제목 한 줄 (필수 아님). 글쓰기 화면 복사에는 제목이 오지 않아서 따로 받아요. 결과 화면의 "블로그 글 제목"과 같은 값이에요
-  const title = h('input', { type: 'text', id: 'post-title', class: WEBUI ? 'd-ptitle' : 'title-input', autocomplete: 'off', 'aria-describedby': WEBUI ? null : 'post-title-help',
+  // 웹은 긴 제목이 다음 줄로 이어져 다 보여요 (2026-12-22 카티 결정). 칸의 높이는 뒤에 깐 같은 글(design.css의 .d-tbox::after)이 잡아요
+  const title = h(WEBUI ? 'textarea' : 'input', { type: WEBUI ? null : 'text', rows: WEBUI ? 1 : null, id: 'post-title', class: WEBUI ? 'd-ptitle' : 'title-input', autocomplete: 'off', 'aria-describedby': WEBUI ? null : 'post-title-help',
     placeholder: WEBUI ? '제목을 붙여 넣어 주세요' : '블로그 글 제목 (없어도 돼요)' });
-  title.value = S.extra.title;
-  title.addEventListener('input', () => { S.extra.title = title.value; });
+  const titleBox = WEBUI ? h('div', { class: 'd-tbox' }, title) : title;
+  const titleSeen = () => { S.extra.title = oneLine(title.value); titleBox.dataset.v = title.value || title.placeholder; };
+  const setTitle = text => { title.value = text; titleSeen(); };
+  setTitle(S.extra.title);
+  title.addEventListener('input', titleSeen);
+  if (WEBUI) {                                           // 제목에는 줄바꿈이 들어가지 않아요
+    title.addEventListener('beforeinput', e => { if (['insertLineBreak', 'insertParagraph'].includes(e.inputType)) e.preventDefault(); });
+    title.addEventListener('paste', e => {
+      const text = e.clipboardData.getData('text/plain');
+      if (!/[\r\n]/.test(text)) return;
+      e.preventDefault();
+      putText(title, oneLine(text.trim()), title.selectionStart, title.selectionEnd);
+      told(title);
+    });
+  }
   const titleField = h('div', { class: 'title-field' },
-    h('label', { class: 'title-label', for: 'post-title', text: '제목' }), title,
+    h('label', { class: 'title-label', for: 'post-title', text: '제목' }), titleBox,
     h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }));
 
   const sheet = (id, title, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
@@ -485,7 +554,7 @@ function viewInput() {
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
-  if (WEBUI) return [WEBUI.input({ back: postBacks()[0], guide, draft, read, draftErr, live: liveBox, warn: banTop(), title, onboard: onboard(), voice: VOICE && VOICE.view() }), chooseBar()];
+  if (WEBUI) return [WEBUI.input({ back: postBacks()[0], guide, draft, read, draftErr, live: liveBox, warn: banTop(), title: titleBox, onboard: onboard(), voice: VOICE && VOICE.view() }), chooseBar()];
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [

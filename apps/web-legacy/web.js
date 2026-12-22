@@ -275,7 +275,8 @@ const PromPatchWeb = (() => {
   const key = text => h('kbd', { text });
   // 초안에서 온 글 (2026-12-22 카티 결정): 글의 [예시] 문장에 초안 화면과 같은 밑줄과 번호를 붙이고, 오른쪽에 바꿀 곳과 초안 점검 결과를 둬요.
   // 글자는 textarea만 그려요. 뒤에 똑같이 깐 층(.d-ghost)은 밑줄과 번호만 보여서, 한글을 치는 동안에도 글자가 사라지거나 두 겹이 되지 않아요.
-  // 글을 고칠 때마다 층과 카드만 바꾸고 textarea는 건드리지 않아요 (커서, 한글 입력, 실행 취소가 그대로예요). 직접 붙여 넣으면 모두 걷어요
+  // 글을 고칠 때마다 층과 카드만 바꾸고 textarea는 건드리지 않아요 (커서, 한글 입력, 실행 취소가 그대로예요).
+  // 글 전체를 바꿔 붙여 넣으면 모두 걷고, 되돌리면 다시 붙여요
   let sideOpen = false;                                 // 좁은 화면에서 목록을 펼쳤는지
   function fromDraftParts(ta) {
     if (!fromDraftNow()) return null;
@@ -290,14 +291,18 @@ const PromPatchWeb = (() => {
       flashAt(layer.querySelector(`[data-todo-at="${at}"]`), ta);
       ta.setSelectionRange(at, at);
     };
+    const tip = h('p', { class: 'd-lead', id: 'swap-tip', text: '글 전체를 바꾸려면 전체를 선택한 뒤 붙여 넣어 주세요.' });
+    let cols = null;
     const draw = () => {
-      if (!fromDraftNow()) {                            // 직접 쓴 글을 붙여 넣었어요 (app.js의 paste가 먼저 돌아요)
-        layer.parentElement.classList.remove('d-marked');
-        side.parentElement.classList.remove('d-cols', 'd-cols-draft');
-        layer.remove();
-        side.remove();
-        return;
+      const on = !!fromDraftNow();                      // app.js의 input이 먼저 돌아서 정해요
+      cols = side.parentElement || cols;
+      if (cols && layer.isConnected !== on) {
+        ta.parentElement.classList.toggle('d-marked', on);
+        for (const name of ['d-cols', 'd-cols-draft']) cols.classList.toggle(name, on);
+        if (on) { ta.before(layer); cols.append(side); } else { layer.remove(); side.remove(); }
       }
+      tip.hidden = !on;
+      if (!on) return;
       const now = Draft.reread(ta.value), n = Draft.todos(now).filter(t => t.n).length;
       layer.replaceChildren(...Draft.ghost(ta.value, now));
       body.replaceChildren(...tidy(Draft.todoCard(now, t => go(t, now)), check));
@@ -306,8 +311,8 @@ const PromPatchWeb = (() => {
     };
     turn();
     draw();
-    for (const on of ['input', 'paste']) ta.addEventListener(on, () => { if (layer.isConnected) draw(); });
-    return { layer, side };
+    ta.addEventListener('input', draw);
+    return { layer, side, tip };
   }
   function postPane(p) {
     const drafted = fromDraftParts(p.draft);
@@ -318,7 +323,7 @@ const PromPatchWeb = (() => {
         h('br'), '사진은 [사진] 자리로 바뀌어 들어와요.'));
     return [topBar('check'), pad(p.back,
       h('div', {}, h('h1', { class: 'd-ttl', id: 'post-page-title', tabindex: '-1', text: S.fromDraft ? '초안을 내 글로 고쳐 주세요' : again ? '고친 글을 다시 붙여 넣어 주세요' : '다 쓴 글을 붙여 넣어 주세요' }),
-        h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' })),
+        h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' }), drafted && drafted.tip),
       topError('post'), p.warn, lastFixes(),
       withSide(drafted, h('div', { class: 'd-paper' },
         h('label', { class: 'offscreen', for: 'post-title', text: '글 제목' }), p.title,

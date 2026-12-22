@@ -2245,7 +2245,7 @@ def add_listless(guide: str, kept: list[dict], dropped: list[dict], ln: tuple) -
     n = next((int(m["n"]) for m in TIMES.finditer(text, body.start()) if 1 <= int(m["n"]) <= 50 and not _soft(text, m)), None) if body else None
     if not n:
         return
-    if not any(c["label"] == LISTLESS_TITLE for c in kept):
+    if not any(c["label"] == LISTLESS_TITLE or c["params"].get("free") and c["params"].get("scope") == "title_and_body" for c in kept):      # 제목까지 세는 조건이 이미 있으면 겹쳐요
         kept.append(_rule(guide, ln, {"type": "judgment", "label": LISTLESS_TITLE, "question": "제목에 안내받은 키워드를 넣었는가"}))
     if not any(c["params"].get("free") for c in kept):
         kept.append(_rule(guide, ln, {"type": "keyword_count", "label": f"본문 키워드 {n}번 이상", "min": n, "free": True, "scope": "body"}))

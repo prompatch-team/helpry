@@ -67,12 +67,16 @@ class WritePlea(unittest.TestCase):
         return build(line + "\n", {"type": "required_phrase", "label": "문구", "quote": line, "phrase": phrase})[0]["type"]
 
     def test_asking_to_write_something_is_not_a_phrase(self):
-        for phrase in ("준비물과 걸린 시간을 적어 주세요!", "여는 시간과 쉬는 날을 기재해 주세요", "컵 크기를 써주세요", "굽는 차례를 작성 부탁드려요"):
+        for phrase in ("준비물과 걸린 시간을 적어 주세요!", "여는 시간과 쉬는 날을 기재해 주세요", "컵 크기를 써주세요", "굽는 차례를 작성 부탁드려요",
+                       "유약 색을 고른 뒤 ‘보관함’ 그림을 클릭해 주세요!", "알림 단추를 눌러 주세요", "꾸러미 단추 클릭 부탁드려요"):
             self.assertEqual(self.one("둘째 사진 하단: " + phrase, phrase), "judgment", phrase)
 
     def test_words_for_the_reader_stay_a_phrase(self):
         for line, phrase in (("본문에 '궁금한 점은 댓글로 적어 주세요' 넣기", "궁금한 점은 댓글로 적어 주세요"), ("아래 문구 넣기: 방명록에 이름을 적어 주세요", "방명록에 이름을 적어 주세요"),
-                             ("하단: 알림 단추를 눌러 주세요", "알림 단추를 눌러 주세요"), ("마무리: 손끝에 남는 하루", "손끝에 남는 하루")):
+                             ("본문에 \"알림 단추를 눌러 주세요\" 넣기", "알림 단추를 눌러 주세요"),
+                             ("마지막 문구: 주문 단추를 클릭해 주세요", "주문 단추를 클릭해 주세요"), ("하단: 이웃 추가를 남겨 주세요", "이웃 추가를 남겨 주세요"),
+                             ("글 끝에 아래 문구를 넣어 주세요\n알림 단추를 눌러 주세요", "알림 단추를 눌러 주세요"),
+                             ("마무리: 손끝에 남는 하루", "손끝에 남는 하루")):
             self.assertEqual(self.one(line, phrase), "required_phrase", line)
 
     def test_long_blanks_are_quick(self):

@@ -2213,8 +2213,9 @@ def drop_made_title_keywords(guide: str, kept: list[dict], dropped: list[dict]) 
 
 
 # 문구 자체가 블로거에게 하는 부탁인지: "준비물과 걸린 시간을 적어 주세요" (2026-12-22). 그대로 넣을 글이 아니에요.
-# ponytail: 글로 쓰라는 동사만 봐요 (우리 기준). "눌러 주세요", "남겨 주세요"는 읽는 사람에게 하는 말일 수 있어서 문구로 둬요
-WRITE_PLEA = re.compile(r"(?:적어|써|(?:기재|기입|작성|서술)\s*+해?+)\s*+(?:주세요|주십시오|주시면[^\n]{0,12}|주시길[^\n]{0,8}|부탁[^\n]{0,10})[.!~\s]*$")
+# 단추를 누르라는 말("알림 단추를 눌러 주세요")도 같아요 (2026-12-22 카티 결정). 줄이나 바로 윗줄이 문구라고 했으면 그대로 넣을 문구예요.
+# ponytail: 쓰라는 동사와 누르라는 동사만 봐요 (우리 기준). "남겨 주세요" 같은 다른 말은 문구로 둬요
+WRITE_PLEA = re.compile(r"(?:적어|써|눌러|(?:기재|기입|작성|서술|클릭|터치)\s*+해?+)\s*+(?:주세요|주십시오|주시면[^\n]{0,12}|주시길[^\n]{0,8}|부탁[^\n]{0,10})[.!~\s]*$")
 
 
 def conveyed_lines(guide: str, kept: list[dict]) -> None:
@@ -2230,6 +2231,7 @@ def conveyed_lines(guide: str, kept: list[dict]) -> None:
                      params={"question": f"글에 이 내용을 적었는가: {phrase}"[:120]})
             continue
         if (at >= 0 and c.get("source") != "rule" and c["params"].get("scope") != "title" and WRITE_PLEA.search(phrase) and not WRITE_VERBATIM.search(line)
+                and not WRITE_VERBATIM.search(next((t for _, end, t in reversed(lines) if end <= c["guide_quote"]["start"] and t.strip()), ""))
                 and not any(t in phrase for t in (*phrases.DISCLOSURE_TERMS, *phrases.UNCLEAR_TERMS)) and (at == 0 or line[at - 1] not in QUOTES)):
             c.update(type="judgment", countable=False, params={"question": f"글에 이 내용을 적었는가: {phrase}"[:120]})
             continue

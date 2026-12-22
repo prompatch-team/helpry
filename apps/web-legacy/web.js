@@ -273,7 +273,44 @@ const PromPatchWeb = (() => {
       button('지난 결과 보기', 'd-last-go', () => show('result', 'summary'), { id: 'last-result' }));
   }
   const key = text => h('kbd', { text });
+  // 초안에서 온 글 (2026-12-22 카티 결정): 글의 [예시] 문장에 초안 화면과 같은 밑줄과 번호를 붙이고, 오른쪽에 바꿀 곳과 초안 점검 결과를 둬요.
+  // 글자는 textarea만 그려요. 뒤에 똑같이 깐 층(.d-ghost)은 밑줄과 번호만 보여서, 한글을 치는 동안에도 글자가 사라지거나 두 겹이 되지 않아요.
+  // 글을 고칠 때마다 층과 카드만 바꾸고 textarea는 건드리지 않아요 (커서, 한글 입력, 실행 취소가 그대로예요). 직접 붙여 넣으면 모두 걷어요
+  let sideOpen = false;                                 // 좁은 화면에서 목록을 펼쳤는지
+  function fromDraftParts(ta) {
+    if (!fromDraftNow()) return null;
+    const layer = h('div', { class: 'd-ghost', id: 'draft-ghost', 'aria-hidden': 'true', inert: true });      // inert: 화면 읽기, 선택, 페이지에서 찾기에서도 빠져요
+    const reader = aiReader(true), check = Draft.checkCard(draftTools(), readerToCheck(reader && reader.got()), '초안을 만들었을 때 결과예요.');
+    const body = h('div', { class: 'd-stack', id: 'post-side-body' }), left = h('span', { class: 'd-fold-sum' }), sign = h('span', { class: 'd-fold-go' });
+    const fold = h('button', { type: 'button', class: 'd-fold', id: 'post-side-fold', 'aria-controls': 'post-side-body', onclick: () => { sideOpen = !sideOpen; turn(); } }, h('span', { class: 'd-h2', text: '남은 일' }), left, sign);
+    const side = h('aside', { class: 'd-stack side d-post-side', id: 'side', 'aria-label': '초안에서 남은 일' }, h('div', { class: 'd-card' }, fold), body);
+    const turn = () => { side.classList.toggle('on', sideOpen); fold.setAttribute('aria-expanded', String(sideOpen)); sign.textContent = sideOpen ? '접기' : '펼치기'; };
+    const go = ({ part, block }, now) => {
+      const at = part.start ?? now.blocks[block].start;
+      flashAt(layer.querySelector(`[data-todo-at="${at}"]`), ta);
+      ta.setSelectionRange(at, at);
+    };
+    const draw = () => {
+      if (!fromDraftNow()) {                            // 직접 쓴 글을 붙여 넣었어요 (app.js의 paste가 먼저 돌아요)
+        layer.parentElement.classList.remove('d-marked');
+        side.parentElement.classList.remove('d-cols', 'd-cols-draft');
+        layer.remove();
+        side.remove();
+        return;
+      }
+      const now = Draft.reread(ta.value), n = Draft.todos(now).filter(t => t.n).length;
+      layer.replaceChildren(...Draft.ghost(ta.value, now));
+      body.replaceChildren(...tidy(Draft.todoCard(now, t => go(t, now)), check));
+      left.textContent = n ? `[예시] ${n}곳` : '';
+      side.hidden = !body.children.length;
+    };
+    turn();
+    draw();
+    for (const on of ['input', 'paste']) ta.addEventListener(on, () => { if (layer.isConnected) draw(); });
+    return { layer, side };
+  }
   function postPane(p) {
+    const drafted = fromDraftParts(p.draft);
     const again = checked(), zone = h('div', { class: 'd-zone', 'aria-hidden': 'true' }, icon('paste', 44),
       h('p', { class: 'd-zone-t', text: '여기를 누르고 본문을 붙여 넣어 주세요' }),
       h('p', { class: 'd-zone-key' }, key('Ctrl'), ' + ', key('V'), ' ', h('span', { text: '맥은' }), ' ', key('⌘'), ' + ', key('V')),
@@ -283,13 +320,14 @@ const PromPatchWeb = (() => {
       h('div', {}, h('h1', { class: 'd-ttl', id: 'post-page-title', tabindex: '-1', text: S.fromDraft ? '초안을 내 글로 고쳐 주세요' : again ? '고친 글을 다시 붙여 넣어 주세요' : '다 쓴 글을 붙여 넣어 주세요' }),
         h('p', { class: 'd-lead', text: S.fromDraft ? '[예시] 문장을 내 말로 바꾸고 점검해 보세요.' : again ? '에디터에서 고친 글을 전체 복사해 붙여 넣거나, 아래에서 바로 고쳐도 돼요.' : '블로그 에디터에서 글 전체를 복사해 오면 가이드 조건과 맞춰 봐요.' })),
       topError('post'), p.warn, lastFixes(),
-      h('div', { class: 'd-paper' },
+      withSide(drafted, h('div', { class: 'd-paper' },
         h('label', { class: 'offscreen', for: 'post-title', text: '글 제목' }), p.title,
-        h('div', { class: 'd-pbody' }, h('label', { class: 'offscreen', id: 'draft-label', for: 'draft', text: '본문' }), p.draft, zone),
+        h('div', { class: `d-pbody${drafted ? ' d-marked' : ''}` }, h('label', { class: 'offscreen', id: 'draft-label', for: 'draft', text: '본문' }), drafted && drafted.layer, p.draft, zone),
         h('div', { class: 'd-meta d-paper-foot' }, h('span', {}, h('span', { 'data-camp-name': '', text: campName(picked(), S.guide) }), ' 가이드로 점검해요'),
           h('span', {}, '공백 제외 ', counter(p.draft, 'draft-count', v => [Array.from(v.replace(/\s/g, '')).length.toLocaleString(), Array.from(v).length > MAX_DRAFT]), '자'))),
-      h('div', { class: 'd-said' }, p.read, p.draftErr, p.live))];
+      h('div', { class: 'd-said' }, p.read, p.draftErr, p.live)))];
   }
+  const withSide = (drafted, ...kids) => (drafted ? h('div', { class: 'd-cols d-cols-draft' }, h('div', { class: 'd-stack' }, kids), drafted.side) : kids);
 
   // ── 07 말투 카드 ──
   function voicePane(p) {

@@ -1225,7 +1225,64 @@
         paste($('draft'), '', '내가 직접 쓴 글이에요. 붙여 넣었어요.');
         ok('"이 초안으로 점검": 아래 막대의 단추를 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가고, 그 캠페인에 고친 글이 있으면 그 글이 들어감. 붙여 넣으면 초안에서 온 표시가 풀림',
           inBar && put && quietMock && again && S.fromDraft === null);
-        Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null });
+        // 초안에서 온 글의 [예시] 표시와 남은 일 (2026-12-22 카티 결정). 붙여 넣은 글에는 층도 오른쪽 칸도 없어요
+        const bare = () => !$('draft-ghost') && !$('side') && !q('.d-marked, #pane-post .d-cols'), pasted = bare();
+        show('input', 'draft');
+        await settle();
+        const plain = bare();                                 // 직접 쓴 글로 다시 그려도 전과 같아요
+        const X = '[예시] ', part = (text, from) => ({ text, from: [from], example: text.startsWith(X) });
+        const block = (from, ...texts) => ({ kind: 'text', text: texts.join(' '), parts: texts.map(x => part(x, from)) });
+        const kept = PromPatchVault.made(id), long = `${X}라떼가 진했어요. 얼음이 녹아도 그대로였어요.`;
+        const mine = { ...cur, blocks: [block('memo', '토요일에 다녀왔어요.', `${X}불빛을 보고 들어갔어요`, '친구와 갔어요.'), { kind: 'photo', text: '[사진 1: 외관]', parts: [] }, block('head', '메뉴와 맛'),
+          block('memo', long, `${X}달지 않았어요.`), block('memo', '큰길에서 ○○분 거리예요.')] };
+        await PromPatchVault.keepMade(id, mine, '');
+        Draft.restore(PromPatchVault.made(id));
+        show('draft', 'draft-page-title');
+        await settle();
+        const marksOf = sel => all(`${sel} mark.example`).map(m => m.querySelector('b').dataset.n + m.textContent).join('|'), todoOf = () => $('draft-todos').textContent;
+        const there = [marksOf('#draft-text'), todoOf(), $('draft-check').textContent], real = { check: Api.check, reader: Api.reader };
+        let asked = 0;
+        for (const k of Object.keys(real)) Api[k] = (...a) => { asked += 1; return real[k](...a); };
+        $('draft-to-check').click();
+        await settle();
+        const ta = $('draft'), ghost = $('draft-ghost'), size = e => { const b = e.getBoundingClientRect(); return `${Math.round(b.width)}x${Math.round(b.height)}`; };
+        ok('초안에서 온 글: [예시] 문장의 끝과 번호, 바꿀 곳, 초안 점검 결과가 초안 화면과 같고, 글 설계와 "내 경험 더 넣기"는 없음. 다시 점검하지 않음',
+          pasted && plain && marksOf('#draft-ghost') === there[0] && there[0].includes(`2${long}`) && todoOf() === there[1] && $('draft-check-when').textContent === '초안을 만들었을 때 결과예요.'
+          && $('draft-check').textContent.replace($('draft-check-when').textContent, '') === there[2] && !$('reader-card') && !$('draft-redo-card') && asked === 0);
+        Object.assign(Api, real);
+        ok('표시하는 층은 textarea와 폭·높이·글이 같고, 화면 읽기와 누르기에서 빠짐', size(ta) === size(ghost) && ghost.textContent === `${ta.value}\u200b` && ghost.inert && ghost.getAttribute('aria-hidden') === 'true'
+          && getComputedStyle(ghost).pointerEvents === 'none' && ghost.nextElementSibling === ta && ['fontSize', 'lineHeight', 'fontFamily', 'letterSpacing', 'wordBreak', 'overflowWrap', 'whiteSpaceCollapse'].every(k => getComputedStyle(ta)[k] === getComputedStyle(ghost)[k])
+          && getComputedStyle(q('#draft-ghost .example-prefix')).fontWeight === getComputedStyle(ta).fontWeight);
+        // 좁은 화면에서는 글 위에 접혀 있고, 누르면 펼쳐져요. 넓은 화면에서는 늘 글 오른쪽이에요
+        const fold = $('post-side-fold'), narrow = innerWidth <= 1180, seen = () => $('post-side-body').getClientRects().length > 0;
+        const first = seen();
+        fold.click();
+        const side = $('side').getBoundingClientRect(), paper = q('.d-paper').getBoundingClientRect();
+        ok('남은 일 목록: 좁은 화면에서는 글 위에 접혀 있다가 누르면 펼쳐지고, 넓은 화면에서는 글 오른쪽에 늘 보임', seen() && fold.getAttribute('aria-expanded') === 'true'
+          && (narrow ? !first && side.bottom <= paper.top && fold.getClientRects().length > 0 : first && side.left >= paper.right && !fold.getClientRects().length));
+        all('#draft-todos .d-todo').find(b => b.textContent.startsWith('메뉴와 맛')).click();
+        const went = document.activeElement === ta && ta.selectionStart === ta.value.indexOf(long) && ta.selectionEnd === ta.selectionStart && q('#draft-ghost .flash').textContent === long;
+        fold.click();
+        // 고친 문장은 그 문장의 끝까지, 지운 [예시]는 바로 빠지고 번호를 다시 매겨요
+        type(ta, ta.value.replace(`${X}불빛을`, '불빛을').replace(`${X}달지 않았어요.`, `${X}단맛은 적었어요! 또 갈래요.`));
+        const once = marksOf('#draft-ghost') === `1${long}|2${X}단맛은 적었어요!` && todoOf() === '내 경험으로 바꿀 곳2곳메뉴와 맛 2곳비어 있는 ○○ 1곳';
+        type(ta, `${ta.value.replace('메뉴와 맛', '메뉴 이야기')}\n\n${X}끝말${X.trim()}붙은 말\n`);
+        ok('바꿀 곳을 누르면 그 [예시] 문장으로 가고, 글을 고치면 표시·번호·곳 수가 바로 바뀜. 표시는 점검처럼 "[예시]" 글자마다 하나', went && once
+          && marksOf('#draft-ghost') === `1${long}|2${X}단맛은 적었어요!|3${X}끝말|4${X.trim()}붙은 말` && todoOf().includes('4곳메뉴 이야기 4곳') && $('draft') === ta && size(ta) === size($('draft-ghost')));
+        // 점검한 뒤 초안을 새로 만들고 다시 열면, 옛 초안의 글을 새 초안에서 온 글로 보지 않아요
+        const mark = { result: { results: [], principles: [], tips: [] }, mine: { draft_text: '옛 초안의 글이에요.', hashtags: [] }, exact: false };
+        await PromPatchVault.keep(id, { check: mark });
+        S.res = null;
+        openSaved(PromPatchVault.get(id), true);
+        const own = S.fromDraft === id;
+        await PromPatchVault.keepMade(id, { ...mine, blocks: [block('memo', `${X}새 초안이에요.`)] }, '');
+        S.res = null;
+        openSaved(PromPatchVault.get(id), true);
+        ok('점검한 뒤 초안을 새로 만든 캠페인을 다시 열면 옛 초안의 글을 새 초안에서 온 글로 보지 않음', own && S.fromDraft === null && S.draft === '옛 초안의 글이에요.' && Draft.textOf(Draft.current()) === `${X}새 초안이에요.`);
+        await PromPatchVault.keep(id, { check: null });
+        await PromPatchVault.keepMade(id, kept ? kept.result : cur, kept ? kept.memo : '');
+        openSaved(PromPatchVault.get(id), true);
+        Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, fromDraft: null });
         S.extra.title = '';
         show('draft', 'draft-page-title');
         await settle();

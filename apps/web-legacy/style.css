@@ -196,12 +196,12 @@ a, button, summary, select { transition: color .15s, background-color .15s, bord
 
 /* ── 입력칸: 빈칸 / 입력 중 / 오류 ── */
 /* :where라서 시안의 칸(design.css의 .d-inp, .d-ptitle)이 이겨요 */
-:where(input[type="text"], input[type="number"], select) {
+:where(input[type="text"], input[type="number"], select, .d-ptitle) {
   min-height: 44px; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm);
   background: var(--c-surface); font-size: var(--t-md);
   transition: border-color var(--motion), box-shadow var(--motion);
 }
-:where(input[type="text"]:focus, input[type="number"]:focus, select:focus) { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
+:where(input[type="text"]:focus, input[type="number"]:focus, select:focus, .d-ptitle:focus) { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
 input[aria-invalid="true"] { border-color: var(--c-error); }
 ::placeholder { color: var(--c-text-3); opacity: 1; }
 .field-err { color: var(--c-error); font-size: var(--t-sm); font-weight: 700; }

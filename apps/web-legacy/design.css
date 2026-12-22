@@ -102,7 +102,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible 
 .d-chip { display:inline-flex; align-items:center; height:34px; padding:0 14px; border-radius:999px; background:#F6F7F9; font-size:14px; color:#333D4B }
 .d-paper { background:#FFFFFF; border:1px solid #E5E8EB; border-radius:18px; overflow:hidden }
 .d-paper:focus-within { border-color:#03C75A; box-shadow:0 0 0 3px rgba(3,199,90,.12) }
-.d-ptitle { width:100%; box-sizing:border-box; border:0; outline:0; padding:28px 40px 20px; font:inherit; font-size:24px; font-weight:800; color:#191F28; border-bottom:1px solid #F2F4F6 }
+.d-ptitle, .d-tbox::after { width:100%; box-sizing:border-box; border:0; outline:0; padding:28px 40px 20px; font:inherit; font-size:24px; font-weight:800; color:#191F28; border-bottom:1px solid #F2F4F6 }
+/* 긴 제목이 다 보이게: 뒤에 깐 같은 글이 칸의 높이를 잡아요 */
+.d-tbox { display:grid; grid-template-columns:minmax(0,1fr) }
+.d-tbox > .d-ptitle, .d-tbox::after { grid-area:1 / 1; white-space:pre-wrap; overflow-wrap:break-word }
+.d-tbox > .d-ptitle { display:block; resize:none; overflow:hidden }
+.d-tbox::after { content:attr(data-v) " "; visibility:hidden }
 .d-ptitle::placeholder { color:#B0B8C1 }
 .d-pbody { position:relative; margin:24px 40px }
 .d-pbody textarea { display:block; width:100%; box-sizing:border-box; min-height:400px; field-sizing:content; border:0; outline:0; resize:none; padding:0; font:inherit; font-size:16px; line-height:1.85; color:#333D4B; background:transparent; position:relative; z-index:1 }
@@ -633,7 +638,7 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   .d-cnt { gap:28px }
 }
 @media (max-width:700px) {
-  .d-ptitle { padding:20px 20px 16px; font-size:20px }
+  .d-ptitle, .d-tbox::after { padding:20px 20px 16px; font-size:20px }
   .d-pbody { margin:20px }
 }
 @media (max-width:960px) {

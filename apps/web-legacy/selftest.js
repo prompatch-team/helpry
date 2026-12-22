@@ -439,7 +439,7 @@
     && $('main').lastElementChild === $('choose-bar') && getComputedStyle($('choose-bar')).position === 'sticky' && all('#main input[type="number"], #main select').length === 0);
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
-    all('#pane-post input').map(i => i.id).join() === 'post-title' && !$('post-title').required
+    all('#pane-post input, #pane-post textarea').map(i => i.id).join() === 'post-title,draft' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
   $('post-back').click();
   ok('글 붙여 넣기의 "가이드로 돌아가기"는 적은 가이드를 그대로 둠', pane() === 'pane-guide' && $('guide').value === '지어낸 가이드');
@@ -1222,8 +1222,9 @@
         $('draft-to-check').click();
         await settle();
         const again = $('draft').value === edited;
+        $('draft').select();                                   // 전체를 골라 붙여 넣으면 전체를 바꿔요
         paste($('draft'), '', '내가 직접 쓴 글이에요. 붙여 넣었어요.');
-        ok('"이 초안으로 점검": 아래 막대의 단추를 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가고, 그 캠페인에 고친 글이 있으면 그 글이 들어감. 붙여 넣으면 초안에서 온 표시가 풀림',
+        ok('"이 초안으로 점검": 아래 막대의 단추를 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가고, 그 캠페인에 고친 글이 있으면 그 글이 들어감. 전체를 바꿔 붙여 넣으면 초안에서 온 표시가 풀림',
           inBar && put && quietMock && again && S.fromDraft === null);
         // 초안에서 온 글의 [예시] 표시와 남은 일 (2026-12-22 카티 결정). 붙여 넣은 글에는 층도 오른쪽 칸도 없어요
         const bare = () => !$('draft-ghost') && !$('side') && !q('.d-marked, #pane-post .d-cols'), pasted = bare();
@@ -1269,6 +1270,47 @@
         type(ta, `${ta.value.replace('메뉴와 맛', '메뉴 이야기')}\n\n${X}끝말${X.trim()}붙은 말\n`);
         ok('바꿀 곳을 누르면 그 [예시] 문장으로 가고, 글을 고치면 표시·번호·곳 수가 바로 바뀜. 표시는 점검처럼 "[예시]" 글자마다 하나', went && once
           && marksOf('#draft-ghost') === `1${long}|2${X}단맛은 적었어요!|3${X}끝말|4${X.trim()}붙은 말` && todoOf().includes('4곳메뉴 이야기 4곳') && $('draft') === ta && size(ta) === size($('draft-ghost')));
+        // 붙여 넣기와 되돌리기 (2026-12-22 카티 결정): 초안을 고치는 중이면 그 자리에 글자만, 전체를 골랐으면 전체를 바꿔요. 되돌리면 글과 글에서 읽은 것이 같이 돌아가요
+        const undo = () => document.execCommand('undo'), redo = () => document.execCommand('redo'), held = ta.value, title = $('post-title').value;
+        const post = (n, text) => `${'<div class="se-component se-image"><img class="se-image-resource" src="https://example.invalid/1.jpg"></div>'.repeat(n)}<div class="se-component se-text"><p class="se-text-paragraph"><span>${text}</span></p></div>`;
+        const whole = () => ta.value === held && marksOf('#draft-ghost').split('|').length === 4 && $('draft-todos-count').textContent === '4곳' && $('side').isConnected && S.fromDraft === id && S.base === null && S.draft === held;
+        ta.setSelectionRange(3, 3);
+        paste(ta, '<b>굵은</b><img src=x>', '굵은\r\n말. ');
+        const inside = ta.value === `${held.slice(0, 3)}굵은\n말. ${held.slice(3)}` && ta.selectionStart === 9 && marksOf('#draft-ghost').split('|').length === 4 && S.fromDraft === id && ghost.textContent === `${ta.value}\u200b`;
+        undo();
+        const insideBack = whole();
+        ta.setSelectionRange(held.indexOf(long), held.indexOf(long) + long.length);
+        paste(ta, '', '내가 쓴 문장이에요.');
+        const fewer = $('draft-todos-count').textContent === '3곳' && marksOf('#draft-ghost').startsWith(`1${X}단맛은`);
+        undo();
+        ok('초안을 고치다 붙여 넣으면 커서나 고른 자리에 글자만 들어가고, 표시와 목록은 남아 곳 수만 다시 셈. Ctrl+Z로 전 글이 돌아옴', inside && insideBack && fewer && whole() && $('draft') === ta);
+        ta.select();
+        paste(ta, post(2, '지어낸 첫 글이에요.'), '지어낸 첫 글이에요.');
+        const swappedAll = bare() && S.fromDraft === null && S.base.photo_count === 2 && S.draft === S.pasted && ta.value.includes('지어낸 첫 글');
+        undo();
+        const allBack = whole() && $('draft-read').textContent === '';
+        redo();
+        const allAgain = bare() && S.fromDraft === null && S.base.photo_count === 2 && S.draft === S.pasted;
+        // 직접 쓴 글: 커서만 두어도 지금처럼 전체를 바꾸고, 되돌리면 앞 글의 사진 수와 제목이 돌아와요
+        type($('post-title'), '');
+        const firstText = ta.value;
+        ta.focus();
+        ta.setSelectionRange(1, 1);
+        paste(ta, '', '솔바람 후기\n프로파일\n가나다 ・ 2026. 1. 2. 10:00\n둘째 글이에요.');
+        const second = S.base.input_mode === 'text' && $('post-title').value === '솔바람 후기' && !ta.value.includes('지어낸 첫 글');
+        undo();
+        const firstBack = ta.value === firstText && draftRequest().photo_count === 2 && $('post-title').value === '' && S.extra.title === '';
+        redo();
+        const secondBack = S.base.input_mode === 'text' && $('post-title').value === '솔바람 후기';
+        undo();
+        ok('전체를 바꾼 붙여 넣기를 되돌리면 글, 표시와 목록, 사진 수, 제목이 함께 돌아가고, 다시 실행하면 함께 바뀜 (앞 글의 사진 수로 점검하지 않음)',
+          swappedAll && allBack && allAgain && second && firstBack && secondBack);
+        // 긴 제목은 다음 줄로 이어져 다 보이고, 줄바꿈은 들어가지 않아요
+        const name = $('post-title'), low = name.offsetHeight, wide = '지어낸 긴 제목이에요 '.repeat(12).trim();
+        paste(name, '', `${wide}\r\n끝\n`);
+        ok('긴 제목이 잘리지 않고 다 보이고, 붙여 넣은 줄바꿈은 제목에 들어가지 않음', name.value === `${wide} 끝` && S.extra.title === name.value && name.offsetHeight > low
+          && name.scrollHeight <= name.offsetHeight && name.scrollWidth <= name.offsetWidth);
+        type(name, title);
         // 점검한 뒤 초안을 새로 만들고 다시 열면, 옛 초안의 글을 새 초안에서 온 글로 보지 않아요
         const mark = { result: { results: [], principles: [], tips: [] }, mine: { draft_text: '옛 초안의 글이에요.', hashtags: [] }, exact: false };
         await PromPatchVault.keep(id, { check: mark });

@@ -26,3 +26,11 @@ class GuideFacts(unittest.TestCase):
         for line in ("주차 및 예약", "체험할 수 있는 시간", "예약 시 주의할 점:", "본문에 위치와 운영 시간을 소개해 주세요.", "예약은 이 링크로 https://example.invalid/b"):
             self.assertEqual(facts.guide_facts(line), [], line)
         self.assertEqual(facts.guide_facts(None), [])
+
+    def test_hours_without_the_word_and_parking_lines_are_facts(self):
+        """"영업시간"이라는 말 없이 적은 여는 시간과 주차 줄 (2026-12-22). 지어낸 줄이에요."""
+        for line, kind in (("밤 8시부터 새벽 1시까지 문을 열어요.", "hours"), ("수요일 휴무", "hours"), ("연중무휴예요.", "hours"),
+                           ("주차장은 13대 규모예요.", "parking")):
+            self.assertEqual([f["kind"] for f in facts.guide_facts(line)], [kind], line)
+        for line in ("3시부터 5시까지 물레를 배워요.", "주차 정보를 소개해 주세요."):
+            self.assertEqual(facts.guide_facts(line), [], line)

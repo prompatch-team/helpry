@@ -152,7 +152,7 @@ class DraftApi(ServerCase):
         marks = {p["text"]: p["example"] for b in r.json()["blocks"] for p in b["parts"]}
         self.assertTrue(marks[ai_draft.EXAMPLE_MARK + "직원분이 친절했어요."])
         self.assertNotIn("<memo>", self.calls[-1]["messages"][0]["content"])
-        self.assertEqual(self.draft(memo="가" * 1001).status_code, 422)                           # 메모는 1000자까지
+        self.assertEqual(self.draft(memo="가" * 3001).status_code, 422)                           # 메모는 3000자까지 (2026-12-22)
 
     def test_draft_is_checked_for_copied_guide_sentences_too(self):
         """2026-12-01 조사 기준: 초안도 "가이드와 같은 문장"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
@@ -309,14 +309,14 @@ class DraftApi(ServerCase):
         full = {**REQUEST, "memo": "창가 자리에 앉아 책을 읽었어요. " * 20}      # 답이 적으면 더 짧게 써요 (2026-12-22)
         r = self.post("/api/draft", {"conditions": {**bare, "suggested_chars": 1800}, "request": full})
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertIn("1,980자", said())
-        self.assertEqual(r.json()["progress"]["chars_short"], 0)
+        self.assertIn("1,456자쯤을 목표로", said())                       # 공백을 넣고 세면 1,820자쯤: 정한 길이 바로 위예요 (2026-12-22)
+        self.assertEqual(r.json()["progress"]["chars_short"], 0)            # 가이드가 정한 글자 수가 아니라서 모자란다고 알리지 않아요
         r = self.post("/api/draft", {"conditions": bare, "request": {**full, "version": "0.7", "size": 2000, "grow": False}})
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertIn("1,100자", said())
+        self.assertIn("816자쯤을 목표로", said())
         self.post("/api/draft", {"conditions": {**DOC, "suggested_chars": 1800}, "request": full})      # 가이드 글자 수(450자)가 먼저예요
-        self.assertNotIn("1,980자", said())
-        self.assertIn("495자", said())
+        self.assertNotIn("1,456자", said())
+        self.assertIn("470자쯤을 목표로", said())
         r = self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, "memo": "친구와 갔어요"}})
         self.assertIn("[답이 적음]", said())
         self.assertEqual(r.json()["progress"]["goal"], 470)            # 화면에 보내는 목표도 같은 값이에요 (450 + 20)

@@ -1167,7 +1167,7 @@ function card(kind, r, opts = {}) {
   // 확장에서는 이 패널이 사진을 볼 수 있어서 "확장에서 확인해 주세요"가 맞지 않아요
   const unseen = SOURCE && String(r.note || '').startsWith(PHOTO_UNSEEN);
   return noteCard(kind, unseen ? { ...r, note: S.ai ? '사진을 보고 직접 확인해 주세요' : 'AI로 확인하기를 켜면 확인할 수 있어요' } : r, {
-    ...opts, quote: cond && cond.params.unverified ? cond.guide_quote.text : '', tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
+    ...opts, quote: cond && cond.params.unverified && !cond.guide_quote.text.includes(r.label) ? cond.guide_quote.text : '', tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
     onPick: S.res.request ? () => pick(key) : null,
     // 세기 어려운 항목을 직접 확인할 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
     hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 확인하기를 켜면 같이 볼게요' : null });

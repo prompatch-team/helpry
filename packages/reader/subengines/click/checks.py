@@ -135,7 +135,9 @@ def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
         return (f"title마다 메인 키워드 '{gone[0]}'{common.josa(gone[0], '을를')} 글자 그대로 넣어 주세요"
                 + (": 다른 키워드 바로 옆에 붙이지 말고 문장의 다른 자리에 넣어요" if len(title_musts(ctx)) > 1 else ""))
     known = common.squeeze(ctx.known)
-    new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known), None)
+    # 가이드·답의 낱말을 이어 만든 말("물레" + "마당")은 새 키워드가 아니에요 (2026-12-22)
+    new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known
+                and not (len(k.split()) > 1 and all(w in known for w in k.split()))), None)
     if new:
         return f"title에 넣은 서브 키워드 '{common.cut(new, 30)}'{common.josa(common.cut(new, 30), '은는')} 가이드에 없어요: 가이드에 있는 말만 서브 키워드로 써 주세요"
     if BODY_CHANGE.search(ctx.without_names(text)):
@@ -325,6 +327,15 @@ def fitting(titles: list[dict], ctx: common.Ctx) -> list[dict]:
     return good if len(good) >= TITLES_LEAST and offered(good) else good + [t for t in titles if t not in good]
 
 
+ALIKE = 0.8                              # 내용 낱말이 이만큼 겹치면 비슷한 제목이에요 (우리 기준)
+
+
+def alike(a: str, b: str, ctx: common.Ctx) -> bool:
+    """낱말의 차례나 끝말만 다른 제목인지 (2026-12-22 카티 결정: 비슷한 제목은 하나만 둬요). 이름·꼭 넣을 키워드와 어느 제목에나 쓰는 말은 빼고 봐요."""
+    x, y = ({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", ctx.without_names(t))} - draft.TITLE_FREE for t in (a, b))
+    return bool(x and y) and is_question(a) == is_question(b) and len(x & y) >= ALIKE * max(len(x), len(y))
+
+
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
@@ -336,7 +347,7 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or unfit(text, ctx)               # 안내 말, 낚시성 말, 답과 다른 내용 (2026-12-22 카티 결정)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
-                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
+                or any(common.squeeze(text) == common.squeeze(t["text"]) or alike(text, t["text"], ctx) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
     # 키워드를 끝에 이어 붙인 제목은 늘 빼요 (2026-12-17). 나란히 붙인 제목은 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)

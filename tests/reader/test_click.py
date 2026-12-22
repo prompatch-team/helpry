@@ -304,6 +304,17 @@ class Unfit1222(unittest.TestCase):
         for title in ("시장 백반 맛집에서 언니와 먹은 매콤한 고등어 후기", "시장 백반 맛집, 두부 가득한 된장국은 어땠을까요?", "시장 백반 맛집, 부담 없이 다녀온 후기"):
             self.assertIsNone(checks.unfit(title, full), title)
 
+    def test_words_that_only_frame_the_title_are_fine(self):
+        """추천 제목은 되도록 셋 (2026-12-22 카티 결정): 틀 말과 가이드 낱말을 이은 말 때문에 버리지 않고, 비슷한 제목으로 채우지 않아요."""
+        ctx = reader.Ctx(conds(), {"guide_text": GUIDE, "memo": self.MEMO, "product_name": "노을빛백반"})
+        for title in ("시장 백반 맛집 된장국과 보낸 주말 오후 이야기를 전해요", "시장 백반 맛집에서 언니와 즐긴 고등어와 된장국"):
+            self.assertIsNone(checks.unfit(title, ctx), title)
+        told = "시장 백반 맛집 노을빛백반 된장국 고등어, 주말 오후 후기"
+        self.assertIsNone(checks.title_problem(told, {"sub_keywords": ["된장국 고등어"]}, ctx))
+        self.assertIn("서브 키워드", checks.title_problem("시장 백반 맛집 노을빛백반 바다전망 후기", {"sub_keywords": ["바다전망"]}, ctx))
+        self.assertTrue(checks.alike("시장 백반 맛집 고등어와 된장국, 주말 오후 후기", "주말 오후 시장 백반 맛집 된장국과 고등어 이야기", ctx))
+        self.assertFalse(checks.alike("시장 백반 맛집 고등어와 된장국, 주말 오후 후기", "시장 백반 맛집 창가 자리와 보리차 이야기", ctx))
+
     def test_a_keyword_the_answers_do_not_match(self):
         guide = GUIDE + "\n자전거체인 자전거안장 초등공예 중등공예"
         words = [{"word": w, "source": "guide"} for w in ("자전거체인", "자전거안장", "초등공예", "중등공예")]

@@ -1187,6 +1187,9 @@ class BodyRule(unittest.TestCase):
         self.assertEqual(ex.body_rule("키워드를 본문에 총 5회 이상", two), "sum")
         self.assertEqual(ex.body_rule("각 키워드를 3회씩", two), "each")
         self.assertEqual(ex.body_rule("아래 키워드 중 1개를 3회", two), "any")
+        self.assertEqual(ex.body_rule("아래 키워드 가운데 1개를 3회", two), "any")            # "중"처럼 읽어요 (2026-12-22)
+        self.assertEqual(ex.title_rule("가나, 다라 가운데 하나를 제목에 넣어 주세요", two), (two, "any"))
+        self.assertEqual(ex.title_rule("가나, 다라를 제목 가운데에 넣어 주세요", two), (two, "each"))
         self.assertEqual(ex.body_rule("키워드를 본문에 3회 이상", two), "both")
         self.assertEqual(ex.body_rule("키워드를 본문에 3회 이상", ["가나"]), "any")
 

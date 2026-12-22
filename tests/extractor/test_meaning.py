@@ -122,5 +122,25 @@ class EmptyName(unittest.TestCase):
         self.assertLess(time.perf_counter() - began, 0.5)
 
 
+class OneBanner(unittest.TestCase):
+    """AI가 낸 배너 조건과 코드가 만든 배너 항목은 하나로 (2026-12-22)."""
+
+    def banners(self, guide, *conds):
+        return [c for c in build(guide, *conds) if "배너" in c["guide_quote"]["text"]]
+
+    def test_the_same_ask_is_one_condition(self):
+        line = "- 글 맨 위에 체험단 배너를 넣어 주세요."
+        ai = {"type": "judgment", "label": "체험단 배너 맨 위", "quote": line, "question": "배너를 넣었는가"}
+        self.assertEqual([c["params"].get("banner") for c in self.banners(f"달그락 공방\n{line}\n", ai)], ["top"])
+        other = {"type": "outside_draft", "label": "배너 첨부", "quote": "배너 첨부 필수", "what": "배너 첨부"}
+        (one,) = self.banners(f"달그락 공방\n배너 첨부 필수\n{line}\n", other)
+        self.assertEqual(len([one["guide_quote"], *one.get("extra_quotes", [])]), 2)      # 두 줄 다 근거로 남아요
+
+    def test_another_ask_about_the_banner_stays(self):
+        line, size = "- 글 맨 위에 체험단 배너를 넣어 주세요.", "- 배너 크기를 줄여서 넣지 마세요."
+        ai = {"type": "judgment", "label": "배너 크기 그대로 넣기", "quote": size, "question": "배너 크기를 줄이지 않았는가"}
+        self.assertEqual(len(self.banners(f"달그락 공방\n{line}\n{size}\n", ai)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

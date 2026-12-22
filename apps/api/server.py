@@ -671,7 +671,7 @@ async def api_draft(request: Request):
     # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
     asked = ai_draft.to_request(made, conditions=conditions)
     result = engine.check(ai_draft.named(conditions, req.get("product_name")), {**asked, "guide_text": guide_text} if guide_text else asked, title_guide=guide_text)
-    made["progress"] = ai_draft.progress(made, result, conditions)
+    made["progress"] = ai_draft.progress(made, result, conditions, ai_draft.few_answers(conditions, req.get("memo")))
     made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)

@@ -132,6 +132,9 @@ DONT = re.compile(r"넣지|금지|말아|마세요|말\s*것|제외|안\s*돼|�
 WORD_LIST = re.compile(r"키워드|태그|#\S")      # 키워드·해시태그를 적은 줄
 
 
+COVER_ASK = re.compile(draft.COVER_WORD)
+
+
 def photo_rules(conditions: dict) -> list[dict]:
     """사진을 봐야 아는 조건 (judgment의 about: photo). 장수 없이 어떤 장면을 넣으라거나 넣지 말라는 것이에요."""
     return [c for c in conditions.get("conditions") or [] if c.get("type") == "judgment" and (c.get("params") or {}).get("about") == "photo"]
@@ -302,7 +305,11 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     for i, n in zip(groups["detail"], spread(photos - 1, len(groups["detail"]))):
         pics[i] = n
 
-    shots = [{"scene": "가이드가 정한 대표 사진" if locked.get("cover") else (cover or (f"고를 이유가 보이는 장면: {reason}" if reason else "가게나 제품 전체"))[:60],
+    # 가이드가 정한 대표 사진은 안내 말이 아니라 그 줄이 말한 찍을 것이에요 (2026-12-22 카티 결정)
+    fixed = next((s for ln in (guide or "").split("\n") if COVER_ASK.search(ln) for s in [draft.photo_scene(ln)] if s), "") if locked.get("cover") else ""
+    if locked.get("cover") and not fixed:
+        cover = draft.COVER              # 줄에서 찍을 것을 못 읽었으면 우리 추천을 대표 사진으로 말하지 않아요 (가이드가 먼저)
+    shots = [{"scene": (fixed or cover or (f"고를 이유가 보이는 장면: {reason}" if reason else "가게나 제품 전체"))[:60],
               "part": "대표 사진", "count": 1, "from": "guide" if locked.get("cover") else "reason", "cover": True}]
     for p in has(conditions, "photo_count"):
         subject = p.get("subject")
@@ -314,12 +321,12 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     for c in photo_rules(conditions):
         said = (c.get("guide_quote") or {}).get("text") or c.get("label") or ""
         said = " ".join(said.split())
-        if not said:
+        if not said or "배너" in said or fixed and COVER_ASK.search(said):      # 배너는 찍을 사진이 아니고, 대표 사진은 위에서 한 번 넣었어요
             continue
         if DONT.search(said):
             banned.append(said)
         else:
-            shots.append({"scene": said[:60], "part": "가이드 사진", "count": 1, "from": "guide", "cover": False})
+            shots.append({"scene": (draft.photo_scene(said) or said)[:60], "part": "가이드 사진", "count": 1, "from": "guide", "cover": False})
     scenes = dict(picked)
     room = photos - sum(s["count"] for s in shots)        # 찍을 사진을 다 더하면 전체 장수예요 (2026-12-13. 전에는 대상 사진을 전체에 더 얹어 세서 초안의 자리보다 많았어요)
     if room < 0 and len(shots) > 1 and not locked.get("cover"):

@@ -171,6 +171,28 @@ def conflicts(cond: dict) -> bool:
     return cond.get("type") == "judgment" and str(cond.get("label") or "").startswith(CONFLICT)
 
 
+# "해시태그로도 달면 좋겠어요"처럼 권하기만 한 태그 (2026-12-22 카티 결정): 안 넣어도 고칠 것이 아니라 조언이에요.
+# 조건 형식은 그대로 두고 가이드 문장으로 읽어요 (태그 자리와 같아요). ponytail: 이 권하는 말들만 봐요 (우리 기준)
+NICE = re.compile(r"좋아요|좋습니다|좋을\s*것|좋겠|권장|권해")
+
+
+def nice_tags(cond: dict) -> bool:
+    """태그를 말한 가이드 문장이 모두 권하는 말인 해시태그 조건인지. 꼭 넣으라는 문장이 하나라도 있으면 아니에요."""
+    quotes = [cond.get("guide_quote") or {}, *(cond.get("extra_quotes") or [])]
+    said = [s for q in quotes for s in re.split(r"[.!?\n]\s*", q.get("text") or "") if "태그" in s]
+    return cond.get("type") == "hashtag" and bool(said) and all(NICE.search(s) and not re.search(r"필수|꼭|반드시", s) for s in said)
+
+
+def norm_url(url: str) -> str:
+    """같은 주소인지 견줄 꼴: 앞의 http(s)://와 끝의 /를 빼고, 한글 주소는 한글로 (편집기가 http://를 붙이고 xn--로 바꿔요. 2026-12-22)."""
+    host, slash, path = re.sub(r"^https?://", "", url.strip().rstrip("/"), flags=re.I).partition("/")
+    try:
+        host = host.encode("ascii").decode("idna") if "xn--" in host.lower() else host
+    except UnicodeError:
+        pass
+    return host.lower() + slash + path
+
+
 # 링크 조건이 말한 링크의 이름 (2026-12-22): "구매 링크"와 "유튜브 링크"는 따로 넣을 두 개예요. 조건 뽑기와 점검이 같이 써요.
 # ponytail: 이 이름들만 봐요 (우리 기준). 이름이 없거나("링크 삽입") 겹치면("제품 홈페이지" ↔ "제품 구매") 같은 링크일 수 있어서 하나로 봐요
 LINK_NAMES = {"예약": r"예약", "인스타": r"인스타|instagram", "구매": r"구매|상품|제품|스토어|쇼핑|판매|주문|store|shop", "홈페이지": r"홈페이지|공홈|웹\s*사이트",

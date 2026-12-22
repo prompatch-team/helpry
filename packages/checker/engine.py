@@ -209,6 +209,7 @@ class Draft:
         self.sentence_starts = [start for start, _ in self.sentences]
         self.links = self._links()
         self.links_asked = 0           # 이름이 달라 따로 넣어야 하는 링크 수 (check가 채워요)
+        self.guide = None              # 가이드 글 (같이 받았을 때만. check가 채워요)
         self.map_starts = [p for m in request.get("media") or []
                            if m.get("kind") == "map" and (p := self.to_norm(m.get("start"))) is not None]
 
@@ -497,8 +498,7 @@ def nfc(text):
     return "".join(out), (starts, ends)
 
 
-def norm_url(url: str) -> str:
-    return url.strip().rstrip("/")
+norm_url = phrases.norm_url
 
 
 def in_hashtag(text: str, pos: int) -> bool:
@@ -991,6 +991,8 @@ TAG_PLACE = "태그는 있어요. 가이드대로 글 맨 아래에 있는지 �
 
 def rule_hashtag(c, p, d):
     out = count_tags(c, p, d)
+    if out["status"] != "kept" and phrases.nice_tags(c):
+        out.update(status="hold", note=f"가이드가 권한 태그예요. {out['note']}")
     if out["status"] != "kept" or not tags_go_last(c):
         return out
     low, tags = last_tags(d), {"#" + t.lstrip("#").lower() for t in p.get("tags") or []}
@@ -1058,6 +1060,10 @@ def rule_exact_phrase(c, p, d):
     return result(c, "kept", "쓰면 안 되는 표기가 없어요")
 
 
+# "회복" 뒤의 "됐어요", "했어요"는 그 말을 쓴 것이에요 (2026-12-22). "진정한 맛집"처럼 뜻이 바뀌는 "한"은 넣지 않아요
+SAME_WORD = re.compile(r"(?<=다)고(?!\w)|되|된|될|됨|됩|됐|돼|했|합니다|해(?:요|줘|줬|주)|시키|시켜|시킨|시켰")
+
+
 def embedded_word(text: str, start: int, length: int) -> str | None:
     """금지어가 다른 단어 안에 들어 있으면 그 단어를, 아니면 None."""
     left = start
@@ -1067,21 +1073,36 @@ def embedded_word(text: str, start: int, length: int) -> str | None:
     while right < len(text) and WORD_CHAR.match(text[right]):
         right += 1
     tail = text[start + length:right]
-    if left == start and (not tail or tail.startswith(phrases.PARTICLES)):
+    if left == start and (not tail or tail.startswith(phrases.PARTICLES) or SAME_WORD.match(text, start + length)):
         return None
     return text[left:right]
+
+
+NEXT_WORD = re.compile(r"\s+([가-힣A-Za-z0-9]{2,})")
+
+
+def guide_besides(c: dict, guide: str | None) -> str:
+    """이 조건이 인용한 줄을 뺀 가이드. 막은 말을 가이드가 다른 줄에서 스스로 쓰면, 그대로 옮긴 글은 고칠 것이 아니에요 (2026-12-22)."""
+    if not isinstance(guide, str):
+        return ""
+    said = {(q.get("text") or "").strip() for q in (c.get("guide_quote") or {}, *(c.get("extra_quotes") or []))}
+    return "\n".join(line for line in guide.splitlines() if not any(s and (s in line or line.strip() and line.strip() in s) for s in said))
 
 
 def rule_banned_terms(c, p, d):
     terms = strs(p["terms"])
     texts, unknown = fields(d, p.get("scope", "title_and_body"))
+    guide = squeezed(guide_besides(c, d.guide))[0]
     # 다른 낱말 안에 든 것("최고급" 안의 "최고")은 뜻이 다를 수 있어서 고칠 것으로 세지 않아요 (2026-12-01). 따로 쓴 곳만 세요
-    spans, counts, inside, inside_spans = [], {}, [], []
+    spans, counts, inside, inside_spans, echoed = [], {}, [], [], []
     for term in terms:
         for f, t in texts:
             for s in find_all(t, term):
                 word = embedded_word(t, s, len(term))
-                if word:
+                after = NEXT_WORD.match(t, s + len(term))
+                if after and squeezed(term + after[1])[0] in guide:      # 가이드의 다른 줄에도 있는 말 ("반드시 찬물로")
+                    echoed.append(span(f, s, s + len(term)))
+                elif word:
                     inside.append(word)
                     inside_spans.append(span(f, s, s + len(term)))
                 else:
@@ -1096,6 +1117,8 @@ def rule_banned_terms(c, p, d):
     if inside:
         return result(c, "hold", f"쓰면 안 되는 말이 다른 낱말 안에 있어요: {words}. 직접 확인해 주세요",
                       inside_spans, 0, 0, "곳")
+    if echoed:
+        return result(c, "hold", "막은 말이 가이드의 다른 문장에도 있어요. 이대로 써도 되는지 직접 확인해 주세요", echoed, 0, 0, "곳")
     if unknown:
         return result(c, "hold", f"본문에는 쓰면 안 되는 말이 없어요. {TITLE_UNKNOWN}", (), 0, 0, "곳")
     return result(c, "kept", "쓰면 안 되는 말이 없어요", (), 0, 0, "곳")
@@ -1113,6 +1136,9 @@ def rule_required_phrase(c, p, d):
     if not spans:
         if unknown:
             return result(c, "hold", f"본문에는 꼭 넣을 문구가 없어요. {TITLE_UNKNOWN}")
+        # "브랜드명 언급"을 확인한 제품 이름으로 채웠을 때: 제품 이름의 한 낱말이라도 있으면 브랜드만 적은 것일 수 있어요 (2026-12-22)
+        if str(c.get("label") or "").startswith("브랜드명") and any(find_all(t, w) for _, t in texts for w in phrase.split() if len(w) > 1):
+            return result(c, "hold", SLOT_NOTE.format(slot="브랜드명"))
         return result(c, "missing", f'"{phrase}" 문구를 넣어 주세요')
     if wants_bottom(c):                    # 협찬 문구를 글 맨 아래에 넣으라는 가이드
         return bottom_result(c, d, spans, "문구가")
@@ -1398,6 +1424,8 @@ def unverified(cond: dict) -> dict:
     quote = " ".join(((cond.get("guide_quote") or {}).get("text") or "").split())
     if kind in CHECK_WHAT:
         return result(cond, "hold", CHECK_WHAT[kind])
+    if quote and quote.lstrip("-•·*# ").startswith((cond.get("label") or "").rstrip("…. ")[:20] or "\n"):
+        return result(cond, "hold", "내 글이 가이드의 이 부분대로인지 확인해 주세요")       # 이름이 이미 가이드 줄이에요 (2026-12-22)
     if quote:
         head = quote if len(quote) <= QUOTE_HEAD else quote[:QUOTE_HEAD] + "…"
         return result(cond, "hold", f'가이드의 "{head}" 부분을 다시 읽고 내 글을 확인해 주세요')
@@ -1458,7 +1486,7 @@ def group_of(item: dict, cond: dict | None = None) -> str:
     # 배너 항목(banner: "top")도 그림이라 글자로 찾을 수 없어요. 사진에서 확인할 것이에요 (2026-12-20 카티 결정. 전에는 직접 확인할 것)
     if cond and (cond.get("type") == "photo_count" or params.get("about") == "photo" or params.get("banner") == "top"):
         return "photo"
-    return "advice" if item.get("rule_id") in ADVICE_RULES else "look"
+    return "advice" if item.get("rule_id") in ADVICE_RULES or cond and phrases.nice_tags(cond) else "look"
 
 
 def grouped(out: dict, conds: list[dict]) -> dict:
@@ -2298,7 +2326,8 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     title_guide: 제목을 정했는지 볼 가이드 글 (없으면 요청의 guide_text). 초안 점검은 p8에 항목 문장만 싣고, 제목은 가이드 글 전체로 봐요."""
     d = Draft(request)
     conds = conditions.get("conditions") or []
-    d.title_locked = title_lock(conds, request.get("guide_text") if title_guide is None else title_guide)["locked"]
+    d.guide = request.get("guide_text") if title_guide is None else title_guide
+    d.title_locked = title_lock(conds, d.guide)["locked"]
     d.exact_words = exact_words(conds)
     d.links_asked = links_asked(conds)
     # 가이드가 맨 위 배너를 요구한 줄들 (rule_disclosure가 배너와 문구를 각각 요구했는지 볼 때 써요)

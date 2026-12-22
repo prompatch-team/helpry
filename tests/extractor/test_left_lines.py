@@ -133,7 +133,7 @@ class LeftLines(unittest.TestCase):
         doc = build("안내\n- '특효' 단어는 쓰지 말아 주세요\n")
         (c,) = doc["conditions"]
         self.assertEqual((c["type"], c["label"], c["countable"], c["source"], c["params"]),
-                         ("judgment", ex.NOTICE_LABEL, False, "rule", {"question": ex.NOTICE_QUESTION, "unverified": True}))
+                         ("judgment", "'특효' 단어는 쓰지 말아 주세요", False, "rule", {"question": ex.NOTICE_QUESTION, "unverified": True}))
         self.assertEqual(judge.qualitative(doc), [])
         request = json.loads((CONTRACTS / "check-request.example.json").read_text(encoding="utf-8"))
         self.assertEqual(engine.check(doc, request)["summary"], {"kept": 0, "missing": 0, "hold": 1})

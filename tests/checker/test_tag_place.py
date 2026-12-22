@@ -29,7 +29,8 @@ class TagPlace(unittest.TestCase):
         self.assertEqual(tag("글 맨 아래에 태그", TAGS[0] + "\n" + BODY + "\n" + TAGS[1], {"tags": TAGS, "pick": "any"})["status"], "kept")
 
     def test_the_tag_box_is_the_end(self):
-        self.assertEqual(tag("글 맨 아래에 태그", BODY, tag_area=TAGS)["status"], "kept")
+        for text in (BODY, LINE + "\n\n" + BODY):      # 본문 위에 같은 태그가 또 있어도 태그 칸에 있으면 돼요
+            self.assertEqual(tag("글 맨 아래에 태그", text, tag_area=TAGS)["status"], "kept")
 
     def test_count_only(self):
         for text, status in ((LINE + "\n" + BODY, "hold"), (BODY + "\n" + LINE, "kept")):

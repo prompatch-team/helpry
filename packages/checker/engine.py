@@ -974,14 +974,15 @@ def tags_go_last(c: dict) -> bool:
 
 
 def last_tags(d) -> set[str]:
-    """글 맨 아래에 있는 태그: 뒤에 다른 글 줄이 없는 본문 태그와, 본문에 없는 태그(태그 칸에 넣은 것)."""
+    """글 맨 아래에 있는 태그: 뒤에 다른 글 줄이 없는 본문 태그와, 태그 칸의 태그(본문에 없는 태그도 태그 칸에 넣은 것으로 봐요)."""
     low: set[str] = set()
     for line in reversed(d.text.split("\n")):
         low |= {t.lower() for t in BODY_TAG.findall(line)}
         if d.is_writing(line):
             break
     body = {t.lower() for t in BODY_TAG.findall(d.text)}
-    return low | ({"#" + h.lstrip("#").lower() for h in [*(d.req.get("hashtags") or []), *d.tag_area] if isinstance(h, str)} - body)
+    named = lambda tags: {"#" + h.lstrip("#").lower() for h in tags if isinstance(h, str)}
+    return low | named(d.tag_area) | (named(d.req.get("hashtags") or []) - body)
 
 
 BODY_TAG = re.compile(r"#\w+")

@@ -48,6 +48,28 @@ def guide_facts(guide: str | None) -> list[dict]:
     return out
 
 
+# 가게·제품을 소개하는 칸의 줄 (2026-12-22 카티 결정): 블로거의 답이 적을 때만 초안에 더 보내요. 없는 경험을 예시로 채우는 대신 사실을 먼저 쓰게요
+# ponytail: 칸 제목의 낱말로만 찾아요 (우리 기준). 제목 없이 소개만 이어 쓴 가이드는 못 찾아요
+INTRO_HEAD = re.compile(r"(?:매장|가게|업체|업소|카페|식당|숙소|공방|공간|제품|상품|메뉴|브랜드|시설|프로그램)\s*(?:소개|정보|특징|특장점|설명|안내)")
+NOT_FACT = re.compile(r"주세요|주십시오|부탁|바랍니다|필수|금지|불가|마세요|키워드|태그|제공\s*(?:내역|사항)|강조|어필|언급|안내\s*사항|[?？]|[○◯]|_{2}")
+# 광고 말은 사실이 아니라 평가예요. 보내면 "맛이 일품이에요"가 블로거의 말처럼 [예시] 없이 들어갈 수 있어요
+PROMO = re.compile(r"맛집|최고|최상|최적|최강|일품|매력|만족|친절|가성비|비교|경쟁력|핫한|유명|모시|만나\s*보|즐기|재미|착한|괜찮|완벽|특별|[!！]")
+INTRO_MAX = 12                       # 한 가이드에서 보내는 줄 수 (우리 기준)
+
+
+def intro_lines(guide: str | None) -> list[str]:
+    """소개 칸("[매장 소개]")의 사실 줄. 다음 칸 제목 앞까지이고, 부탁·운영 안내, 광고 말, guide_facts가 이미 찾은 줄은 빼요."""
+    known, out, on = {f["text"] for f in guide_facts(guide)}, [], False
+    for raw in (guide or "").splitlines():
+        line = BULLET.sub("", raw).strip()
+        bare = line.strip("[]【】<>■●◆▶#: ")
+        if line and len(bare) <= HEAD_MAX and not re.search(r"\d|[.!]$|(?:요|다)$", bare) and (INTRO_HEAD.search(bare) or line[0] in "[【<■●◆▶#"):
+            on = bool(INTRO_HEAD.fullmatch(bare))
+        elif on and 5 <= len(line) <= LINE_MAX and line not in known and line not in out and not ADMIN.search(line) and not NOT_FACT.search(line) and not PROMO.search(line):
+            out.append(line)
+    return out[:INTRO_MAX]
+
+
 def lines(facts: list[dict]) -> str:
     """AI에 줄 글: 종류 이름과 가이드 줄을 한 줄씩."""
     return "\n".join(f"- {LABELS[f['kind']]}: {f['text']}" for f in facts)

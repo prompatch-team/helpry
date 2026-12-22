@@ -139,5 +139,34 @@ class LeftLines(unittest.TestCase):
         self.assertEqual(engine.check(doc, request)["summary"], {"kept": 0, "missing": 0, "hold": 1})
 
 
+class NamedLines(unittest.TestCase):
+    """이름과 값이 또렷한 줄은 AI가 빠뜨려도 코드가 조건으로 채워요 (2026-12-22 카티 결정)."""
+    GUIDE = ("달그락 공방 방문 체험단\n[작성 안내]\n- 제목 키워드: 흙빛동 공방\n- 본문 키워드: 모과 화병을 글에 4번 이상 써 주세요.\n- 글자 수: 900자 이상\n"
+             "- 사진: 12장 이상\n- 해시태그: #달그락공방 #흙빛동공방\n")
+
+    def said(self, *conds, guide=None):
+        return [(c["type"], c["params"].get("keywords") or c["params"].get("tags") or c["params"].get("min")) for c in build(guide or self.GUIDE, *conds)["conditions"]]
+
+    def test_every_missed_line_is_filled_once(self):
+        full = [("title_keyword", ["흙빛동 공방"]), ("keyword_count", ["모과 화병"]), ("length", 900), ("photo_count", 12), ("hashtag", ["#달그락공방", "#흙빛동공방"])]
+        self.assertEqual(self.said(), full)
+        ai = {"type": "photo_count", "label": "사진", "min": 12, "quote": "- 사진: 12장 이상"}
+        self.assertEqual(self.said(ai), full)                                    # AI가 준 줄은 또 만들지 않아요
+        self.assertEqual(build(self.GUIDE)["conditions"][1]["params"]["min"], 4)
+
+    def test_clear_values_only(self):
+        for line, want in (("[제목 키워드] 물레 체험 / 도자기 공방 중 1개", (["물레 체험", "도자기 공방"], "any")), ("제목 키워드: 가을 나들이, 마을 공방", (["가을 나들이", "마을 공방"], "each")),
+                           ("본문 키워드: 물레 체험(3회 이상)", (["물레 체험"], "any")), ("해시태그: 물레체험, 흙놀이", (["#물레체험", "#흙놀이"], "each"))):
+            one = ex.named_line(line)
+            self.assertEqual((one.get("keywords") or one.get("tags"), one["pick"]), want, line)
+        self.assertEqual([ex.named_line(t)["min"] for t in ("글자 수: 1,000자↑", "최소 글자수: 1,500자 (공백 제외)", "사진 수: 15개↑", "사진: 12장 이상 (동영상 포함)")], [1000, 1500, 15, 12])
+        for line in ("제목 키워드: 아래 키워드 참고", "제목 키워드: 물레 체험을 앞쪽에 배치해 주세요", "본문 키워드: 자율", "본문 키워드: 물레 체험 5회, 흙놀이 3회", "선택 키워드: 물레 체험", "글자 수: 800~1,200자",
+                     "글자 수: 1,000자 내외", "사진: 접시 5장, 외관 3장", "사진: 3장 이하", "해시태그: #물레체험 외 자유롭게 5개", "제목 키워드 : ○○동 공방", "사진은 10장 이상"):
+            self.assertIsNone(ex.named_line(line), line)
+
+    def test_other_posts_are_left_alone(self):
+        self.assertEqual(self.said(guide="달그락 공방\n[클립 등록 안내]\n1. 분량: 20초 이상\n2. 해시태그: #달그락공방 #흙놀이\n"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

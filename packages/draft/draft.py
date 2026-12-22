@@ -1366,9 +1366,10 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 
 def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None,
-         old_examples: frozenset[str] = frozenset(), told: str = "", guide: str | None = None) -> dict:
+         old_examples: frozenset[str] = frozenset(), told: str = "", guide: str | None = None, picked: bool = False) -> dict:
     """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요.
-    old_examples: 고치기 요청일 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자). guide: 가이드 글 (부정 금지를 보는 데만. AI로 보내지 않아요)."""
+    old_examples: 고치기 요청일 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자). guide: 가이드 글 (부정 금지를 보는 데만. AI로 보내지 않아요).
+    picked: 제목이 고른 추천 제목인지. 추천할 때 답과 이미 견줬고(off_topic), 블로거가 적은 검색어는 여기에 없어서 다시 견주지 않아요."""
     moment_said = moment_line(memo)                   # 이름표를 떼기 전에 봐요 (intro)
     memo = LEADS.sub("", memo or "")
     own, unknown = own_words(conditions, memo) and not old_examples, []        # 답을 넉넉히 적었으면 지어낸 예시는 빼고, 모르는 값은 여기에 모아요 (2026-12-22)
@@ -1724,7 +1725,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         title = fill_slots(title, product)
     title = " ".join(re.sub(r"\s*[|·:/~-]?\s*(" + DENIAL.pattern + r")\s*[|·:/~-]?\s*", " ", title).split()).strip(" |·:/~-")      # 대가를 받지 않았다는 말은 지워요
     rest = without_terms(title)
-    told_title = own and not off_topic(rest, "\n".join([memo, guide or "", guide_text]), True)      # 답과 가이드에 있는 말로만 쓴 제목 (2026-12-22)
+    told_title = own and (picked or not off_topic(rest, "\n".join([memo, guide or "", guide_text]), True))      # 답과 가이드에 있는 말로만 쓴 제목 (2026-12-22)
     if BLANK_MARK in title or not told_title and title_is_example(title, rest, memo_text, known_numbers | memo_numbers):      # 빈칸이 든 제목도 [예시]예요
         title = EXAMPLE_MARK + title
     thin_emoji(blocks, card)
@@ -3222,12 +3223,15 @@ GENERIC = {"후기", "리뷰", "방문", "방문기", "체험", "체험단", "�
 COUNTED = re.compile(r"\d[\d,.]*\s?(?:개월|주일|시간|[가-힣%])?|(?:한|두|세|네|몇|반)\s?(?:달|번|주|해|차례|통|병)|일주일|이틀|사흘|보름|며칠|매일")
 # 어느 글의 제목에나 쓰는 말 (앞 두 글자). 답이나 가이드에 없어도 지어낸 내용이 아니에요
 TITLE_FREE = set("""어울 다녀 써본 써봤 써보 쓰는 쓰면 쓸까 쓰기 먹어 먹은 가본 가봤 가기 둘러 살펴 알아 알려 궁금 어디 누구 언제 얼마 어때 어떤 어떻 어떨 어땠 무엇 무슨 괜찮 있을 있나 있는 될까 할까 볼까 일까 하는 하기 하고 해본 해봤 해보 해요
-되는 필요 전에 후에 때문 위한 찾는 찾았 찾아 고른 고를 고르 고민 챙긴 챙길 챙기 함께 같이 모습 하루 이번 요즘 좋은 좋을 좋았 비교 과정 기준 남긴 적어 담은 보고 보니 보세 까지 부터 에서 바로 직접 확인 우리 이렇 대신 없이 받으 받은 받아 느껴 느낀 이유 방법 기대 원하 나눠 차이 봤어 전해 보낸 즐긴 즐겨 즐기 먹으 봐요 날의 중에 것들 안내 순서 식감 풍경 맛은 맛과 맛을 맛이 길과 점과 점을 점이 점은 분께 드려 드릴 만할 만한 식으 편한 편할 편하 정도 바꿔 바꾼 구성 진행 글을 맛본 보이 봤더 정리""".split()) | {w[:2] for w in GENERIC}
+되는 필요 전에 후에 때문 위한 찾는 찾았 찾아 고른 고를 고르 고민 챙긴 챙길 챙기 함께 같이 모습 하루 이번 요즘 좋은 좋을 좋았 비교 과정 기준 남긴 적어 담은 보고 보니 보세 까지 부터 에서 바로 직접 확인 우리 이렇 대신 없이 받으 받은 받아 느껴 느낀 이유 방법 기대 원하 나눠 차이 봤어 전해 보낸 즐긴 즐겨 즐기 먹으 봐요 날의 중에 것들 안내 순서 식감 풍경 맛은 맛과 맛을 맛이 길과 점과 점을 점이 점은 분께 드려 드릴 만할 만한 식으 편한 편할 편하 정도 바꿔 바꾼 구성 진행 글을 맛본 보이 봤더 정리 보며 가면 나들 이후 찍은 개와 누린""".split()) | {w[:2] for w in GENERIC}
 NOT_SO = r"(?:지\s*(?:도\s*)?(?:않|못)|\s*없|(?:이|가|은|는)\s*없|\s*안\s*(?:되|돼|나))"
 NOT_SO_FREE = {"부담", "걱정", "문제", "궁금", "고민", "아깝"}      # 아니라는 말이 붙어도 새 내용이 아닌 말
 ONE_ENDS = "이가은는을를과와도로에의만"       # 한 글자 이름씨에 붙는 조사 ("컵이", "솥과")
 VERB_ENDS = "기고는면며지던게"             # 한 글자 풀이말에 붙는 끝 ("쉬고"와 "쉬기")
 COUNT_WORD = {"한": "1", "두": "2", "세": "3", "네": "4"}
+
+
+OPEN_HOURS = re.compile(r"\d\s?시(?:\s?반)?\s?(?:부터|~|-)|\d:\d\d\s?[~-]")
 
 
 def _flat(s: str) -> str:
@@ -3255,7 +3259,7 @@ def off_topic(rest: str, known: str, own: bool) -> str | None:
             return m.group()
     if not own:
         return None
-    flat = _counted(known) + (" 가격 비용" if ROW_MONEY.search(known) else "")      # 값이 적혀 있으면 "가격"이라고 부를 수 있어요 (2026-12-22)
+    flat = _counted(known) + (" 가격 비용" if ROW_MONEY.search(known) else "") + (" 영업 운영 오픈" if OPEN_HOURS.search(known) else "")      # 값이나 여는 시간이 적혀 있으면 그렇게 부를 수 있어요 (2026-12-22)
     for m in COUNTED.finditer(re.sub(r"한\s?번에|한눈에", " ", rest)):
         if _counted(m.group()) not in flat:
             return m.group()                           # 적지 않은 기간·횟수·숫자
@@ -3549,7 +3553,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if used_pick and not (not has_musts(picked, musts) and isinstance(data.get("title"), str) and has_musts(data["title"], musts)):
         data["title"] = picked.strip()
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
-    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text)
+    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, data.get("title") == str(picked or "").strip() != "")
     last_moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     own, near, unknown = not previous and own_words(conditions, memo), near_goal(conditions), tidied.pop("unknown", [])
     if own:
@@ -3561,7 +3565,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if not previous:
         moment_first(tidied, moment_of(memo, guide_text), bans_cons(conditions, guide_text or ""), memo)
     if own:
-        names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
+        names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]      # 제목 키워드도 이름이에요
         drop_told_twice(tidied, names)
     last_names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     plan = reader if isinstance(reader, dict) else {}

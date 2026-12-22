@@ -3,6 +3,7 @@
 AI API를 부르지 않아요. 글·가이드·답은 전부 지어낸 것이에요.
 """
 import unittest
+from unittest import mock
 
 from packages.draft import draft
 from packages.extractor import facts
@@ -81,6 +82,14 @@ class OwnWords(unittest.TestCase):
         self.assertEqual(title("초록 접시를 두 손으로 받은 후기"), "초록 접시를 두 손으로 받은 후기")
         self.assertTrue(title("피아노 연주가 좋았던 후기").startswith(draft.EXAMPLE_MARK))
 
+    def test_a_picked_title_with_the_bloggers_own_search_word_has_no_mark(self):
+        doc, title = need(), "별마을 관측소 코코아 맛 괜찮은 이유"      # "별마을 관측소"는 블로거가 적은 검색어라 가이드에도 답에도 없어요
+        memo = "매점에서 코코아를 마셨어요. " + "별똥별을 세다가 목이 아팠어요. " * 15
+        blocks = [{"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"]}]} for s in ("매점에서 코코아를 마셨어요.", "별똥별을 세다가 목이 아팠어요.")]
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": title, "blocks": blocks}, None)):
+            self.assertFalse(draft.make(doc, None, memo=memo, guide_text="천문대 방문 체험단", reader={"title": title})["title"].startswith(draft.EXAMPLE_MARK))
+            self.assertTrue(draft.make(doc, None, memo=memo, guide_text="천문대 방문 체험단")["title"].startswith(draft.EXAMPLE_MARK))
+
     def test_the_same_answer_is_not_told_twice(self):
         got, _ = self.tidy(part("물레를 돌릴 때 손끝이 간지러웠어요.", "memo"), part("손끝이 간지러웠던 물레 돌리기였어요.", "memo"))
         self.assertEqual(len(got), 1)
@@ -97,6 +106,19 @@ class OwnWords(unittest.TestCase):
                            text("언덕 공방에서 초록 접시를 두 손으로 조심조심 받았어요."), text("언덕 공방은 혼자 쉬고 싶은 사람에게 추천해요.")]}
         draft.drop_told_twice(made, ["언덕 공방"])
         self.assertEqual([b["text"] for b in made["blocks"]], ["언덕 공방에서 초록 접시를 두 손으로 조심조심 받았어요.", "딸은 토끼 모양 컵을 골랐어요.", "언덕 공방은 혼자 쉬고 싶은 사람에게 추천해요."])
+
+    def test_the_title_keyword_does_not_hide_a_repeat(self):
+        """첫 문단에 제목 키워드를 붙여 줄여 쓴 답과 뒤에 온전히 쓴 답은 하나예요. 온전한 쪽이 첫 문단에 남아요."""
+        doc = need()
+        doc["conditions"].append(cond("t", "title_keyword", keywords=["은하리 천문대"]))
+        full = "망원경 덮개를 열자 토성 고리가 귀걸이처럼 떠 있어서 다 같이 소리쳤어요."
+        blocks = [{"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"]}]} for s in
+                  ("은하리 천문대의 망원경 덮개를 열자 토성 고리가 귀걸이처럼 떠 있어요.", "매점에서 코코아를 마셨어요.", full)]
+        memo = full + " 매점에서 코코아를 마셨어요. " + "별똥별을 세다가 목이 아팠어요. " * 15
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "은하리 천문대 이야기", "blocks": blocks}, None)):
+            made = draft.make(doc, None, memo=memo, guide_text="은하리 천문대 방문 체험단")
+        said = [p["text"] for b in made["blocks"] for p in b.get("parts") or [] if "토성" in p["text"]]
+        self.assertEqual(said, [full])
 
     # 적은 답의 자리 (2026-12-22 카티 결정): 도착·주문·기다린 이야기는 앞쪽 맞는 문단 옆, 나온 이야기는 마무리 앞, 추천은 맨 뒤
     VISIT = ("망원경으로 본 토성 고리가 귀걸이 같았어요.\n관측할 별자리로 전갈자리를 골랐어요. 전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.\n매점에서 코코아를 마셨어요.\n별을 좋아하는 아이에게 추천해요\n"

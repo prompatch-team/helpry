@@ -2702,6 +2702,22 @@ class Quality1211(unittest.TestCase):
         self.assertEqual([b["text"] for b in made["blocks"] if b["kind"] in ("link", "video")], ["[링크]", "[동영상]"])
         self.assertEqual(draft.to_request(made)["links"], [])              # 자리만 있고 링크를 넣은 것은 아니에요
 
+    def test_video_place_follows_the_video_slot(self):
+        """#359 (2026-12-22 카티 결정): 글 차례에 동영상 칸이 있으면 초안에도 [동영상] 자리가 하나 있어요. 움짤만 말한 가이드에는 없어요. 가이드는 지어낸 거예요."""
+        body = lambda *extra: {"title": "매듭 책", "blocks": [{**block("text", part("매듭은 세 갈래예요.", "example")), "text": "매듭은 세 갈래예요."}, *extra]}
+        videos = lambda doc, *extra: [b["text"] for b in draft.fill_fixed(body(*extra), doc)["blocks"] if b["kind"] == "video"]
+        ai_video = {"kind": "video", "text": "[동영상]", "parts": []}                # AI가 둔 자리 (tidy를 거친 꼴)
+        either = {"version": "0.4", "conditions": [cond("p", "photo_count", min=1, gif=True, include_video=True)]}      # "움짤 or 동영상 1개"
+        gif_only = {"version": "0.4", "conditions": [cond("p", "photo_count", min=1, gif=True)]}                       # "움짤 1개"
+        video = {"version": "0.4", "conditions": [cond("v", "video_count", min=1)]}
+        self.assertEqual(videos(either), ["[동영상]"])
+        self.assertEqual(videos(video), ["[동영상]"])
+        self.assertEqual(videos(either, ai_video), ["[동영상]"])          # AI가 둔 자리가 있으면 더 넣지 않아요 (하나)
+        self.assertEqual(videos(gif_only), [])
+        self.assertEqual(videos(gif_only, ai_video), [])                  # 움짤만 말한 가이드에서는 AI가 둔 자리도 빼요
+        from packages.reader import promreader                                  # 글 차례(promreader.wants_video)와 같은 기준이에요
+        self.assertEqual([promreader.wants_video(d) for d in (either, gif_only, video)], [True, False, True])
+        
     def test_photo_scene_repeat_is_only_the_same_words(self):
         """되풀이는 띄어쓰기와 끝말(모습·사진)만 뺀 장면 말이 같을 때만이에요. 더 구체적인 장면은 그대로 둬요 (A9 다시).
         한 문단 밑에서 빈칸 장면이 둘을 넘으면 남은 자리는 앞 장면 말에 "다른 각도"를 붙여요."""

@@ -812,6 +812,19 @@
       $('draft-ask-skip').click();
       $('draft-ban-ok').click();
       const oldLine = $('draft-ask-more').value === '주차가 불편했음';
+      // 끝의 "더 적고 싶은 이야기" 칸과 글자 수 안내 (2026-12-22 카티 결정)
+      {
+        const say = () => $('draft-ask-enough').textContent, keptConds = S.doc.conditions, more = $('draft-ask-more');
+        const roomy = all('#draft-ask textarea').every(t => t.maxLength === 400) && q('label[for="draft-ask-more"]').textContent === '더 적고 싶은 이야기';
+        S.doc.conditions = [{ id: 'c90', type: 'length', label: '글자 수', countable: true, params: { min: 1000, count_spaces: true }, guide_quote: { text: '1000자', start: 0, end: 5 } }];
+        const need = Draft.answerNeed(S.doc);
+        S.doc.conditions = keptConds;
+        const before = say();
+        type(more, `${more.value}가나다`);
+        const grows = Number(before.match(/지금 ([\d,]+)자/)[1].replace(',', '')) + 3 === Number(say().match(/지금 ([\d,]+)자/)[1].replace(',', ''));
+        type(more, '주차가 불편했음');
+        ok('질문 칸은 400자까지이고, 맨 끝에 "더 적고 싶은 이야기" 칸과 지금 몇 자인지가 있음', roomy && grows && need.chars === 1000 && need.spaces, JSON.stringify([before, say(), need]));
+      }
       answer = sent = null;
       // 새로 만들기 전에 한 번 더 물어요. 취소하면 질문 창으로 돌아오고 초안은 그대로예요
       okBtn().click();
@@ -866,7 +879,7 @@
         $('draft-ask-close').click();
         await settle();
         await open();
-        const back = !$('draft-own-when').hidden && $('draft-own-when').value === '지난주 토요일' && on(own(0)) && $('draft-own-who').hidden && $('draft-own-fans').value === '캠핑을 좋아하는 사람' && on(own(2)) && !$('draft-ask-more');
+        const back = !$('draft-own-when').hidden && $('draft-own-when').value === '지난주 토요일' && on(own(0)) && $('draft-own-who').hidden && $('draft-own-fans').value === '캠핑을 좋아하는 사람' && on(own(2)) && $('draft-ask-more').value === '';
         $('draft-ask-next').click();
         $('draft-ask-next').click();
         type($('draft-own-fans'), '고치다 만 말');
@@ -884,11 +897,11 @@
       // 조건이 적은 가이드처럼 메모가 한도를 넘으면 자르지 않고 막아요
       await toInput();
       Draft.forget();
-      Draft.restore({ result: { title: '', blocks: [], examples: 0 }, memo: '가'.repeat(990) }, true);
+      Draft.restore({ result: { title: '', blocks: [], examples: 0 }, memo: '가'.repeat(2990) }, true);
       await open();
       type($('draft-ask-0'), '나'.repeat(40));
       $('draft-ban-ok').click();
-      ok('적은 답과 메모가 한도를 넘으면 잘라 보내지 않고 줄여 달라고 알림', okBtn().disabled && $('draft-ask-denial').textContent.includes('1,000자까지'));
+      ok('적은 답과 메모가 한도를 넘으면 잘라 보내지 않고 줄여 달라고 알림', okBtn().disabled && $('draft-ask-denial').textContent.includes('3,000자까지'));
       $('draft-ask-cancel').click();
       await settle();
       Api.draft = realDraft;
@@ -911,7 +924,7 @@
       await makeNow();                                    // 경험 질문을 모두 비우면 메모 칸이 요청에 없어요
       Api.draft = realDraft;
       ok('질문을 비우고 만든 처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 "답 고쳐서 다시 만들기"가 없음',
-        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.9' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.10' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && !('size' in sent) && !$('draft-size') && !$('draft-grow')      // 글 길이는 가이드를 읽을 때 정해요 (2026-12-13)
         && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !q('dialog.modal') && !$('draft-redo-go'));
       await toInput();
@@ -1040,6 +1053,7 @@
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.' && !$('draft-ai-mark').hasAttribute('data-level')
         && S.view === 'draft' && q('.draft-main').contains($('draft-box')) && $('back-input').textContent === '가이드 고치기'
         && [...$('side').children].map(e => e.id).join() === 'draft-todos,draft-redo-card,draft-check'
+        && /^120자 모자라요\. .+ 더 적으면 채워져요\.$/.test($('draft-short').textContent)      // 짧은 글을 그대로 보여 주고 알려요 (2026-12-22)
         // 내 경험으로 바꿀 곳 (2026-12-16): 소제목마다 한 줄이고 몇 곳인지 보여요
         && $('draft-todos-count').textContent === '2곳' && all('#draft-todos .d-todo').map(b => b.textContent).join('|') === '1~3번째 문단 2곳'
         && all('#draft-text mark.example').map(m => m.dataset.todoAt).join() === '1,2'
@@ -1648,7 +1662,7 @@
     lone.append(...tidy(readerParts(locked, { copy: copyText }).map(p => [p.line, p.body])));
     const orderLocked = lone.querySelector('#reader-order-line').textContent === '가이드가 정한 차례예요.';
     ok('글 설계: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 화면 맨 위의 띠로 생기며(받는 동안 한 줄), 칸마다 한 줄이 보이고, 잠긴 자리는 가이드가 정했다고·[예시]는 노란색, 비워 둔 것은 직접 확인할 것에',
-      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.8' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+      off && placed && ready && once && shown && asksCard && typed && orderLocked && !!asked && asked.version === '0.9' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
       const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;

@@ -23,7 +23,7 @@ TITLES_MAX = 3                           # 추천 제목은 세 개를 보여 �
 BODY_CHANGE = re.compile(r"몸무게|감량|뱃살|다이어트|군살|콜레스테롤|개선|키\s*성장|(?:기능|수치|시력|기억력|체력)\s*(?:이|가)?\s*(?:좋아|향상|강화|올라|내려|돌아)"
                          r"|약\s*(?:보다|대신|처럼|만큼|없이|못지)|병원\s*(?:대신|안\s*가)")
 # 고칠 자리로 표시하는 기간·횟수·숫자 (가이드·키워드·제품 이름에 없는 것만). 한글로 쓴 수는 흔한 것만 봐요
-COUNTED = re.compile(r"\d[\d,.]*\s?(?:개월|주일|시간|[가-힣%])?|(?:한|두|세|네|몇|반)\s?(?:달|번|주|해|차례|통|병)|일주일|이틀|사흘|보름|며칠|매일")
+COUNTED = draft.COUNTED
 
 
 def ai_lines(data: dict, ctx: common.Ctx) -> list[str]:
@@ -87,10 +87,6 @@ def is_question(title: str) -> bool:
 
 
 TITLES_ASKED = 4                         # AI에는 넷을 받아요 (2026-12-06 밤 카티 결정): 보통 제목 셋과 질문형 하나. 화면에는 셋을 골라 보여 줘요
-# 질문형이 가이드의 사실을 물었는지 볼 때 세지 않는 낱말: 어느 가이드에나 있는 말이에요
-# ponytail: 낱말 목록이에요 (우리 기준). 가이드에 있는 낱말이 하나라도 있으면 통과라서, 사실을 묻지 않아도 넘어가는 물음이 있어요. 보이면 낱말을 늘려요
-GENERIC = {"후기", "리뷰", "방문", "방문기", "체험", "체험단", "제품", "사용", "사진", "추천", "솔직", "느낌", "이야기", "정리", "기록", "블로그", "포스팅", "작성", "소개", "정보",
-           "보니", "어떤", "어떻게", "무엇", "정말", "진짜", "과연", "얼마나", "직접", "실제", "실제로", "내용", "장점", "특징", "이유", "매력"}
 
 
 # 사실을 묻지 않는 물음 꼴 (2026-12-17 카티 결정): 가이드 낱말이나 숫자가 들어 있어도 두루뭉술한 질문형이에요
@@ -113,7 +109,7 @@ def vague_question(title: str, ctx: common.Ctx) -> bool:
     rest = title
     for name in sorted(filter(None, names), key=len, reverse=True):
         rest = rest.replace(name, " ")
-    skip = GENERIC | {w for name in names for w in draft.title_words(name or "")}
+    skip = draft.GENERIC | {w for name in names for w in draft.title_words(name or "")}
     guide = common.squeeze(ctx.guide)
     return not (re.search(r"\d", rest) or any(w not in skip and w in guide for w in draft.title_words(rest)))
 
@@ -145,6 +141,59 @@ def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
     if BODY_CHANGE.search(ctx.without_names(text)):
         return f"{common.FACT}title에 몸이 바뀐다는 말이나 약과 견주는 말이 있어요: 빼고 다시 써 주세요"
     return None
+
+
+# 제목에 새어 나온 지시문 말("30자 정리")과 낚시성 말 (2026-12-22 카티 결정: 들어가면 코드가 버려요). 가이드 키워드와 이름 안의 말은 빼고 봐요. 우리 기준 낱말이에요
+TITLE_TALK = re.compile(r"\d+\s*자(?![가-힣])|글자\s*수|키워드|가이드|독자|미리보기")
+TITLE_LURE = re.compile(r"꼭\s*(?:가야|가\s*봐야|알아|써야|써\s*봐야|먹어야|봐야|확인)|알아야\s*할|모르면|이것만|비밀|후회|놓치면|필독|안\s*가면|깜짝|찐\s*(?:후기|리뷰|맛집)|숨(?:은|겨진)\s*(?:맛집|명소|곳)")
+def off_topic(text: str, ctx: common.Ctx) -> str | None:
+    """답과 다르거나 답·가이드에 없는 제목의 그 말. 답을 안 적었으면 보지 않아요 (전처럼 고칠 자리로 표시해요). 초안 제목의 [예시]와 같은 함수예요 (draft.off_topic)."""
+    if not ctx.memo:
+        return None
+    own = draft.own_words(ctx.conditions, ctx.memo)
+    return draft.off_topic(ctx.without_names(text), ctx.known, own) or (untold_keyword(text, ctx) if own else None)
+
+
+SCHOOL = {"초등": r"초등|초[1-6]", "중등": r"중등|중학|중[1-3]", "고등": r"고등학|고등부|고[1-3]"}
+
+
+def untold_keyword(text: str, ctx: common.Ctx) -> str | None:
+    """고를 수 있는 가이드 키워드 가운데 답과 다른 것이 제목에 있으면 그 키워드 (2026-12-22 카티 결정). 꼭 넣을 키워드와 이름은 보지 않아요.
+    둘 다일 때만이에요: 답에 있는 키워드가 따로 있고("자전거체인"), 그 키워드와 앞이나 뒤 두 글자가 같은데 답에는 없는 것("자전거안장")이에요. 학교급은 답과 다르면 그것만으로 걸려요.
+    ponytail: 글자만 봐요. 같은 뜻의 다른 말은 답에 없는 것으로 봐요 (그래도 다른 제목이나 만든 제목이 남아요)"""
+    memo, flat = common.squeeze(ctx.memo), common.squeeze(text)
+    must = {common.squeeze(g[0]) for g in title_musts(ctx) if len(g) == 1} | {common.squeeze(ctx.product or "")}
+    words = [w for w in dict.fromkeys(common.squeeze(w["word"]) for w in ctx.words if w.get("source") == "guide") if w and w not in must]
+    levels = {k for k, rx in SCHOOL.items() if re.search(rx, memo)}
+    wrong = next((w for w in words if w in flat and levels and any(k in w for k in SCHOOL.keys() - levels) and not any(k in w for k in levels)), None)
+    told = {w for w in words if w in memo or any(w[:i] in memo and w[i:] in memo for i in range(2, len(w) - 1))}
+    return wrong or next((w for w in words if w in flat and w not in told and any(w[:2] == t[:2] or w[-2:] == t[-2:] for t in told)), None)
+
+
+def unfit(text: str, ctx: common.Ctx) -> str | None:
+    """추천 제목으로 쓰지 않을 말 (안내 말, 낚시성 말, 답과 다른 내용). 없으면 None."""
+    rest = ctx.without_names(text)
+    m = TITLE_TALK.search(rest) or TITLE_LURE.search(rest)
+    return m.group() if m else off_topic(text, ctx)
+
+
+def made_title(ctx: common.Ctx) -> list[dict]:
+    """받은 제목을 모두 버렸을 때 쓰는 제목 하나 (2026-12-22 카티 결정): 이름, 키워드, 답에서 고른 때와 같이 간 사람으로만 만들어요. 만들 수 없으면 빈 목록."""
+    memo, name = ctx.memo, ctx.product
+    words = [g[0] for g in title_musts(ctx) if g and not any(common.squeeze(w) in common.squeeze(name) for w in g)]
+    asked = "".join(w + (common.josa(w, "과와") + " " if i < len(words) - 1 else "") for i, w in enumerate(words))
+    when = re.search(r"^(\S+ \S+)에 다녀왔어요$", memo, re.M)
+    who = re.search(r"^(?:(혼자) 갔어요|(\S+[과와]) 같이 갔어요)$", memo, re.M)
+    if ctx.conditions.get("campaign_type") == PRESS:
+        did, tail = "", " 소개"
+    elif when or who:
+        did, tail = " ".join(x for x in (when and when.group(1), who and (who.group(1) or who.group(2)), "다녀온") if x) + " ", " 후기"
+    else:
+        did, tail = "", " 써 본 후기" if re.search(r"쓰기 시작|썼어요", memo) else " 후기"
+    text = f"{did}{name}{tail}{f', {asked} 찾는 분께' if name and asked else ''}" if name else f"{did}{asked}{tail}"
+    # AI가 적은 서브 키워드(data)로는 보지 않아요: "주말 오전 후기"처럼 AI가 고른 말이 우리가 만든 제목까지 막았어요
+    ok = (name or asked) and not (common.bad_words(text, ctx) or title_problem(text, {}, ctx) or draft.title_banned(text, ctx.conditions))
+    return [{"text": text, "marks": []}] if ok else []
 
 
 def title_marks(text: str, data: dict, ctx: common.Ctx) -> list[dict]:
@@ -255,7 +304,9 @@ def check_short(data: dict, ctx: common.Ctx) -> list[str]:
     """걸린 제목을 빼서 셋이 안 될 때. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build). more_titles가 없는 옛 답은 보지 않아요."""
     if ctx.locked["title"] or "more_titles" not in data or (n := len(recommended(data, ctx))) >= TITLES_MAX:
         return []
-    return [f"{SHORT}이 {n}개뿐이에요: title과 more_titles를 앞 답과 다른 제목 네 개로 다시 써 주세요. 질문형은 마지막 하나만이고, "
+    off = list(dict.fromkeys(w for t in titles_of(data) if (w := unfit(t, ctx))))
+    return [f"{SHORT}이 {n}개뿐이에요: title과 more_titles를 앞 답과 다른 제목 네 개로 다시 써 주세요. "
+            + (f"블로거의 답과 가이드에 있는 내용만 쓰고 {', '.join(repr(w) for w in off)} 같은 말은 빼 주세요. " if off else "") + "질문형은 마지막 하나만이고, "
             "'어떨까요', '어땠을까요', '괜찮을까요'로 묻지 말고 가이드에 있는 사실 하나를 물어요"]
 
 
@@ -283,6 +334,7 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
         text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx), ctx.conditions)
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
+                or unfit(text, ctx)               # 안내 말, 낚시성 말, 답과 다른 내용 (2026-12-22 카티 결정)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
@@ -434,8 +486,8 @@ def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     found = [] if ctx.locked["title"] else recommended(data, ctx)
-    titles = offered(found)
-    first = first_of(titles) if found else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
+    titles = offered(found) or ([*made_title(ctx), *found] if titles_of(data) and not ctx.locked["title"] else [])      # 보통 제목이 하나도 안 남으면 코드가 하나 만들어요
+    first = first_of(titles) if found or titles else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
     click = {"title": first, "titles": titles,
              "first_lines": preview(data, ctx),
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",

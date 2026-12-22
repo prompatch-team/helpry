@@ -17,8 +17,9 @@ class Click(unittest.TestCase):
         fake = Fake(answer(title=title), answer(title=title))
         out = run(fake, product_name="노을빛백반")
         self.assertIn("'백반'이 세 번 넘게 나와요", fake.calls[1]["messages"][0]["content"])
-        # 다시 불러도 세 번 넘으면 그 제목을 빼요. 코드가 낱말을 지워서 고치지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 빼는 쪽)
-        self.assertEqual((out["click"]["title"]["text"], out["click"]["titles"]), (None, []))
+        # 다시 불러도 세 번 넘으면 그 제목을 빼고, 하나도 안 남으면 이름과 키워드로 하나 만들어요 (2026-12-22 카티 결정). 코드가 낱말을 지워서 고치지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 빼는 쪽)
+        made = "노을빛백반 후기, 시장 백반 맛집 찾는 분께"
+        self.assertEqual((out["click"]["title"]["text"], out["click"]["titles"]), (made, [{"text": made, "marks": []}]))
         twice = "시장 백반 맛집, 바쁜 점심에 먹어 본 점심 한 상"                             # 두 번은 그대로 둬요 (낱말을 지우면 문장이 깨져요)
         self.assertEqual(run(Fake(answer(title=twice)))["click"]["titles"][0]["text"], twice)
         self.assertEqual(reader.too_many("백반 백반 백반집"), "백반")
@@ -79,7 +80,7 @@ class Click(unittest.TestCase):
         fake = Fake(made_up, made_up)
         out = run(fake)["click"]
         self.assertIn("'가성비 한식 뷔페'는 가이드에 없어요", fake.calls[1]["messages"][0]["content"])
-        self.assertEqual((out["titles"], out["title"]["text"]), ([], None))
+        self.assertEqual([t["text"] for t in out["titles"]], ["시장 백반 맛집 후기"])       # 코드가 만든 제목이에요
         fine = run(Fake(answer(title="시장 백반 맛집, 반찬 여섯 가지 점심", sub_keywords=["반찬 여섯 가지"])))["click"]["titles"]
         self.assertEqual(len(fine), 1)                                                # 가이드에 있는 말은 서브 키워드로 써도 돼요
 
@@ -89,7 +90,7 @@ class Click(unittest.TestCase):
                     "시장 백반 맛집, 피부 재생에 좋은 반찬", "시장 백반 맛집으로 위염 예방", "시장 백반 맛집 먹고 체력이 좋아진 이야기"):
             asked = Fake(answer(title=bad), answer(title=bad))
             out = run(asked)["click"]
-            self.assertEqual((out["titles"], len(asked.calls)), ([], 2), bad)
+            self.assertEqual(([t["text"] for t in out["titles"]], len(asked.calls)), (["시장 백반 맛집 후기"], 2), bad)
         felt = answer(title="시장 백반 맛집, 2주 다니고 달라진 점심시간", guesses=["달라진 점심시간"])
         got = run(Fake(felt))["click"]
         spots = [got["titles"][0]["text"][m["start"]:m["end"]] for m in got["titles"][0]["marks"]]
@@ -286,6 +287,44 @@ class Click(unittest.TestCase):
         self.assertIn("가설 깨진 말 0개", last)
 
 
+class Unfit1222(unittest.TestCase):
+    """답과 다른 내용, 안내 말, 낚시성 말이 든 추천 제목은 버려요 (2026-12-22 카티 결정). 제목과 답은 지어낸 것이에요."""
+
+    MEMO = ("주말 오후에 다녀왔어요\n언니와 같이 갔어요\n고등어가 매콤해서 밥을 두 그릇 먹었어요. 창가 자리에 앉았고 반찬 그릇이 따뜻했어요. "
+            + "보리차가 구수했어요. 된장국은 두부가 가득했어요. 나물은 다섯 가지였어요. " * 5)
+
+    def test_unfit_words(self):
+        full = reader.Ctx(conds(), {"guide_text": GUIDE, "memo": self.MEMO, "product_name": "노을빛백반"})
+        bare = reader.Ctx(conds(), {"guide_text": GUIDE, "product_name": "노을빛백반"})
+        for title in ("시장 백반 맛집 후기 32자 정리", "시장 백반 맛집, 모르면 아쉬운 점심", "시장 백반 맛집 꼭 알아둘 점"):
+            self.assertTrue(checks.unfit(title, full) and checks.unfit(title, bare), title)
+        for title in ("시장 백반 맛집 매콤하지 않아 좋았던 고등어", "시장 백반 맛집에서 들은 피아노 연주", "시장 백반 맛집 열두 번 가 본 후기 12번"):
+            self.assertTrue(checks.unfit(title, full), title)
+            self.assertIsNone(checks.unfit(title, bare), title)                      # 답을 안 적었으면 전처럼 고칠 자리로 표시해요
+        for title in ("시장 백반 맛집에서 언니와 먹은 매콤한 고등어 후기", "시장 백반 맛집, 두부 가득한 된장국은 어땠을까요?", "시장 백반 맛집, 부담 없이 다녀온 후기"):
+            self.assertIsNone(checks.unfit(title, full), title)
+
+    def test_a_keyword_the_answers_do_not_match(self):
+        guide = GUIDE + "\n자전거체인 자전거안장 초등공예 중등공예"
+        words = [{"word": w, "source": "guide"} for w in ("자전거체인", "자전거안장", "초등공예", "중등공예")]
+        def ctx(memo):
+            made = reader.Ctx(conds(), {"guide_text": guide, "memo": memo * 6, "product_name": "노을빛백반"})
+            made.words = words
+            return made
+        bike = ctx("자전거를 맡기고 체인을 바꿨어요. 손잡이가 덜 흔들려서 편했어요. ")
+        self.assertEqual(checks.untold_keyword("자전거안장 바꾼 후기", bike), "자전거안장")
+        self.assertIsNone(checks.untold_keyword("자전거체인 바꾼 후기", bike))
+        teen = ctx("중2 딸이 나무 접시를 깎았어요. 사포질이 재미있었대요. ")
+        self.assertEqual(checks.untold_keyword("초등공예 다녀온 후기", teen), "초등공예")
+        self.assertIsNone(checks.untold_keyword("중등공예 다녀온 후기", teen))
+        self.assertIsNone(checks.untold_keyword("자전거안장 바꾼 후기", teen))        # 답에 맞는 키워드가 따로 없으면 그대로 둬요
+
+    def test_one_title_is_made_from_the_answers(self):
+        lure = answer(title="시장 백반 맛집, 모르면 아쉬운 점심")
+        got = run(Fake(lure, lure), product_name="노을빛백반", memo=self.MEMO)["click"]
+        self.assertEqual([t["text"] for t in got["titles"]], ["주말 오후 언니와 다녀온 노을빛백반 후기, 시장 백반 맛집 찾는 분께"])
+
+
 class FewTitles1217(unittest.TestCase):
     """2026-12-17: 추천 제목이 하나만 뜨고 두루뭉술한 질문형이 초안 제목이 된 일. 제목 키워드가 길고 두 개인 지어낸 가이드예요."""
 
@@ -330,15 +369,16 @@ class FewTitles1217(unittest.TestCase):
 
     def test_a_question_never_becomes_the_first_title(self):
         got, out, fake = self.titles([self.vague, self.fact])
-        self.assertEqual((len(fake.calls), got), (2, []))
-        self.assertEqual(out["click"]["title"], {"text": None, "locked": False, "source": "guess", "note": checks.NO_TITLE})
+        made = f"물빛공방 후기, {self.a}과 {self.b} 찾는 분께"
+        self.assertEqual((len(fake.calls), got), (2, [made, self.fact]))                 # 코드가 만든 보통 제목이 첫째예요 (2026-12-22)
+        self.assertEqual(out["click"]["title"]["text"], made)
         # 길이가 맞는 것이 질문형뿐이면 길이가 벗어난 보통 제목을 첫째에 둬요
         asks = [self.fact, f"{self.a}과 {self.b}는 2시간이면 충분할까요?"]
         long = f"{self.a}을 하러 간 날, {self.b}에서 앞치마를 두르고 물레 앞에 나란히 앉아 머그컵을 빚은 이야기"
         self.assertEqual(self.titles([*asks, long])[0][0], long)
         self.assertEqual(checks.offered([{"text": self.fact, "marks": []}]), [])
         none = self.titles([self.vague])[1]["click"]["title"]
-        self.assertEqual((none["text"], none["note"]), (None, None))                    # 하나도 못 받았으면 전처럼 안내 없이 비어 있어요
+        self.assertEqual((none["text"], none["note"]), (made, None))                    # 받은 것을 모두 버려도 하나는 있어요 (2026-12-22)
         fixed = run(Fake(answer(title="", more_titles=[])), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]["title"]
         self.assertTrue(fixed["locked"])                                                # 가이드가 제목을 정했으면 그 안내 그대로예요
 

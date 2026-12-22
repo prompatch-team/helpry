@@ -1244,7 +1244,7 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("통과", read("draft.js"))
         self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]
-        self.assertEqual(request, {"version": "0.9", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
+        self.assertEqual(request, {"version": "0.10", "style_card": None})            # 메모는 보내지 않아요 (2026-12-02)
         try:
             from jsonschema import Draft202012Validator
         except ImportError:
@@ -1281,7 +1281,7 @@ class DraftBox(unittest.TestCase):
                       + " } }, readerGuide = () => 'g', Api = { readerNames: () => null };\n" + source + "\nreturn readerForDraft(); })()")
         told = request["properties"]["reader"]
         self.assertEqual(set(sent), set(told["properties"]))                   # 모든 칸이 실렸어요 (새 칸을 더하면 아래 표에도 더해요)
-        errors = Draft202012Validator(request).iter_errors({"version": "0.9", "style_card": None, "reader": sent})
+        errors = Draft202012Validator(request).iter_errors({"version": "0.10", "style_card": None, "reader": sent})
         self.assertEqual(["/".join(map(str, e.path)) for e in errors], [])
 
         r = result["properties"]
@@ -1515,8 +1515,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertLess(started.index("id: 'draft-redo'"), started.index("await run();"))
         self.assertIn("redo: makeDraft,", read("app.js"))
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 질문에 적은 답이 메모로 가요 (2026-12-16)
-        for gone in ("sizePart", "growMore", "자 모자라요", "더 길게 쓰기"):
-            self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13)
+        for gone in ("sizePart", "growMore", "더 길게 쓰기"):
+            self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13). 그래도 모자라면 몇 자인지만 알려요 (2026-12-22)
         for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('본문 복사', cls,"), 1)      # 복사 단추는 아래 막대에 하나

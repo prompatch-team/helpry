@@ -1255,7 +1255,7 @@ function autoReader(making = false) {
   const work = async () => {
     try {
       const w = readerKeywords();
-      const request = { version: '0.8', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength(), ...Draft.memoPart() };
+      const request = { version: '0.9', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}), ...titleLength(), ...Draft.memoPart() };
       let got = null;
       for (let i = 0; i < 2 && !got; i++) {
         if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);

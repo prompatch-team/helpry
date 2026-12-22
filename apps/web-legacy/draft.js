@@ -159,6 +159,59 @@ const Draft = (() => {
       return (b.parts.length ? b.parts : [{ text: b.text, example: false }]).filter(p => p.example || BLANK.test(p.text)).map(p => ({ part: p, n: p.example ? ++n : 0, block, head }));
     });
   }
+  // 내 글 칸에서 고치는 초안 글을 초안과 같은 모양({ blocks })으로 다시 읽어요 (2026-12-22 카티 결정). 바꿀 곳 카드와 글의 [예시] 표시가 같이 써요.
+  // 개수는 점검(p9)처럼 "[예시]" 글자마다 하나예요. 문장의 끝은 초안의 문장이 그대로 있으면 그 문장의 끝이고 (초안 화면과 같아요),
+  // 고친 문장이면 다음 "[예시]", 뒤에 이어지는 초안 문장, 문장이 끝나는 자리(packages/extractor/judge.py의 SENTENCE_STOP), 줄 끝 가운데 먼저 오는 곳이에요
+  const TAG = EXAMPLE_MARK.trimEnd(), STOP = /[.!?~…](?=\s)/g;
+  const HEADLIKE = /^(?![#[]).{1,30}$/, SENTENCE_LIKE = /[.!?…~요다죠음함임됨듯네ㅋㅎㅠㅜ]$/;      // 고친 소제목 (packages/draft/draft.py의 HEAD_MAX·SENTENCE_END와 같은 생각)
+  function reread(text) {
+    const old = made ? made.draft.blocks : [], lines = text.split('\n'), was = new Map(old.map(b => [b.text.trim(), b]));
+    const known = [...new Set(old.flatMap(b => b.parts.map(p => p.text.trim())))].filter(t => t && t.lastIndexOf(TAG) <= 0).sort((a, b) => b.length - a.length);
+    const whole = (line, t, i) => line.startsWith(t, i) && !/\S/.test(line[i + t.length] || '');      // 초안의 문장이 그 자리에 그대로 있는지
+    const cut = (line, base) => {
+      const out = [];
+      for (let i = line.search(/\S/); i >= 0 && i < line.length;) {
+        const same = known.find(t => whole(line, t, i));
+        let end = same ? i + same.length : line.trimEnd().length;
+        if (!same) {
+          STOP.lastIndex = i;
+          const stop = STOP.exec(line), tag = line.indexOf(TAG, i + 1);
+          const next = known.map(t => line.indexOf(` ${t}`, i)).filter((k, j) => k > i && whole(line, known[j], k + 1));
+          end = Math.min(end, ...next, ...(stop ? [stop.index + 1] : []), ...(tag > i ? [tag] : []));
+        }
+        out.push({ text: line.slice(i, end), example: line.startsWith(TAG, i), start: base + i, end: base + end });
+        const more = line.slice(end).search(/\S/);
+        i = more < 0 ? -1 : end + more;
+      }
+      return out;
+    };
+    // 초안의 소제목이 글에 없으면(고쳤으면) 소제목처럼 생긴 줄도 소제목으로 봐요. 다 있으면 보지 않아요: 새 줄을 치는 동안 묶음 이름이 바뀌지 않게요
+    const there = new Set(lines.map(l => l.trim())), lost = old.some(b => isHead(b) && !there.has(b.text.trim()));
+    let at = 0;
+    return { blocks: lines.map(line => {
+      const start = at, name = line.trim(), b = was.get(name);
+      at += line.length + 1;
+      if (!name) return null;
+      if (!name.includes(TAG)) {
+        if (b ? b.kind !== 'text' : /^\[[^\]]*\]$/.test(name)) return { kind: b ? b.kind : 'photo', text: name, parts: [], start };
+        if (b ? isHead(b) : lost && HEADLIKE.test(name) && !SENTENCE_LIKE.test(name)) return { kind: 'text', text: name, parts: [{ text: name, from: ['head'], example: false, start, end: start + line.length }], start };
+      }
+      return { kind: 'text', text: name, parts: cut(line, start), start };
+    }).filter(Boolean) };
+  }
+  // 내 글 칸 뒤에 깔 글: 글자는 칸이 그리고, 여기서는 [예시] 문장의 밑줄과 번호만 보여요 (design.css의 .d-ghost). 바꿀 곳마다 data-todo-at이 있어서 카드에서 그 자리로 가요
+  function ghost(text, now) {
+    const out = [];
+    let at = 0;
+    for (const { part, n, block } of todos(now)) {
+      const start = part.start ?? now.blocks[block].start, end = part.end ?? start + part.text.length;
+      out.push(text.slice(at, start), n
+        ? h('mark', { class: 'example d-ex', 'data-todo-at': String(start) }, h('span', { class: 'example-prefix' }, h('b', { 'data-n': String(n) }), TAG), text.slice(start + TAG.length, end))
+        : h('span', { 'data-todo-at': String(start) }, text.slice(start, end)));
+      at = end;
+    }
+    return [...out, text.slice(at), '\u200b'];         // 끝의 빈 줄도 칸과 같은 높이가 되게요
+  }
   const examplesOf = draft => todos(draft).filter(t => t.n).length;      // 남은 [예시] 문장 수. 질문 창·초안·복사 안내가 같이 쓰고, 점검(p9)과 같은 수예요
   // 예시 문장 하나: 파란 밑줄과 번호(2026-12-16 시안. 전에는 노란색), 그 안의 가이드 키워드는 굵게 (2026-12-02 저녁: 바꿔 쓰다 키워드를 지우지 않게)
   function exampleMark(text, words, n) {
@@ -585,18 +638,19 @@ const Draft = (() => {
   }
   // 오른쪽 칸의 첫 카드 (2026-12-16 시안): 내 경험으로 바꿀 곳을 소제목마다 세요. 누르면 그 소제목의 첫 문단으로 가요.
   // 다듬기가 없어져서 "바꾼 곳" 수와 막대는 뺐어요 (2026-12-18)
-  function todoCard() {
-    const all = todos(made.draft), list = all.filter(t => t.n), blank = all.filter(t => !t.n);      // blank: 예시가 아닌데 ○○이 남은 문장
+  // draft·go: 내 글 칸에서 고치는 글(reread)로 세고 그 글의 자리로 가요 (2026-12-22). 안 주면 초안 화면이에요
+  function todoCard(draft = made.draft, go = t => {
+    const at = document.querySelector(`#draft-text [data-block="${t.block}"]`);
+    if (at) { at.setAttribute('tabindex', '-1'); flashAt(at); }
+  }) {
+    const all = todos(draft), list = all.filter(t => t.n), blank = all.filter(t => !t.n);      // blank: 예시가 아닌데 ○○이 남은 문장
     if (!all.length) return null;
-    const groups = [];                                 // [소제목, 첫 문단, 곳 수]
-    for (const t of list) { const g = groups[groups.length - 1]; if (g && g[0] === t.head) g[2] += 1; else groups.push([t.head, t.block, 1]); }
-    if (blank.length) groups.push(['비어 있는 ○○', blank[0].block, blank.length]);
+    const groups = [];                                 // [소제목, 첫 곳, 곳 수]
+    for (const t of list) { const g = groups[groups.length - 1]; if (g && g[0] === t.head) g[2] += 1; else groups.push([t.head, t, 1]); }
+    if (blank.length) groups.push(['비어 있는 ○○', blank[0], blank.length]);
     return h('section', { class: 'd-card', id: 'draft-todos', 'aria-labelledby': 'draft-todos-title' },
       h('div', { class: 'd-todo-top' }, h('h2', { class: 'd-h2', id: 'draft-todos-title', text: `${own()} 바꿀 곳` }), h('span', { id: 'draft-todos-count' }, h('b', { text: String(list.length) }), '곳')),
-      h('div', { class: 'd-todos', role: 'group', 'aria-labelledby': 'draft-todos-title' }, groups.map(([head, first, count], i) => h('button', { type: 'button', class: 'd-todo', 'data-todo': String(i), onclick: () => {
-        const at = document.querySelector(`#draft-text [data-block="${first}"]`);
-        if (at) { at.setAttribute('tabindex', '-1'); flashAt(at); }
-      } }, h('span', { text: head }), ' ', h('b', { class: 'd-c-ex', text: `${count}곳` })))));
+      h('div', { class: 'd-todos', role: 'group', 'aria-labelledby': 'draft-todos-title' }, groups.map(([head, first, count], i) => h('button', { type: 'button', class: 'd-todo', 'data-todo': String(i), onclick: () => go(first) }, h('span', { text: head }), ' ', h('b', { class: 'd-c-ex', text: `${count}곳` })))));
   }
   // 답을 고쳐서 다시 만들기 (2026-12-18 카티 결정. 전에는 이 자리에 메모 칸과 "메모로 다듬기"가 있었어요)
   const redoCard = tools => h('section', { class: 'd-card', id: 'draft-redo-card', 'aria-labelledby': 'draft-redo-head' },
@@ -623,8 +677,9 @@ const Draft = (() => {
 
   // 초안 결과 화면의 오른쪽 (2026-12-16 시안): 바꿀 곳 카드 → 답 고쳐서 다시 만들기 → 초안을 점검한 결과(시안에 없어서 점검 결과와 같은 칩 모양으로 둬요).
   // 묶음 (2026-12-13 결정): 사진 / 직접 확인할 것 / 조언. 항목의 묶음은 서버가 준 값(left의 group)이에요. 글 설계는 화면 맨 위의 띠에 있어요 (2026-12-15)
-  function checkView(tools, asks = null) {
-    if (!made) return [];
+  const checkView = (tools, asks = null) => (made ? [todoCard(), redoCard(tools), checkCard(tools, asks)] : []);
+  // when: 언제 나온 결과인지 한 줄. 내 글 칸 옆에서는 그 사이 글을 고쳐서 적어 줘요 (2026-12-22. 다시 점검하지 않아요)
+  function checkCard(tools, asks = null, when = '') {
     const d = made.draft;
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
     // 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
@@ -644,14 +699,15 @@ const Draft = (() => {
       shots || photo.length ? part('photos', photo.length ? `사진에서 확인 ${photo.length}개` : `사진 ${shots}장`, shots ? h('p', { class: 'line', text: `초안에 표시한 자리 ${shots}곳에 사진을 넣어 주세요.` }) : null, photo.length ? rows(photo) : null) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
       notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, rows(notes, tips)) : null].filter(Boolean);
-    return [todoCard(), redoCard(tools), !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
+    return !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'd-h2', text: '초안 점검 결과' }),
+      when ? h('p', { class: 'd-meta', id: 'draft-check-when', text: when }) : null,
       groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),
-      groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)))];
+      groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)));
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, checkCard, todoCard, reread, ghost, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요

@@ -197,6 +197,18 @@ h1, h2, h3 { letter-spacing: normal; line-height: normal; font-weight: 700; }
 .d-n.over { color: #C2410C; font-weight: 700; }
 /* 09 · 10 글 붙여 넣기 */
 .d-zone svg { color: #0B7A3E; }
+/* 초안에서 온 글 (2026-12-22): 글자는 textarea가 그리고, 똑같은 자리에 깐 층은 [예시] 문장의 밑줄과 번호만 그려요 (web.js의 fromDraftParts).
+   글자 폭과 줄바꿈이 textarea와 같아야 해요: 굵게 하지 않고, 번호는 글자를 밀지 않게 줄 사이에 띄워요 (그래서 줄 간격이 넓어요) */
+.d-pbody.d-marked { display: grid; grid-template-columns: minmax(0,1fr); }
+.d-pbody.d-marked > textarea, .d-ghost { grid-area: 1 / 1; padding-top: 8px; line-height: 2.35; }
+.d-pbody.d-marked > textarea { overflow: hidden; }      /* 층이 칸의 높이를 잡아서 field-sizing이 없는 브라우저에서도 안에서 스크롤되지 않아요 */
+.d-ghost { font-size: 16px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none; -webkit-text-fill-color: transparent; }
+.d-ghost .example-prefix { position: relative; font-weight: inherit; }
+/* "[예시]"의 파랑: 글자를 한 번 더 그리지 않고 textarea의 글자 위에 색만 섞어요. lighten이라 흰 바탕과 고른 자리의 색은 그대로예요 */
+.d-ghost .example-prefix::after { content: ""; position: absolute; inset: 0; z-index: 2; background: currentColor; mix-blend-mode: lighten; }
+.d-ghost .d-ex b { position: absolute; left: 0; bottom: 100%; margin: 0 0 -4px; width: 16px; height: 16px; font-size: 10px; -webkit-text-fill-color: currentColor; }
+.d-post-side > .d-card { padding: 0; overflow: hidden; }
+.d-post-side > .d-card:first-child { display: none; }
 .d-zone-t { margin: 16px 0 0; font-size: 19px; font-weight: 800; color: #191F28; }
 .d-zone-key { margin: 10px 0 0; font-size: 15px; color: #4E5968; }
 .d-zone-key span { margin-left: 4px; }
@@ -644,6 +656,10 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
 /* 06·05의 오른쪽 칸: 한 줄로 쌓이면 따라오지 않고, 점검 결과는 내 글보다 먼저 보여요 (전과 같아요) */
 @media (max-width:1180px) {
   .side { max-height: none; overflow: visible; }
+  /* 초안에서 온 글 옆의 목록: 글 위에 접어 두고, 누르면 펼쳐져요 */
+  .d-post-side { order: -1; }
+  .d-post-side > .d-card:first-child { display: block; }
+  .d-post-side:not(.on) > #post-side-body { display: none; }
 }
 @media (max-width:1080px) {
   .pick-bar:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #FFFFFF; border-top: 1px solid #E5E8EB; }

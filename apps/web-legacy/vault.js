@@ -195,8 +195,9 @@ const PromPatchVault = (() => {
   async function keepMade(id, result, memo) {
     const c = items[id];
     if (!c || !madeOk(result)) return;
-    const same = !!(c.made && c.made.edited && JSON.stringify(c.made.result.blocks) === JSON.stringify(result.blocks));
-    items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same ? { edited: c.made.edited } : {}) } }) };
+    const same = !!c.made && JSON.stringify(c.made.result.blocks) === JSON.stringify(result.blocks);
+    items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),
+      ...(c.check && !same ? { check: { ...c.check, old: true } } : {}) };      // old: 이 초안을 만들기 전에 점검한 결과예요 (app.js의 openSaved)
     await save();
   }
   async function keepEdited(id, text) {

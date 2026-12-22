@@ -279,8 +279,9 @@ function openSaved(c, toDraft) {
   // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
   // 초안 없이 점검만 한 캠페인은 마지막 점검 결과를 열어요 (2026-12-18)
   if (res && res.saved && res.request) {              // "이 초안으로 점검"으로 온 글이면 고치던 글도 내 글 칸에 다시 넣어요
-    const made = VAULT.made(c.id);
-    Object.assign(S, { draft: (made && made.edited) || res.request.draft_text, base: null, pasted: null, pasteInfo: null, info: null, scenario: null, fromDraft: c.id });
+    // 점검한 뒤에 초안을 새로 만들었으면(old) 옛 초안의 글이에요. 새 초안에서 온 글로 보지 않아요 (2026-12-22: 새 초안의 목록이 붙고, 고치면 새 초안 옆에 옛 글을 뒀어요)
+    const made = VAULT.made(c.id), edited = made && made.edited;
+    Object.assign(S, { draft: edited || res.request.draft_text, base: null, pasted: null, pasteInfo: null, info: null, scenario: null, fromDraft: edited || !c.check.old ? c.id : null });
     S.extra.title = res.request.title || '';
   } else if (res && res.saved && was && was !== c.id) {      // 글 없이 둔 결과예요. 앞 캠페인의 글이 내 글 칸에 남아 이 캠페인으로 점검되지 않게 비워요
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null });
@@ -807,8 +808,10 @@ function viewDraft() {
 }
 
 // 초안에서 온 글을 점검하는 동안(입력 화면과 결과 화면) 금지 캠페인이면 초안 화면과 같은 경고를 위에 둬요 (2026-12-11 카티 결정)
+// 내 글 칸의 글이 온 초안 (직접 넣은 글이면 null)
+const fromDraftNow = () => (S.fromDraft && S.fromDraft === S.campaign && typeof Draft === 'object' ? Draft.current() : null);
 function banTop() {
-  const d = S.fromDraft && S.fromDraft === S.campaign && typeof Draft === 'object' ? Draft.current() : null;
+  const d = fromDraftNow();
   return d && Draft.banMarked(d, S.doc) ? Draft.aiMark(d, S.doc, 'check-ban-mark') : null;
 }
 // 웹: 점검하다가 가이드 넣기로 돌아왔으면 그 화면의 로딩도 끝내요

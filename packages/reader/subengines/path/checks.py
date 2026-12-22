@@ -4,6 +4,9 @@
 """
 from __future__ import annotations
 
+import re
+
+from packages.checker import phrases
 from packages.draft import draft
 
 from ... import reader as common
@@ -36,18 +39,55 @@ def build(ctx: common.Ctx) -> dict:
 READER_FIELDS = ("who", "situation", "wants", "quote")     # 대안(alternative)은 그 사람이 대신 고를 것이라 보지 않아요
 
 
+# 업종 사전에 없지만 검색어에 흔한 업종 말 (2026-12-22, #359). 업종 사전(promreader.INDUSTRY)은 카티 담당이라 path 쪽에 따로 둬요.
+# ponytail: 업종마다 흔한 말만 넣어요. 실제 가이드 20개에 맞춰 늘리지 않아요 (끼워 맞추기가 돼요). 자주 쓰이면 업종 사전으로 옮겨요
+EXTRA_KNOWN = ("이자카야", "주점", "와인바", "한정식", "오마카세", "금은방", "금거래소", "귀금속", "대관", "연회장", "파티룸", "잔치", "돌잔치", "환갑", "칠순")
+# 뜻이 같은 짝 (2026-12-22, #359): 검색어 낱말과 읽을 사람 설명의 낱말이 달라도 같은 것을 찾는 말이에요. 짝으로 이어진 것은 따로 세요 (path/real.py)
+PAIRS = ({"베이커리", "빵집", "빵"}, {"이자카야", "술집", "주점", "포차"}, {"숙소", "숙박", "호텔", "펜션", "리조트"},
+         {"금은방", "금거래소", "귀금속"}, {"대관", "연회장", "파티룸"}, {"잔치", "돌잔치", "환갑", "칠순", "생신"})
+
+
+def pair_of(word: str) -> set[str]:
+    """그 낱말과 뜻이 같은 짝 (자기는 빼요). 짝이 없으면 빈 집합이에요."""
+    return set().union(*[g for g in PAIRS if word in g]) - {word}
+
+
+def known_words() -> list[str]:
+    """붙여 쓴 검색어를 나눌 때 쓰는 아는 말: 업종 낱말(promreader.INDUSTRY·MEAL), 장소 종류(phrases.PLACE_KINDS), EXTRA_KNOWN.
+    지역 이름(phrases.REGIONS)은 쓰지 않아요: "부산대" 안의 "부산"처럼 더 긴 지명을 잘라요. 지역은 업종 말을 떼고 남은 조각으로 남아요.
+    두 글자 이상만 써요 ("빵" 한 글자는 다른 낱말 속에도 흔해서요). 긴 말부터 찾아요."""
+    from ... import promreader
+    patterns = [v[0] for v in promreader.INDUSTRY.values()] + [promreader.MEAL.pattern]
+    words = {w for p in patterns for w in re.findall(r"[가-힣A-Za-z]{2,}", re.sub(r"\(\?<?[!=][^)]*\)", "", p))}
+    return sorted(words | set(phrases.PLACE_KINDS) | set(EXTRA_KNOWN), key=len, reverse=True)
+
+
+def split_known(word: str) -> list[str]:
+    """붙여 쓴 낱말을 아는 말과 그 사이 조각으로 나눠요 (2026-12-22, #359). 아는 말이 없으면 그대로예요.
+    솔밭동디저트카페 → 솔밭동·디저트·카페, 바닷가펜션 → 바닷가·펜션. 실제 가이드 20개에서 못 이은 검색어 62개 가운데 약 44개가 지역과 업종을 붙여 쓴 것이었어요
+    (읽을 사람 설명은 "솔밭동 근처 디저트 카페"처럼 띄어 써서 한 덩어리로는 겹치지 않았어요). 한 글자 조각은 버려요."""
+    rx = re.compile("|".join(map(re.escape, known_words())))
+    out, at = [], 0
+    for m in rx.finditer(word):
+        out += [word[at:m.start()], m.group()]
+        at = m.end()
+    return [p for p in out + [word[at:]] if len(p) >= 2] or [word]
+
+
 def parts(word: str) -> list[str]:
-    """겹침을 볼 검색어 낱말. 흔한 낱말(글 종류 말, '되는'·'좋은' 같은 꾸밈말)은 빼요."""
+    """겹침을 볼 검색어 낱말. 흔한 낱말(글 종류 말, '되는'·'좋은' 같은 꾸밈말)은 빼요.
+    붙여 쓴 낱말은 통째와 함께 아는 말로 나눈 조각도 봐요 (split_known, 2026-12-22 #359). 이름·제품 이름은 아는 말이 아니라 나누지 않아요."""
     from packages.draft import draft
+    words = [w for t in draft.title_words(word) for w in dict.fromkeys([t, *split_known(t)])]
     # ponytail: 끝 글자 '는·은'으로 꾸밈말을 거르는 단순한 막이예요. 이름이 '은'으로 끝나 빠지는 일이 잦으면 낱말 목록으로 바꿔요
-    return [p for p in dict.fromkeys(draft.title_words(word)) if p not in draft.TITLE_FRAME and p[-1] not in "는은"]
+    return [p for p in dict.fromkeys(words) if p not in draft.TITLE_FRAME and p[-1] not in "는은"]
 
 
 def ties(result: dict, guide: str) -> list[dict]:
     """검색어마다 이어지는 읽을 사람과 찾는 때 (2026-12-06, #178). 검색어는 result의 search.words 그대로예요 (새로 만들지 않아요).
 
     - 읽을 사람: 검색어 낱말이 그 사람의 누구·상황·궁금한 것·가이드 인용에 가장 많이 나오는 사람이에요. 같으면 앞사람(고른 사람)이에요.
-      겹치는 낱말이 없으면 None이에요 (억지로 잇지 않아요). reader_by는 그 사람이 가이드 문장으로 확인됐으면 guide, 아니면 guess예요.
+      겹치는 낱말이 없으면 뜻이 같은 짝(PAIRS)으로 찾고(by_pair), 그래도 없으면 None이에요 (억지로 잇지 않아요). reader_by는 그 사람이 가이드 문장으로 확인됐으면 guide, 아니면 guess예요.
     - 찾는 때: 카드(PromReader)의 찾는 때를 그대로 써요. 검색어 하나에 규칙을 다시 쓰면 지역·끼니 말이 없는 검색어만 저장으로 뒤집혀요.
       time_from은 근거예요: guide(AI가 가이드 문장으로 정함, 그 문장을 둬요), word(이 검색어에 지역·끼니 말이 있음), card(카드를 따름).
       지금 규칙에서는 카드와 다르게 정할 분명한 근거가 없어요: 가이드 문장이 가장 세고, 받아서 쓰는 것·미리 알아보는 업종은 낱말보다 앞서요.
@@ -62,15 +102,21 @@ def ties(result: dict, guide: str) -> list[dict]:
     seen = [common.squeeze(" ".join(r.get(k) or "" for k in READER_FIELDS)) for r in readers]
     out = []
     for w in (result.get("search") or {}).get("words") or []:
-        shared = [[p for p in parts(w["word"]) if p in text] for text in seen]
+        ps = parts(w["word"])
+        shared = [[p for p in ps if p in text] for text in seen]
         best = max(range(len(readers)), key=lambda i: (len(shared[i]), -i), default=None)
-        if best is not None and not shared[best]:
-            best = None
+        by_pair = False
+        if best is not None and not shared[best]:          # 같은 낱말이 없으면 뜻이 같은 짝으로 찾아요 (2026-12-22, #359: 베이커리 ↔ 빵)
+            shared = [sorted({q for p in ps for q in pair_of(p) if q in text}) for text in seen]
+            best = max(range(len(readers)), key=lambda i: (len(shared[i]), -i), default=None)
+            by_pair = best is not None and bool(shared[best])
+            if not by_pair:
+                best = None
         r = readers[best] if best is not None else {}
         by = None if best is None else "guide" if r.get("source") == "guide" and common.in_guide(r.get("quote") or "", guide) else "guess"
         cue = by_word and bool(promreader.rules.REGION.search(w["word"]) or promreader.MEAL.search(w["word"]))
         time_from = "guide" if axis.get("quote") else "word" if cue else "card"
         out.append({"word": w["word"], "source": w["source"], "reader": best, "reader_by": by,
-                    "shared": shared[best] if best is not None else [],
+                    "shared": shared[best] if best is not None else [], "by_pair": by_pair,
                     "time": axis.get("side"), "time_from": time_from, "time_quote": axis.get("quote") if time_from == "guide" else None})
     return out

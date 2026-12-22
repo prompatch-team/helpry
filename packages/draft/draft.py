@@ -2099,17 +2099,43 @@ def thin_emoji(blocks: list[dict], card: dict | None) -> None:
             b["text"] = " ".join(p["text"] for p in b["parts"])
 
 
+PLACES_MAX = 30                                      # 알림 하나에 실을 자리 수 (우리 기준)
+
+
+def places(draft: dict, spans: list[dict] | tuple = (), hit=None) -> dict:
+    """알림이 말한 문장의 글자 {"places": [{text, field?}]} (2026-12-22 카티 결정: 초안 점검 결과를 누르면 글의 그 자리로 가요). 없으면 빈 칸이에요.
+    spans: 점검기가 준 자리(to_request의 글자 위치), hit: 문장("[예시]" 뺀 글자)을 고르는 함수. 자리 번호가 아니라 글자로 줘서, 글을 고친 뒤에도 화면이 다시 찾아요."""
+    out, pos = [], 0
+    if any(s.get("field") == "title" for s in spans) and unmark(draft.get("title") or "").strip():
+        out.append({"text": unmark(draft["title"]).strip(), "field": "title"})
+    body = [(s["start"], s["end"]) for s in spans if s.get("field") != "title"]
+    for b in draft.get("blocks") or []:
+        line, at = PLACE.get(b["kind"]) or b.get("text") or " ".join(p["text"] for p in b.get("parts") or []), 0
+        lines = []                                     # (시작, 끝, 문장)
+        for s in SENTENCES.split(line) if b["kind"] == "text" else []:
+            i = line.index(s, at)
+            at = i + len(s)
+            lines.append((pos + i, pos + at, unmark(s).strip()))
+        groups = [[x for x in lines if a < x[1] and x[0] < e] for a, e in sorted(body)] + [[x] for x in lines if hit and x[2] and hit(x[2])]
+        out += [{"text": said} for g in groups if (said := " ".join(x[2] for x in g).strip())]      # 자리 하나가 두 문장에 걸치면 한 곳이에요 (알림의 "N곳"과 같게)
+        pos += len(line) + 2                           # to_request와 같이 문단 사이는 빈 줄 하나
+    out = [p for i, p in enumerate(out) if p not in out[:i]][:PLACES_MAX]
+    return {"places": out} if out else {}
+
+
 def long_sentences(draft: dict, card: dict | None) -> list[dict]:
     """본문 문장 길이의 가운데 값이 말투 카드의 1.5배를 넘으면 알려요 (2026-12-10 감사 #28. 1.5배는 우리 기준)."""
     want = ((card or {}).get("sentence_length") or {}).get("median")
-    lens = sorted(len(unmark(p["text"])) for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed")
-                  for p in b.get("parts") or [] if not {"guide", "style"} & set(p.get("from") or []) and not is_head(p["text"]))
+    mine = [p for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed")
+            for p in b.get("parts") or [] if not {"guide", "style"} & set(p.get("from") or []) and not is_head(p["text"])]
+    lens = sorted(len(unmark(p["text"])) for p in mine)
     if not isinstance(want, (int, float)) or not want or not lens:
         return []
     now = lens[len(lens) // 2]
     if now <= want * 1.5:
         return []
-    return [{"label": "말투 카드보다 긴 문장", "note": f"문장이 말투 카드보다 길어요 (지금 보통 {now}자 · 카드 {round(want)}자). 짧게 나눠 보세요", "group": "advice"}]
+    return [{"label": "말투 카드보다 긴 문장", "note": f"문장이 말투 카드보다 길어요 (지금 보통 {now}자 · 카드 {round(want)}자). 짧게 나눠 보세요", "group": "advice",
+             **places(draft, hit=lambda s: len(s) > want * 1.5 and any(s in p["text"] for p in mine))}]
 
 
 def title_is_example(title: str, rest: str, memo_text: str, known: set) -> bool:
@@ -3095,7 +3121,8 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
                 said = f"(지금 {have}번 · 가이드 {need}번 이상). {cap}번까지로 줄여 주세요" if need else \
                     f"(지금 {have}번 · 가이드에 횟수 없음). {KEYWORD_LOOSE_MAX}번까지만 넣어 주세요"
                 out.append({"label": c.get("label") or "키워드 횟수",
-                            "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}', "group": "advice"})
+                            "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}', "group": "advice",
+                            **places(draft, hit=lambda s: any(w in s for w in word.split(", ")) and not TAG.search(s))})
     return out
 
 
@@ -3104,7 +3131,7 @@ def crowded(draft: dict, conditions: dict) -> list[dict]:
     긴 키워드부터 찾아서, 겹친 키워드("달빛역 국밥" 안의 "달빛역")는 하나로 세요."""
     words = sorted({w for c in conditions.get("conditions") or [] if c.get("type") == "keyword_count"
                     for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)}, key=len, reverse=True)
-    n = 0
+    crowd = []
     for p in (p for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed") for p in b.get("parts") or []
               if p.get("from") != ["guide"] and not TAG.search(p["text"])):          # 가이드 줄(협찬·꼭 넣을 문구)과 태그 줄은 세지 않아요
         text, found = unmark(p["text"]), 0
@@ -3112,8 +3139,11 @@ def crowded(draft: dict, conditions: dict) -> list[dict]:
             if w in text:
                 found += 1
                 text = text.replace(w, " ")
-        n += found >= 2
-    return [{"label": "키워드가 몰린 문장", "note": f"한 문장에 키워드가 몰린 곳이 {n}곳 있어요. 문장마다 하나씩 나눠 주세요", "group": "advice"}] if n else []
+        if found >= 2:
+            crowd.append(unmark(p["text"]))
+    n = len(crowd)
+    return [{"label": "키워드가 몰린 문장", "note": f"한 문장에 키워드가 몰린 곳이 {n}곳 있어요. 문장마다 하나씩 나눠 주세요", "group": "advice",
+             **places(draft, hit=lambda s: any(s in t for t in crowd))}] if n else []
 
 
 # ── 태그 (2026-12-08 카티 결정) ──
@@ -3188,15 +3218,20 @@ def title_repeats(draft: dict, names: list[str] | tuple = ()) -> list[dict]:
     return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요', "group": "advice"} for w in twice]
 
 
-def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
-    """메모를 문장으로 다듬지 않고 그대로 옮긴 줄 (2026-12-02 저녁 실제 초안에서 본 일). "더 다듬기" 목록에 넣어요.
+def copied_lines(draft: dict, memo: str | None = None) -> list[tuple[int, str]]:
+    """메모를 문장으로 다듬지 않고 그대로 옮긴 줄 (2026-12-02 저녁 실제 초안에서 본 일). [(몇째 문단, 그 줄)]
     메모 조각(쉼표·줄바꿈으로 나눈 것)과 띄어쓰기·문장 부호를 빼고 똑같은 메모 문장이에요."""
     squash = lambda s: re.sub(r"[\s.,!?~·]+", "", s or "")
     chunks = {squash(c) for c in re.split(r"[,\n·/]+", memo or "") if squash(c) and not re.search(r"[요다][.!~]*\s*$", c)}      # 문장으로 적은 답은 다듬을 것이 없어요 (2026-12-19)
     # 몇째 문단인지와 그 줄 앞부분을 같이 알려요 (2026-12-08 카티 결정). 문단은 초안의 글 문단을 위에서부터 세요 (사진 자리는 빼요)
     texts = [b for b in draft.get("blocks") or [] if b.get("kind") == "text"]
-    found = [(i, unmark(p["text"]).strip()) for i, b in enumerate(texts, 1) for p in b.get("parts") or []
-             if "memo" in (p.get("from") or []) and squash(unmark(p["text"])) in chunks]
+    return [(i, unmark(p["text"]).strip()) for i, b in enumerate(texts, 1) for p in b.get("parts") or []
+            if "memo" in (p.get("from") or []) and squash(unmark(p["text"])) in chunks]
+
+
+def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
+    """그대로 옮긴 메모 줄을 "더 다듬기" 목록에 넣어요."""
+    found = copied_lines(draft, memo)
     if not found:
         return []
     i, line = found[0]
@@ -3447,13 +3482,26 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
         every, rest = wait[r["condition_id"]]
         return {"label": re.sub(r" 등 \d+가지$", "", r["label"]) + (f" ({len(every)}개 중 {len(rest)}개 남음)" if len(every) > 1 else ""),
                 "note": f"이 내용이 글에 담겼는지 확인해 주세요: {phrases.mission_list(rest)}"}
-    out = [{**row(r), "status": r["status"], "group": r["group"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
+    out = [{**row(r), "status": r["status"], "group": r["group"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {}), **(places(draft, r.get("draft_spans") or ()) if draft else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold") and r.get("condition_id") not in done]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
     more = (extra_notes(draft, conditions, memo, card, product, guide_text) + memo_cons_notes(draft, conditions, memo, guide_text)
             + memo_guide_notes(memo, guide_text) + unknown_notes(draft.get("unknown") or [])) if draft and conditions else []
-    return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"], **{k: f[k] for k in ("about", "words") if k in f}} for f in more]
+    return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"], **{k: f[k] for k in ("about", "words", "places") if k in f}, **where(f, draft, memo)} for f in more]
+
+
+def where(note: dict, draft: dict, memo: str | None = None) -> dict:
+    """코드가 붙인 알림(extra_notes)이 말한 자리: 제목, 알림에 적힌 태그, 지시문이 샌 예시 문장, 그대로 옮긴 메모 줄. 모르면 빈 칸이에요."""
+    if note.get("about") == "title":
+        return places(draft, [{"field": "title"}])
+    if note["label"] == "어색한 예시 문장":
+        leaks = [unmark(p["text"]) for b in draft["blocks"] for p in b.get("parts") or [] if p.get("example")]
+        return places(draft, hit=lambda s: PROMPT_LEAK.search(s) and any(s in t for t in leaks))
+    if note["label"].startswith("메모를 그대로"):
+        return places(draft, hit=lambda s: any(s in t for _, t in copied_lines(draft, memo)))
+    tags = [t for t in dict.fromkeys(TAG.findall(note["note"])) if t in TAG.findall(text_of(draft))]
+    return {"places": [{"text": t} for t in tags]} if tags else {}
 
 
 def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text: str | None = None) -> list[dict]:
@@ -3518,12 +3566,12 @@ def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | No
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(named(conditions, product)))
 
 
-def advice(result: dict) -> list[dict]:
+def advice(result: dict, draft: dict | None = None) -> list[dict]:
     """초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드(검색에 잘 뜨게·더 많이 눌리게)를 그대로 옮겨요. 새 규칙을 따로 만들지 않아요.
     가이드와 부딪히는 카드는 점검기가 이미 내지 않아요."""
     keep = ("kind", "group", "label", "note", "suggest")
     # 제목 추천 틀은 빼요: 초안 제목은 이미 습관을 따랐고, 초안 화면에서 누르면 제목이 ○○ 틀로 바뀌어요 (2026-12-02 밤)
-    return [{k: t[k] for k in keep if k in t} for t in result.get("tips") or []
+    return [{**{k: t[k] for k in keep if k in t}, **(places(draft, t.get("draft_spans") or ()) if draft else {})} for t in result.get("tips") or []
             if t.get("group") in ("search", "click")]
 
 

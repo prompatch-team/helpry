@@ -282,12 +282,22 @@ const PromPatchWeb = (() => {
   // 글을 고칠 때마다 층과 카드만 바꾸고 textarea는 건드리지 않아요 (커서, 한글 입력, 실행 취소가 그대로예요).
   // 글 전체를 바꿔 붙여 넣으면 모두 걷고, 되돌리면 다시 붙여요
   let sideOpen = false;                                 // 좁은 화면에서 목록을 펼쳤는지
-  function fromDraftParts(ta) {
+  function fromDraftParts(ta, title) {
     if (!fromDraftNow()) return null;
     const layer = h('div', { class: 'd-ghost', id: 'draft-ghost', 'aria-hidden': 'true', inert: true });      // inert: 화면 읽기, 선택, 페이지에서 찾기에서도 빠져요
-    const reader = aiReader(true), check = Draft.checkCard(draftTools(), readerToCheck(reader && reader.got()), '초안을 만들었을 때 결과예요.');
+    // 초안 점검 결과를 누르면 그 문장을 골라 보여 줘요 (2026-12-22 카티 결정). 마우스로 눌렀을 때만 글 칸으로 옮겨 가요:
+    // 키보드로는 단추에 남아야 Enter로 다음 자리에 가고(칸에 있으면 고른 문장이 지워져요), 휴대폰은 자판이 글을 가리지 않아요
+    const spots = {
+      find: places => [...(places.some(p => p.field === 'title' && p.text === title.value.trim()) ? [{ start: -.5 }] : []), ...Draft.spotsIn(ta.value, places).map(([start, end]) => ({ start, end }))],
+      clear() { Draft.wipe(layer); title.classList.remove('at-spot'); },
+      show(hits, i, { byHand, focus }) {
+        const { start, end } = hits[i], box = end ? ta : title;
+        if (end) ta.setSelectionRange(start, end); else { box.classList.add('at-spot'); box.setSelectionRange(0, box.value.length); }
+        flashAt(end ? Draft.paint(layer, [start, end]) : box, byHand && matchMedia('(pointer: fine)').matches ? box : focus);
+      } };
+    const reader = aiReader(true), check = Draft.checkCard(draftTools(), readerToCheck(reader && reader.got()), '초안을 만들었을 때 결과예요.', spots);
     const body = h('div', { class: 'd-stack', id: 'post-side-body' }), left = h('span', { class: 'd-fold-sum' }), sign = h('span', { class: 'd-fold-go' });
-    const fold = h('button', { type: 'button', class: 'd-fold', id: 'post-side-fold', 'aria-controls': 'post-side-body', onclick: () => { sideOpen = !sideOpen; turn(); } }, h('span', { class: 'd-h2', text: '남은 일' }), left, sign);
+    const fold = h('button', { type: 'button', class: 'd-fold', id: 'post-side-fold', 'aria-controls': 'post-side-body', onclick: () => { sideOpen = !sideOpen; if (check && !sideOpen) { spots.clear(); check.recount(); } turn(); } }, h('span', { class: 'd-h2', text: '남은 일' }), left, sign);
     const side = h('aside', { class: 'd-stack side d-post-side', id: 'side', 'aria-label': '초안에서 남은 일' }, h('div', { class: 'd-card' }, fold), body);
     const turn = () => { side.classList.toggle('on', sideOpen); fold.setAttribute('aria-expanded', String(sideOpen)); sign.textContent = sideOpen ? '접기' : '펼치기'; };
     const go = ({ part, block }, now) => {
@@ -309,6 +319,7 @@ const PromPatchWeb = (() => {
       if (!on) return;
       const now = Draft.reread(ta.value), n = Draft.todos(now).filter(t => t.n).length;
       layer.replaceChildren(...Draft.ghost(ta.value, now));
+      if (check) check.recount();
       body.replaceChildren(...tidy(Draft.todoCard(now, t => go(t, now)), check));
       left.textContent = n ? `[예시] ${n}곳` : '';
       side.hidden = !body.children.length;
@@ -316,10 +327,11 @@ const PromPatchWeb = (() => {
     turn();
     draw();
     ta.addEventListener('input', draw);
+    if (check) title.addEventListener('input', () => { spots.clear(); check.recount(); });
     return { layer, side, tip };
   }
   function postPane(p) {
-    const drafted = fromDraftParts(p.draft);
+    const drafted = fromDraftParts(p.draft, p.title.querySelector('textarea'));
     const again = checked(), zone = h('div', { class: 'd-zone', 'aria-hidden': 'true' }, icon('paste', 44),
       h('p', { class: 'd-zone-t', text: '여기를 누르고 본문을 붙여 넣어 주세요' }),
       h('p', { class: 'd-zone-key' }, key('Ctrl'), ' + ', key('V'), ' ', h('span', { text: '맥은' }), ' ', key('⌘'), ' + ', key('V')),

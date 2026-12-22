@@ -1261,6 +1261,64 @@
         const plain = bare();                                 // 직접 쓴 글로 다시 그려도 전과 같아요
         const X = '[예시] ', part = (text, from) => ({ text, from: [from], example: text.startsWith(X) });
         const block = (from, ...texts) => ({ kind: 'text', text: texts.join(' '), parts: texts.map(x => part(x, from)) });
+        // 초안 점검 결과를 누르면 그 문장으로 (2026-12-22 카티 결정). 두 화면이 같은 알림을 써요
+        {
+          const keep = Draft.current(), told = ['이 초안의 첫 말이에요.', '라떼가 진했어요.', '또 갈래요.'];
+          const rows = { ...keep, title: '솔바람 카페 후기', title_left: undefined, blocks: [block('memo', told[0], `${X}라떼가 정말 라떼가 진했어요.`), block('memo', `${X}라떼가 진했어요.`, '창이 컸어요.'), block('memo', told[2])], advice: [], left: [
+            { label: '가이드와 같은 문장', status: 'hold', group: 'advice', note: '같은 문장이 3곳 있어요', places: told.map(text => ({ text })) },
+            { label: '소제목 없음', status: 'hold', group: 'advice', note: '소제목이 없어요' },
+            { label: '메뉴 소개', status: 'hold', group: 'look', note: '직접 확인해 주세요', places: [{ text: told[1] }] }, { label: '제목 길이', status: 'hold', group: 'look', note: '제목이 길어요', places: [{ text: '솔바람 카페 후기', field: 'title' }] }] };
+          const tab = GROUP.draft;
+          await PromPatchVault.keepMade(id, rows, '');
+          Draft.restore(PromPatchVault.made(id));
+          show('draft', 'draft-page-title');
+          await settle();
+          const pick = label => { const b = all('#draft-check .at-pick').find(x => x.textContent.startsWith(label)); if (b) $(b.closest('[data-panel]').getAttribute('aria-labelledby')).click(); return b; }, spots = sel => all(`${sel} mark.at-spot`).map(m => m.textContent).join('|');
+          const a = pick('가이드와 같은 문장');
+          a.focus();
+          a.click();
+          const lit = q('#draft-text mark.at-spot');
+          ok('초안 화면: 점검 결과를 누르면 그 문장을 모두 칠하고 첫 자리로 감 (더 긴 문장의 일부는 빼고, 색은 결과 화면 그대로임). 자리가 없는 항목은 단추가 아님', spots('#draft-text') === told.join('|') && lit.classList.contains('flash')
+            && lit.matches('mark.on.m-hold') && a.getAttribute('aria-pressed') === 'true' && a.querySelector('.at-n').textContent === '1 / 3' && $('at-said').textContent === '1 / 3' && document.activeElement === a
+            && all('#draft-check .at-pick').length === 3 && !pick('소제목 없음') && $('draft-text').textContent.includes(`${X}라떼가 정말 라떼가 진했어요.`) && ($('at-bar').getClientRects().length > 0) === (innerWidth <= 1080));
+          pick('제목 길이').click();
+          const titled = $('draft-title-text').classList.contains('at-spot') && !spots('#draft-text') && a.getAttribute('aria-pressed') === 'false';
+          $('at-list').click();
+          ok('제목에 대한 알림은 제목 칸을 칠하고, "목록"을 누르면 표시를 걷고 그 항목으로 돌아감', titled && $('at-bar').hidden && !$('draft-title-text').classList.contains('at-spot') && document.activeElement === pick('제목 길이'));
+          $('draft-to-check').click();
+          await settle();
+          $('post-side-fold').click();                    // 좁은 화면에서는 펼쳐야 보여요
+          const t = pick('제목 길이'), head = $('post-title'), was = head.value, live = !t.disabled;
+          t.click();
+          const lit2 = head.classList.contains('at-spot') && head.value.slice(head.selectionStart, head.selectionEnd) === was;
+          type(head, '새로 쓴 제목');
+          const fixed = t.disabled && t.textContent.endsWith('고쳤어요') && !head.classList.contains('at-spot');
+          type(head, was);
+          ok('글 고치는 화면의 제목 알림: 누르면 제목 칸으로 가고, 제목을 바꾸면 "고쳤어요". 되돌리면 다시 눌림', live && lit2 && fixed && !t.disabled);
+          const box = $('draft'), b = pick('가이드와 같은 문장'), n = () => b.querySelector('.at-n').textContent, chosen = () => box.value.slice(box.selectionStart, box.selectionEnd), seen = [];
+          b.focus();
+          for (let i = 0; i < 4; i += 1) { b.click(); seen.push(`${n()} ${chosen()} ${spots('#draft-ghost')}`); }
+          const stays = document.activeElement === b;      // 키보드로 누르면 단추에 남아요 (칸으로 가면 Enter가 고른 문장을 지워요)
+          b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+          const byMouse = document.activeElement === (matchMedia('(pointer: fine)').matches ? box : b) && chosen() === told[1];
+          ok('글 고치는 화면: 누를 때마다 다음 문장을 골라 보여 주고 "2 / 3"처럼 알림. 끝까지 가면 처음으로', byMouse && stays
+            && seen.join() === [0, 1, 2, 0].map(i => `${i + 1} / 3 ${told[i]} ${told[i]}`).join() && $('draft-ghost').textContent === `${box.value}\u200b`);
+          // 고친 뒤: 없어진 문장은 건너뛰고, 모두 없으면 "고쳤어요". 되돌리면 다시 눌려요
+          type(box, `앞에 더 쓴 말이에요. ${box.value.replace(`${X}${told[1]}`, `${X}우유 맛이 났어요.`)}`);
+          const cleared = !spots('#draft-ghost') && b.getAttribute('aria-pressed') === 'false' && !n();
+          b.click();
+          const skipped = `${n()} ${chosen()}`;
+          const half = box.value;
+          type(box, '모두 새로 쓴 글이에요.');
+          const gone = b.disabled && n() === '고쳤어요' && !$('at-said').textContent;
+          type(box, half);
+          ok('글을 고친 뒤에도 문장을 다시 찾아 없어진 자리는 건너뛰고, 모두 없으면 "고쳤어요". 되돌리면 다시 눌림', cleared && skipped === `2 / 2 ${told[2]}` && gone && !b.disabled && !n());
+          b.click();
+          const up = $('at-bar').getClientRects().length > 0, down = () => $('choose-bar').getClientRects().length > 0, swapped = innerWidth <= 1080 ? up && !down() : !up && down();
+          $('post-side-fold').click();
+          ok('좁은 화면에서는 고른 항목의 띠가 아래 막대 자리에 뜨고, 목록을 접으면 띠와 표시를 걷어 아래 막대가 다시 보임', swapped && down() && $('at-bar').hidden && !spots('#draft-ghost'));
+          GROUP.draft = tab;
+        }
         const kept = PromPatchVault.made(id), long = `${X}라떼가 진했어요. 얼음이 녹아도 그대로였어요.`;
         const mine = { ...cur, blocks: [block('memo', '토요일에 다녀왔어요.', `${X}불빛을 보고 들어갔어요`, '친구와 갔어요.'), { kind: 'photo', text: '[사진 1: 외관]', parts: [] }, block('head', '메뉴와 맛'),
           block('memo', long, `${X}달지 않았어요.`), block('memo', '큰길에서 ○○분 거리예요.')] };

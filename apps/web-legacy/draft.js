@@ -124,6 +124,49 @@ const Draft = (() => {
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
 
+  // 알림이 말한 문장이 글의 어디인지 (2026-12-22 카티 결정). places: 서버가 알림마다 준 문장. → [[start, end]] 글에 나오는 차례.
+  // 자리 번호가 아니라 글자로 찾아서 글을 고친 뒤에도 맞아요. 빈칸과 "[예시]"는 빼고 견주고, 더 긴 문장이나 태그의 일부는 아니에요
+  function spotsIn(text, places) {
+    const at = [], out = new Map(), skip = /\[예시\]|\s+/g;
+    let flat = '';
+    for (const m of text.matchAll(/\[예시\]|\s+|[\s\S]/g)) if (m[0].replace(skip, '')) { at.push(m.index); flat += m[0]; }
+    for (const p of places.filter(x => x.field !== 'title')) {
+      const want = p.text.replace(skip, ''), tag = want.startsWith('#');
+      for (let i = want ? flat.indexOf(want) : -1; i >= 0; i = flat.indexOf(want, i + 1)) {
+        const last = i + want.length, end = at[last - 1] + 1, before = i ? text.slice(at[i - 1] + 1, at[i]) : '\n', after = last < at.length ? text.slice(end, at[last]) : '\n';
+        const cut = (gap, c) => gap.includes('\n') || (gap && (tag || /[.!?~]/.test(c)));
+        if (cut(before, flat[i - 1]) && cut(after, flat[last - 1])) out.set(at[i], [at[i], end]);
+      }
+    }
+    return [...out.values()].sort((a, b) => a[0] - b[0]);
+  }
+  // 글자는 그대로 두고 그 자리만 칠해요. 색은 결과 화면의 고른 자리(mark.on) 그대로예요. 처음 칠한 표시를 돌려줘요
+  const letters = root => { const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), out = []; while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('.keep')) out.push(walk.currentNode); return out; };
+  function paint(root, [start, end]) {
+    let at = 0, first = null;
+    for (const node of letters(root)) {
+      const from = Math.max(start - at, 0), to = Math.min(end - at, node.length);
+      at += node.length;
+      if (from >= to || node.parentElement.closest('.example-prefix')) continue;
+      const range = document.createRange(), mark = h('mark', { class: 'on m-hold at-spot' });
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      range.surroundContents(mark);
+      first = first || mark;
+    }
+    return first;
+  }
+  const wipe = root => { for (const m of root.querySelectorAll('mark.at-spot')) { const up = m.parentNode; m.replaceWith(...m.childNodes); up.normalize(); } };
+  // 초안 화면에서 자리를 찾아 보여 주는 법: 모두 칠하고 i번째로 가요. 글 고치는 화면의 것은 web.js에 있어요
+  const inDraft = {
+    find: places => [...(places.some(p => p.field === 'title') ? [{ title: true }] : []),
+      ...[...document.querySelectorAll('#draft-text > .text')].flatMap(box => spotsIn(letters(box).map(n => n.data).join(''), places).map(range => ({ box, range })))].map((x, i) => ({ ...x, start: i })),
+    clear() { const text = document.getElementById('draft-text'), title = document.getElementById('draft-title-text'); if (text) wipe(text); if (title) title.classList.remove('at-spot'); },
+    show(hits, i, { focus }) {
+      const title = document.getElementById('draft-title-text');
+      flashAt(hits.map(x => { if (x.title) title.classList.add('at-spot'); return x.title ? title : paint(x.box, x.range); })[i], focus);
+    } };
+
   // 초안을 점검한 결과와, 고르거나 고친 제목을 다시 본 결과(title_left)를 한 목록으로 봐요.
   // 고칠 것은 이 화면에 두지 않아요. "이 초안으로 점검"에서 보여 줘요 (2026-12-13 카티 결정). 방금 고친 제목에서 걸린 것은 여기서만 알 수 있어서 직접 확인할 것에 둬요
   // 제목을 바꿨으면(title_left가 있으면) 처음 제목을 본 줄(about: title)은 빼고 다시 본 것을 보여 줘요 (2026-12-13 카티 결정: 글자 수가 처음 제목의 것으로 남았어요).
@@ -133,7 +176,7 @@ const Draft = (() => {
     if (!now) return left;
     const flat = s => s.replace(/\s/g, ''), title = flat(titleNow(d).text);
     const old = x => (x.about === 'title' || x.label === '제목 길이') && !(x.words || []).some(w => title.includes(flat(w)));
-    return [...left.filter(x => !old(x)), ...now.map(x => ({ ...x, group: x.group || 'look' }))];
+    return [...left.filter(x => !old(x)), ...now.map(x => ({ places: [{ text: titleNow(d).text, field: 'title' }], ...x, group: x.group || 'look' }))];
   }
   // 서버에 보낼 초안 요청 (contracts/draft-request 0.9: 말투 카드와, 적은 답이 있으면 memo)
   const requestOf = (card, more = {}) => ({ version: '0.10', style_card: card || null, ...more });
@@ -745,18 +788,45 @@ const Draft = (() => {
   // 묶음 (2026-12-13 결정): 사진 / 직접 확인할 것 / 조언. 항목의 묶음은 서버가 준 값(left의 group)이에요. 글 설계는 화면 맨 위의 띠에 있어요 (2026-12-15)
   const checkView = (tools, asks = null) => (made ? [todoCard(), redoCard(tools), checkCard(tools, asks)] : []);
   // when: 언제 나온 결과인지 한 줄. 내 글 칸 옆에서는 그 사이 글을 고쳐서 적어 줘요 (2026-12-22. 다시 점검하지 않아요)
-  function checkCard(tools, asks = null, when = '') {
-    const d = made.draft;
+  // spots: 누르면 글의 그 자리로 가는 법 (초안 화면과 글 고치는 화면이 달라요. 2026-12-22 카티 결정). 글에 자리가 있는 항목만 단추예요.
+  // 다시 누르면 다음 자리로 가고 "2 / 5"를 보여 줘요. 좁은 화면에서는 목록과 글이 위아래라서 아래 띠로 이어 가요 (점검 결과 화면의 pick-bar와 같아요)
+  function checkCard(tools, asks = null, when = '', spots = inDraft) {
+    const d = made.draft, picks = [], bar = h('div', { class: 'pick-bar', id: 'at-bar', role: 'group', 'aria-label': '고른 항목', hidden: true }), said = h('p', { class: 'offscreen', id: 'at-said', role: 'status' });
+    const off = () => { bar.hidden = true; said.textContent = ''; for (const x of picks) { x.box.setAttribute('aria-pressed', 'false'); x.n.textContent = ''; } };
+    const go = (x, byHand, focus = x.box) => {
+      const hits = spots.find(x.places);
+      if (!hits.length) return;
+      for (const y of picks) if (y !== x) y.last = -1;
+      const i = Math.max(hits.findIndex(s => s.start > x.last), 0), count = hits.length > 1 ? `${i + 1} / ${hits.length}` : '';
+      off();
+      spots.clear();
+      x.last = hits[i].start;
+      x.box.setAttribute('aria-pressed', 'true');
+      x.n.textContent = count;
+      said.textContent = count || '글의 그 자리를 표시했어요';
+      const next = hits.length > 1 ? button('다음', 'quiet', () => go(x, false, document.getElementById('at-next')), { id: 'at-next' }) : null;
+      bar.replaceChildren(...tidy(h('span', { class: 'pick-bar-text' }, count ? [h('strong', { text: count }), ' · '] : null, x.name), next,
+        button('목록', 'quiet', () => { off(); spots.clear(); flashAt(x.box); }, { id: 'at-list' })));
+      bar.hidden = false;
+      spots.show(hits, i, { byHand, focus: document.getElementById(focus.id) || focus });
+    };
+    const spotted = (r, kids) => {
+      if (!(r.places || []).length) return kids;
+      const n = h('span', { class: 'at-n' }), box = h('button', { type: 'button', class: 'at-pick', 'aria-pressed': 'false', onclick: e => go(x, e.detail > 0) }, h('span', { class: 'at-say' }, kids), n);
+      const x = { box, n, name: r.label, last: -1, places: r.places.map(p => (p.field === 'title' ? { ...p, text: titleNow(d).text } : p)) };
+      picks.push(x);
+      return box;
+    };
     const of = name => leftOf(d).filter(x => groupOf(x) === name && x.rule_id !== 'p9').map(r => ({ r }));
     // 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
     const rows = (list, more = null) => h('ul', { class: 'draft-left' }, sameNote(list).map(same => (same.length === 1
-      ? h('li', { 'data-status': same[0].r.status, 'data-rule': same[0].r.rule_id || null }, h('strong', { text: same[0].r.label }), h('br'), same[0].r.note)
+      ? h('li', { 'data-status': same[0].r.status, 'data-rule': same[0].r.rule_id || null }, spotted(same[0].r, [h('strong', { text: same[0].r.label }), h('br'), same[0].r.note]))
       : h('li', { class: 'same-note', 'data-status': 'hold' }, same[0].r.note,
-        h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null, text: e.r.label })))))), more);
+        h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null }, spotted(e.r, [e.r.label]))))))), more);
     const shots = photos(d).length, photo = of('photo'), look = [...of('look'), ...(asks ? [{ r: { status: 'hold', ...asks } }] : [])], notes = of('advice');      // asks: 글 설계가 비워 둔 것 (results.js의 readerToCheck)
     // 검색 조언 카드. "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요). 서버 카드는 그대로예요
     const cards = (d.advice || []).filter(a => a.group === 'search');
-    const tips = cards.map(a => h('li', { 'data-status': 'hold', 'data-advice': a.kind }, h('strong', { text: a.label }), h('br'), a.note,
+    const tips = cards.map(a => h('li', { 'data-status': 'hold', 'data-advice': a.kind }, spotted(a, [h('strong', { text: a.label }), h('br'), a.note]),
       suggestBox(a, (t, btn) => {
         tools.copy(t.suggest.text, btn, '복사했어요');
       })));
@@ -765,15 +835,18 @@ const Draft = (() => {
       shots || photo.length ? part('photos', photo.length ? `사진에서 확인 ${photo.length}개` : `사진 ${shots}장`, shots ? h('p', { class: 'line', text: `초안에 표시한 자리 ${shots}곳에 사진을 넣어 주세요.` }) : null, photo.length ? rows(photo) : null) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
       notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, rows(notes, tips)) : null].filter(Boolean);
-    return !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
+    const card = !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'd-h2', text: '초안 점검 결과' }),
       when ? h('p', { class: 'd-meta', id: 'draft-check-when', text: when }) : null,
       groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),
-      groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)));
+      groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)), said, bar);
+    // 글을 고쳤으면 다시 찾아요. 그 문장이 모두 없어졌으면 "고쳤어요"고, 되돌리면 다시 눌려요
+    if (card) card.recount = () => { off(); for (const x of picks) { x.box.disabled = !spots.find(x.places).length; if (x.box.disabled) x.n.textContent = '고쳤어요'; } };
+    return card;
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, checkCard, todoCard, reread, ghost, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요

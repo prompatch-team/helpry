@@ -192,6 +192,7 @@ class OwnWords(unittest.TestCase):
             return [p["example"] for b in made["blocks"] for p in b["parts"]]
         self.assertEqual(marks("돔 천장이 열리면 은하수가 맨눈에도 보여요.", "입장은 선착순이에요.", "손수건 준비가 필요해요.", "유약은 굽는 과정에서 색이 바뀌는 거예요."), [False] * 4)
         self.assertEqual(marks("돔 천장이 열리자 은하수를 맨눈에 봤어요.", "돔 천장이 열리면 은하수가 보여서 가슴이 두근거려요.", "돔에서는 바람 소리가 들려요."), [True] * 3)
+        self.assertEqual(marks("담요는 모두 무료이고 입장은 선착순 방식이에요.", "담요는 모두 무료이고 은하수를 맨눈에 봤어요."), [False, True])      # 가이드의 두 줄을 이어 쓴 사실
         self.assertEqual(marks("주차가 돼요.", "음식 반입이 가능해요.", by="guide"), [True] * 2)
 
 

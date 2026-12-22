@@ -1453,6 +1453,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         return not BLOGGER.search(rest) and same_row(words, sentence)
 
     def plain(sentence: str, source: list[str]) -> bool:
+        """한 문장이나, 가이드의 두 줄을 이어 쓴 문장("입구에 간판이 있고 마당에 8대까지 세울 수 있어요")의 두 쪽이 모두 표시 없이 둘 말인지."""
+        halves = re.split(r"(?<=있고|없고|이고),?\s+", sentence)
+        return plain_one(sentence, source) or len(halves) == 2 and all(len(content_words(x)) >= 2 and plain_one(x, source) for x in halves)
+
+    def plain_one(sentence: str, source: list[str]) -> bool:
         """표시 없이 둘 문장인지: 태그만 있는 줄, 말투 카드의 인사·마무리, 경험·평가·권유·모르는 숫자가 없는 가이드 안내 문장."""
         if not TAG.sub("", sentence).strip():
             return True

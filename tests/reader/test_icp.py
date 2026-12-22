@@ -14,7 +14,7 @@ class Icp(unittest.TestCase):
         fake = Fake(answer(title="30대 여성을 위한 시장 백반 맛집"), answer(title="30대 여성을 위한 시장 백반 맛집"))
         out = run(fake)
         self.assertIn("나이·성별", fake.calls[1]["messages"][0]["content"])
-        self.assertIsNone(out["click"]["title"]["text"])
+        self.assertEqual(out["click"]["title"]["text"], "시장 백반 맛집 후기")
 
     def test_readers_by_age_or_gender_only_when_the_guide_says_so(self):
         """가이드에 없는 나이·성별 말은 막고, 가이드에 적힌 말은 써요 (2026-12-04 카티 결정)."""

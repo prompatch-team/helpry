@@ -123,7 +123,7 @@ class Engine(unittest.TestCase):
         fake = Fake(bad, bad)
         out = run(fake)
         self.assertEqual(len(fake.calls), 2)                                          # 다시 부르기는 한 번뿐이에요
-        self.assertEqual(out["click"]["title"]["text"], None)
+        self.assertEqual(out["click"]["title"]["text"], "시장 백반 맛집 후기")                # 코드가 만든 제목이에요
         self.assertEqual([r["text"] for r in out["reasons"]], ["새로 무친 반찬"])
         self.assertIn(out["failed"], [t for _, t in reader.SAY])
         self.assertEqual((out["hypothesis"]["links"]["facts"], out["hypothesis"]["grade"], out["hypothesis"]["sentence"]), ("broken", "none", None))

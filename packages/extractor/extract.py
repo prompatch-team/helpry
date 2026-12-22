@@ -2763,6 +2763,27 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
         })
 
 
+# 내용 없는 이름 ("글 순서", "대표 사진 지정", "필수 문장"): 이름만으로는 무엇을 지킬지 몰라요 (2026-12-22).
+# ponytail: 이 낱말들로만 된 이름만 봐요 (우리 기준). 가이드 낱말이 하나라도 들었으면 그대로 둬요
+EMPTY_NAME = re.compile(r"(?:글|본문|제목|포스팅|콘텐츠|순서|구성|형식|양식|필수|대표|사진|이미지|썸네일|문장|문구|내용|미션|표기|지정|설정|조건|포함|삽입|넣기|작성|방법|방식|안내|사항|언급|강조|표시|명시|첨부|등록|준수|확인|의|및|[\s·,/()]){2,}")
+NAME_CUT = 60
+
+
+def empty_name(label: str) -> bool:
+    return bool(EMPTY_NAME.fullmatch(label.strip()))
+
+
+def name_by_guide(guide: str, kept: list[dict]) -> None:
+    """AI가 내용 없는 이름을 붙였으면 그 조건의 가이드 줄을 이름으로 써요. 조건 목록, 점검 결과, 확장이 모두 이 이름을 보여 줘요."""
+    lines = _guide_lines(guide)
+    for c in kept:
+        if c.get("source") == "rule" or c["type"] == "outside_draft" or c["params"].get("unverified") or phrases.missions(c) or not empty_name(c["label"]):
+            continue
+        said = " ".join(_bare(_line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"]).split()).lstrip("ㄴ ").rstrip(". ")
+        if len(said) > len(c["label"]) and not empty_name(said.rstrip(":： ")):
+            c["label"] = said if len(said) <= NAME_CUT else said[:NAME_CUT - 1].rstrip() + "…"
+
+
 def build(guide: str, raw: dict, guide_id: str | None = None, form: str | None = None) -> tuple[dict, list[dict]]:
     """LLM이 뽑은 것(raw)을 확인해서 (조건 목록, 버린 목록)으로 만들어요. form: 화면에서 바꾼 가이드 형식(없으면 알아봐요)."""
     try:
@@ -2841,6 +2862,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
     if read and shape != "gangnam":          # 이 형식의 "가이드라인" 칸은 원고 밖으로 옮긴 줄이에요
         add_left_lines(guide, kept, dropped, blocks)         # 맨 끝에: 그래도 아무 조건에도 안 잡힌 요구 줄은 "직접 확인할 가이드 항목"으로
+    name_by_guide(guide, kept)
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
         cond["id"] = f"c{i}"

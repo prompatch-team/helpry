@@ -64,6 +64,15 @@ MISSION_RULE = """[미션] missions가 있는 조건은 missions의 줄마다 �
 - 그 줄이 말한 내용이 <draft>에 있으면(다른 말로 써도 돼) "kept", 없으면 "missing", 애매하면 "hold". 같은 조건의 다른 줄을 썼다고 이 줄도 쓴 것으로 보지 마.
 - quote: 그 줄의 내용을 쓴 원고 문장을 글자 그대로. 없으면 빈 글자.
 - missions가 없는 조건은 답의 missions를 빈 목록으로 둬."""
+# 글 순서를 묻는 조건이 있을 때만 요청에 더해요 (2026-12-22 카티 결정): 첫 문단은 관심을 끄는 도입이라 순서를 볼 때 빼요.
+# 도입을 따로 나눠 보내고, 도입을 근거로 "어겼다"고 한 판단은 코드가 쓰지 않아요
+ORDER_ASK = re.compile(r"(?:글|본문|포스팅|콘텐츠|원고)[^\n]{0,120}(?:순서|차례|순으로|흐름)")
+ORDER_RULE = """[글 순서] order가 true인 조건은 <draft>만 보고 판단해. <intro>는 관심을 끄는 도입이라 순서를 볼 때 빼: 거기에 뒤에 올 이야기가 먼저 나와도 어긴 것이 아니야.
+- 순서의 맨 앞 것이 <intro>에만 있으면 제자리에 있는 것으로 봐. 순서에 없는 이야기(주차, 영업시간, 추천 같은 것)는 어디에 있어도 돼.
+- <draft> 안에서 앞뒤가 바뀌었으면 "missing"이야.
+- 다른 조건은 <intro>와 <draft>를 이어진 한 글로 봐."""
+GREETING = re.compile(r"안녕(?:하세요|하십니까)|반갑습니다")
+PHOTO_LINE = re.compile(r"\[(?:사진|동영상|지도|링크)[^\]\n]*\]")
 MISSION_TOKENS = 150                             # 미션 한 줄의 답에 더 두는 토큰 (우리 기준)
 MAX_TOKENS = 4000
 MOST_TOKENS = 16000
@@ -109,6 +118,20 @@ def question(c: dict) -> str:
     return str(p.get("question") or p.get("category") or p.get("after") or c.get("label") or "")[:MAX_ASK]
 
 
+def asks_order(c: dict) -> bool:
+    return not phrases.missions(c) and bool(ORDER_ASK.search(question(c)))
+
+
+def intro_end(text: str) -> int:
+    """도입이 끝나는 자리: 협찬 줄, 사진 자리, 인사를 지나 처음 나오는 문단의 끝. 그 뒤에 글이 없으면 0이에요 (한 문단짜리 글)."""
+    paras = paragraphs(text)
+    for (start, end), after in zip(paras, paras[1:]):
+        said = PHOTO_LINE.sub("", text[start:end]).replace(EXAMPLE_TAG, "").strip()
+        if said and not GREETING.match(said) and not (len(said) < 80 and phrases.SPONSOR_WORDS.search(said)):
+            return after[0]
+    return 0
+
+
 def scope() -> str:
     return "related" if os.environ.get(SCOPE_ENV, "").strip().lower() == "related" else "full"
 
@@ -148,18 +171,21 @@ def related(text: str, conds: list[dict]) -> tuple[str, bool]:
 # ── 부르기 ───────────────────────────────────────────────────────────────
 
 def as_data(text: str) -> str:
-    """원고 속 <draft>, <conditions> 태그가 우리 태그를 닫지 못하게 한 칸 띄워요."""
-    return re.sub(r"<(/?)\s*(draft|conditions)", r"<\1 \2", text, flags=re.IGNORECASE)
+    """원고 속 <draft>, <conditions>, <intro> 태그가 우리 태그를 닫지 못하게 한 칸 띄워요."""
+    return re.sub(r"<(/?)\s*(draft|conditions|intro)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 def build_request(conds: list[dict], draft_part: str) -> dict:
     lines = {c["id"]: phrases.missions(c) for c in conds}
+    cut = intro_end(draft_part) if any(map(asks_order, conds)) else 0
     items = [{"id": c["id"], "label": str(c.get("label", ""))[:80],
-              **({"missions": [{"n": n, "text": t} for n, t in enumerate(lines[c["id"]], 1)]} if lines[c["id"]] else {"question": question(c)})} for c in conds]
+              **({"missions": [{"n": n, "text": t} for n, t in enumerate(lines[c["id"]], 1)]} if lines[c["id"]] else {"question": question(c)}),
+              **({"order": True} if cut and asks_order(c) else {})} for c in conds]
     many = sum(map(len, lines.values()))
     content = (f"<conditions>\n{as_data(json.dumps(items, ensure_ascii=False))}\n</conditions>\n"
                + (f"{MISSION_RULE}\n" if many else "") +
-               f"<draft>\n{as_data(draft_part)}\n</draft>")
+               (f"{ORDER_RULE}\n<intro>\n{as_data(draft_part[:cut].strip())}\n</intro>\n" if cut else "") +
+               f"<draft>\n{as_data(draft_part[cut:])}\n</draft>")
     return {
         "model": model_name(CHECK_MODEL),
         "max_tokens": min(MAX_TOKENS + MISSION_TOKENS * many, MOST_TOKENS),
@@ -257,6 +283,8 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                 info["unsupported"] += 1
             else:
                 spans = [span]
+                if status == "missing" and asks_order(c) and span["end"] <= intro_end(draft_text):
+                    status, reason = "hold", CHECK_YOURSELF      # 순서를 볼 때 빼는 도입을 근거로 댔어요
                 if example:
                     # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32).
                     status, reason = "hold", ONLY_EXAMPLE

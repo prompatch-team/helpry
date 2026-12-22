@@ -110,6 +110,31 @@ class Judge(unittest.TestCase):
             self.assertEqual(judge.scope(), "full")
 
 
+class WritingOrder1222(unittest.TestCase):
+    """글 순서를 볼 때 첫 문단은 도입이라 빼요 (2026-12-22 카티 결정). 가이드와 글은 지어낸 것이에요."""
+    ASK = cond("o1", question="글이 이 순서를 따르는가: 마당 → 물레 → 유약")
+    POST = ("제품을 제공받아 작성했어요.\n\n[예시] 안녕하세요, 오늘은 공방 이야기예요.\n\n유약을 바른 컵이 반짝여서 놀랐어요.\n\n[사진 1: 완성한 컵]\n\n"
+            "마당에 항아리가 줄지어 있었어요.\n\n물레 앞에 앉아 흙을 만졌어요.\n\n유약은 세 가지에서 골랐어요.")
+
+    def test_the_intro_goes_apart_and_only_when_order_is_asked(self):
+        ask = judge.build_request([self.ASK, cond("q1", question="비교하는 내용이 없는가")], self.POST)["messages"][0]["content"]
+        intro, rest = ask.split("<intro>\n")[1].split("\n</intro>\n<draft>\n")
+        self.assertIn("반짝여서", intro)
+        self.assertTrue(rest.startswith("[사진 1: 완성한 컵]\n\n마당에"), rest)
+        self.assertEqual(ask.count('"order": true'), 1)
+        plain = judge.build_request([cond("q1", question="비교하는 내용이 없는가")], self.POST)["messages"][0]["content"]
+        self.assertNotIn("<intro>", plain)
+        self.assertIn(self.POST, plain)
+        self.assertNotIn("<intro>", judge.build_request([self.ASK], "한 문단뿐인 글이에요.")["messages"][0]["content"])
+
+    def test_a_complaint_about_the_intro_is_dropped_but_a_real_mix_up_stays(self):
+        def said(quote):
+            out, _ = judge.judge({"conditions": [self.ASK]}, self.POST, llm=fake([{"id": "o1", "status": "missing", "quote": quote, "reason": "유약이 먼저 나와요"}]))
+            return out[0]["status"], out[0]["note"]
+        self.assertEqual(said("유약을 바른 컵이 반짝여서 놀랐어요."), ("hold", judge.CHECK_YOURSELF))
+        self.assertEqual(said("마당에 항아리가 줄지어 있었어요."), ("missing", "유약이 먼저 나와요"))
+
+
 class Client(unittest.TestCase):
     def response(self, text, stop="end_turn"):
         return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="text", text=text)])

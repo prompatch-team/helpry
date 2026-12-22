@@ -178,7 +178,7 @@ const PromPatchVault = (() => {
 
   // 마지막으로 만든 초안과 적은 답을 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제, 모두 지우기)
   // 화면이 그릴 수 있는 모양일 때만 두고 돌려줘요. 모양이 다르면(옛 판, 손댄 파일) 말없이 버려요
-  const MEMO_MAX = 1000;              // 초안 요청의 memo 한도와 같아요
+  const MEMO_MAX = 3000;              // 초안 요청의 memo 한도와 같아요
   const said = list => list == null || (Array.isArray(list) && list.every(x => x && typeof x.label === 'string' && typeof x.note === 'string'));
   const madeOk = d => !!d && typeof d.title === 'string' && Number.isInteger(d.examples) && !!d.progress && typeof d.progress === 'object'
     && Array.isArray(d.blocks) && d.blocks.length > 0 && d.blocks.every(b => b && typeof b.kind === 'string' && typeof b.text === 'string'

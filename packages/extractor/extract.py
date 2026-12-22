@@ -258,10 +258,13 @@ def _flat(text: str) -> tuple[str, tuple[int, ...]]:
     return "".join(ch for _, ch in keep).translate(QUOTE_MARKS), tuple(i for i, _ in keep)
 
 
+END_MARKS = ".!~… "
+
+
 def find_quote(guide: str, quote: str) -> tuple[int, int] | None:
     """인용 문구의 원문 위치.
 
-    띄어쓰기·줄바꿈, 따옴표 종류, 줄 맨 앞의 번호나 "# "만 다르면 같은 인용으로 보고 원문 쪽 글자를 찾아 줘요.
+    띄어쓰기·줄바꿈, 따옴표 종류, 줄 맨 앞의 번호나 "# ", 끝의 마침표만 다르면 같은 인용으로 보고 원문 쪽 글자를 찾아 줘요.
     돌려주는 위치는 언제나 원문의 글자예요 (guide[start:end]가 가이드에 그대로 있어요).
     """
     quote = quote.strip()
@@ -272,7 +275,8 @@ def find_quote(guide: str, quote: str) -> tuple[int, int] | None:
         end = start + len(quote)
     else:
         flat, where = _flat(guide)
-        for candidate in (quote, re.sub(r"^(\d+[.)]|#)\s*", "", quote)):
+        bare = re.sub(r"^(\d+[.)]|#)\s*", "", quote)
+        for candidate in (quote, bare, quote.rstrip(END_MARKS), bare.rstrip(END_MARKS)):      # AI가 옮기며 끝에 마침표를 붙이기도 해요 (2026-12-22)
             needle = _flat(candidate)[0]
             at = flat.find(needle) if needle else -1
             if at != -1:
@@ -427,6 +431,16 @@ def _literals(params: dict) -> list[str]:
 # 없으면 표시를 떼요. 그러면 지금처럼 글로 판단하는 조건이에요
 PHOTO_WORD = re.compile(r"사진|컷|샷|이미지|촬영|찍")
 
+# 장수 없이 화질만 말한 줄("선명한 사진으로 올려 주세요")은 사진 수가 아니라 사진을 봐야 아는 조건이에요 (2026-12-22).
+# 사진 수로 두면 사진이 한 장만 있어도 문제없다고 해요. ponytail: 화질을 말하는 낱말로만 봐요 (우리 기준)
+PHOTO_QUALITY = re.compile(r"화질|해상도|선명|또렷|뚜렷|흔들(?:리지|림)|초점|밝(?:은|게)|큰\s*(?:사이즈|크기)")
+PHOTO_NUMBER = re.compile(r"\d|(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:장|컷|개)")
+
+
+def photo_quality(quote: str) -> bool:
+    return bool(PHOTO_QUALITY.search(quote)) and not PHOTO_NUMBER.search(quote) and not re.search(r"움짤|gif|영상", quote, re.I)
+
+
 # 사진 수 조건의 가이드 문장이 무엇이 찍힌 사진인지 말하는데 AI가 subject를 비운 경우 (2026-12-01).
 # 그대로 두면 글 전체의 사진 수로 세서, 그런 사진이 없어도 "잘 지킨 것"이 돼요. 가이드 문장의 낱말을 subject로 옮기고 셀 수 없는 조건으로 둬요.
 # ponytail: 낱말 목록과 "낱말 + 사진" 모양으로만 봐요. 전체 장수 조건이 따로 있는 가이드에서만 해요
@@ -490,6 +504,8 @@ def make_condition(guide: str, rc: dict) -> dict:
         # "#태그"만 든 필수 문구("#가 #나")는 해시태그 조건이에요
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
     params = PARAMS[kind](rc)
+    if kind == "photo_count" and params["min"] == 1 and not params.get("max") and not params.get("subject") and photo_quality(quote):
+        kind, params = "judgment", {"question": f"가이드가 말한 사진인가: {' '.join(_bare(quote).split())}"[:MAX_NOTE], "about": "photo"}
     # 줄에 "사진"이라는 낱말이 없어도 AI가 사진이라고 하면 받아요 ("얼굴 공개 필수"). 글에 적으라는 줄과 후기 쓰는 일만 아니에요 (2026-12-17)
     if kind == "judgment" and rc.get("about") == "photo" and (PHOTO_WORD.search(quote) or not re.search(r"후기|리뷰\s*(?:작성|필수|등록)", quote) and (not MISSION_END.search(quote) or re.search(r"(?:포함|추가)(?:\s*+해\s*+주세요)?+[\s.!~]*+$", quote))):
         params["about"] = "photo"
@@ -758,15 +774,19 @@ def tidy_overlaps(kept: list[dict], dropped: list[dict]) -> None:
     with_url = [c for c in links if c["params"].get("url")]
     if with_url:
         for c in [c for c in links if not c["params"].get("url")]:
-            kept.remove(c)
-            with_url[0].setdefault("extra_quotes", []).append(c["guide_quote"])
-        if "extra_quotes" in with_url[0]:
-            with_url[0]["extra_quotes"].sort(key=lambda q: q["start"])
+            same = next((u for u in with_url if not phrases.other_link(c, u)), None)
+            if same:                        # 이름이 다른 링크("구매 링크"와 유튜브 주소)는 따로 둬요 (2026-12-22)
+                kept.remove(c)
+                same.setdefault("extra_quotes", []).append(c["guide_quote"])
+        for u in with_url:
+            if "extra_quotes" in u:
+                u["extra_quotes"].sort(key=lambda q: q["start"])
 
-    # R9 (2026-11-30 카티): 종류와 기준(params)이 똑같은 셀 수 있는 조건은 처음 것만 남겨요
+    # R9 (2026-11-30 카티): 종류와 기준(params)이 똑같은 셀 수 있는 조건은 처음 것만 남겨요.
+    # 이름이 다른 링크는 따로 둬요 (2026-12-22). 이름 없는 "링크 삽입"은 이름 있는 것 가운데 하나일 수 있어서 맨 나중에 견줘요
     seen: list[dict] = []
-    for c in [c for c in kept if c["countable"]]:
-        if any(c["type"] == s["type"] and c["params"] == s["params"] for s in seen):
+    for c in sorted((c for c in kept if c["countable"]), key=lambda c: c["type"] == "link" and not phrases.link_names(c)):
+        if any(c["type"] == s["type"] and c["params"] == s["params"] and not (c["type"] == "link" and phrases.other_link(c, s)) for s in seen):
             _drop(kept, dropped, c, SAME_PARAMS, "종류와 기준이 똑같은 조건이 이미 있어요")
         else:
             seen.append(c)
@@ -2192,6 +2212,12 @@ def drop_made_title_keywords(guide: str, kept: list[dict], dropped: list[dict]) 
         _drop(kept, dropped, c, NO_TITLE_ASK, "가이드에 키워드 칸도 제목에 넣으라는 말도 없어요")
 
 
+# 문구 자체가 블로거에게 하는 부탁인지: "준비물과 걸린 시간을 적어 주세요" (2026-12-22). 그대로 넣을 글이 아니에요.
+# 단추를 누르라는 말("알림 단추를 눌러 주세요")도 같아요 (2026-12-22 카티 결정). 줄이나 바로 윗줄이 문구라고 했으면 그대로 넣을 문구예요.
+# ponytail: 쓰라는 동사와 누르라는 동사만 봐요 (우리 기준). "남겨 주세요" 같은 다른 말은 문구로 둬요
+WRITE_PLEA = re.compile(r"(?:적어|써|눌러|(?:기재|기입|작성|서술|클릭|터치)\s*+해?+)\s*+(?:주세요|주십시오|주시면[^\n]{0,12}|주시길[^\n]{0,8}|부탁[^\n]{0,10})[.!~\s]*$")
+
+
 def conveyed_lines(guide: str, kept: list[dict]) -> None:
     lines = _guide_lines(guide)
     for c in kept:
@@ -2203,6 +2229,11 @@ def conveyed_lines(guide: str, kept: list[dict]) -> None:
                 and WRITE_ABOUT.match(line[at + len(phrase):])):
             c.update(type="judgment", countable=False, label=f"본문에 적을 내용: {phrase}"[:40],
                      params={"question": f"글에 이 내용을 적었는가: {phrase}"[:120]})
+            continue
+        if (at >= 0 and c.get("source") != "rule" and c["params"].get("scope") != "title" and WRITE_PLEA.search(phrase) and not WRITE_VERBATIM.search(line)
+                and not WRITE_VERBATIM.search(next((t for _, end, t in reversed(lines) if end <= c["guide_quote"]["start"] and t.strip()), ""))
+                and not any(t in phrase for t in (*phrases.DISCLOSURE_TERMS, *phrases.UNCLEAR_TERMS)) and (at == 0 or line[at - 1] not in QUOTES)):
+            c.update(type="judgment", countable=False, params={"question": f"글에 이 내용을 적었는가: {phrase}"[:120]})
             continue
         if c["type"] != "required_phrase" or c.get("source") == "rule" or c["params"].get("scope") == "title":
             continue

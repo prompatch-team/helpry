@@ -349,7 +349,7 @@ const Draft = (() => {
     .replace(/(?:사진|모습|장면|컷|필수|포함|이상|\s|:)+$/, '').replace(/\s+/g, ' ').trim().replace(/(?:[는은던]|바른)$/, '$& 장면');      // "손등에 바른" 사진 → "손등에 바른 장면"
   // 묶은 미션에서 겪은 일을 묻는 줄 (2026-12-19: 묶음은 이름만 읽어서 "활용해 본 경험", "전에 쓰던 것과 비교" 같은 줄을 못 물었어요). 먼저 물어요
   const MISSION = /^가이드의 이 내용을 글에 적었는가: /, LIVED = /경험(?:담)?$|(?:써|먹어|입어|만들어|사용해|해)\s*본|[활이사]용한|[활이사]용했|비교해|견줘|직접\s*만든|유용했|좋았던|편했던|느낀/;
-  const EMPTY = /^(?:글|본문|제목|필수|대표|순서|구성|형식|문장|문구|내용|미션|지정|조건|포함|넣기|작성|방법|안내|언급|강조|[\s·,/()])+$/;      // 내용 없는 이름은 무엇을 묻는지 몰라요
+  const EMPTY = /^(?:글|본문|제목|필수|대표|순서|구성|형식|문장|문구|내용|미션|지정|조건|포함|넣기|작성|방법|안내|언급|강조|지키기|맞추기|따르기|맞게|대로|쓰기|적기|[\s·,/()])+$/;      // 내용 없는 이름은 무엇을 묻는지 몰라요
   const NOT_LIVED = /않|없|말(?:기|아|것)|금지|하지|빼|링크|태그|가격|원료|성분|효능|효과|부정|[할될] 수 있/;
   // 그런 사정이 있는 사람에게만 하는 줄 ("고양이가 있는 분들은 …"): 블로거가 그런지 몰라서 묻지 않아요 (2026-12-19. 서버의 draft.py IF_HAVE와 같은 무늬)
   const IF_HAVE = /(?:있는|있으신|계신|키우는|키우시는|기르는|기르시는|해당하시는)\s*(?:분|경우|리뷰어|블로거)(?:들|님)*\s*(?:은|는|께서는|이라면|만|에는|엔|에만|,|:)|있(?:으시)?(?:다면|으면|으시면)|있을\s*(?:경우|때|시)|계시(?:다)?면/;
@@ -371,10 +371,11 @@ const Draft = (() => {
   const FOOD = /메뉴(?!판)|음식|디저트|음료|커피|라떼|빵|케이크|식사|요리|반찬/;
   const ENDS = (s, yes, no) => s + ((s.charCodeAt(s.length - 1) - 0xAC00) % 28 ? yes : no);
   function orderOf(c) {
-    if (c.type !== 'judgment' || params(c).about === 'photo' || params(c).unverified || MISSION.test(params(c).question)) return null;
-    for (const text of [(c.guide_quote || {}).text || '', c.label]) for (const line of text.split('\n')) {
+    if (c.type !== 'judgment' || params(c).about === 'photo' || params(c).unverified) return null;
+    const mission = MISSION.test(params(c).question);      // 묶은 미션은 "글 순서: …"처럼 분명한 줄만 봐요 ("이용 과정을 순서대로"는 글 순서가 아니에요)
+    for (const text of [(c.guide_quote || {}).text || '', mission ? params(c).question.replace(MISSION, '').split(' / ').join('\n') : c.label]) for (const line of text.split('\n')) {
       if (!ORDER_WORD.test(line)) continue;
-      const m = /(?:순서|구성|흐름|차례)\s*(?:는|은)?\s*[:：]\s*(.+)/.exec(line) || /^(.+?)\s*(?:의\s*)?(?:순서|순|차례)(?:대로|로|으로)/.exec(line) || /(?:순서|구성|흐름|차례)(?:는|은)?\s+(.+)/.exec(line);
+      const m = /(?:순서|구성|흐름|차례)\s*(?:는|은)?\s*[:：]\s*(.+)/.exec(line) || !mission && /^(.+?)\s*(?:의\s*)?(?:순서|순|차례)(?:대로|로|으로)/.exec(line) || !mission && /(?:순서|구성|흐름|차례)(?:는|은)?\s+(.+)/.exec(line);
       const parts = m ? m[1].split(ORDER_PART).filter(Boolean) : [];
       if (parts.length > 1) return parts;
     }

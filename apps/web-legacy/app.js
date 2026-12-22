@@ -430,12 +430,19 @@ function chooseBar(...more) {
 function putText(box, text, from, to) {
   const { value } = box, want = value.slice(0, from) + text + value.slice(to), hush = e => e.stopImmediatePropagation();
   // 크롬은 칸이 한순간이라도 비면 Ctrl+Y에서 첫 줄을 잃어요. 글 끝까지 바꿀 때는 마지막 낱말을 남기고 넣은 뒤 이어서 지워요 (Ctrl+Z는 그대로 한 번이에요)
-  const last = to === value.length ? /\S*\s*$/.exec(value.slice(from, to))[0].length : 0;
+  // 마지막 낱말은 뒤에서부터 찾아요. 300자가 넘으면 한 자씩 지우는 데 오래 걸려서 남기지 않아요 (Ctrl+Z는 되고 Ctrl+Y만 틀릴 수 있어요)
+  const blank = i => /\s/.test(value[i - 1]);
+  let cut = to;
+  if (to === value.length) {
+    while (cut > from && blank(cut)) cut--;
+    while (cut > from && !blank(cut)) cut--;
+    if (to - cut > 300) cut = to;
+  }
   box.focus({ preventScroll: true });
-  box.setSelectionRange(from, to - last);
+  box.setSelectionRange(from, cut);
   addEventListener('input', hush, true);
   try {
-    if (document.execCommand('insertText', false, text)) for (let i = 0; i < last && box.value.length > want.length; i++) document.execCommand('forwardDelete');
+    if (document.execCommand('insertText', false, text)) for (let i = cut; i < to && box.value.length > want.length; i++) document.execCommand('forwardDelete');
   } finally { removeEventListener('input', hush, true); }
   if (box.value === want) return;
   box.value = want;                                     // 못 넣는 브라우저에서도 글은 들어가요 (그때는 되돌리기만 안 돼요)

@@ -308,6 +308,11 @@ class Unfit1222(unittest.TestCase):
         self.assertIsNone(draft.off_topic("영업시간과 오픈 정보를 보며 정리한 후기", "밤 8시부터 새벽 1시까지 문을 열어요. 정보", True))
         self.assertEqual(draft.off_topic("영업시간 정리", "별을 보는 천문대예요.", True), "영업시간")
 
+    def test_a_number_of_things_must_be_in_the_answers(self):
+        told = "매점에서 코코아 두 개와 떡 한 조각을 샀어요."
+        self.assertIsNone(draft.off_topic("매점 코코아 2개와 떡 한 조각 산 후기", told, True))
+        self.assertEqual(draft.off_topic("매점 코코아 세 개와 떡 산 후기", told, True), "세 개")
+
     def test_words_that_only_frame_the_title_are_fine(self):
         """추천 제목은 되도록 셋 (2026-12-22 카티 결정): 틀 말과 가이드 낱말을 이은 말 때문에 버리지 않고, 비슷한 제목으로 채우지 않아요."""
         ctx = reader.Ctx(conds(), {"guide_text": GUIDE, "memo": self.MEMO, "product_name": "노을빛백반"})

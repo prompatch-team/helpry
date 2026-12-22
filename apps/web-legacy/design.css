@@ -474,6 +474,17 @@ button.d-todo:first-child { border-top: 0; }
 .draft-left > li { border: 1px solid #E5E8EB; border-radius: 12px; padding: 14px 16px; }
 .draft-left strong { color: #191F28; font-size: 15px; }
 .same-labels { margin: 6px 0 0; padding-left: 1.2em; }
+/* 글에 자리가 있는 항목 (2026-12-22): 단추고 오른쪽에 "›"가 있어요. 자리가 없는 항목에는 없어요 */
+.at-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.at-pick:focus-visible { border-radius: 4px; }
+.at-say { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.at-n { flex: none; font-size: 13px; font-weight: 700; color: #4E5968; white-space: nowrap; }
+.at-n:empty { display: none; }
+.at-pick:not(:disabled)::after { content: "›"; content: "›" / ""; flex: none; font-size: 20px; line-height: 1; color: #6B7280; }
+.at-pick:disabled { cursor: default; opacity: 1; }
+.at-pick:disabled .at-n { color: #0B7A3E; }
+.draft-left > li:has(> .at-pick[aria-pressed="true"]) { border-color: #FDBA74; }
+.title-input.at-spot, #post-title.at-spot { background: #FFFBEB; }
 .d-foot > .copied { max-width: 1160px; margin: 0 auto 8px; text-align: right; }
 .d-plan-top > .d-h2 { margin-right: auto; }
 .d-plan-top > .words-change { margin-right: 16px; }
@@ -671,7 +682,7 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   .pick-bar:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #FFFFFF; border-top: 1px solid #E5E8EB; }
   .pick-bar-text { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick-bar .quiet { flex: none; min-width: 44px; min-height: 44px; }
-  body:has(.pick-bar:not([hidden])) .result-bar { display: none; }
+  body:has(.pick-bar:not([hidden])) .d-foot { display: none; }
 }
 @media (max-width:700px) {
   .choose-bar .long, .choose-why:not(.why-on) { display: none; }      /* 확장 패널의 두 단추: 설명 줄은 aria-describedby로 읽혀요 */
@@ -710,7 +721,7 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   .d-nav .d-link:not(.d-on):hover, button.d-tab:not([aria-selected="true"]):hover, .d-pick:not(.d-on):hover { background: #F2F4F6; }
   .d-row:not(.d-head):hover, .vault-row:not(.on):hover, button.d-fold:hover, button.d-plan:not([aria-expanded="true"]):hover, button.d-todo:hover { background: #F9FAFB; }
   button.d-plan[aria-expanded="true"]:hover, .top-btn[aria-expanded="true"]:hover { background: #E8F8EE; }      /* 펼쳐진 것: 누르면 접혀요 */
-  :is(.note-card, .row, .sub-card):has(> button.card-main:hover) { background: #F9FAFB; }
+  :is(.note-card, .row, .sub-card):has(> button.card-main:hover), .draft-left > li:has(> .at-pick:hover:not(:disabled)) { background: #F9FAFB; }
   /* 고르는 칸. 고른 칸은 초록 테두리 그대로예요 */
   .d-opt:not(:has(input:checked)):hover, .opt:hover, .d-agree:hover { border-color: #B8E6CA; background: #FAFDFB; }
   select:hover:not(:focus) { border-color: #C5CCD5; }

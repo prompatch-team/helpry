@@ -645,7 +645,7 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual({(x["label"], x["status"]) for x in got},
                          {("남은 예시 문장", "missing"), ("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("키워드 반복", "hold"), ("제목 길이", "hold")})
         self.assertEqual(got[0]["rule_id"], "p9")
-        self.assertTrue(all(set(x) - {"rule_id", "about", "words"} == {"label", "note", "status", "group"} and x["note"] for x in got))
+        self.assertTrue(all(set(x) - {"rule_id", "about", "words", "places"} == {"label", "note", "status", "group"} and x["note"] for x in got))
         self.assertEqual({x["label"]: x.get("rule_id") for x in got}["키워드 반복"], "p3")      # 원칙 점검에서 온 항목은 번호를 달아요
         self.assertIn("키워드 반복", [f["label"] for f in draft.fixable(result)])      # 직접 볼 것이어도 "더 다듬기"에서는 고쳐 달라고 해요 (2026-12-02)
         self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
@@ -768,6 +768,24 @@ class ResearchRules(unittest.TestCase):
         self.assertIn(draft.prompt_leaks(made)[0], draft.fixable({"results": [], "principles": []}, made, DOC))
         clean = draft.tidy({"title": "", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, DOC, CARD)
         self.assertEqual(draft.prompt_leaks(clean), [])
+
+    def test_a_note_carries_the_sentences_it_is_about(self):
+        """2026-12-22 카티 결정: 초안 점검 결과를 누르면 글의 그 자리로 가요. 자리는 문장의 글자로 줘요 ("[예시]"는 빼고)."""
+        texts = ["창가에 앉았어요. 라떼가 고소했어요.", f"{EX}케이크는 달았어요. 또 갈래요."]
+        made = {"title": f"{EX}창가 자리 후기", "blocks": [{**block("text", part(texts[0], "memo")), "text": texts[0]}, {"kind": "photo", "text": "[사진 1: 창가 자리]", "parts": []},
+                                                     {**block("text", part(texts[1], "example")), "text": texts[1]}]}
+        body = draft.to_request(made)["draft_text"]
+        span = lambda s: {"start": body.index(s), "end": body.index(s) + len(s)}
+        self.assertEqual(draft.places(made, [span("고소"), span("케이크"), {**span("창가"), "field": "title"}]),
+                         {"places": [{"text": "창가 자리 후기", "field": "title"}, {"text": "라떼가 고소했어요."}, {"text": "케이크는 달았어요."}]})
+        self.assertEqual(draft.places(made, hit=lambda s: "또" in s), {"places": [{"text": "또 갈래요."}]})
+        self.assertEqual(draft.places(made, [{"start": body.index("앉았"), "end": body.index("고소")}]), {"places": [{"text": "창가에 앉았어요. 라떼가 고소했어요."}]})      # 두 문장에 걸친 자리는 한 곳
+        self.assertEqual(draft.places(made), {})      # 자리가 없으면 칸도 없어요 (화면에서 안 눌려요)
+        row = draft.left({"results": [], "principles": [{"rule_id": "p8", "label": "가이드와 같은 문장", "status": "hold", "group": "advice", "note": "1곳", "draft_spans": [span("고소")]}]}, made)
+        self.assertEqual(row[0]["places"], [{"text": "라떼가 고소했어요."}])
+        tagged = {"title": "", "blocks": [{"kind": "text", "text": t, "parts": [{"text": t, "from": ["memo"], "example": t.startswith(EX)}]} for t in ("#솔숲산책 #솔숲", f"{EX}가이드 문장이에요.")]}
+        self.assertEqual([draft.where({"label": n, "note": s}, tagged) for n, s in (("비슷한 태그", "#솔숲산책 · #솔숲 태그"), ("없는 태그", "#바다 태그"), ("어색한 예시 문장", ""), ("다른 알림", ""))],
+                         [{"places": [{"text": "#솔숲산책"}, {"text": "#솔숲"}]}, {}, {"places": [{"text": "가이드 문장이에요."}]}, {}])
 
     def test_keyword_dropped_below_the_guide_count_is_caught(self):
         """블로거가 [예시]를 바꿔 쓰다 키워드를 지워서 가이드 횟수 밑으로 내려가면 점검이 "빠짐"으로 알려요 (가이드 협찬 문구 안의 키워드는 안 세요)."""

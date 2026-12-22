@@ -80,6 +80,18 @@ class SplitKnownTest(unittest.TestCase):
         self.assertEqual(checks.parts("솔밭동디저트카페"), ["솔밭동디저트카페", "솔밭동", "디저트", "카페"])
         self.assertEqual(checks.parts("솔밭동 디저트 카페"), ["솔밭동", "디저트", "카페"])   # 띄어 쓴 검색어는 전과 같아요
 
+    def test_pair_ties_when_no_same_word(self):
+        """같은 낱말이 없으면 뜻이 같은 짝으로 이어요 (베이커리 ↔ 빵, 2026-12-22). 같은 낱말이 있으면 짝을 쓰지 않아요."""
+        reader_ = lambda situation: {"who": "근처 주민", "situation": situation, "wants": "", "quote": "", "source": "guess"}
+        result = lambda word, situation: {"search": {"words": [{"word": word, "source": "guide"}]}, "readers": [reader_(situation)],
+                                          "promreader": {"axes": [{"axis": "time", "side": "now"}], "industry": {"kind": "카페·디저트", "meet": "visit"}}}
+        t = checks.ties(result("솔밭동베이커리", "아침에 먹을 빵을 사러 감"), "")[0]
+        self.assertEqual((t["reader"], t["shared"], t["by_pair"]), (0, ["빵"], True))
+        t = checks.ties(result("솔밭동베이커리", "솔밭동에서 빵을 사러 감"), "")[0]
+        self.assertEqual((t["shared"], t["by_pair"]), (["솔밭동"], False))         # 같은 낱말(솔밭동)이 있으면 짝은 안 봐요
+        self.assertIsNone(checks.ties(result("솔방울", "아침에 먹을 빵을 사러 감"), "")[0]["reader"])   # 짝도 없으면 잇지 않아요
+        self.assertEqual(checks.pair_of("빵"), {"베이커리", "빵집"})
+
     def test_glued_word_ties_by_pieces(self):
         """읽을 사람 설명이 띄어 써도 붙여 쓴 검색어와 이어져요. 겹치는 낱말이 없으면 여전히 잇지 않아요."""
         result = {"search": {"words": [{"word": "솔밭동디저트카페", "source": "guide"}, {"word": "솔방울", "source": "guide"}]},

@@ -7,6 +7,7 @@
   path는 코드만으로 정해서 정답지가 필요 없어요 (measure.py처럼 코드로 셀 수 있는 것만 세요).
 - P3 독자와 이어진 검색어: checks.ties가 읽을 사람과 이은 검색어 수 / 전체 검색어 수 (높일 것).
 - P4 억지로 이은 것: 이었는데 겹치는 낱말이 없는 것 (0을 지킬 것).
+- 짝으로 이어진 것: 같은 낱말은 없고 뜻이 같은 짝(checks.PAIRS, 예: 베이커리 ↔ 빵)으로 이어진 것 (2026-12-22).
 - 업종 말로만 이어진 것: 겹친 낱말이 모두 업종·장소 종류 말(checks.known_words)뿐인 것. 붙여 쓴 검색어를 나눈 뒤(2026-12-22) 늘었는지 따로 봐요.
 """
 from __future__ import annotations
@@ -24,7 +25,7 @@ def measure(show: bool = False) -> list[str] | None:
     if not base:
         return None
     spec = json.loads((base / "answer-keys" / "order.json").read_text(encoding="utf-8"))["guides"]
-    lines, total, linked, forced, by_guide, kind_only = [], 0, 0, 0, 0, 0
+    lines, total, linked, forced, by_guide, kind_only, by_pair = [], 0, 0, 0, 0, 0, 0
     known = set(checks.known_words())
     for name, g in spec.items():
         path = base / "responses" / f"{name}.json"
@@ -38,13 +39,14 @@ def measure(show: bool = False) -> list[str] | None:
         total, linked = total + len(ts), linked + len(tied)
         forced += sum(1 for t in tied if not t["shared"])
         by_guide += sum(1 for t in tied if t["reader_by"] == "guide")
-        kind_only += sum(1 for t in tied if t["shared"] and set(t["shared"]) <= known)
+        kind_only += sum(1 for t in tied if t["shared"] and not t["by_pair"] and set(t["shared"]) <= known)
+        by_pair += sum(1 for t in tied if t["by_pair"])
         loose = [t["word"] for t in ts if t["reader"] is None]
         lines.append(f"{name}: 검색어 {len(ts)}개 · 이어짐 {len(tied)}" + (f" · 못 이음 {', '.join(loose)}" if show and loose else ""))
     if not total:
         return []
     lines.append(f"P3 독자와 이어진 검색어: {linked}/{total} ({linked / total:.0%}) · 그중 가이드 근거 {by_guide}개")
-    lines.append(f"P4 억지로 이은 것(겹치는 낱말 없이 이음): {forced}개 · 업종 말로만 이어진 것 {kind_only}개")
+    lines.append(f"P4 억지로 이은 것(겹치는 낱말 없이 이음): {forced}개 · 업종 말로만 이어진 것 {kind_only}개 · 짝으로 이어진 것 {by_pair}개")
     return lines
 
 

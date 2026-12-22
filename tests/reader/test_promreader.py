@@ -278,6 +278,19 @@ class HotpotCase(unittest.TestCase):
         self.assertIn(f"가이드: {said[0]}", out["notes"])
         self.assertIn(f"가이드: {said[1]}", out["notes"])
 
+    def test_the_cover_is_asked_once_and_by_its_scene(self):
+        """가이드가 정한 대표 사진은 안내 말이 아니라 찍을 것으로 한 번만, 배너는 찍을 사진이 아니에요 (2026-12-22 카티 결정)."""
+        line = "- 대표 사진은 접시 옆면으로 해 주세요."
+        photo = lambda t: {"type": "judgment", "countable": False, "params": {"about": "photo"}, "guide_quote": {"text": t}}
+        conds = {"conditions": [{"type": "photo_count", "params": {"min": 6}}, photo(line), photo("글 맨 위에 배너를 넣어 주세요.")]}
+        shots = pr.assemble({"kind": "음식점", "meet": "visit", "claims": "none"}, {"shape": "story", "time": "now", "read": "full"}, conds, {"cover": "x"}, "", "", True, line)["shots"]
+        self.assertEqual((shots[0]["scene"], shots[0]["from"]), ("접시 옆면", "guide"))
+        self.assertFalse([s for s in shots[1:] if re.search("접시 옆면|주세요|배너", s["scene"])], shots)
+        self.assertEqual(sum(s["count"] for s in shots), 6)
+        # 무엇을 찍으라는지 못 읽은 줄이면 우리 추천("물레")을 대표 사진으로 말하지 않아요
+        unread = pr.assemble({"kind": "음식점", "meet": "visit", "claims": "none"}, {"shape": "story", "time": "now", "read": "full"}, {"conditions": []}, {"cover": "x"}, "", "물레", True, "썸네일은 따로 드려요.")["shots"]
+        self.assertEqual(unread[0]["scene"], "대표로 쓸 사진")
+
     def test_polite_endings_are_not_lip_products(self):
         """"부탁드립니다"의 "립"을 화장품으로 셌어요 (2026-12-10). 립 제품은 립밤·립스틱·립글로스·립틴트로만 봐요."""
         guide = ("붉은솥 훠궈 체험단 안내 (지어낸 가이드)\n- 오시기 하루 전에 전화 부탁드립니다.\n- 국물 사진을 크게 부탁드립니다.\n"

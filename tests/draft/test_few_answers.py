@@ -98,6 +98,18 @@ class OwnWords(unittest.TestCase):
         draft.drop_told_twice(made, ["언덕 공방"])
         self.assertEqual([b["text"] for b in made["blocks"]], ["언덕 공방에서 초록 접시를 두 손으로 조심조심 받았어요.", "딸은 토끼 모양 컵을 골랐어요.", "언덕 공방은 혼자 쉬고 싶은 사람에게 추천해요."])
 
+    def test_the_advice_comes_after_the_visit(self):
+        text = lambda s: {"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"], "example": False}]}
+        made = {"blocks": [text("혼자 쉬고 싶은 사람에게 추천해요."), {"kind": "photo", "text": "", "parts": []}, text("언덕 공방에 다녀왔어요."), text("컵을 빚었어요.")]}
+        draft.advise_later(made)
+        self.assertEqual([b["text"] for b in made["blocks"]], ["", "언덕 공방에 다녀왔어요. 혼자 쉬고 싶은 사람에게 추천해요.", "컵을 빚었어요."])
+
+    def test_the_first_time_is_only_told_by_the_blogger(self):
+        got, _ = self.tidy(part("물레를 돌려 본 건 이번이 처음이었어요.", "memo"), memo=self.MEMO + "\n처음 해 보는 사람에게 추천해요")
+        self.assertEqual(got, [])
+        got, _ = self.tidy(part("물레를 돌려 본 건 이번이 처음이었어요.", "memo"), memo=self.MEMO + "\n물레는 이번이 처음이었어요.")
+        self.assertEqual(len(got), 1)
+
     def test_an_unknown_value_leaves_the_text_and_is_listed(self):
         got, made = self.tidy(part("물레를 돌릴 때 손끝이 간지러웠어요.", "memo"), part("주차 요금은 ○○원이에요.", "example"))
         self.assertEqual(len(got), 1)

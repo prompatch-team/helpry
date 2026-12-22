@@ -1718,7 +1718,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
 
 
 # 적지 않았으면 지어낸 횟수·기간인 말 (우리 기준 낱말)
-OFTEN = re.compile(r"지금까지|날마다|매일|매번|번번이|항상|언제나|꾸준히|틈틈이|계속|몇\s*번|여러\s*번|(?<![가-힣])늘(?![가-힣])|(?<![가-힣])자주(?![가-힣])|며칠|한동안|내내")
+OFTEN = re.compile(r"지금까지|날마다|매일|매번|번번이|항상|언제나|꾸준히|틈틈이|계속|몇\s*번|여러\s*번|(?<![가-힣])늘(?![가-힣])|(?<![가-힣])자주(?![가-힣])|며칠|한동안|내내|처음(?:이|으로)")      # "처음이었어요"는 추천할 사람("처음 해 보는 사람")과 다른 말이에요
 # 글에 링크·태그를 나중에 넣겠다는 말. 글이 아니라 만드는 쪽의 말이에요
 LATER = re.compile(r"(?:링크|태그|키워드|문구|가이드|정보)[^.!?]{0,25}(?:넣을게요|넣어\s*(?:둘|드릴)게요|적을게요|적어\s*둘게요|남겨\s*둘게요|달아\s*둘게요|채울게요|올릴게요|확인해\s*볼게요)")
 WROTE_IT = re.compile(r"제가\s*(?:직접\s*)?(?:썼|써\s*봤)(?:어요|습니다|음)?[.!~]*")
@@ -1815,6 +1815,15 @@ def drop_told_twice(draft: dict, names: list[str] = ()) -> None:
                     p["text"] += "."
             b["text"] = " ".join(p["text"] for p in b["parts"])
     draft["blocks"] = [b for b in draft["blocks"] if b["kind"] != "text" or b.get("fixed") or b["parts"]]
+
+
+def advise_later(draft: dict) -> None:
+    """추천하는 말만 있는 첫 문단은 다음 문단 끝으로 옮겨요: 어디를 언제 다녀왔는지보다 추천이 먼저 나왔어요 (2026-12-22)."""
+    body = [b for b in draft["blocks"] if b["kind"] == "text" and not b.get("fixed") and b.get("parts") and not is_head_block(b) and not opening_only(b)]
+    if len(body) > 1 and all("추천" in p["text"] and p["from"] == ["memo"] for p in body[0]["parts"]):
+        body[1]["parts"] += body[0]["parts"]
+        body[1]["text"] = " ".join(p["text"] for p in body[1]["parts"])
+        draft["blocks"].remove(body[0])
 
 
 def drop_empty_heads(draft: dict) -> None:
@@ -3300,6 +3309,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if own:
         names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
         drop_told_twice(tidied, names)
+        advise_later(tidied)
     last_names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     plan = reader if isinstance(reader, dict) else {}
     draft = fill_fixed(tidied, conditions, card, product, plan.get("shots"), locked,

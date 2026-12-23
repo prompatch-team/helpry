@@ -257,6 +257,13 @@ class PhotoScene(unittest.TestCase):
         runs = "".join("t" if b["kind"] == "text" else "p" for b in blocks).split("t")[2:]            # 첫 문단 바로 뒤는 두지 않아요
         self.assertLessEqual(max(map(len, runs)) - min(map(len, runs)), 1, runs)
 
+    def test_people_are_not_read_out_of_other_words(self):
+        """"세 가지인데"의 지인, "찾아내서"의 아내: 같이 간 사람이 있다고 읽으면 적지 않은 사람이 초안에 들어가요."""
+        for line in ("유약 색은 세 가지인데 초록으로 골랐어요", "선반에서 접시를 찾아내서 닦았어요"):
+            self.assertEqual(draft.life(line), ([], []), line)
+        for line in ("지인과 갔어요", "지인이 접시를 골랐어요", "아내랑 갔어요", "남자친구와 갔어요"):
+            self.assertEqual(len(draft.life(line)[0]), 1, line)
+
     def test_only_what_to_shoot_is_left(self):
         for line, want in (("- 대표 사진은 접시 옆면으로 해 주세요.", "접시 옆면"), ("※ 물레 앞자리를 메인 사진으로 써 주세요", "물레 앞자리"), ("썸네일: 가마 문이 열린 순간", "가마 문이 열린 순간"), ("공방 전체가 보이게 해 주세요", ""),
                            ("물레가 보이는 사진을 꼭 넣어 주세요.", "물레가 보이는 사진"), ("가이드가 정한 대표 사진", ""), ("모든 접시를 한 장에 담아 주세요.", "")):

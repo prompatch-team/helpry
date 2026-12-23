@@ -1036,19 +1036,24 @@ function readBasis(res) {
   return JSON.stringify([p1 && [p1.status, p1.draft_spans.length], guide.map(c => [c.id, (c.params || {}).phrase, (c.params || {}).position]),
     res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length])]);
 }
+// 배너 항목을 본 결과는 따로 기억해요 (done.banner, 2026-12-23): 협찬 그림을 읽을 때(read)나, 글자 협찬 문구가 있어 그것을 건너뛴 글이면 사진 내용을 물을 때(show) 같이 봐요.
+// 배너 때문에 AI를 더 부르지는 않아요. 그래서 둘 다 묻지 않는 글에서는 배너를 못 봐요 (bannerSay)
+const bannerKey = res => JSON.stringify(res.doc.conditions.filter(isBannerItem).map(c => [c.id, c.guide_quote.text]));
+const bannerRows = (res, rows) => ({ key: bannerKey(res), results: rows.filter(r => res.doc.conditions.some(c => c.id === r.condition_id && isBannerItem(c))) });
 const showBasis = res => JSON.stringify(res.doc.conditions.filter(isSubject).map(c => [c.id, c.type, c.params.min, c.params.subject, c.params.question]));
 // 지금 코드 결과에 붙여도 되는 조각만 골라요
 function photoParts(res) {
   const done = S.photoDone, need = photoNeeds(res);
   if (!done || !S.ai || res.saved) return {};      // 다시 연 결과에는 그때의 사진 확인이 이미 들어 있어요
   return { found: need.find ? done.found : null, read: need.find && done.read && done.read.basis === readBasis(res) ? done.read : null,
-    show: need.show && done.show && done.show.basis === showBasis(res) ? done.show : null };
+    show: need.show && done.show && done.show.basis === showBasis(res) ? done.show : null,
+    banner: done.banner && done.banner.key === bannerKey(res) ? done.banner : null };
 }
 // 화면에 그릴 결과: 코드로 센 결과에 사진 확인 조각을 덧붙인 것
 function shownResult() {
-  const { result } = S.res, { found, read, show } = photoParts(S.res);
-  if (!found && !read && !show) return result;
-  const results = [...(read ? read.results : []), ...(show ? show.results : [])];
+  const { result } = S.res, { found, read, show, banner } = photoParts(S.res);
+  if (!found && !read && !show && !banner) return result;
+  const results = [read, show, banner].flatMap(part => (part ? part.results : []));
   const swap = (items, key, patch) => items.map(item => patch.find(p => p[key] === item[key]) || item);
   return { ...result, principles: swap(result.principles, 'rule_id', read ? read.principles : []),
     results: swap(result.results, 'condition_id', results), tips: [...(result.tips || []), ...(found ? found.tips : [])] };
@@ -1071,12 +1076,16 @@ async function askPhotos(res, ask, pictures, done) {
     const read = again.length ? await Api.photos({ ...base, stage: 'read', pictures: await pack(again, 'read'), conditions: res.doc, request: res.request })
       : { principles: [], results: [] };
     done.read = { basis: readBasis(res), principles: read.principles, results: read.results };
+    done.banner = bannerRows(res, read.results);
   }
   const photos = pictures.filter(p => p.kind === 'photo');
   if (ask.show) {
-    const shown = photos.length ? await Api.photos({ ...base, stage: 'show', pictures: await pack(photos, 'show'), conditions: res.doc, request: res.request })
+    const both = !photoNeeds(res).find && res.doc.conditions.some(c => isBannerItem(c) && res.result.results.some(r => r.condition_id === c.id && r.status === 'hold'));      // 협찬 그림을 따로 읽지 않는 글: 배너와 스티커도 같이 보내 협찬 글자를 받아요
+    const shown = photos.length ? await Api.photos({ ...base, stage: 'show', pictures: await pack(both ? pictures : photos, 'show'), conditions: res.doc, request: res.request })
       : { results: [] };
-    done.show = { basis: showBasis(res), results: shown.results };
+    const seen = bannerRows(res, shown.results);
+    done.show = { basis: showBasis(res), results: shown.results.filter(r => !seen.results.includes(r)) };
+    if (seen.results.length) done.banner = seen;
   }
 }
 // 코드 결과(와 가이드의 나머지)가 다 나온 뒤에 한 번 불러요. 같은 사진·같은 코드 결과면 다시 찍지도 묻지도 않아요.
@@ -1094,7 +1103,7 @@ async function runPhotos() {
   try {
     const listed = await PHOTOS.list();                  // 사진 자리만 읽어요 (찍지 않아요)
     if (S.res !== mine) return;
-    if (listed.status !== 'ok') return setPhoto(listed.status === 'none' ? 'idle' : 'failed');
+    if (listed.status !== 'ok') return setPhoto(listed.status === 'none' ? 'idle' : 'failed', { none: listed.status === 'none' });
     // 글의 사진이 달라졌으면(넣음, 뺌, 바꿈) 지난 사진 결과를 버려요
     if (!S.photoDone || S.photoDone.signature !== listed.signature) S.photoDone = { signature: listed.signature, found: null, read: null, show: null, skipped: [] };
     const done = S.photoDone;
@@ -1159,6 +1168,13 @@ async function report() {
 const reportButton = () => h('div', { class: 'd-report', id: 'report-row' }, h('span', { class: 'd-meta', text: '판정이 틀린 것 같나요?' }),
   button('결과가 이상해요', 'd-btn d-sec d-sm', report, { id: 'report-open' }), h('span', { class: 'd-meta', id: 'report-said', role: 'status' }));
 
+// 확장의 배너 항목 (2026-12-23): 그림을 보고도 없을 때만 "못 찾았어요"예요. 아직 안 봤으면 왜 못 봤는지 알려요
+function bannerSay(r) {
+  const { banner } = photoParts(S.res), need = photoNeeds(S.res), was = S.res.result.results.find(x => x.condition_id === r.condition_id);
+  if (r.note !== was.note || (banner && !S.photoDone.skipped.length) || S.photo.none) return r.note;
+  if (S.photo.state === 'running') return '사진을 확인하고 있어요. 조금만 기다려 주세요';
+  return !S.ai && (need.find || need.show) ? 'AI로 확인하기를 켜면 배너도 볼 수 있어요' : '배너는 저희가 확인할 수 없어요. 글 맨 위에 있는지 직접 확인해 주세요';
+}
 const PHOTO_UNSEEN = '사진에 찍혔는지 확인할 수 없어요';      // 점검기(packages/checker/engine.py)의 같은 이름 문장 앞부분
 function card(kind, r, opts = {}) {
   const id = kind === 'condition' ? r.condition_id : r.rule_id;
@@ -1166,7 +1182,8 @@ function card(kind, r, opts = {}) {
   const cond = kind === 'condition' ? S.doc.conditions.find(c => c.id === r.condition_id) : null;
   // 확장에서는 이 패널이 사진을 볼 수 있어서 "확장에서 확인해 주세요"가 맞지 않아요
   const unseen = SOURCE && String(r.note || '').startsWith(PHOTO_UNSEEN);
-  return noteCard(kind, unseen ? { ...r, note: S.ai ? '사진을 보고 직접 확인해 주세요' : 'AI로 확인하기를 켜면 확인할 수 있어요' } : r, {
+  const banner = SOURCE && cond && isBannerItem(cond) && r.status === 'hold';
+  return noteCard(kind, unseen ? { ...r, note: S.ai ? '사진을 보고 직접 확인해 주세요' : 'AI로 확인하기를 켜면 확인할 수 있어요' } : banner ? { ...r, note: bannerSay(r) } : r, {
     ...opts, quote: cond && cond.params.unverified && !cond.guide_quote.text.includes(r.label) ? cond.guide_quote.text : '', tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
     onPick: S.res.request ? () => pick(key) : null,
     // 세기 어려운 항목을 직접 확인할 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)

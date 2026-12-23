@@ -4,11 +4,12 @@
   사진 내용 항목은 두 가지예요: 사진 수 조건에 대상이 있는 것(subject), 사진을 봐야 아는 조건(judgment의 about: "photo". 분위기·느낌).
 - 코드가 정하는 것: 맨 위인지(요청의 top), 읽은 글자가 협찬 문구인지(packages/checker/phrases.py의 표현 목록과 가이드 문구), 장수 세기, 상태.
 - AI만으로 "고칠 것"(missing)을 만들지 않아요. AI만으로 "잘 지킨 것"(kept)도 만들지 않아요 (2026-12-01 카티 결정. 협찬 표시도, 사진 내용 항목도).
-  바뀌는 것은 셋뿐이에요:
+  바뀌는 것은 넷뿐이에요:
   1. 글자 협찬 문구가 맨 위에 없는데, 맨 위 사진·스티커·배너에서 협찬 문구를 또렷하게 읽음 → 직접 볼 것(hold)
   2. 주소로 알아본 맨 위 배너로 잘 지킨 것인데, 그 배너 글자가 흐리거나 읽을 수 없거나, 읽은 글자에 분명한 협찬 표현이 없음
      ('체험단'만 있는 배너 등. 글자 협찬 문구와 같은 목록으로 봐요) → 직접 볼 것(hold)
   3. 맨 위에는 없고 아래쪽 사진에만 협찬 문구가 있음 → 상태는 그대로, "맨 위로 옮겨 주세요"를 알려요
+  4. 가이드의 배너 항목(params.banner)은 직접 올린 그림도 봐요: 협찬 문구를 읽은 그림이 맨 위인지, 몇 번째인지 알려요 (2026-12-23. 늘 hold)
 - 설명(note)의 근거는 "N번째 그림"으로 적고, "직접 확인해 주세요"로 끝내요. 블로거가 바로 볼 수 있게요.
 - 이 파일은 받은 사진과 읽은 글자를 화면, 로그, 파일에 남기지 않아요.
 """
@@ -53,6 +54,27 @@ def flagged(found: dict, pictures: list[dict], limit: int) -> list[int]:
     return sorted(list(dict.fromkeys(order))[:limit])
 
 
+def _banner_ids(conditions: dict) -> set[str]:
+    """체험단 배너를 맨 위에 넣으라는 가이드 항목"""
+    return {c["id"] for c in conditions["conditions"] if c.get("type") == "judgment" and (c.get("params") or {}).get("banner") == "top"}
+
+
+def banner_in_show(conditions: dict, request: dict) -> bool:
+    """배너 항목을 사진 내용 요청(show)에서 같이 볼지 (2026-12-23). 글 앞에 글자 협찬 문구가 있으면 화면은 협찬 그림을 따로 읽지 않아서
+    (apps/web-legacy/app.js의 photoNeeds), 직접 올린 배너를 두고도 못 찾았다고 했어요."""
+    ids = _banner_ids(conditions)
+    static = engine.check(conditions, request) if ids else {"principles": [], "results": []}
+    return (any(p["rule_id"] == "p1" and p["status"] == "kept" and p["draft_spans"] for p in static["principles"])
+            and any(r["condition_id"] in ids and r["status"] == "hold" for r in static["results"]))
+
+
+def banner_patch(conditions: dict, request: dict, pictures: list[dict], readings: list[dict]) -> list[dict]:
+    """show에서 같이 읽은 글자로 본 배너 항목. 못 찾은 항목도 돌려줘요 (화면이 그림을 봤다는 것을 알게)."""
+    ids = _banner_ids(conditions)
+    new = {r["condition_id"]: r for r in disclosure_patch(conditions, request, pictures, readings)[1]}
+    return [new.get(r["condition_id"], r) for r in engine.check(conditions, request)["results"] if r["condition_id"] in ids]
+
+
 def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], readings: list[dict]) -> tuple[list[dict], list[dict]]:
     """읽은 글자로 협찬 표시 항목을 바꿀 조각 → (원칙 점검 항목들, 조건 결과들). 바뀌는 것이 없으면 빈 목록."""
     meta = {p["n"]: p for p in pictures}
@@ -89,14 +111,25 @@ def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], read
             note = f"{nth(lower_seen)}에 협찬 표시가 있어요. 글 맨 위로 옮겨 주세요"
         return {**item, "status": status, "note": note} if note else None
 
+    def banner(item: dict) -> dict | None:
+        """가이드의 배너 항목. 주소로 알아본 배너(kept)는 p1과 같이 보고, 아니면 협찬 문구를 읽은 그림을 알려요. 흐려도 읽었으면 알려요."""
+        if item["status"] == "kept":
+            return changed(item)
+        top = [r["n"] for r in read if meta[r["n"]]["top"] and seen(r)]
+        if top:
+            return {**item, "status": "hold", "note": f"맨 위 {nth(top)}에 협찬 문구가 있어요. 맞는지 확인해 주세요"}
+        if lower_seen:
+            return {**item, "status": "hold", "note": f"{nth(lower_seen)}에 협찬 문구가 있어요. 글 맨 위로 옮겨 주세요"}
+        return None
+
     static = engine.check(conditions, request)
     principles = [new for p in static["principles"] if p["rule_id"] == "p1" for new in [changed(p)] if new]
     # 가이드가 문구를 정한 협찬 조건은 그 문구가 글에 있어야 해서 사진으로 바꾸지 않아요 (받은 것을 밝히지 않는 문구는 정하지 않은 것과 같아요)
     loose = {c["id"] for c in engine.countable(conditions["conditions"], "disclosure")
              if (not c["params"].get("phrase") or phrases.vague_disclosure(c["params"]["phrase"])) and c["params"].get("position") in (None, "top")}
-    # 체험단 배너를 맨 위에 넣으라는 가이드 항목(params.banner)도 p1과 같은 배너를 보는 것이라 같이 바꿔요 (2026-12-01)
-    loose |= {c["id"] for c in conditions["conditions"] if c.get("type") == "judgment" and (c.get("params") or {}).get("banner") == "top"}
-    results = [new for r in static["results"] if r["condition_id"] in loose for new in [changed(r)] if new]
+    # 체험단 배너를 맨 위에 넣으라는 가이드 항목(params.banner)도 같이 바꿔요 (2026-12-01)
+    ids = _banner_ids(conditions)
+    results = [new for r in static["results"] if r["condition_id"] in loose | ids for new in [(banner if r["condition_id"] in ids else changed)(r)] if new]
     return principles, results
 
 

@@ -1,0 +1,170 @@
+"""적은 답으로 쓴 문장을 코드로 대조하기 (2026-12-23 카티 결정). 실행: python -m unittest tests.draft.test_own
+
+AI API를 부르지 않아요. 글·가이드·답은 전부 지어낸 것이에요.
+"""
+import re
+import time
+import unittest
+from unittest import mock
+
+from packages.draft import draft, own
+from tests.draft.test_draft import block, cond, part
+
+MEMO = """첫 문단에 쓸 경험: 물레 돌리는데 흙이 손끝에서 쑥 올라옴ㅋㅋ 나도 모르게 숨 참음
+주말 오전에 다녀왔어요
+동생과 같이 갔어요
+선생님이 흙 세덩이 나눠주심! 첫번째는 옆으로 무너져서 다시 뭉침ㅠㅠ 두번째부터는 덜 흔들렸어요
+유약은 초록이랑 파랑중에 고민하다가 초록으로 고름 동생은 파랑 골라서 나란히 두고 사진찍음ㅋㅋ
+손으로 만드는 걸 좋아하는 사람에게 추천해요
+주차할데 없어서 두바퀴 돌았어요 앞치마 끈이 짧아서 묶는데 좀 불편했음
+구운 접시는 3주 뒤에 택배로 받음 생각보다 초록색이 진해서 상자 열고 한참 들여다봤어요"""
+GUIDE = "달그락 공방\n- 흙빛동 언덕 끝에 있는 단층 공방이에요.\n- 체험 값은 32,000원이에요."
+DOC = {"version": "0.4", "campaign_type": "방문형", "conditions": [cond("k", "keyword_count", keywords=["흙빛동 공방"], min=3)]}
+CARD = {"tails": [{"form": "요", "share": 1}], "endings": [{"form": "어요", "share": 0.5}], "marks": {"laugh_per_100": 10, "cry_per_100": 0, "exclaim_per_100": 0, "period_per_100": 90}}
+
+
+def written(*texts, kind="memo"):
+    return [part(t, kind) for t in texts]
+
+
+class SameWords(unittest.TestCase):
+    def test_spacing_particles_and_endings_may_change(self):
+        for text, said in (("흙이 손끝에서 쑥 올라왔어요.", "흙이 손끝에서 쑥 올라옴ㅋㅋ"), ("첫 번째는 옆으로 무너져서 다시 뭉쳤어요.", "첫번째는 옆으로 무너져서 다시 뭉침ㅠㅠ"),
+                           ("선생님이 흙을 세 덩이 나눠 주셨어요!", "선생님이 흙 세덩이 나눠주심!"), ("가마 문을 닫아 뒀어요.", "가마 문 닫아둠"), ("손이 차가웠어요.", "손 차가움"),
+                           ("초록으로 골랐고, 접시를 두 개 만들었어요.", "초록으로 고름 접시 두개 만듦"), ("비가 오는 날이었어요.", "비 오는 날이었음"), ("거친 것부터 문질렀어요.", "거친거부터 문지름"),
+                           ("앞치마를 입으니 따뜻했어요.", "앞치마 입으니까 따뜻했음"), ("그런데 끈이 짧았어요.", "근데 끈이 짧았음"), ("집에 갈 때는 버스를 탔어요.", "집에 갈땐 버스 탐")):
+            self.assertTrue(own.same(text, said), (text, said))
+
+    def test_nothing_may_be_added_dropped_or_turned_around(self):
+        for text, said in (("흙이 손끝에서 부드럽게 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("흙이 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("그래서 다시 뭉쳤어요.", "다시 뭉침"),
+                           ("두 번째부터는 흔들렸어요.", "두번째부터는 덜 흔들렸어요"), ("접시가 깨졌어요.", "접시 안깨짐"), ("가마 문이 닫혀 있었어요.", "가마 문 닫아둠"), ("네 덩이를 나눠 주셨어요.", "세덩이 나눠주심"),
+                           ("동생이 저를 보고 웃었어요.", "제가 동생을 보고 웃음"), ("비가 와서 뛰었어요.", "비가 왔는데 뜀"), ("역에 왔어요.", "역에서 옴"), ("정말 좋았어요.", "좋았음"), ("", "좋았음"), ("좋았어요.", "")):
+            self.assertFalse(own.same(text, said), (text, said))
+
+    def test_only_given_names_may_be_put_in(self):
+        said = "두바퀴 돌았어요"
+        self.assertTrue(own.same("흙빛동 공방은 두 바퀴 돌았어요.", said, ["흙빛동 공방"]))
+        self.assertTrue(own.same("흙빛동 공방만 다녀왔어요.", "이곳만 다녀옴", ["흙빛동 공방"]))
+        self.assertFalse(own.same("흙빛동 공방은 두 바퀴 돌았어요.", said))
+        self.assertFalse(own.same("흙빛동 공방 골목을 두 바퀴 돌았어요.", said, ["흙빛동 공방"]))
+
+    def test_long_text_ends_quickly(self):
+        at = time.perf_counter()
+        own.same("가 " * 3000 + "봤어요.", "가 " * 3000 + "봄")
+        own.sentences("음 " * 5000)
+        own.tell("ㅋ" * 20000 + " 좋았음" + "ㅠ" * 20000)
+        self.assertLess(time.perf_counter() - at, 3)
+
+
+class Tell(unittest.TestCase):
+    def test_the_ending_alone_changes(self):
+        for said, want in (("겉옷 다시 입음ㅋㅋ", "겉옷 다시 입었어요."), ("15분 기다림!", "15분 기다렸어요!"), ("배부름", "배불렀어요."), ("초록 고름ㅠㅠ", "초록 골랐어요."), ("손 차가움", "손 차가웠어요."),
+                           ("초록으로 감", "초록으로 갔어요."), ("20분 봄", "20분 봤어요."), ("이런 사람에게 추천", "이런 사람에게 추천해요."), ("맛있었어요ㅎㅎ", "맛있었어요."), ("버스가 한대라서..", "버스가 한대라서요."),
+                           ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
+            self.assertEqual(own.tell(said), want)
+
+    def test_run_on_answers_are_split_at_their_endings(self):
+        self.assertEqual(own.sentences("난간 잡았어요 갈까말까 고민함 설명서 글씨 작아서 확대해서 읽음ㅋㅋ 화장품 냄새 예민한 동생도 괜찮다고 함"),
+                         ["난간 잡았어요", "갈까말까 고민함", "설명서 글씨 작아서 확대해서 읽음ㅋㅋ", "화장품 냄새 예민한 동생도 괜찮다고 함"])
+        self.assertEqual(own.sentences("고요 조명은 지금 처음 봄에 샀어요."), ["고요 조명은 지금 처음 봄에 샀어요."])
+
+    def test_only_the_spacing_is_taken_from_a_refused_line(self):
+        self.assertEqual(own.respace("옆에서자던 동생 안깼어요.", "옆에서 자던 동생이 깼어요."), "옆에서 자던 동생 안깼어요.")
+
+
+class Hand:
+    """손질을 받은 셈 쳐요: {답 번호: 문장}."""
+    usage = None
+
+    def __init__(self, says=()):
+        self.got = {n: {"n": n, "say": t, "join": ""} for n, t in dict(says).items()}
+
+    def says(self):
+        return self.got
+
+
+class InPlace(unittest.TestCase):
+    """초안의 경험 문장을 적은 답으로 바꿔요. 가이드의 사실 문장은 그대로예요."""
+    BLOCKS = [written("물레를 돌리는데 흙이 손끝에서 쑥 올라와서 신기했어요.", "주말 오전에 다녀왔어요."), written("흙빛동 언덕 끝에 있는 단층 공방이에요.", kind="guide"),
+              written("흙빛동 공방은 주차할데 없어서 두바퀴 돌았어요.", "선생님이 흙 세덩이 나눠주심!"),
+              written("유약은 초록이랑 파랑중에 고민하다가 초록으로 고름", "주차할데 없어서 두바퀴 돌았어요") + written("체험 값은 32,000원이에요.", kind="guide")]
+    ROWS = [r["said"] for r in own.rows_of(MEMO, False)]
+
+    def lines(self, blocks=None, says=(), card=None):
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS]}
+        own.finish(made, own.rows_of(MEMO, False), Hand(says), card, ["흙빛동 공방", "달그락 공방"], DOC, "달그락 공방")
+        self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"]))
+        return [p["text"] for b in made["blocks"] for p in b["parts"]]
+
+    def test_every_answer_is_told_once_in_plain_words(self):
+        lines = self.lines()
+        self.assertEqual(len(self.ROWS), 14)
+        for s in self.ROWS:
+            self.assertEqual(sum(own._share(s, t) >= 0.85 for t in lines), 1, (s, lines))
+        self.assertNotRegex(" ".join(lines), r"[ㅋㅠ]|신기|올라옴|고름|나눠주심")
+        self.assertIn("체험 값은 32,000원이에요.", " ".join(lines))
+        self.assertTrue(all(t.endswith((".", "!")) for t in lines), lines)
+
+    def test_the_small_model_is_believed_only_word_for_word(self):
+        at = next(i for i, s in enumerate(self.ROWS) if s.startswith("첫번째는"))
+        good = "첫 번째는 옆으로 무너져서 다시 뭉쳤어요."
+        self.assertIn(good, self.lines(says={at: good}))
+        for bad in ("첫 번째는 옆으로 무너져서 속상했어요.", "그래서 첫 번째는 다시 뭉쳤어요.", "첫번째는 옆으로 무너져서 다시 뭉침", ""):
+            lines = self.lines(says={at: bad})
+            self.assertNotIn(bad, lines)
+            self.assertEqual(sum("무너져서 다시 뭉쳤어요" in t for t in lines), 1, lines)
+
+    def test_laughs_follow_the_card(self):
+        lines = self.lines(card=CARD)
+        self.assertEqual(sum("ㅋ" in t for t in lines), 2, lines)
+        self.assertFalse(any("ㅠ" in t or "!" in t for t in lines), lines)
+        self.assertTrue(all(re.search(r"올라왔어요|사진찍었어요", t) for t in lines if "ㅋ" in t), lines)
+
+    def test_the_keyword_stays_and_is_put_where_a_name_fits(self):
+        lines = self.lines()
+        self.assertEqual(sum(t.startswith("흙빛동 공방은 주차할데 없어서") for t in lines), 1, lines)
+        self.assertIn("손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요.", lines)
+
+    def test_lines_that_lean_on_the_one_before_stay_together(self):
+        lines = self.lines([written("주말 오전에 다녀왔어요.", "나도 모르게 숨 참음"), written("물레 돌리는데 흙이 손끝에서 쑥 올라옴", "선생님이 흙 세덩이 나눠주심!"), written("동생과 같이 갔어요.")])
+        at = [next(i for i, t in enumerate(lines) if w in t) for w in ("올라왔", "숨 참", "주말", "동생과 같이")]
+        self.assertEqual((at[1] - at[0], at[3] - at[2]), (1, 1), lines)
+
+    def test_cons_the_guide_forbids_are_not_told(self):
+        said = [r["said"] for r in own.rows_of(MEMO, True)]
+        self.assertFalse(any("불편" in s for s in said))
+        self.assertTrue(any("두바퀴" in s for s in said))
+
+
+class Make(unittest.TestCase):
+    """초안 만들기의 처음부터 끝까지."""
+
+    def make(self, memo, hand):
+        self.sent = []
+
+        def fake(request):
+            if request["model"] != own.HAND_MODEL:
+                return {"title": "흙빛동 공방 후기", "blocks": [block(*b) for b in InPlace.BLOCKS]}, {"input_tokens": 10}
+            self.sent.append(request)
+            return hand(request)
+        with mock.patch.object(draft, "call_llm", fake):
+            made = draft.make(DOC, None, memo=memo, product="달그락 공방", guide_text=GUIDE)
+        return " ".join(p["text"] for b in made["blocks"] for p in b.get("parts") or [])
+
+    def test_the_draft_is_the_same_when_the_small_model_fails(self):
+        def broken(_):
+            raise RuntimeError("끊김")
+        good = self.make(MEMO, lambda r: ({"rows": []}, {"input_tokens": 3}))
+        self.assertEqual(draft.last_hand, {"input_tokens": 3 * len(self.sent)})
+        self.assertEqual(self.make(MEMO, broken), good)
+        self.assertIsNone(draft.last_hand)
+        self.assertEqual(self.make(MEMO, lambda r: ("글", None)), good)
+        self.assertNotRegex(good, "ㅋ|ㅠ|올라옴|신기")
+
+    def test_a_short_answer_is_left_alone(self):
+        self.make("동생과 같이 갔어요", lambda r: ({}, None))
+        self.assertEqual(self.sent, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

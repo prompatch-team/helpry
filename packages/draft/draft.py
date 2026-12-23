@@ -34,6 +34,7 @@ import re
 
 from packages.checker import engine as rules
 from packages.checker import phrases
+from packages.draft import own as own_text
 
 from packages.extractor import client, extract, facts
 
@@ -476,6 +477,7 @@ last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
+last_hand: dict | None = None      # 마지막 초안에서 적은 답을 다듬은 작은 모델(own.HAND_MODEL)의 토큰 수
 
 
 def model_name(model: str | None = None) -> str:
@@ -3589,10 +3591,15 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_names
+    global last_usage, last_model, last_moved, last_names, last_hand
+    last_hand = None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
+    hand = None
+    if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
+        rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
+        hand = own_text.Hand(rows, card)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
@@ -3670,6 +3677,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
     if unknown:
         draft["unknown"] = unknown
+    if hand:
+        own_text.finish(draft, rows, hand, card, names, conditions, product)      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+        last_hand = hand.usage
+        count(draft)
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name

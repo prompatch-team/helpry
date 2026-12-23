@@ -3,7 +3,7 @@
 세 가지를 물어요. 한 번에 한 가지씩, 정해진 JSON으로만 받아요.
 - find: 전부 작게 보내서, 글자가 든 것·협찬 표시로 보이는 것·얼굴이 보이는 것·차 번호가 보이는 것의 번호만.
 - read: 걸린 것만 크게 보내서, 보이는 글자 그대로와 또렷한지.
-- show: 가이드의 사진 내용 항목마다, 그 내용이 보이는 사진의 번호만.
+- show: 가이드의 사진 내용 항목마다, 그 내용이 보이는 사진의 번호만. 배너 항목을 아직 못 봤으면 협찬 글자도 같이 (readings).
 
 지키는 것
 - AI는 번호, 읽은 글자, 또렷한지만 말해요. 자리와 협찬 문구 규칙, 장수 세기는 코드(packages/checker/photo_rules.py)가 해요.
@@ -90,6 +90,14 @@ SHOW_SCHEMA = {
 }
 
 
+# 배너도 같이 볼 때 (2026-12-23): 글 앞에 글자 협찬 문구가 있어 find·read를 하지 않는 글이에요. 요청을 늘리지 않고, 이미 나가는 show에서 협찬 글자도 옮겨 적게 해요
+SHOW_READ = f"""- read: 협찬·광고·제공받음·원고료·체험단을 알리는 글자가 든 그림마다 한 항목씩 (배너, 스티커, 사진 위에 얹은 문구). 없으면 빈 목록이야.
+  text에는 보이는 글자를 보이는 그대로 옮겨 적어 (최대 {MAX_TEXT}자). 고쳐 쓰지 마.
+  legible은 글자가 또렷하면 "clear", 흐리거나 너무 작으면 "faint", 읽을 수 없으면 "unreadable".
+"""
+SHOW_READ_SCHEMA = {**SHOW_SCHEMA, "properties": {**SHOW_SCHEMA["properties"], "read": READ_SCHEMA["properties"]["items"]}, "required": ["items", "read"]}
+
+
 def subject_text(c: dict) -> str:
     """AI에게 보여 줄 항목 글: 사진 수 조건은 대상(subject), 사진을 봐야 아는 조건은 물음(question)."""
     params = c.get("params") or {}
@@ -161,27 +169,36 @@ def find(pictures: list[dict], *, llm=None) -> tuple[dict, dict]:
 def read(pictures: list[dict], *, llm=None) -> tuple[list[dict], dict]:
     """2차 → ([{"n", "text", "legible"}], 정보). 보낸 번호만, 번호마다 한 번만 받아요. 글자는 길이를 잘라요."""
     raw, usage = (llm or call_llm)(build_request(READ_PROMPT, READ_SCHEMA, pictures))
+    return _readings(raw.get("items"), pictures), {"usage": usage}
+
+
+def _readings(items, pictures: list[dict]) -> list[dict]:
     sent, out = {p["n"] for p in pictures}, {}
-    for item in raw.get("items") or []:
+    for item in items or []:
         if not isinstance(item, dict) or isinstance(item.get("n"), bool) or item.get("n") not in sent or item["n"] in out:
             continue
         legible = item.get("legible") if item.get("legible") in LEGIBLE else "unreadable"
         text = " ".join(str(item.get("text") or "").split())[:MAX_TEXT]
         out[item["n"]] = {"n": item["n"], "text": text if legible != "none" else "", "legible": legible}
-    return [out[n] for n in sorted(out)], {"usage": usage}
+    return [out[n] for n in sorted(out)]
 
 
-def show(pictures: list[dict], conditions: dict, *, llm=None) -> tuple[dict[str, list[int]], dict]:
+def show(pictures: list[dict], conditions: dict, *, readings: list | None = None, llm=None) -> tuple[dict[str, list[int]], dict]:
     """사진 내용 항목 → ({조건 id: 그 내용이 보이는 사진 번호들}, 정보). 물은 항목 id와 보낸 번호만 받아요.
-    AI가 답하지 않은 항목은 넣지 않아요 (부른 쪽이 그 항목을 그대로 둬요)."""
+    AI가 답하지 않은 항목은 넣지 않아요 (부른 쪽이 그 항목을 그대로 둬요).
+    readings에 빈 목록을 주면 같은 요청에서 협찬 글자도 받아 거기에 담아요 (모양은 read와 같아요)."""
     asked = subjects(conditions)
     info = {"usage": None, "asked": len(asked)}
     if not asked or not pictures:
         return {}, info
     items = [{"id": c["id"], "subject": subject_text(c)[:MAX_SUBJECT]} for c in asked]
     tail = f"<subjects>\n{as_data(json.dumps(items, ensure_ascii=False))}\n</subjects>"
-    raw, info["usage"] = (llm or call_llm)(build_request(SHOW_PROMPT, SHOW_SCHEMA, pictures, tail))
-    sent, ids, out = {p["n"] for p in pictures}, {c["id"] for c in asked}, {}
+    prompt, schema = (SHOW_PROMPT, SHOW_SCHEMA) if readings is None else (SHOW_PROMPT + SHOW_READ, SHOW_READ_SCHEMA)
+    raw, info["usage"] = (llm or call_llm)(build_request(prompt, schema, pictures, tail))
+    if readings is not None:
+        readings += _readings(raw.get("read"), pictures)
+    # 배너와 스티커는 협찬 글자를 보려고 같이 보낸 것이라 사진 내용 항목의 번호로 받지 않아요
+    sent, ids, out = {p["n"] for p in pictures if p["kind"] == "photo"}, {c["id"] for c in asked}, {}
     for item in raw.get("items") or []:
         if isinstance(item, dict) and item.get("id") in ids and item["id"] not in out:
             out[item["id"]] = _numbers(item.get("pictures"), sent)

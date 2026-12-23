@@ -804,8 +804,10 @@ async def api_photos(request: Request):
             readings, info = await _in_thread(ai_photos.read, pictures)
             out["principles"], out["results"] = photos.disclosure_patch(conditions, req, pictures, readings)
         else:
-            found, info = await _in_thread(ai_photos.show, pictures, conditions)
-            out["results"] = photos.subject_patch(asked, found)
+            # 글자 협찬 문구가 있어 협찬 그림을 따로 읽지 않는 글이면, 배너 항목의 협찬 글자도 이 요청에서 같이 받아요 (AI를 더 부르지 않아요)
+            readings = [] if photos.banner_in_show(conditions, req) else None
+            found, info = await _in_thread(lambda: ai_photos.show(pictures, conditions, readings=readings))
+            out["results"] = photos.subject_patch(asked, found) + ([] if readings is None else photos.banner_patch(conditions, req, pictures, readings))
     except ai_client.AIError as why:
         log_event("photos_error", stage=stage, pictures=count, code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{PHOTO_FAILED}.") from None

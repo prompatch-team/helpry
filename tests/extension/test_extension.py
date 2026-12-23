@@ -307,6 +307,19 @@ HARNESS = r"""
   vault.changed = [...(S.changed || [])];
   vault.flip = flip;
   vault.tag = !!document.querySelector('.tag.changed');
+  // 고칠 것을 눌러 아래 띠가 떠도 "고치고 다시 점검"이 보이고, 누르면 그때 편집 중인 글을 다시 읽어 점검해요 (2026-12-23)
+  const fix = document.querySelector('#notes button.pick');
+  fix.click();
+  await pause();
+  const box = $('edit').getBoundingClientRect(), readNow = Panel.read, seen = S.res;
+  let reads = 0;
+  Panel.read = async () => { reads++; return Panel.clean(grabEditor(page(DATA.title + DATA.body.replace('</p>', ' 새로 고친 줄</p>')))); };
+  const again = { bar: !$('pick-bar').hidden && $('pick-bar').offsetHeight > 0, narrow: innerWidth <= 1080,
+    onTop: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === $('edit') };
+  $('edit').click();
+  await settle(() => S.res !== seen && S.view === 'result' && !S.judging);
+  Panel.read = readNow;
+  Object.assign(again, { reads, text: S.res.request.draft_text.includes('새로 고친 줄') });
   // 보관함 4: 마감일을 직접 고르고, 지워요
   show('input');
   vault.picked = [PromPatchVault.get(mine.id).deadline, PromPatchVault.get(mine.id).deadlineFrom];
@@ -343,7 +356,7 @@ HARNESS = r"""
   vault.kept = { changed: Object.keys(saved).filter(k => flat(now[k]) !== flat(saved[k])), rows: rows().map(e => e.querySelector('.vault-name').textContent),
     made: PromPatchVault.made('ckeep01').memo, voices: PromPatchVoice.list().length, card: flat(PromPatchVoice.get()) === flat(saved['pp.style']) };
   await report({
-    before, oldKeys, ...first, paste, vault,
+    before, oldKeys, ...first, paste, vault, again,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
     useAi: aiDefault, real, grabbed,
@@ -514,6 +527,7 @@ class InBrowser(unittest.TestCase):
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
         self.assertRegex(got["summary"], SUMMARY)
         self.assertEqual(got["edit"], "고치고 다시 점검")
+        self.assertEqual(got["again"], {"bar": True, "narrow": True, "onTop": True, "reads": 1, "text": True})
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)
@@ -574,6 +588,7 @@ class InBrowser(unittest.TestCase):
 
 # ── 사진 확인 브라우저 시험 ────────────────────────────────────────────────
 
+BANNER_LINE = "\n- 스폰서 배너를 본문 맨 위에 넣어 주세요.\n"
 PHOTO_NAMES = ("sticker-disclosure.jpg", "photo-plain.jpg", "photo-tall.jpg", "photo-face.jpg", "photo-sign.jpg")
 TEXT_BLOCK = ('<div class="se-component se-text"><div class="se-component-content"><div class="se-section se-section-text">'
               '<div class="se-module se-module-text"><p class="se-text-paragraph"><span class="__se-node">{}</span></p></div></div></div></div>')
@@ -782,6 +797,41 @@ PHOTO_HARNESS = r"""
   await chrome.tabs.update(self.id, { active: true });
   await settled('탭이 바뀜');
   out.switched = await snap();
+  // 16. 가이드가 맨 위 배너를 시킨 글 (2026-12-23): 끄면 켜 보라고, 켜면 협찬 문구를 읽은 그림이 몇 번째인지 알려요
+  out.steps.push('banner');
+  const bannerNote = () => [...document.querySelectorAll('#photo-check .card-text')].map(e => [...e.children].map(x => x.textContent)).find(t => t.includes('체험단 배너 넣기'));
+  await chrome.tabs.update(tab.id, { active: true });
+  await goTo(7);
+  show('input', 'guide');
+  $('guide').value = DATA.guide3; $('guide').dispatchEvent(new Event('input'));
+  await consent();
+  if ($('use-ai').checked) $('use-ai').click();
+  $('check-go').click();
+  await until(() => S.view === 'result' && S.readGuide === DATA.guide3 && S.aiState === 'done', '배너 가이드로 점검');
+  await settled('배너, 끔');
+  out.bannerOff = { ...(await snap()), say: bannerNote() };
+  S.ai = true;
+  await recheck('배너, 켬');
+  out.bannerOn = { ...(await snap()), say: bannerNote() };
+  const ended = [S.photo, S.photoDone];                                   // 사진을 보는 동안에는 못 본다고 하지 않아요
+  Object.assign(S, { photo: { state: 'running' }, photoDone: null });
+  render();
+  out.bannerRunning = bannerNote();
+  [S.photo, S.photoDone] = ended;
+  render();
+  // 글 앞에 글자 협찬 문구를 적어도 이미 본 결과를 써요. 그림이 바뀌면 사진 내용 요청 하나에서 같이 봐요
+  const write = () => inPage(() => { document.querySelector('.se-text .__se-node').textContent = '업체로부터 제품을 제공받아 작성했어요.'; });
+  await write();
+  await recheck('배너, 문구를 적음');
+  out.bannerKept = { ...(await snap()), say: bannerNote() };
+  await goTo(8);
+  await write();
+  await recheck('배너, 새 그림');
+  out.bannerShow = { ...(await snap()), say: bannerNote() };
+  // 패널을 닫았다 열면 사진에서 본 것은 남지 않아요 (저장하지 않아요). 못 찾았다고 하지 않고 직접 확인해 달라고 해요
+  S.res = null;
+  openSaved(PromPatchVault.get(S.campaign), true);
+  out.bannerSaved = [S.res.saved, bannerNote()];
   await report(out);
  } catch (why) {
   await report({ ...out, harnessError: String(why && why.stack || why) });
@@ -838,10 +888,10 @@ class InBrowserPhotos(unittest.TestCase):
                                   {"n": 3, "text": "소정의 원고료를 지원받았어요", "legible": "clear"},
                                   {"n": 5, "text": "시험카페", "legible": "clear"}]}, usage
             ids = re.findall(r'"id": "([^"]+)"', content[-1]["text"])
-            return {"items": [{"id": i, "pictures": [2]} for i in ids]}, usage
+            return {"items": [{"id": i, "pictures": [2]} for i in ids], "read": [{"n": 1, "text": "협찬 제공받았어요", "legible": "clear"}]}, usage
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
-                mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
+                mock.patch.object(ai_extract, "call_llm", lambda guide: fake_llm(guide.replace(BANNER_LINE, ""))), mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(ai_photos, "call_llm", fake_photos), mock.patch.object(server, "limiters", server.new_limiters()), \
                 mock.patch.object(server, "EXTRACT_PER_IP", 1000), reader_faked():
             with socket.socket() as s:
@@ -853,7 +903,8 @@ class InBrowserPhotos(unittest.TestCase):
             # 자동 시험은 확장 아이콘을 누를 수 없어서 activeTab을 받을 수 없어요. 이 시험 안에서만 모든 사이트 권한을 더해요
             (out / "manifest.json").write_text(json.dumps({**shipped, "key": TEST_KEY, "host_permissions": shipped["host_permissions"] + ["<all_urls>"]}),
                                                encoding="utf-8")
-            (out / "harness-data.js").write_text("const DATA = " + json.dumps({"guide": text("samples", "guide-sample.md"), "guide2": text("samples", "guide-sample-2.md")}, ensure_ascii=False) + ";",
+            (out / "harness-data.js").write_text("const DATA = " + json.dumps({"guide": text("samples", "guide-sample.md"), "guide2": text("samples", "guide-sample-2.md"),
+                                                                                  "guide3": text("samples", "guide-sample-2.md").replace("\r\n", "\n") + BANNER_LINE}, ensure_ascii=False) + ";",
                                                  encoding="utf-8")
             (out / "harness.js").write_text(PHOTO_HARNESS, encoding="utf-8")
             page = (out / "panel.html").read_text(encoding="utf-8")
@@ -1021,6 +1072,15 @@ class InBrowserPhotos(unittest.TestCase):
         # 15. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요). 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
         switched = got["switched"]
         self.assertEqual((switched["photo"], switched["same"], switched["server"]["photos"]), ("failed", True, cut["server"]["photos"]))
+        # 16. 직접 올린 배너: 끄면 켜 보라고 하고, 읽었으면 맨 위 몇 번째 그림인지 알려요. 배너 때문에 AI를 더 부르지 않아요
+        found = ["맨 위 1번째 그림에 협찬 문구가 있어요", "체험단 배너 넣기", "맞는지 확인해 주세요"]
+        self.assertEqual((got["bannerOff"]["say"], stages(switched, got["bannerOff"])), (["AI로 확인하기를 켜면 배너도 볼 수 있어요", "체험단 배너 넣기"], []))
+        self.assertEqual((got["bannerOn"]["say"], stages(got["bannerOff"], got["bannerOn"])), (found, ["find", "read", "show"]))
+        self.assertEqual(got["bannerRunning"][0], "사진을 확인하고 있어요")
+        self.assertEqual(got["bannerSaved"], [True, ["배너는 저희가 확인할 수 없어요", "체험단 배너 넣기", "글 맨 위에 있는지 직접 확인해 주세요"]])
+        self.assertEqual((got["bannerKept"]["base"], got["bannerKept"]["say"], stages(got["bannerOn"], got["bannerKept"])), ("kept", found, []))
+        self.assertEqual((got["bannerShow"]["base"], got["bannerShow"]["say"], stages(got["bannerKept"], got["bannerShow"])), ("kept", found, ["show"]))
+        self.assertEqual(calls(got["bannerKept"], got["bannerShow"])[0]["labels"][0], "그림 1 (스티커)")
 
 
 # 모든 사진이 같이 쓰는 임시 그림 (1x1). 늦게 불러오기를 흉내 내요

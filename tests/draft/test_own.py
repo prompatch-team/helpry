@@ -264,13 +264,17 @@ class InPlace(unittest.TestCase):
         self.assertEqual(len(got), 1, got)
 
     def test_the_draft_ends_with_one_experience_and_the_recommendation(self):
-        """끝 문단은 옮긴 경험 하나와 추천이고, 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""
+        """끝 문단은 추천 대상과 같은 낱말이 있는 경험 하나와 추천이고 (2026-12-24 카티 결정), 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""
         at = lambda k: next(i for i, s in enumerate(self.ROWS) if s.startswith(k))
         tags = [{"kind": "text", "text": "다음에 또 올게요.", "parts": [{"text": "다음에 또 올게요.", "from": ["style"], "example": False}]}, {"kind": "text", "text": "#흙빛동공방", "fixed": True}]
         facts = [written("월요일은 쉬어요.", "주차는 못 해요.", kind="guide")]
-        rec = "손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요."
-        lines = self.lines(self.BLOCKS + facts, ends=[at("물레"), at("앞치마"), at("나도"), at("구운")], extra=tags)      # 첫 문단 경험, 아쉬운 일, 앞 문장에 기대는 말은 옮기지 않아요
+        rec, ends = "접시를 구워서 쓰고 싶은 사람에게 흙빛동 공방을 추천해요.", [at("물레"), at("앞치마"), at("나도"), at("생각보다"), at("구운")]      # 첫 문단 경험, 아쉬운 일, 앞 문장에 기대는 말은 옮기지 않아요
+        lines = self.lines(self.BLOCKS + facts, ends=ends, extra=tags, memo=MEMO.replace("손으로 만드는 걸 좋아하는", "접시를 구워서 쓰고 싶은"))
         self.assertEqual(self.said[-3:], ["구운 접시는 3주 뒤에 택배로 받았어요. " + rec, "다음에 또 올게요.", "#흙빛동공방"])
+        self.assertEqual(sum("택배로 받았" in t for t in lines), 1)
+        rec = "손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요."
+        lines = self.lines(self.BLOCKS + facts, ends=ends, extra=tags[1:])                    # 같은 낱말이 없으면 추천하는 문장만
+        self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])
         self.assertEqual(sum("택배로 받았" in t for t in lines), 1)
         self.lines(self.BLOCKS + facts, extra=tags[1:])
         self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])

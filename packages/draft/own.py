@@ -931,18 +931,22 @@ def _ends_after(b: dict) -> bool:
     return bool(b.get("fixed")) or b.get("kind") in ("map", "link") or b.get("kind") == "text" and bool(b.get("parts")) and all(p["from"] == ["style"] for p in b["parts"])
 
 
-def close(draft: dict, rows: list[dict], hand: Hand) -> dict | None:
+COMMON = {"사람", "분들", "좋아하", "좋아", "싫어하", "함께", "같이", "매번", "모르", "고르", "골라", "정도", "이런", "그런"}      # 추천하는 문장과 경험이 같이 써도 이어지는 이야기가 아닌 낱말 (우리 기준)
+
+
+def close(draft: dict, rows: list[dict], hand: Hand, names: list[str]) -> dict | None:
     """고른 추천 대상과, 추천으로 이어지는 경험 하나로 글을 끝내요 (2026-12-23 카티 결정). 옮긴 문장은 앞에서 지워요. 추천할 사람을 안 골랐으면 그대로예요.
+    추천 대상과 같은 낱말이 있는 경험만 옮기고, 없으면 추천하는 문장만 끝에 둬요 (2026-12-24 카티 결정).
     첫 문단에 쓸 경험, 아쉬운 일, 앞 문장에 기대거나 뒤 문장이 기대는 답은 옮기지 않아요."""
     from packages.draft import draft as base
     where = {i: (b, p) for b in _bodies(draft) for p in b["parts"] if "row" in p for i in p.get("rows", [p["row"]])}
     last = next((i for i, r in enumerate(rows) if r["pick"] and re.search(r"에게|께", r["said"]) and "추천" in r["said"] and i in where), None)
     if last is None:
         return None
-    moved = []
+    moved, whom = [], {w for w in _content(re.sub(r"추천.*$", "", rows[last]["said"]), names) if len(w) > 1} - COMMON
     for n in hand.endings():
         told = where[n][1].get("rows", [n]) if n in where else []
-        if (told and last not in told and not any(rows[i]["moment"] or rows[i]["pick"] or base.leaning(rows[i]["said"]) == "down" or any(w in rows[i]["said"] for w in base.MEMO_DOWN) for i in told)
+        if (told and whom & _content(" ".join(rows[i]["said"] for i in told), names) and last not in told and not any(rows[i]["moment"] or rows[i]["pick"] or base.leaning(rows[i]["said"]) == "down" or any(w in rows[i]["said"] for w in base.MEMO_DOWN) for i in told)
                 and not (told[0] and _tied(rows, told[0])) and not (told[-1] + 1 < len(rows) and _tied(rows, told[-1] + 1))):
             moved = [where[n]]
             break
@@ -1045,7 +1049,7 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     base.drop_empty_heads(draft)
     base.split_paragraphs(draft, card)
-    join_lone(draft, close(draft, rows, hand))
+    join_lone(draft, close(draft, rows, hand, names))
     _sync(draft)                                         # 키워드는 문단의 글자로 세요
     name_in(draft, conditions, product, rows, names)
     vary(draft, hand, card)

@@ -39,6 +39,8 @@ class DraftApi(ServerCase):
             if request["output_config"]["format"]["schema"] is ai_draft.GROW_SCHEMA:      # 글자 수가 모자라 부른 이어 쓰기 (2026-12-11). 초안 부름과 따로 세요
                 self.grows.append(request)
                 return {"paragraphs": []}, {"input_tokens": 100, "output_tokens": 10, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+            if request["output_config"]["format"]["schema"] in (ai_draft.own_text.SAY_SCHEMA, ai_draft.own_text.MEET_SCHEMA, ai_draft.own_text.JOIN_SCHEMA):      # 답의 말투를 다듬는 부름 (2026-12-23)
+                return {}, None
             self.calls.append(request)
             return answer(), {"input_tokens": 3000, "output_tokens": 800, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
 

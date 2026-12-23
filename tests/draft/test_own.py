@@ -76,12 +76,16 @@ class Hand:
     """손질을 받은 셈 쳐요: {답 번호: 문장}."""
     usage = None
 
-    def __init__(self, says=(), met=()):
+    def __init__(self, says=(), met=(), join=(), seen=()):
+        self.how = dict(join), set(seen)
         self.got = {n: {"n": n, "say": t, "join": ""} for n, t in dict(says).items()}
         self.facts, self.pairs = [x[1] for x in met], [(x[0], i, x[2]) for i, x in enumerate(met)]
 
     def met(self):
         return self.pairs
+
+    def joined(self):
+        return self.how
 
     def says(self):
         return self.got
@@ -94,9 +98,9 @@ class InPlace(unittest.TestCase):
               written("유약은 초록이랑 파랑중에 고민하다가 초록으로 고름", "주차할데 없어서 두바퀴 돌았어요") + written("체험 값은 32,000원이에요.", kind="guide")]
     ROWS = [r["said"] for r in own.rows_of(MEMO, False)]
 
-    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC):
+    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=()):
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS]}
-        own.finish(made, own.rows_of(MEMO, False), Hand(says, met), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
+        own.finish(made, own.rows_of(MEMO, False), Hand(says, met, join, seen), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
         self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"]))
         return [p["text"] for b in made["blocks"] for p in b["parts"]]
 
@@ -104,7 +108,9 @@ class InPlace(unittest.TestCase):
         lines = self.lines()
         self.assertEqual(len(self.ROWS), 14)
         for s in self.ROWS:
-            self.assertEqual(sum(own._share(s, t) >= 0.85 for t in lines), 1, (s, lines))
+            if s not in self.ROWS[2:4]:                                      # 다녀온 때와 같이 간 사람은 한 문장이 돼요
+                self.assertEqual(sum(own._share(s, t) >= 0.85 for t in lines), 1, (s, lines))
+        self.assertIn("주말 오전에 동생과 같이 다녀왔어요.", lines)
         self.assertNotRegex(" ".join(lines), r"[ㅋㅠ]|신기|올라옴|고름|나눠주심")
         self.assertIn("체험 값은 32,000원이에요.", " ".join(lines))
         self.assertTrue(all(t.endswith((".", "!")) for t in lines), lines)
@@ -131,8 +137,31 @@ class InPlace(unittest.TestCase):
 
     def test_lines_that_lean_on_the_one_before_stay_together(self):
         lines = self.lines([written("주말 오전에 다녀왔어요.", "나도 모르게 숨 참음"), written("물레 돌리는데 흙이 손끝에서 쑥 올라옴", "선생님이 흙 세덩이 나눠주심!"), written("동생과 같이 갔어요.")])
-        at = [next(i for i, t in enumerate(lines) if w in t) for w in ("올라왔", "숨 참", "주말", "동생과 같이")]
-        self.assertEqual((at[1] - at[0], at[3] - at[2]), (1, 1), lines)
+        at = [next(i for i, t in enumerate(lines) if w in t) for w in ("올라왔", "숨 참", "주말 오전에 동생과 같이 다녀왔어요.")]
+        self.assertEqual(at[1] - at[0], 1, lines)
+
+    def test_two_short_neighbours_become_one_line(self):
+        at = {k: next(i for i, s in enumerate(self.ROWS) if s.startswith(k)) for k in ("첫번째는", "두번째", "유약은", "구운", "앞치마")}
+        blocks = [written(*self.ROWS[:4]), written(*self.ROWS[4:7]), written(*self.ROWS[7:10]), written(*self.ROWS[10:])]
+        lines = self.lines(blocks, join={at["첫번째는"]: "는데", at["구운"]: "고"})
+        self.assertIn("첫번째는 옆으로 무너져서 다시 뭉쳤는데 두번째부터는 덜 흔들렸어요.", lines)
+        self.assertFalse(any("받았고" in t for t in lines), lines)                                     # "-고"가 두 번 나와요
+        lines = self.lines(blocks, join={at["첫번째는"] - 1: "고", at["첫번째는"]: "는데"})                # 셋은 잇지 않아요
+        self.assertTrue(all(sum(own._share(s, t) >= 0.85 for s in self.ROWS[4:7]) <= 2 for t in lines), lines)
+        self.assertEqual(sum("동생은 파랑 골라서" in t and "유약은" in t for t in self.lines(blocks, join={at["유약은"]: "고"})), 0)      # 60자를 넘어요
+
+    def test_words_that_repeat_or_turn_the_story_are_not_joined(self):
+        for a, b in (("창가가 다 차서 15분쯤 기다렸어요.", "기다리는 동안 책을 읽었어요."), ("귤을 샀어요.", "저녁엔 불을 피웠어요."), ("덜 미끄러졌어요.", "다만 자꾸 내려왔어요."),
+                     ("남은 양이 보여요.", "거울 문에 걸렸어요."), ("급하게 받았어요.", "넉넉히 눌렀거든요."), ("두 번 꺾였는데 찾았어요.", "문이 컸어요.")):
+            self.assertIsNone(own._linked(a, b, "고"), (a, b))
+
+    def test_what_was_seen_may_end_that_way(self):
+        for text, want in (("빛이 천장까지 비쳤어요.", "빛이 천장까지 비치더라고요."), ("엄마가 웃으셨어요!", "엄마가 웃으시더라고요!"), ("문이 열려 있었어요.", "문이 열려 있더라고요."),
+                           ("가위로 잘라 먹었어요.", None), ("한참 쳐다봤어요.", None), ("공을 던졌어요.", None), ("남은 양이 보여요.", None), ("요.", None)):
+            self.assertEqual(own._saw(text), want, text)
+        seen = [i for i, s in enumerate(self.ROWS) if "흔들렸" in s or "불편" in s or "무너져서" in s]
+        self.assertLessEqual(sum("더라고요" in t for t in self.lines(seen=seen)), own.SEEN_MAX)
+        self.assertFalse(any("더라고요" in t for t in self.lines(card=CARD, seen=seen)))                    # 말투 카드에 없는 끝이에요
 
     def test_the_same_fact_is_told_once(self):
         """가이드의 사실끼리 겹치면 더 많이 말한 문장만 남겨요. 꼭 넣을 문구는 남아요."""
@@ -186,7 +215,7 @@ class Make(unittest.TestCase):
     def test_the_draft_is_the_same_when_the_small_model_fails(self):
         def broken(_):
             raise RuntimeError("끊김")
-        good = self.make(MEMO, lambda r: ({"rows": [], "same": []}, {"input_tokens": 3}))
+        good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": []}, {"input_tokens": 3}))
         self.assertTrue(any("<facts>" in r["messages"][0]["content"] for r in self.sent))
         self.assertEqual(draft.last_hand, {"input_tokens": 3 * len(self.sent)})
         self.assertEqual(self.make(MEMO, broken), good)

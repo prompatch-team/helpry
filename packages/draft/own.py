@@ -150,10 +150,11 @@ def _fact_forms(word: str) -> set[str]:
 
 
 SLANG = tuple((re.compile(a), to) for a, to in (*((rf"(?<![가-힣]){a}(?={b})", to) for a, b, to in (      # 카톡에서 줄여 적는 말. 뜻이 같은 것만 둬요 (우리 기준 낱말)
-              ("넘", r"\s", "너무"), ("젤", r"\s", "제일"), ("첨", r"\s|에|엔|으로|거|이|부터", "처음"), ("쫌|쪼끔|쪼금|좀", r"\s|씩|만|더|넘", "조금"), ("글고|글구|그리구", r"\s", "그리고"), ("담", "에|엔|번|달|주", "다음"),
+              ("넘", r"\s", "너무"), ("젤", r"\s", "제일"), ("첨", r"\s|에|엔|으로|거|이|부터", "처음"), ("쫌|쪼끔|쪼금", r"\s|씩|만|더|넘", "조금"), ("글고|글구|그리구", r"\s", "그리고"), ("담", "에|엔|번|달|주", "다음"),
               ("낼", r"\s", "내일"), ("암튼", r"\s", "아무튼"), ("걍", r"\s", "그냥"), ("울", r"\s", "우리"), ("맘", r"에|\s|이", "마음"), ("글케", r"\s", "그렇게"), ("이케", r"\s", "이렇게"), ("난", r"\s", "나는"), ("전", r"\s", "저는"))),
-              (r"(?<![가-힣])개(?=달[아았]|맛있|좋|추[워웠]|더[워웠]|웃[기겨겼]|짜[서요]|매[워웠]|비[싸쌌])", "너무 "), (r"ㄹㅇ", " 진짜 "), (r"꼬소", "고소"), (r"괜춘", "괜찮"), (r"땜에", "때문에"), (r"재밌", "재미있"), (r"이쁘", "예쁘")))
-SAME_WORDS = (*SLANG, (re.compile(r"(?<![가-힣])굿"), "좋"), (re.compile(r"것을(?=\s|$)"), "거를"), (re.compile(r"것은(?=\s|$)"), "거는"), (re.compile(r"것이(?=\s|$)"), "거가"), (re.compile(r"(?<=라)서(?=\s|$)|(?<=넘어)서(?=\s|$)"), ""), (re.compile(r"(?<=뿐)이라(?=\s|$)"), ""), (re.compile(r"(?<=[가-힣]자)심(?=\s|$)"), "고 하심"),
+              (r"(?<![가-힣])개(?=달[아았]|맛있|좋|추[워웠]|더[워웠]|웃[기겨겼]|짜[서요]|매[워웠]|비[싸쌌])", "너무 "), (r"ㄹㅇ", " 진짜 "), (r"꼬소", "고소"), (r"괜춘", "괜찮"), (r"땜에", "때문에"), (r"(?<![가-힣])들갔", "들어갔"), (r"깜놀(?![가-힣])", "깜짝 놀람"), (r"블투", "블루투스"), (r"센치", "cm"), (r"쪼그[맣만]", "조그맣"), (r"그담", "그다음"), (r"모자를\s?줄", "모자랄 줄"), (r"재밌", "재미있"), (r"이쁘", "예쁘")))
+SAME_WORDS = (*SLANG, (re.compile(r"(?:것|거)\s?같[가-힣]*|듯(?:해요|했어요|함|해|하다)?(?=[\s.!]|$)"), "듯"), (re.compile(r"뻔(?:했[가-힣]*|함)(?=[\s.!]|$)"), "뻔"), (re.compile(r"는\s?거(?:에요|예요)(?=[\s.!]|$)"), "네요"), (re.compile(r"(?<![가-힣])좀(?=\s|더|만|넘)"), "조금"), (re.compile(r"(?<=[다라])(?:고 (?:해서|하셔서|하시길래|하길래)|\s?그래서)(?=\s|$)"), "@"), (re.compile(r"다@"), "대서"), (re.compile(r"라@"), "래서"), (re.compile(r"(?<=자)고 (?:하는데|했는데|하셨는데)(?=\s|$)"), "는데"),      # "만져보래서"와 "만져 보라고 하셔서"
+              (re.compile(r"(?<=\d)\s?(?:키로|킬로)(?:그램)?"), "kg"), (re.compile(r"(?<![가-힣])굿"), "좋"), (re.compile(r"것을(?=\s|$)"), "거를"), (re.compile(r"것은(?=\s|$)"), "거는"), (re.compile(r"것이(?=\s|$)"), "거가"), (re.compile(r"(?<=라)서(?=\s|$)|(?<=넘어)서(?=\s|$)"), ""), (re.compile(r"(?<=뿐)이라(?=\s|$)"), ""), (re.compile(r"(?<=[가-힣]자)심(?=\s|$)"), "고 하심"),
               (re.compile(r"(?<=[가-힣])가지고(?=\s|$)"), "서"), (re.compile(r"니까"), "니"), (re.compile(r"것|꺼(?=\s|$|부터|까지|예|이|를|는)"), "거"),
               (re.compile(r"(?<=[가-힣])진(?=\s?(?:않|못|안))"), "지는"), (re.compile(r"(?<=[가-힣]기로)\s?(?:했[가-힣]*|함|하고)(?=\s|$|[.!,])"), ""))      # 뜻이 같은 줄임말
 
@@ -165,11 +166,16 @@ def _words(text: str) -> list[str]:
     return NOISE.sub(" ", text).split()
 
 
+DID = ("했어요", "하셨어요", "했네요", "하셨네요", "하시더라고요", "하더라고요")      # 이름씨로 끊은 답에 붙이는 말
+
+
 def same(text: str, said: str, extra: list[str] = (), rows: list[str] = ()) -> bool:
     """text가 적은 답(said)과 같은 말인지. extra: 끼워 넣어도 되는 말(키워드, 가게 이름). rows: 합쳐도 되는 가이드의 사실 줄 (그 줄에 있는 낱말만 더할 수 있어요)."""
     t, s = _words(text), _words(said)
     if not t or not s:
         return False
+    if len(t) > 1 and t[-1] in DID and t[-2][-1] in "을를" and same(" ".join(t[:-1])[:-1], said, extra, rows):      # "계속 그 얘기"와 "계속 그 얘기를 하셨어요"
+        return True
     adds = [_words(e) for e in extra if _words(e)]
     fact = {f for r in rows for w in _words(r) for f in _fact_forms(w)}
     if rows:
@@ -225,7 +231,7 @@ def _tails(word: str) -> set[str]:
 NOUN_M = re.compile(r"(?:처음|다음|마음|요즘|지금|조금|사람|이름|크림|그림|구름|여름|주름|얼음|아침|점심|가슴|모임|게임|타임|프레임|양념|기념|느낌|바람|보람|책임|필름|가끔|무침|튀김|조림|볶음|씨름|싸움|도움|모음|믿음|웃음|졸음|발음|소음|방음|녹음|묶음|걸음|가뭄|비빔|만큼|처럼|한참|이참)$"
                     r"|^(?:찜|김|햄|잼|룸|폼|솜|틈|홈|밤|힘|꿈|몸|참|잠|땀|담|님|점|짐|섬|금|음|임|흠|남|즈음|쯤|좀|및|.+(?:님|쯤|점|룸|홈))$")
 # "~음"으로 끝낸 말의 끝 글자. 모르는 이름씨("화장품", "시스템")를 끝말로 보지 않게 자주 쓰는 것만 둬요 (우리 기준)
-VERBAL_M = re.compile(r"(?:(?<=[가-힣])음|[함됨림짐춤킴심줌둠옴남냄름움깸침김낌핌큼씀뜸힘빔샘]|임|봄|감|삼|앎|듦)$")
+VERBAL_M = re.compile(r"(?:(?<=[가-힣])음|[함됨림짐춤킴심줌둠옴남냄름움깸침김낌핌씀뜸힘빔샘맴]|^큼|임|봄|감|삼|앎|듦)$")
 MORE_NOUN_M = re.compile(r"(?:기침|지침|알림|올림|흐름|이음|바꿈|방침|스크림|중심|관심|안심|욕심|양심|결심|진심|의심|조심|배움|외로움|수납함|보관함|명함|우편함|서랍함)$")
 
 
@@ -245,6 +251,8 @@ def _past(stem: str) -> str:
     if last in "있없":
         return stem + "었어요"
     cho, jung, coda = _split(last)
+    if last == "쓰":                                       # 잘라 쓰 → 썼어요 (앞 글자를 따라가지 않아요)
+        return head + "썼어요"
     if last == "으" and head and _coda(head[-1]) == 0:     # 지으 → 지었어요
         bright = _split(head[-1])[1] in (A, O)
         return head + ("았어요" if bright else "었어요")
@@ -268,6 +276,7 @@ def tell(said: str) -> str:
     body = re.sub(r"[ㅋㅎㅠㅜ]+", " ", said)
     for rx, to in SLANG:
         body = rx.sub(to, body)
+    body = re.sub(r"[ㄱ-ㅎㅏ-ㅣ;]+", " ", body)
     body = re.sub(r"\s+([.!?,])", r"\1", " ".join(body.split())).rstrip(" .!~…")
     if not body or not "가" <= body[-1] <= "힣":
         return (body + (bang if body and body[-1] != "?" else "")).strip()
@@ -279,6 +288,10 @@ def tell(said: str) -> str:
         out = body
     elif word.endswith("추천"):
         out = body + "해요"
+    elif word.endswith("괜찮"):
+        out = body + "았어요"
+    elif re.search(r"[가-힣]뻔$|(?:^|\s)뻔$|[가-힣]듯$|(?:^|\s)듯$|([가-힣]{2})\1$", body):      # "꺼내 줄 뻔", "15분은 쓴 듯", "아직 미끌미끌"
+        out = body + ("해요" if word.endswith("듯") else "했어요")
     elif _coda(word[-1]) == M and _verbal(word):
         if word.endswith("음") and _coda(word[-2:-1] or "가") == SS and word[-2] not in "있":
             out = lead + word[:-1] + "어요"               # 했음 → 했어요
@@ -306,8 +319,11 @@ def tell(said: str) -> str:
 SAYS = re.compile(r"(?:[어아해여예에네와워려져봐써커돼줘가나내대세라러겨켜쳐]요|니다)$")      # 문장이 끝난 말 ("고요"와 "필요"는 아니에요)
 
 
-STATE = re.compile(r"(?:(?:거의|하나도|전혀|별로|아예|좀|조금|살짝|더|덜|안|꽤)\s?)*(?:없|있|남|많|적|심하|심함|덜하|덜함|약하|약함|강하|강함|느껴|올라오)(?!(?:은|는|던|을)(?:\s|$))[가-힣]*(?=[\s.!~,ㅋㅎㅠㅜ]|$)")
-HEARD = re.compile(r"(?:진|된|는|았|었|했|한)대$")      # 들은 말 ("더 부드러워진대 집 가는 버스에서도")
+STATE = re.compile(r"(?:(?:거의|하나도|전혀|별로|아예|좀|조금|살짝|더|덜|안|꽤)\s?)*(?:없|있|남[음았아는]|많[음았아이]|적[음었어]|심[하함했]|덜[하함했]|약[하함했]|강[하함했]|느껴|올라오)(?!(?:은|는|던|을)(?:\s|$))[가-힣]*(?=[\s.!~,ㅋㅎㅠㅜ]|$)")
+HEARD = re.compile(r"(?:(?:진|된|는|았|었|했|한)대|(?:[았었였했갔왔봤섰]|[켰렸졌])[구고]요)$")      # 들은 말 ("더 부드러워진대 집 가는 버스에서도")과 "시켰구요"
+SURE_M = re.compile(r"(?:[았었였했갔왔봤졌렸켰있없]음|함|됨)$")      # 맞춤법대로 적은 문장 안에서는 이런 끝에서만 나눠요 ("털이 한 움큼 나왔어요", "세 모금 마셨어요")
+# "~으면"을 줄인 "~음": "앞에 앉아있음 덜 불안해한대요", "집이었음 다 내가 치웠겠지". 끝말로 보면 뜻이 뒤집혀요
+IF_SHORT = re.compile(r"(?<=[아어여]있)음(?=\s(?:덜|더)\s)|(?<=[아어여] 있)음(?=\s(?:덜|더)\s)|(?<=[았었였했])음(?=\s(?:[^\s.!?]+\s){0,5}[^\s.!?]*[았었였했웠렸졌]겠)")
 
 
 def sentences(line: str) -> list[str]:
@@ -315,10 +331,12 @@ def sentences(line: str) -> list[str]:
     from packages.draft import draft as base
     out = []
     for s in base.SENTENCES.split(line.strip()):
-        words, run = s.split(), []
+        words, run = IF_SHORT.sub("으면", re.sub(r"(?<=[가-힣])\(", " (", s)).split(), []
+        neat = bool(SAYS.search(words[-1].rstrip(".!?"))) and s.rstrip()[-1:] in ".!?" if words else False
         for i, w in enumerate(words):
             run.append(w)
-            verbal = w not in ("봄", "감") and _verbal(w)
+            w = re.sub(r"[;~^!ㄱ-ㅎㅏ-ㅣ]+$", "", w)
+            verbal = w not in ("봄", "감") and _verbal(w) and (not neat or bool(SURE_M.search(w)))
             if verbal and STATE.match(" ".join(words[i + 1:])):                    # "번들거림 거의 없음", "꼬소함 남음": 앞말이 이름씨라 나누면 뜻이 뒤집혀요
                 continue
             if i + 1 < len(words) and re.search(r"[가-힣]|ㄹㅇ", words[i + 1]) and len(run) > 1 and (SAYS.search(w) or verbal or HEARD.search(w)):
@@ -571,7 +589,7 @@ def _named(text: str, row: str, say: str, names: list[str]) -> str:
         if name not in text or name in row or PICK.search(row):
             continue
         lead = re.match(rf"(?:[이그] )?{re.escape(name)}(은|는|에|에서|에는|에서는)\s", text)
-        if lead and name.split()[-1] not in say and not (lead.group(1) in "은는" and OTHER_TOPIC.search(say)) and same(lead.group() + say, row, names):
+        if lead and name.split()[-1] not in say and not (lead.group(1) in "은는" and (OTHER_TOPIC.search(say) or re.search(r"^(?:\S+\s){0,2}\S+[이가]\s", say))) and same(lead.group() + say, row, names):
             return lead.group() + say
         if not re.match(rf"(?:[이그] )?{re.escape(name)}", text) and re.search(r"[요다][.!?]?$", text) and not re.search(r"[ㅋㅎㅠㅜ]", text) and len(text.split()) >= len(say.split()) and same(text, row, names):
             return text
@@ -587,7 +605,7 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
     plain = not tails or max((card or {})["tails"], key=lambda t: t.get("share") or 0).get("form") == "요"
     for i, r in enumerate(rows):
         ai = str((says.get(i) or {}).get("say") or "").strip()
-        ai = re.sub(r"\s*[ㅋㅎㅠㅜ]+", "", base.EMOJI.sub("", ai)).strip()
+        ai = re.sub(r"(?<=[!.])[!.]+", "", re.sub(r"\s*[ㄱ-ㅎㅏ-ㅣ]+", "", base.EMOJI.sub("", ai))).strip()
         good = ai and same(ai, r["said"]) and (_ends(ai) in (tails or ["요"]) or ai.endswith("?"))
         r["say"] = base.ended(ai) if good else respace(tell(r["said"]) if plain else base.ended(r["said"]), ai)      # 해요체가 아닌 카드는 적은 끝말 그대로
     for b in draft["blocks"]:                            # 답을 소제목처럼 한 줄로 떼어 둔 것도 경험 문장이에요
@@ -627,7 +645,7 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
 
 
 # 앞 문장이 있어야 뜻이 통하는 말로 시작한 문장 ("엄마가 그걸 보고 …", "기다리는 동안 …")
-REFERS = re.compile(r"^(?:근데|그런데|그래서|그래도|다만|하지만|하나를)|^(?:\S+\s){0,1}(?:그거|그걸|그게|그건|그럴|그때|이때)")
+REFERS = re.compile(r"^(?:근데|그런데|그래서|그래도|다만|하지만|하나를)|^(?:\S+\s){0,1}(?:그거|그걸|그게|그건|그럴|그때|이때|이거|이걸|이게|이건)\b")
 
 
 def _tied(rows: list[dict], i: int) -> bool:
@@ -656,9 +674,16 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True) -> None:
             b, n = spot(i)
             lead.append(b["parts"].pop(n))
         body[0]["parts"][:0] = lead
+    def order(at) -> tuple[int, int]:
+        return next(k for k, b in enumerate(draft["blocks"]) if b is at[0]), at[1]
     for i in range(1, len(rows)):
         here, prev = spot(i), spot(i - 1)
         if not here or not prev or here[0] is prev[0] and here[1] == prev[1] + 1:
+            continue
+        if rows[i]["line"] == rows[i - 1]["line"] and order(here) < order(prev):      # 같은 칸에 이어 적은 이야기가 거꾸로 놓였으면 적은 차례로
+            part = here[0]["parts"].pop(here[1])
+            b, n = spot(i - 1)
+            b["parts"].insert(n + 1, part)
             continue
         between = here[0]["parts"][prev[1] + 1:here[1]] if here[0] is prev[0] else []      # 같은 칸에 이어 적은 두 문장 사이에 다른 칸의 답이 끼었으면
         if not _tied(rows, i) and not (between and rows[i]["line"] == rows[i - 1]["line"] and all("row" in p and rows[p["row"]]["line"] != rows[i]["line"] for p in between)):
@@ -899,14 +924,15 @@ def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict]
     kind_of_thing = any(r["said"].endswith(("쓰기 시작했어요", "제가 썼어요")) for r in rows)      # 가게가 아니라 제품이에요
     fixed = [w for w in base.guide_wording(conditions) if len(w) > 15]                 # 꼭 넣을 문구는 글자 그대로 둬요
     for word, short in base.keyword_gaps(draft, conditions):
+        search = bool(re.search(r"(?:추천|후기|리뷰|비교|순위|가격|정보)$", word))      # 물건이 아니라 찾는 말이라 이름 자리에 넣으면 어색해요 ("라벨 프린터 추천 색상은"). "~께 라벨 프린터 추천해요"에만 넣어요
         thing = word in title or bool(PLACE.search(word)) or word.split()[-1] in kinds or word == product or word in (conditions.get("product_name") or "") or any(word.endswith(k) for k in kinds)
-        for how in range(5) if thing else (2, 3) if DOING.search(word) else (2, 5):      # 가게도 제품도 아닌 키워드는 "~를 추천해요"에, 하는 일이면 "수업은 …" 앞에, 아니면 제품 이름 앞에도
+        for how in (2,) if search else range(5) if thing else (2, 3) if DOING.search(word) else (2, 5):      # 가게도 제품도 아닌 키워드는 "~를 추천해요"에, 하는 일이면 "수업은 …" 앞에, 아니면 제품 이름 앞에도
             for b in _bodies(draft):
                 if short <= 0 or any(word in p["text"] for p in b["parts"]):
                     continue
                 for p in b["parts"]:
                     t = p["text"]
-                    if any(w in t for w in fixed):
+                    if any(w in t for w in fixed) or how in (3, 4) and any(n in t for n in names):      # 이름 앞에 이름을 또 붙이지 않아요
                         continue
                     if how == 0:
                         made = re.sub(r"(?<![가-힣])(?:이곳|여기|이 제품|이거|이것)(은|는|을|를|이|가|만|에서|의)(?=\s)", lambda m: word + josa(word, m.group(1)), t, count=1)
@@ -914,14 +940,14 @@ def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict]
                         many = product and sum(x["text"].count(product) for c in _bodies(draft) for x in c["parts"]) > 1
                         made = re.sub(rf"^{re.escape(product)}(은|는|이|가|의|에서|에는)?(?=\s)", lambda m: word + josa(word, m.group(1) or ""), t) if many and "row" not in p else t
                     elif how == 2:
-                        made = re.sub(r"(께|에게) 추천", lambda m: f"{m.group(1)} {word}{josa(word, '를')} 추천", t, count=1) if "row" in p else t
+                        made = re.sub(r"(께|에게) 추천", lambda m: f"{m.group(1)} {word if word.endswith('추천') else word + josa(word, '를') + ' 추천'}", t, count=1) if "row" in p and (word.endswith("추천") or not search) else t
                     elif how == 3:
                         made = f"{word} {t}" if "row" not in p and ABOUT.search(t) else t
                     elif how == 4:                       # 임자말이 없는 사실 문장 ("온라인에서 판매해요")
-                        made = f"{word}{josa(word, '은')} {t}" if "row" not in p and p["from"] == ["guide"] and not re.search(r"[가-힣)](?:은|는|도|엔)\s|^(?:그|이)[가-힣]*\s", t) and not any(w in t for w in title) else t
+                        made = f"{word}{josa(word, '은')} {t}" if "row" not in p and p["from"] == ["guide"] and not re.search(r"[가-힣A-Za-z0-9)](?:은|는|도|엔)\s|^(?:그|이)[가-힣]*\s", t) and not any(w in t for w in title) else t
                     else:                                # "야근 간식 통밀칩은"
                         made = next((x for w in sorted(title | {product or word, conditions.get("product_name") or word}, key=len, reverse=True) if kind_of_thing and "row" not in p and word not in t and (x := re.sub(rf"^{re.escape(w)}(?=은|는|이에|예|\s)", f"{word} {w}", t)) != t), t)
-                    if made != t and ("row" not in p or same(made, " ".join(rows[i]["said"] for i in p.get("rows", [p["row"]])), names)):
+                    if made != t and ("row" not in p or same(made, " ".join(rows[i]["said"] for i in p.get("rows", [p["row"]])), [*names, re.sub(r"\s?추천$", "", word)])):
                         p["text"], short = made, short - 1
                         break
 

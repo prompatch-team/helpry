@@ -42,6 +42,9 @@ class SameWords(unittest.TestCase):
         for text, said in (("너무 좋았어요.", "좋았음"), ("진짜 좋았어요.", "좋았음"), ("흙이 잘 말랐어요.", "흙 잘 마르진않음"), ("손에 흙 묻음이 있었어요.", "손에 흙 묻음 거의없음")):
             self.assertFalse(own.same(text, said), (text, said))
 
+        for text, said in (("동생이 계속 흙 얘기를 하더라고요.", "동생이 계속 흙 얘기"), ("다시 만져 보라고 해서 만졌어요.", "다시 만져보래서 만짐"), ("접시를 떨어뜨릴 뻔했어요.", "접시 떨어뜨릴뻔"), ("20분은 쓴 것 같아요.", "20분은 쓴듯")):
+            self.assertTrue(own.same(text, said), (text, said))
+
     def test_nothing_may_be_added_dropped_or_turned_around(self):
         for text, said in (("흙이 손끝에서 부드럽게 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("흙이 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("그래서 다시 뭉쳤어요.", "다시 뭉침"),
                            ("두 번째부터는 흔들렸어요.", "두번째부터는 덜 흔들렸어요"), ("접시가 깨졌어요.", "접시 안깨짐"), ("가마 문이 닫혀 있었어요.", "가마 문 닫아둠"), ("네 덩이를 나눠 주셨어요.", "세덩이 나눠주심"),
@@ -66,7 +69,7 @@ class SameWords(unittest.TestCase):
 class Tell(unittest.TestCase):
     def test_the_ending_alone_changes(self):
         for said, want in (("겉옷 다시 입음ㅋㅋ", "겉옷 다시 입었어요."), ("15분 기다림!", "15분 기다렸어요!"), ("배부름", "배불렀어요."), ("초록 고름ㅠㅠ", "초록 골랐어요."), ("손 차가움", "손 차가웠어요."),
-                           ("초록으로 감", "초록으로 갔어요."), ("20분 봄", "20분 봤어요."), ("이런 사람에게 추천", "이런 사람에게 추천해요."), ("맛있었어요ㅎㅎ", "맛있었어요."), ("버스가 한대라서..", "버스가 한대라서요."),
+                           ("초록으로 감", "초록으로 갔어요."), ("접시 크기 괜춘", "접시 크기 괜찮았어요."), ("세개로 잘라씀", "세개로 잘라썼어요."), ("시계 찾느라 헤맴", "시계 찾느라 헤맸어요."), ("아직 미끌미끌ㅋㅋ", "아직 미끌미끌했어요."), ("20분 봄", "20분 봤어요."), ("이런 사람에게 추천", "이런 사람에게 추천해요."), ("맛있었어요ㅎㅎ", "맛있었어요."), ("버스가 한대라서..", "버스가 한대라서요."),
                            ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("올라갔더니 해가 막 뜨는 중", "올라갔더니 해가 막 뜨는 중이었어요."), ("담엔 접시 만들까 얘기 중", "다음엔 접시 만들까 얘기 중이에요."), ("둘이 고개 끄덕임", "둘이 고개 끄덕였어요."), ("옆 사람과 눈 마주쳐서 웃음ㅋ", "옆 사람과 눈 마주쳐서 웃었어요."), ("넘 커서 젤 뒤에 둠", "너무 커서 제일 뒤에 뒀어요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
             self.assertEqual(own.tell(said), want)
 
@@ -76,6 +79,11 @@ class Tell(unittest.TestCase):
         for whole in ("앞치마에 흙 튐 거의 없음", "마르고 나서 갈라짐 하나도 없음!", "손에 까끌함 좀 남음"):      # 나누면 뜻이 뒤집혀요
             self.assertEqual(own.sentences(whole), [whole])
         self.assertEqual(own.sentences("하루 두면 더 단단해진대 집에 와서도 계속 만짐"), ["하루 두면 더 단단해진대", "집에 와서도 계속 만짐"])
+        for whole in ("흙을 떼어 내니까 가루가 한 움큼 나왔어요.", "물을 한 모금 마시고 다시 앉았어요."):
+            self.assertEqual(own.sentences(whole), [whole])
+        self.assertEqual(own.sentences("옆에 앉아있음 덜 긴장한대서 동생이랑 나란히 앉음ㅋㅋ"), ["옆에 앉아있으면 덜 긴장한대서 동생이랑 나란히 앉음ㅋㅋ"])      # "~으면"을 줄인 말이에요
+        self.assertEqual(own.sentences("바닥에 가루 떨어짐ㄷㄷ 집이었음 이거 다 내가 쓸었겠지"), ["바닥에 가루 떨어짐ㄷㄷ", "집이었으면 이거 다 내가 쓸었겠지"])
+        self.assertEqual(own.sentences("흙 고르는데 오래 걸림 남편은 흰 흙 하자고 함"), ["흙 고르는데 오래 걸림", "남편은 흰 흙 하자고 함"])
         self.assertEqual(own.sentences("고요 조명은 지금 처음 봄에 샀어요."), ["고요 조명은 지금 처음 봄에 샀어요."])
 
     def test_only_the_spacing_is_taken_from_a_refused_line(self):
@@ -231,6 +239,18 @@ class InPlace(unittest.TestCase):
         lines = self.lines([written("주말 오전에 다녀왔어요."), written("화요일부터 토요일까지 열어요.", "물은 셀프예요.", kind="guide")], doc=doc)
         self.assertIn("흙빛동 공방은 화요일부터 토요일까지 열어요.", lines)
         self.assertIn("물은 셀프예요.", lines)
+
+    def test_a_search_word_is_not_used_as_a_name(self):
+        """"도자기 공방 추천"은 물건 이름이 아니라 찾는 말이에요. 추천하는 문장에만 넣어요."""
+        doc = {**DOC, "conditions": [cond("k", "keyword_count", keywords=["도자기 공방 추천"], min=4)]}
+        lines = self.lines(self.BLOCKS + [written("손으로 만드는 걸 좋아하는 사람에게 추천해요."), written("화요일부터 토요일까지 열어요.", kind="guide")], doc=doc)
+        self.assertEqual([t for t in lines if "도자기 공방 추천" in t], ["손으로 만드는 걸 좋아하는 사람에게 도자기 공방 추천해요."])
+
+    def test_answers_told_backwards_go_back_in_order(self):
+        blocks = [written("주말 오전에 다녀왔어요."), written("두번째부터는 덜 흔들렸어요."), written("흙빛동 언덕 끝에 있는 단층 공방이에요.", kind="guide"), written("선생님이 흙 세덩이 나눠주심!", "첫번째는 옆으로 무너져서 다시 뭉침ㅠㅠ")]
+        text = " ".join(self.lines(blocks))
+        self.assertLess(text.index("나눠"), text.index("무너져서"))
+        self.assertLess(text.index("무너져서"), text.index("덜 흔들렸"))
 
     def test_cons_the_guide_forbids_are_not_told(self):
         said = [r["said"] for r in own.rows_of(MEMO, True)]

@@ -418,7 +418,7 @@ class Hand:
     """초안을 쓰는 동안 같이 부르는 손질. 못 받으면 빈 답이고, 그때는 코드가 끝말만 맞춰요."""
 
     def __init__(self, rows: list[dict], card: dict | None, facts: list[str] = ()):
-        self.usage: dict | None = None
+        self.usage: dict[str, dict] = {}                 # 모델마다의 토큰 수 (모델마다 값이 달라요)
         self.done: dict = {}
         self.until = time.monotonic() + HAND_SECONDS     # 글쓰기가 끝난 뒤에 더 기다리는 일이 거의 없게, 부른 때부터 재요
         pool = ThreadPoolExecutor(8)
@@ -461,7 +461,9 @@ class Hand:
             data, usage = job.result(timeout=max(0.1, self.until - time.monotonic()))
         except Exception:                                # 무엇이 잘못돼도 초안은 그대로 이어 가요
             return {}
-        self.usage = base.add_usage(self.usage, usage)
+        if usage:
+            model = MEET_MODEL if job in (self.meet, self.join) else HAND_MODEL
+            self.usage[model] = base.add_usage(self.usage.get(model), usage)
         self.done[job] = data if isinstance(data, dict) else {}
         return self.done[job]
 

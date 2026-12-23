@@ -233,9 +233,10 @@ class Make(unittest.TestCase):
             raise RuntimeError("끊김")
         good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3}))
         self.assertTrue(any("<facts>" in r["messages"][0]["content"] for r in self.sent))
-        self.assertEqual(draft.last_hand, {"input_tokens": 3 * len(self.sent)})
+        self.assertEqual({m: u["input_tokens"] for m, u in draft.last_hand.items()},
+                         {m: 3 * sum(r["model"] == m for r in self.sent) for m in (own.HAND_MODEL, own.MEET_MODEL)})      # 모델마다 값이 달라서 따로 세요
         self.assertEqual(self.make(MEMO, broken), good)
-        self.assertIsNone(draft.last_hand)
+        self.assertEqual(draft.last_hand, {})
         self.assertEqual(self.make(MEMO, lambda r: ("글", None)), good)
         self.assertNotRegex(good, "ㅋ|ㅠ|올라옴|신기")
 

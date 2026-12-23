@@ -477,7 +477,7 @@ last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
-last_hand: dict | None = None      # 마지막 초안에서 적은 답을 다듬은 작은 모델(own.HAND_MODEL)의 토큰 수
+last_hand: dict[str, dict] = {}    # 마지막 초안에서 적은 답을 다듬은 부름의 토큰 수 (모델마다)
 
 
 def model_name(model: str | None = None) -> str:
@@ -3592,7 +3592,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
     global last_usage, last_model, last_moved, last_names, last_hand
-    last_hand = None
+    last_hand = {}
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)

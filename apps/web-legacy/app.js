@@ -1172,6 +1172,7 @@ const reportButton = () => h('div', { class: 'd-report', id: 'report-row' }, h('
 function bannerSay(r) {
   const { banner } = photoParts(S.res), need = photoNeeds(S.res), was = S.res.result.results.find(x => x.condition_id === r.condition_id);
   if (r.note !== was.note || (banner && !S.photoDone.skipped.length) || S.photo.none) return r.note;
+  if (S.photo.state === 'running') return '사진을 확인하고 있어요. 조금만 기다려 주세요';
   return !S.ai && (need.find || need.show) ? 'AI로 확인하기를 켜면 배너도 볼 수 있어요' : '배너는 저희가 확인할 수 없어요. 글 맨 위에 있는지 직접 확인해 주세요';
 }
 const PHOTO_UNSEEN = '사진에 찍혔는지 확인할 수 없어요';      // 점검기(packages/checker/engine.py)의 같은 이름 문장 앞부분

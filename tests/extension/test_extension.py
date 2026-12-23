@@ -764,6 +764,12 @@ PHOTO_HARNESS = r"""
   S.ai = true;
   await recheck('배너, 켬');
   out.bannerOn = { ...(await snap()), say: bannerNote() };
+  const ended = [S.photo, S.photoDone];                                   // 사진을 보는 동안에는 못 본다고 하지 않아요
+  Object.assign(S, { photo: { state: 'running' }, photoDone: null });
+  render();
+  out.bannerRunning = bannerNote();
+  [S.photo, S.photoDone] = ended;
+  render();
   // 글 앞에 글자 협찬 문구를 적어도 이미 본 결과를 써요. 그림이 바뀌면 사진 내용 요청 하나에서 같이 봐요
   const write = () => inPage(() => { document.querySelector('.se-text .__se-node').textContent = '업체로부터 제품을 제공받아 작성했어요.'; });
   await write();
@@ -773,6 +779,10 @@ PHOTO_HARNESS = r"""
   await write();
   await recheck('배너, 새 그림');
   out.bannerShow = { ...(await snap()), say: bannerNote() };
+  // 패널을 닫았다 열면 사진에서 본 것은 남지 않아요 (저장하지 않아요). 못 찾았다고 하지 않고 직접 확인해 달라고 해요
+  S.res = null;
+  openSaved(PromPatchVault.get(S.campaign), true);
+  out.bannerSaved = [S.res.saved, bannerNote()];
   await report(out);
  } catch (why) {
   await report({ ...out, harnessError: String(why && why.stack || why) });
@@ -1017,6 +1027,8 @@ class InBrowserPhotos(unittest.TestCase):
         found = ["맨 위 1번째 그림에 협찬 문구가 있어요", "체험단 배너 넣기", "맞는지 확인해 주세요"]
         self.assertEqual((got["bannerOff"]["say"], stages(switched, got["bannerOff"])), (["AI로 확인하기를 켜면 배너도 볼 수 있어요", "체험단 배너 넣기"], []))
         self.assertEqual((got["bannerOn"]["say"], stages(got["bannerOff"], got["bannerOn"])), (found, ["find", "read", "show"]))
+        self.assertEqual(got["bannerRunning"][0], "사진을 확인하고 있어요")
+        self.assertEqual(got["bannerSaved"], [True, ["배너는 저희가 확인할 수 없어요", "체험단 배너 넣기", "글 맨 위에 있는지 직접 확인해 주세요"]])
         self.assertEqual((got["bannerKept"]["base"], got["bannerKept"]["say"], stages(got["bannerOn"], got["bannerKept"])), ("kept", found, []))
         self.assertEqual((got["bannerShow"]["base"], got["bannerShow"]["say"], stages(got["bannerKept"], got["bannerShow"])), ("kept", found, ["show"]))
         self.assertEqual(calls(got["bannerKept"], got["bannerShow"])[0]["labels"][0], "그림 1 (스티커)")

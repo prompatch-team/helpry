@@ -389,14 +389,16 @@ class Privacy(PhotoCase):
                                                              [{"n": 3, "text": DISCLOSURE, "legible": "clear"}])[0]]
         asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]
         notes += [r["note"] for found in ([1, 2], [1], []) for r in photos.subject_patch(asked, {"c1": found})]
-        self.assertEqual(len(notes), 12)
+        banner = doc(cond("c1", "judgment", countable=False, question="본문 맨 위에 체험단 배너를 넣었는가", banner="top"))
+        notes += [r["note"] for top in (True, False) for r in photos.disclosure_patch(banner, request(), [{"n": 1, "kind": "photo", "top": top}], [{"n": 1, "text": DISCLOSURE, "legible": "clear"}])[1]]
+        self.assertEqual(len(notes), 14)
         for note in notes:
             self.assertNotIn("AI 참고", note)
             self.assertEqual([w for w in BANNED if w in note], [], note)
             self.assertNotIn("AI가", note)
             for sentence in note.split(". ")[:2]:                         # 카드에 보이는 앞 문장은 짧게
                 self.assertLessEqual(len(sentence), 45, sentence)
-        self.assertEqual(sum("번째 그림" in n for n in notes), 11)          # 0장일 때만 번호가 없어요
+        self.assertEqual(sum("번째 그림" in n for n in notes), 13)          # 0장일 때만 번호가 없어요
 
 
 class Limits(PhotoCase):

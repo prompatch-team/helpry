@@ -414,9 +414,9 @@ class SameMainKeyword(unittest.TestCase):
         from tests import textbook_case as tb
         ctx = lambda **req: reader.Ctx(tb.CONDITIONS, {"guide_text": tb.GUIDE, **req})
         self.assertEqual(checks.title_musts(ctx(product_name=tb.PRODUCT)), [[tb.PRODUCT]])             # 키워드가 없으면 제품 이름
-        self.assertEqual(checks.title_musts(ctx(product_name=tb.PRODUCT, keywords=["영어 독학"])), [["영어 독학"]])   # 블로거 키워드가 먼저
+        self.assertEqual(checks.title_musts(ctx(product_name=tb.PRODUCT, keywords=["우쿨렐레 독학"])), [["우쿨렐레 독학"]])   # 블로거 키워드가 먼저
         self.assertEqual(checks.title_musts(ctx()), [])
-        missing = checks.recheck("영어 독학 2주 후기", ctx(product_name=tb.PRODUCT))
+        missing = checks.recheck("우쿨렐레 독학 2주 후기", ctx(product_name=tb.PRODUCT))
         self.assertEqual([(x["code"], x["status"]) for x in missing], [("keyword", "hold")])
         self.assertEqual(checks.recheck(f"{tb.PRODUCT} 2주 후기", ctx(product_name=tb.PRODUCT)), [])
 

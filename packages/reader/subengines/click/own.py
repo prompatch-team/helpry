@@ -90,7 +90,7 @@ def told(text: str, rows: list[dict], names: list[str], guide: str) -> bool:
     return lived
 
 
-PERSON = re.compile(r"(?:남편|아내|와이프|신랑|친구|동생|언니|오빠|누나|엄마|아빠|부모님|할머니|할아버지|아이|아기|애들?|아들|딸|동료|조카|사장님|선생님|직원분?|강아지|고양이|[가-힣]+님)(?:이|가|은|는|도|께서|께서는)?$")
+PERSON = re.compile(r"(?:남편|아내|와이프|신랑|친구|동생|언니|오빠|누나|엄마|아빠|부모님|할머니|할아버지|어머니|아버지|이모|삼촌|고모|사촌|아이|아기|애들?|아들|딸|동료|연인|애인|남친|여친|(?<![가-힣])지인|조카|사장님|선생님|학생|[초중고]딩|직원분?|강아지|고양이|[가-힣]+님|" + draft.MATES + r")(?:들)?(?:이|가|은|는|도|께서|께서는)?(?=\s|$)")
 UNREAL = re.compile(r"(?:면|려고|려다가?|으려|려는데|라고|다고|자고|대서|래서|까봐|까|줄|뻔)$")      # "앉아 있으면", "꺼내려고"는 한 일이 아니에요
 ACTED = re.compile(r"^(?:써|쓴|써본|써보니|먹은|먹고|직접)$")
 ASKED_END = re.compile(r"(?:얼마|언제|어디|무엇|뭐|몇|(?:^|[가-힣])(?:이|일|될|되|할|하|갈|들|걸릴|걸리|있을|있|좋을|좋))(?:까|까요|나요|가요|은가요|인가요|ㄴ가요)?[?？]*$")
@@ -104,7 +104,8 @@ def _part_of(words: list[str], said: str) -> bool:
             if not _from_row(words, " ".join(have[i:j])) or any(_from_row(words, " ".join(have[a:b])) for a, b in ((i + 1, j), (i, j - 1)) if a < b):
                 continue
             left, last, after = have[:i], have[j - 1], " ".join(have[j:j + 2])
-            if left and (left[-1] in ("안", "못", "덜") or re.search(r"(?:[이께]|[^다]가|께서)$", left[-1]) and len(left[-1]) > 1) or any(PERSON.search(w) for w in left):
+            others = any(m.start() < len(" ".join(left)) for m in PERSON.finditer(" ".join(have)))      # 앞에서 잘라 낸 말에 다른 사람이 있으면 그 사람이 한 일이에요
+            if left and (left[-1] in ("안", "못", "덜") or re.search(r"(?:[이께]|[^다]가|께서)$", left[-1]) and len(left[-1]) > 1) or others:
                 continue
             if UNREAL.search(last) and words[-1] != last or re.match(r"않|못|없|뻔|싶|줄|척|말[았고]|할까|하려", after):
                 continue

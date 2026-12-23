@@ -621,6 +621,15 @@ class LivedTitles(unittest.TestCase):
         made = checks.build({"title": bad[0], "more_titles": list(bad[1:4])}, ctx)["titles"]      # 하나도 안 남으면 이름, 키워드, 고른 때와 사람으로만
         self.assertEqual([t["text"] for t in made], ["주말 오전 동생과 다녀온 달그락 후기, 흙빛동 공방 찾는 분께"])
 
+    def test_what_someone_else_did_is_not_told_as_the_bloggers(self):
+        memo = self.MEMO + ("\n동기가 흙을 더 사겠다고 했는데 팔이 떨려서 컵을 떨어뜨렸어요. 선배는 옆에서 유약을 세 번 발랐어요. 뒤에서 보던 초등학생이 손 말고 발로 돌리라고 알려 줬어요. "
+                            "운동을 시작한 동기를 떠올리면서 접시를 두 장 구웠어요.")
+        ctx = reader.Ctx(self.DOC, {"guide_text": self.GUIDE, "memo": memo, "product_name": "달그락"})
+        for bad in ("팔이 떨려서 컵을 떨어뜨린 흙빛동 공방, 동생과 다녀온 주말 오전 후기", "옆에서 유약을 세 번 바른 흙빛동 공방", "발로 돌리라고 알려 준 흙빛동 공방"):
+            self.assertFalse(own.fair(bad, ctx), bad)
+        self.assertTrue(own.fair("선배는 옆에서 유약을 세 번 바른 흙빛동 공방", ctx))                 # 누가 했는지 있으면 괜찮아요
+        self.assertTrue(own.fair("접시를 두 장 구운 흙빛동 공방", ctx))                               # 까닭이라는 뜻의 동기는 사람이 아니에요
+
     def test_titles_from_the_answers_come_first_and_the_engine_keeps_one_question(self):
         data = {"title": "흙빛동 공방 가는 길", "more_titles": ["흙빛동 공방 주차는 몇 대까지 될까요?", "흙빛동 공방 물레 수업"]}
         got = checks.titles_of(own.put_first(data, ["앞치마를 다시 입은 흙빛동 공방"]))

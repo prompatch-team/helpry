@@ -1280,7 +1280,7 @@ def draft_tokens(conditions: dict) -> int:
 
 
 # 좋았던 점·아쉬운 점을 가르는 낱말 (우리 기준). 아쉬운 쪽 낱말을 먼저 지우고 좋은 쪽을 찾아요 ("불편했어요" 속 "편했"은 좋은 말이 아니에요)
-DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는", "샜")
+DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는", "샜", "답답")
 # 메모에 없으면 메모의 말로 보지 않는 아쉬운 말 (from_memo에서만. 2026-12-10 감사). "단짠", "좁은 골목", "비리지 않았어요"에도 걸려서
 # leaning(부정 금지 삭제·문단 옮기기)에는 넣지 않아요. 잘못 걸려도 [예시]로 남을 뿐이에요
 MEMO_DOWN = DOWN_WORDS + ("짰", "짠", "짜서", "싱거", "비리", "느끼", "질기", "좁", "시끄", "식어", "눅눅", "딱딱")
@@ -3599,7 +3599,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     hand = None
     if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
         rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
-        hand = own_text.Hand(rows, card)
+        hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:

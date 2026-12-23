@@ -753,7 +753,7 @@ def join_lone(draft: dict, end: dict | None = None) -> None:
 # ── 같은 사실은 한 번만 ─────────────────────────────────────
 
 SAME_FACT = 0.8                            # 사실 문장의 낱말이 다른 사실 문장에 이만큼 들었고 숫자도 모두 있으면 되풀이예요 (우리 기준)
-LIGHT = {"개", "있", "수", "할", "이에", "예", "쓸", "것", "때"}       # 내용이 아닌 말
+LIGHT = {"개", "있", "수", "할", "이에", "예", "쓸", "것", "때", "드려", "드리"}       # 내용이 아닌 말
 MEET_MAX = 90                              # 합친 문장의 글자 수의 끝 (우리 기준)
 # 값, 시간, 수가 든 사실은 답과 합치지 않아요 (2026-12-24 카티 결정): "교환용 패킹 1세트 2,500원"과 "패킹을 씻어서"를 합치면 씻은 패킹이 2,500원짜리가 돼요
 COUNTED = re.compile(r"\d|무료|유료|공짜|정시|정각|오전|오후|요일|(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?(?:개|명|칸|시간|번|장|병|잔|곳|대|층|자리|가지|종류|달|주|판|줄|권|켤레|벌|쪽|마리|분|살|평|모금|그릇|인분|박|통|세트)")
@@ -793,29 +793,54 @@ def _echoes(text: str) -> bool:
     return len(pairs) != len(set(pairs))
 
 
-def once_each(draft: dict, rows: list[dict], conditions: dict, product: str | None, names: list[str]) -> None:
+def _handed(gone: str, left: str, names: list[str]) -> str:
+    """빼는 문장 앞에 있던 키워드를 남는 문장에 옮긴 글: "일일 체험은 …" → "클라이밍 일일체험은 …", "주차는 …" → "○○ 카페 주차는 …". 옮길 자리가 없으면 그대로예요."""
+    flat = lambda s: re.sub(r"\s", "", s)
+    for name in sorted(names, key=len, reverse=True):
+        lead = re.match(rf"{re.escape(name)}(은|는|이|가|의|에는|에서는)?\s+", gone) if name and name not in left else None
+        if not lead:
+            continue
+        if (m := re.match(r"((?:\S+\s)?\S+?)(은|는|이|가)(?=\s)", left)) and len(m.group(1)) > 1 and flat(name).endswith(flat(m.group(1))):
+            return name + josa(name, m.group(2)) + left[m.end():]
+        if left.split()[0] == gone[lead.end():].split(" ")[0] and not (lead.group(1) and re.search(r"[가-힣](?:은|는)\s", left)):
+            return lead.group() + left
+    return left
+
+
+def once_each(draft: dict, rows: list[dict], conditions: dict, product: str | None, names: list[str]) -> dict[str, int]:
     """같은 사실을 다시 말한 가이드 문장을 빼요 ("입실은 오후 3시, 퇴실은 오전 11시예요" 뒤의 "퇴실은 오전 11시예요"). 더 많이 말한 문장이 남아요.
-    꼭 넣을 문구는 늘 남기고, 빼면 키워드가 모자라지는 문장도 남겨요."""
+    꼭 넣을 문구는 늘 남기고, 빼는 문장의 키워드는 남는 문장에 옮겨요 (2026-12-24 카티 결정. 전에는 키워드가 모자라지면 둘 다 남겼어요).
+    돌려주는 것: 빼고 나서 이름 자리로도 채울 수 없는 키워드와 그 수. 다른 문장에 억지로 넣지 않고 점검이 알려요."""
     from packages.draft import draft as base
+    lost: dict[str, int] = {}
+
+    def gaps() -> dict[str, int]:
+        _sync(draft)
+        return dict(base.keyword_gaps(draft, conditions))
     keep = [w for w in base.guide_wording(conditions) if len(w) > 15]
     facts = [(b, p) for b in _bodies(draft) for p in b["parts"] if p["from"] == ["guide"]]
     gone: set[int] = set()
-    for _, p in facts:
+    for b, p in facts:
         if any(w in p["text"] for w in keep):
             continue
         mine = _content(p["text"], names)
         for _, q in facts:
             if q is p or id(q) in gone or not mine or _within(mine, q["text"], names) < SAME_FACT or not _figures(p["text"]) <= _figures(q["text"]):
                 continue
+            about = re.match(r"(.+?)(?:은|는|이|가)\s", q["text"])
+            if about and any(n and n in p["text"] and n not in q["text"] for n in names) and not _content(about.group(1), names) <= mine and _handed(p["text"], q["text"], names) == q["text"]:
+                continue                                 # 이름만 다른 것: "들깨칼국수는 10,000원"과 "손만두는 10,000원"
             gone.add(id(p))
+            had, short = gaps(), _lacks(draft, rows, conditions, product, names)
+            if not any(w in q["text"] for w in keep):
+                q["text"] = _handed(p["text"], q["text"], names)
+            b["parts"] = [x for x in b["parts"] if x is not p]
+            if _lacks(draft, rows, conditions, product, names) > short:
+                for w, k in gaps().items():
+                    lost[w] = lost.get(w, 0) + max(0, k - had.get(w, 0))
             break
-    for b, p in facts:
-        if id(p) not in gone:
-            continue
-        before, at = _lacks(draft, rows, conditions, product, names), next(i for i, x in enumerate(b["parts"]) if x is p)
-        b["parts"].pop(at)
-        if _lacks(draft, rows, conditions, product, names) > before:
-            b["parts"].insert(at, p)
+    _sync(draft)
+    return lost
 
 
 def meet(draft: dict, rows: list[dict], hand: Hand, conditions: dict, product: str | None, names: list[str]) -> None:
@@ -964,15 +989,16 @@ DOING = re.compile(r"(?:만들기|수업|클래스|체험|강습|레슨|투어|�
 ABOUT = re.compile(r"^(?:맛|메뉴와 가격|수업|체험|대표 메뉴|판매가|가격|값|영업시간|운영 시간|운영시간|주차|무게|용량|구성품|구성|밝기|빛 색|색상|색|크기|입실|퇴실|반찬|좌석|예약|휴무|입장료|\d층에)(?:은|는|이|가)?(?=\s)")
 
 
-def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict], names: list[str]) -> None:
+def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict], names: list[str], lost: dict[str, int] = {}) -> None:
     """모자란 키워드 가운데 가게나 제품을 가리키는 것을, 있는 문장의 이름 자리에 넣어요. 새 문장도 새 내용도 만들지 않아요.
-    자리 차례: "이곳", "이거" → 가게 이름이 되풀이된 사실 문장 → 추천하는 문장 → "판매가는 …" 앞. 한 문단에 한 번만이에요."""
+    lost: 겹친 문장을 빼서 모자란 수. 그만큼은 채우지 않아요. 자리 차례: "이곳", "이거" → 가게 이름이 되풀이된 사실 문장 → 추천하는 문장 → "판매가는 …" 앞. 한 문단에 한 번만이에요."""
     from packages.draft import draft as base
     title = {w for g in base.title_needs(conditions, product) for w in g}
     kinds = {w.split()[-1] for w in title if w.split()}
     kind_of_thing = any(r["said"].endswith(("쓰기 시작했어요", "제가 썼어요")) for r in rows)      # 가게가 아니라 제품이에요
     fixed = [w for w in base.guide_wording(conditions) if len(w) > 15]                 # 꼭 넣을 문구는 글자 그대로 둬요
     for word, short in base.keyword_gaps(draft, conditions):
+        short -= lost.get(word, 0)
         search = bool(re.search(r"(?:추천|후기|리뷰|비교|순위|가격|정보)$", word))      # 물건이 아니라 찾는 말이라 이름 자리에 넣으면 어색해요 ("라벨 프린터 추천 색상은"). "~께 라벨 프린터 추천해요"에만 넣어요
         thing = word in title or bool(PLACE.search(word)) or word.split()[-1] in kinds or word == product or word in (conditions.get("product_name") or "") or any(word.endswith(k) for k in kinds)
         for how in (2,) if search else range(5) if thing else (2, 3) if DOING.search(word) else (2, 5):      # 가게도 제품도 아닌 키워드는 "~를 추천해요"에, 하는 일이면 "수업은 …" 앞에, 아니면 제품 이름 앞에도
@@ -1038,7 +1064,7 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     from packages.draft import draft as base
     retell(draft, rows, hand.says(), card, names)
     regroup(draft, rows, opens)
-    once_each(draft, rows, conditions, product, names)
+    lost = once_each(draft, rows, conditions, product, names)
     meet(draft, rows, hand, conditions, product, names)
     join_pairs(draft, rows, hand, conditions, product, names)
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
@@ -1046,7 +1072,7 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     base.split_paragraphs(draft, card)
     join_lone(draft, close(draft, rows, hand, names))
     _sync(draft)                                         # 키워드는 문단의 글자로 세요
-    name_in(draft, conditions, product, rows, names)
+    name_in(draft, conditions, product, rows, names, lost)
     vary(draft, hand, card)
     marks(draft, rows, card)
     for b in draft["blocks"]:

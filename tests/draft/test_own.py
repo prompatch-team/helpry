@@ -230,6 +230,18 @@ class InPlace(unittest.TestCase):
         for left in (whole, need, "화요일은 쉬어요."):
             self.assertIn(left, lines)
 
+    def test_the_keyword_moves_to_the_fact_that_stays(self):
+        """겹치는 사실은 키워드가 들었어도 하나만 남기고, 키워드는 남은 문장에 옮겨요 (2026-12-24 카티 결정)."""
+        doc = {**DOC, "conditions": [cond("k", "keyword_count", keywords=["흙빛동 공방"], min=9)]}
+        for one, two, want in (("흙빛동 공방 수업은 오전 10시부터예요.", "수업은 오전 10시부터이고 월요일은 쉬어요.", "흙빛동 공방 수업은 오전 10시부터이고 월요일은 쉬어요."),
+                               ("흙빛동 공방은 동반 1인까지 무료로 드려요.", "공방은 동반 1인까지 무료이고 앞치마도 빌려줘요.", "흙빛동 공방은 동반 1인까지 무료이고 앞치마도 빌려줘요.")):
+            lines = self.lines(self.BLOCKS + [written(one, two, kind="guide")], doc=doc)
+            self.assertIn(want, lines)
+            self.assertNotIn(one, lines)
+            self.assertNotIn(two, lines)
+        lines = self.lines(self.BLOCKS[:3] + [written("흙빛동 공방은 32,000원이에요.", "접시는 32,000원이에요.", kind="guide")], doc=doc)      # 값만 같고 다른 것이에요
+        self.assertEqual(sum("32,000원" in t for t in lines), 2, lines)
+
     def test_a_fact_and_an_answer_about_one_thing_become_one_line(self):
         fact, blocks = "주차는 언덕 아래에 할 수 있어요.", self.BLOCKS + [written("주차는 언덕 아래에 할 수 있어요.", kind="guide")]
         n = next(i for i, s in enumerate(self.ROWS) if s.startswith("주차할데"))

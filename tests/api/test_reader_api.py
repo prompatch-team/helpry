@@ -65,6 +65,20 @@ class ReaderApi(ServerCase):
         for secret in (SECRET, "노을빛백반", got["readers"][0]["who"]):                 # 가이드·이름·결과 글은 기록에 남지 않아요
             self.assertNotIn(secret, text)
 
+    def test_an_error_while_making_titles_keeps_the_engine_and_logs_only_its_kind(self):
+        """적은 답으로 제목을 짓다 오류가 나도 글 설계는 나와요. 기록에는 단계와 오류 종류만 남아요 (2026-12-24 카티 결정)."""
+        memo = f"{SECRET} 계단을 오르다가 숨이 차서 두 번 쉬었어요. " + "창가 자리에 앉아서 국물을 끝까지 마셨어요. 반찬을 더 달라고 했더니 바로 가져다주셨어요. " * 6
+
+        def broken(*a, **k):
+            raise KeyError(SECRET)
+        for target, name in ((ai_reader.click_own, "ask"), (ai_reader, "ThreadPoolExecutor")):      # 부른 뒤, 부르기 전
+            with mock.patch.object(target, name, broken), captured() as logs:
+                r = self.ask(memo=memo)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertTrue(r.json()["click"]["titles"])
+            self.assertEqual([(e["route"], e["step"], e["kind"]) for e in logs.events if e["event"] == "fallback"], [("reader", "title", "KeyError")])
+            self.assertNotIn(SECRET, "\n".join(logs.output))
+
     def test_ai_ban_needs_the_warning_first(self):
         banned = json.loads(json.dumps(DOC))
         banned["ai_ban"] = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}

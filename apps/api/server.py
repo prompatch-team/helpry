@@ -678,6 +678,10 @@ async def api_draft(request: Request):
     made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
+    if ai_draft.last_hand:                         # 적은 답을 다듬은 부름의 비용도 더해요 (2026-12-23)
+        cost = round((cost or 0) + sum(ai_client.cost_krw(u, m) or 0 for m, u in ai_draft.last_hand.items()), 3)
+    if ai_draft.last_failed:                       # 답을 다듬다 오류가 나서 다듬기 전의 초안을 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
+        log_event("fallback", route="draft", step=ai_draft.last_failed[0], kind=ai_draft.last_failed[1])
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
               blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
@@ -743,6 +747,10 @@ async def api_reader(request: Request):
         log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
+    if ai_reader.last_title:                       # 적은 답으로 제목을 지은 부름의 비용도 더해요 (2026-12-23)
+        cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_title, ai_reader.click_own.MODEL) or 0), 3)
+    if ai_reader.last_failed:                      # 적은 답으로 제목을 짓지 못해 엔진의 제목만 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
+        log_event("fallback", route="reader", step=ai_reader.last_failed[0], kind=ai_reader.last_failed[1])
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
               guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))

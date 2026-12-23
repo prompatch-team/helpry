@@ -39,6 +39,8 @@ class DraftApi(ServerCase):
             if request["output_config"]["format"]["schema"] is ai_draft.GROW_SCHEMA:      # 글자 수가 모자라 부른 이어 쓰기 (2026-12-11). 초안 부름과 따로 세요
                 self.grows.append(request)
                 return {"paragraphs": []}, {"input_tokens": 100, "output_tokens": 10, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+            if request["output_config"]["format"]["schema"] in (ai_draft.own_text.SAY_SCHEMA, ai_draft.own_text.MEET_SCHEMA, ai_draft.own_text.JOIN_SCHEMA):      # 답의 말투를 다듬는 부름 (2026-12-23)
+                return {}, None
             self.calls.append(request)
             return answer(), {"input_tokens": 3000, "output_tokens": 800, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
 
@@ -57,6 +59,23 @@ class DraftApi(ServerCase):
              mock.patch.object(ai_draft, "fixable", lambda *a, **k: seen.append(("fix", k.get("product"))) or real_fix(*a, **k)):
             self.assertEqual(self.draft().status_code, 200)
         self.assertEqual(sorted(seen), [("fix", REQUEST["product_name"]), ("left", REQUEST["product_name"])])
+
+    def test_an_error_in_the_retelling_still_gives_a_draft_and_logs_only_its_kind(self):
+        """적은 답을 다듬다 오류가 나도 초안은 나와요. 기록에는 단계와 오류 종류만 남아요 (2026-12-24 카티 결정)."""
+        memo = f"{SECRET_MEMO} 계단을 오르다가 숨이 차서 두 번 쉬었어요. " + "창가 자리에 앉아서 국물을 끝까지 마셨어요. 반찬을 더 달라고 했더니 바로 가져다주셨어요. " * 6
+
+        def broken(*a, **k):
+            raise KeyError(SECRET_MEMO)
+        for name, step in (("finish", "finish"), ("Hand", "hand")):
+            with mock.patch.object(ai_draft.own_text, name, broken), captured() as logs:
+                r = self.draft(memo=memo)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertTrue(r.json()["blocks"])
+            self.assertEqual([(e["route"], e["step"], e["kind"]) for e in logs.events if e["event"] == "fallback"], [("draft", step, "KeyError")])
+            self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
+        with captured() as logs:
+            self.assertEqual(self.draft(memo=memo).status_code, 200)
+        self.assertFalse([e for e in logs.events if e["event"] == "fallback"])
 
     def test_a_title_set_in_the_guide_text_reaches_the_draft_but_not_the_ai(self):
         """가이드 글에만 "제목:" 줄이 있어도 초안은 가이드가 제목을 정한 것으로 봐요 (독자 엔진과 같은 답, 2026-12-10). 가이드 글은 AI로 가지 않아요."""

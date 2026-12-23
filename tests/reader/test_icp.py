@@ -5,7 +5,9 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 """
 import unittest
 
+from packages.draft import draft
 from packages.reader import reader
+from packages.reader.subengines.icp import checks
 from tests.reader.test_reader import GUIDE, Fake, answer, conds, run
 
 
@@ -28,6 +30,26 @@ class Icp(unittest.TestCase):
         self.assertIn("아이가 있는 집의 주부", [r["who"] for r in out["readers"]])     # 가이드에 있으면 써요
         ctx = reader.Ctx(conds(), {"guide_text": "지어낸 가이드"})
         self.assertEqual([reader.who_guess(w, ctx) for w in ("워킹맘", "40대 직장인", "맘에 드는 반찬")], ["워킹맘", "40대", None])
+
+
+class PickedFirst(unittest.TestCase):
+    """답을 넉넉히 적었으면 블로거가 고른 사람이 먼저예요. 가이드가 읽을 사람을 직접 정했을 때만 가이드가 앞서요 (2026-12-23 카티 결정)."""
+    MEMO = "주말 오전에 다녀왔어요\n동생과 같이 갔어요\n" + "물레를 돌리다가 흙이 튀어서 한참 닦았어요. " * 12 + "\n손으로 만드는 것을 좋아하는 사람에게 추천해요"
+
+    def rank(self, who, guide, quote="", memo=MEMO):
+        ctx = reader.Ctx({"version": "0.4", "conditions": []}, {"guide_text": guide, "memo": memo})
+        return checks.picked_first({"who": who, "situation": "", "quote": quote}, ctx)
+
+    def test_a_shop_fact_does_not_pick_the_reader(self):
+        fact, order = "- 반려견과 앉을 수 있어요.", "- 20대 직장인을 대상으로 써 주세요."
+        self.assertEqual(self.rank("반려견과 가는 사람", fact, "반려견과 앉을 수 있어요"), 2)
+        self.assertEqual(self.rank("동생과 가는 사람", fact), 1)
+        self.assertEqual(self.rank("손으로 만드는 것을 좋아하는 사람", fact), 1)
+        self.assertEqual(self.rank("20대 직장인", order, "20대 직장인을 대상으로 써 주세요"), 0)
+
+    def test_few_answers_keep_the_old_order(self):
+        self.assertFalse(draft.own_words({"version": "0.4", "conditions": []}, "동생과 같이 갔어요"))
+        self.assertEqual(self.rank("동생과 가는 사람", "", memo="동생과 같이 갔어요"), 2)
 
 
 class Score(unittest.TestCase):

@@ -5,9 +5,9 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 """
 import unittest
 
-from packages.draft import draft
+from packages.draft import draft, own as own_text
 from packages.reader import reader
-from packages.reader.subengines.click import checks, prompt
+from packages.reader.subengines.click import checks, own, prompt
 from tests.reader.test_reader import GUIDE, SIDE_LINE, Fake, answer, conds, run
 
 
@@ -571,3 +571,67 @@ class TackedKeyword1211(unittest.TestCase):
         self.assertEqual(len(four.calls), 1)
         self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
         self.assertEqual(len(out["click"]["titles"]), 3)
+
+
+class LivedTitles(unittest.TestCase):
+    """답을 넉넉히 적었으면 제목에 적은 경험이 하나 들어요 (2026-12-23 카티 결정)."""
+    GUIDE = "흙빛동 공방은 물레 수업을 해요. 주차는 다섯 대까지 할 수 있어요.\n- 제목과 본문에 '흙빛동 공방' 넣기"
+    MEMO = ("주말 오전에 다녀왔어요\n동생과 같이 갔어요\n골목이 두 번 꺾여서 간판 보고 찾았어요. 물레를 돌리다가 흙이 튀어서 앞치마를 다시 입었어요.\n"
+            "완성한 컵은 받침이 안 휘었어요. " + "선생님이 옆에서 손목을 잡아 주셨어요. " * 8 + "\n석 달 안에 쓰기 시작했어요")
+    DOC = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": ["흙빛동 공방"], "pick": "any"}}]}
+
+    def setUp(self):
+        self.ctx = reader.Ctx(self.DOC, {"guide_text": self.GUIDE, "memo": self.MEMO, "product_name": "달그락"})
+        self.assertTrue(draft.own_words(self.DOC, self.MEMO))
+
+    def told(self, text):
+        return own.told(text, own_text.rows_of(self.MEMO, True), ["흙빛동 공방", "달그락"], self.GUIDE)
+
+    def test_a_title_uses_the_words_of_one_answer_in_order(self):
+        for ok in ("완성한 컵은 받침이 안 휜 흙빛동 공방", "물레를 돌리다가 흙이 튀어서 앞치마를 다시 입은 흙빛동 공방, 동생과 다녀온 주말 오전 후기", "흙이 튀어서 앞치마를 다시 입은 흙빛동 공방 물레 수업"):
+            self.assertTrue(self.told(ok), ok)
+        for bad in ("두 번 찾은 흙빛동 공방, 동생과 다녀온 후기",                  # 두 번 꺾인 골목이지 두 번 간 것이 아니에요
+                    "간판 보고 앞치마를 입은 흙빛동 공방",                         # 두 답을 섞은 것
+                    "앞치마가 귀여웠던 흙빛동 공방, 동생과 다녀온 후기", "받침이 휜 흙빛동 공방 후기", "컵은 받침이 안 휜 흙빛동 공방, 앞치마 흙",
+                    "흙이 튀어서 앞치마를 다시 입은 흙빛동 공방, 동생과 후기", "동생과 다녀온 흙빛동 공방 후기"):
+            self.assertFalse(self.told(bad), bad)
+
+    def test_doubled_words_shop_facts_and_a_wrong_period_are_not_recommended(self):
+        for bad in ("앞치마 입고 간 흙빛동 공방 후기 이야기", "흙빛동 공방, 주차 다섯 대까지", "흙빛동 공방 컵 석 달 써 보니"):
+            self.assertTrue(checks.dull(bad, self.ctx), bad)
+        self.assertIsNone(checks.dull("물레 돌리다가 흙이 튀어서 앞치마를 다시 입은 흙빛동 공방 후기", self.ctx))
+        few = reader.Ctx(self.DOC, {"guide_text": self.GUIDE, "memo": "동생과 같이 갔어요"})
+        self.assertIsNone(checks.dull("흙빛동 공방, 주차 다섯 대까지", few))                 # 답이 적으면 전과 같아요
+
+    def test_only_what_was_told_is_recommended(self):
+        guide = self.GUIDE + "\n- 유약은 48가지 가운데 직접 고르실 수 있어요. 수업은 90분이에요."
+        memo = self.MEMO + "\n동생이 졸다가 웃었어요. 문을 열어 두면 덜 답답하다고 하셨어요. 컵을 떨어뜨릴 뻔했어요. 키가 작아서 발판을 놨어요. 유약은 파란색으로 골랐어요."
+        ctx = reader.Ctx(self.DOC, {"guide_text": guide, "memo": memo, "product_name": "달그락"})
+        good = ("완성한 컵은 받침이 안 휜 흙빛동 공방, 동생과 다녀온 주말 오전 후기", "흙빛동 공방 물레 수업 후기", "흙빛동 공방 수업은 몇 분일까요?")
+        bad = ("48가지 유약을 직접 맡아 고른 흙빛동 공방",                     # 답보다 센 말
+               "키 작은 사람도 선반까지 닦은 흙빛동 공방", "졸다가 웃은 흙빛동 공방",      # 답에 없는 행동, 동생이 한 일
+               "문을 열어 둔 흙빛동 공방", "컵을 떨어뜨린 흙빛동 공방",                    # 안 한 일
+               "흙빛동 공방 손이 덜 가요", "흙빛동 공방, 물레 직접 써 본 후기 48가지")
+        for t in good:
+            self.assertTrue(own.fair(t, ctx), t)
+        for t in bad:
+            self.assertFalse(own.fair(t, ctx), t)
+        got = checks.build({"title": bad[0], "more_titles": [good[0], *bad[1:3]]}, ctx)["titles"]
+        self.assertEqual([t["text"] for t in got], [good[0]])
+        made = checks.build({"title": bad[0], "more_titles": list(bad[1:4])}, ctx)["titles"]      # 하나도 안 남으면 이름, 키워드, 고른 때와 사람으로만
+        self.assertEqual([t["text"] for t in made], ["주말 오전 동생과 다녀온 달그락 후기, 흙빛동 공방 찾는 분께"])
+
+    def test_what_someone_else_did_is_not_told_as_the_bloggers(self):
+        memo = self.MEMO + ("\n동기가 흙을 더 사겠다고 했는데 팔이 떨려서 컵을 떨어뜨렸어요. 선배는 옆에서 유약을 세 번 발랐어요. 뒤에서 보던 초등학생이 손 말고 발로 돌리라고 알려 줬어요. "
+                            "운동을 시작한 동기를 떠올리면서 접시를 두 장 구웠어요.")
+        ctx = reader.Ctx(self.DOC, {"guide_text": self.GUIDE, "memo": memo, "product_name": "달그락"})
+        for bad in ("팔이 떨려서 컵을 떨어뜨린 흙빛동 공방, 동생과 다녀온 주말 오전 후기", "옆에서 유약을 세 번 바른 흙빛동 공방", "발로 돌리라고 알려 준 흙빛동 공방"):
+            self.assertFalse(own.fair(bad, ctx), bad)
+        self.assertTrue(own.fair("선배는 옆에서 유약을 세 번 바른 흙빛동 공방", ctx))                 # 누가 했는지 있으면 괜찮아요
+        self.assertTrue(own.fair("접시를 두 장 구운 흙빛동 공방", ctx))                               # 까닭이라는 뜻의 동기는 사람이 아니에요
+
+    def test_titles_from_the_answers_come_first_and_the_engine_keeps_one_question(self):
+        data = {"title": "흙빛동 공방 가는 길", "more_titles": ["흙빛동 공방 주차는 몇 대까지 될까요?", "흙빛동 공방 물레 수업"]}
+        got = checks.titles_of(own.put_first(data, ["앞치마를 다시 입은 흙빛동 공방"]))
+        self.assertEqual(got, ["앞치마를 다시 입은 흙빛동 공방", "흙빛동 공방 주차는 몇 대까지 될까요?", "흙빛동 공방 가는 길", "흙빛동 공방 물레 수업"])
+        self.assertEqual(own.put_first(data, []), data)

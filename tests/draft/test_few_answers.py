@@ -261,7 +261,13 @@ class PhotoScene(unittest.TestCase):
         """"세 가지인데"의 지인, "찾아내서"의 아내: 같이 간 사람이 있다고 읽으면 적지 않은 사람이 초안에 들어가요."""
         for line in ("유약 색은 세 가지인데 초록으로 골랐어요", "선반에서 접시를 찾아내서 닦았어요"):
             self.assertEqual(draft.life(line), ([], []), line)
-        for line in ("지인과 갔어요", "지인이 접시를 골랐어요", "아내랑 갔어요", "남자친구와 갔어요"):
+        for line in ("운동을 시작한 동기는 건강이에요", "동기 부여가 됐어요", "배우고 싶은 동기가 생겨서 신청했어요", "운동 동기가 없었어요"):      # 까닭이라는 뜻의 동기 (2026-12-23 카티 결정)
+            self.assertEqual(draft.life(line)[0], [], line)
+            self.assertIsNone(draft.ACTOR.search(line), line)
+        for line in ("회사 동기가 접시를 골랐어요", "같이 시작한 동기가 웃었어요", "동기는 컵을 떨어뜨렸어요", "선배가 골랐어요", "후배도 웃었어요", "룸메이트는 졸았어요"):
+            self.assertTrue(draft.life(line)[0], line)
+            self.assertIsNotNone(draft.ACTOR.search(line), line)
+        for line in ("지인과 갔어요", "지인이 접시를 골랐어요", "아내랑 갔어요", "남자친구와 갔어요", "회사 동기와 갔어요"):
             self.assertEqual(len(draft.life(line)[0]), 1, line)
 
     def test_only_what_to_shoot_is_left(self):

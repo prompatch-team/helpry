@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import os
@@ -34,6 +35,7 @@ import re
 
 from packages.checker import engine as rules
 from packages.checker import phrases
+from packages.draft import own as own_text
 
 from packages.extractor import client, extract, facts
 
@@ -396,13 +398,17 @@ def memo_key(word: str) -> str:
     return k[0] + "~" if len(k) == 2 and k[1] in STEM_END and k not in MEMO_STOP else k
 
 
+# 동기, 선배, 후배, 룸메이트도 사람이에요 (2026-12-23 카티 결정). "운동을 시작한 동기", "동기 부여", "동기가 생겨서"의 동기는 까닭이라 사람이 아니에요. 애매하면 사람으로 봐요 ("같이 시작한 동기")
+_WHY = "".join(rf"(?<!(?<!같이 )(?<!함께 ){w}\s)" for w in ("하게 된", "가게 된", "오게 된", "사게 된", "쓰게 된", "시작한", "등록한", "신청한", "선택한", "결심한", "방문한", "구매한", "구입한", "가입한", "참여한", "도전한", "운동", "학습", "공부", "구매", "방문", "참여"))
+MATES = _WHY + r"동기(?!\s?부여|(?:가|는|도|를|이)?\s?(?:되[었어는]|돼|됐|된(?![가-힣])|생[기겼겨긴]|없|부족|약[했하해]|강[했하해]))|선배|후배|룸메이트|룸메"
+
 # 블로거의 사정 (2026-12-19 카티 결정): 같이 사는 사람·반려동물·사는 곳·같이 간 사람은 적은 답에 있거나 가이드가 모두에게 말한 것일 때만 써요. 예시로도 지어내지 않아요.
 # ponytail: 낱말 무늬라서 돌려 말한 것("둘이서 갔어요")은 못 봐요. 놓치는 것이 보이면 낱말을 늘려요
 LIFE = (re.compile(r"반려(?:동물|견|묘)|강아지|고양이|댕댕이|냥이"),
         re.compile(r"(?<![가-힣])(?:아이(?=들|[와과랑가는도를의]|에게|한테|\s|$)|아기|아들|딸(?!기)|자녀|육아|조카)"),
         re.compile(r"남편|(?<![가-힣])아내|와이프|신랑|부모님|엄마|아빠|어머니|아버지|할머니|할아버지|동생|언니|오빠|누나|가족"),
         re.compile(r"신혼집|자취|원룸|투룸|아파트|빌라|오피스텔|전원주택|이사(?:한|하고|온|를)|살고\s*있"),
-        re.compile(r"친구|연인|남친|여친|동료|(?<![가-힣])지인"))      # "세 가지인데"와 "찾아내서"는 사람이 아니에요
+        re.compile(rf"친구|연인|남친|여친|동료|(?<![가-힣])지인|{MATES}"))      # "세 가지인데"와 "찾아내서"는 사람이 아니에요
 NOT_HAVE = re.compile(r"[가-힣]{0,3}\s*(?:(?:따로|아직|지금은?|전혀)\s*)?(?:없|안\s*(?:키|기르|길|살|계)|못\s*(?:키|기르|길)|(?:키우|기르|살|있)지\s*않)")      # 사정 낱말 바로 뒤의 없다는 말
 # 그런 사람에게만 하는 가이드 줄: "○○이 있는 분들은", "○○이 있다면" (화면의 draft.js IF_HAVE와 같은 무늬)
 IF_HAVE = re.compile(r"(?:있는|있으신|계신|키우는|키우시는|기르는|기르시는|해당하시는)\s*(?:분|경우|리뷰어|블로거)(?:들|님)*\s*(?:은|는|께서는|이라면|만|에는|엔|에만|,|:)|있(?:으시)?(?:다면|으면|으시면)|있을\s*(?:경우|때|시)|계시(?:다)?면")
@@ -410,7 +416,7 @@ ABOUT_OTHERS = re.compile(r"(?:분|사람)(?:들)?(?:께|이|은|을|에게|도|
 MOMENT_LEAD = "첫 문단에 쓸 경험"                 # 화면(draft.js의 SENT_AS)이 첫 문단에 쓸 답 앞에 붙이는 이름표
 LEADS = re.compile(rf"(?m)^(?:다녀온 때|쓰기 시작한 때|같이 간 사람|쓴 사람|{MOMENT_LEAD}): ")       # 메모 줄의 이름표. 대조할 때 블로거의 말로 세지 않아요
 DID = {"다녀", "방문", "갔어", "갔다", "갔던", "왔어", "함께", "같이", "결국", "직접", "쪽이", "쪽에", "먹었", "먹어", "썼어", "써봤", "봤어", "마셨"}      # 메모 줄을 옮길 때 붙는 흔한 말 (from_memo)
-ACTOR = re.compile(r"(친구|남편|아내|와이프|아이|가족|엄마|아빠|동생|언니|오빠|누나|형|동료|연인|지인)(?:들)?(?:이|가|은|는|도)(?![가-힣])")      # 그 일을 한 다른 사람
+ACTOR = re.compile(r"(친구|남편|아내|와이프|아이|가족|엄마|아빠|동생|언니|오빠|누나|형|동료|연인|지인|" + MATES + r")(?:들)?(?:이|가|은|는|도)(?![가-힣])")      # 그 일을 한 다른 사람
 
 
 def life(memo: str | None) -> tuple[list, list]:
@@ -476,6 +482,8 @@ last_usage: dict | None = None
 last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
+last_hand: dict[str, dict] = {}    # 마지막 초안에서 적은 답을 다듬은 부름의 토큰 수 (모델마다)
+last_failed: tuple[str, str] | None = None    # 마지막 초안에서 적은 답을 다듬다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
 
 
 def model_name(model: str | None = None) -> str:
@@ -1278,7 +1286,7 @@ def draft_tokens(conditions: dict) -> int:
 
 
 # 좋았던 점·아쉬운 점을 가르는 낱말 (우리 기준). 아쉬운 쪽 낱말을 먼저 지우고 좋은 쪽을 찾아요 ("불편했어요" 속 "편했"은 좋은 말이 아니에요)
-DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는", "샜")
+DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는", "샜", "답답")
 # 메모에 없으면 메모의 말로 보지 않는 아쉬운 말 (from_memo에서만. 2026-12-10 감사). "단짠", "좁은 골목", "비리지 않았어요"에도 걸려서
 # leaning(부정 금지 삭제·문단 옮기기)에는 넣지 않아요. 잘못 걸려도 [예시]로 남을 뿐이에요
 MEMO_DOWN = DOWN_WORDS + ("짰", "짠", "짜서", "싱거", "비리", "느끼", "질기", "좁", "시끄", "식어", "눅눅", "딱딱")
@@ -3589,10 +3597,18 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_names
+    global last_usage, last_model, last_moved, last_names, last_hand, last_failed
+    last_hand, last_failed = {}, None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
+    hand = None
+    if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
+        try:
+            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
+            hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
+        except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
+            last_failed = ("hand", type(why).__name__)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
@@ -3670,6 +3686,14 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
     if unknown:
         draft["unknown"] = unknown
+    if hand:
+        kept = copy.deepcopy(draft)
+        try:
+            own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)))      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+            count(draft)
+        except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
+            draft, last_failed = kept, ("finish", type(why).__name__)
+        last_hand = hand.usage
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name

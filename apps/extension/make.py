@@ -5,7 +5,7 @@
 
 - 서버 주소는 여기 한 곳(--server)에서만 정해요. 권한(manifest), 요청을 보낼 수 있는 곳(CSP), 화면이 부르는 주소(config.js)에 한꺼번에 들어가요.
 - 화면 파일은 apps/web-legacy/에서 그대로 가져와요. 저장소에는 사본을 두지 않아요 (apps/extension/dist/는 .gitignore).
-- 만든 것: apps/extension/dist/prompatch-extension/ (크롬의 "압축해제된 확장 프로그램을 로드합니다"로 고르는 폴더)와 같은 내용의 zip.
+- 만든 것: apps/extension/dist/helpry-extension/ (크롬의 "압축해제된 확장 프로그램을 로드합니다"로 고르는 폴더)와 같은 내용의 zip.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 FE = HERE.parent / "web-legacy"
 DIST = HERE / "dist"
-NAME = "prompatch-extension"
+NAME = "helpry-extension"
 VERSION = "0.1.0"
 DEFAULT_SERVER = "http://127.0.0.1:8000"
 NAVER = "https://blog.naver.com/*"                      # 글쓰기 화면. 이 주소 밖의 페이지는 읽을 권한이 없어요

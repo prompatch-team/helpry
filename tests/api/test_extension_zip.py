@@ -45,7 +45,7 @@ class ExtensionZip(ServerCase):
         with mock.patch.dict("os.environ", {server.PUBLIC_URL_ENV: "https://check.example.com/prod/"}):
             r = self.get()
         self.assertEqual((r.status_code, r.headers["content-type"]), (200, "application/zip"))
-        self.assertEqual(r.headers["content-disposition"], 'attachment; filename="prompatch-extension.zip"')
+        self.assertEqual(r.headers["content-disposition"], 'attachment; filename="helpry-extension.zip"')
         self.assertEqual((r.headers["cache-control"], r.headers["x-content-type-options"]), ("no-store", "nosniff"))
         files = inside(r.content)
         manifest = self.manifest(r.content)

@@ -926,7 +926,7 @@ def extension_download(request: Request):
         log_event("extension_error", code="BAD_ADDRESS")
         raise Problem(503, EXT_FAILED) from None
     log_event("extension", size=len(data))
-    return Response(data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="prompatch-extension.zip"'})
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="helpry-extension.zip"'})
 
 
 @app.get("/{name:path}")

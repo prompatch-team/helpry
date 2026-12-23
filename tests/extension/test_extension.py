@@ -253,7 +253,12 @@ HARNESS = r"""
   await during(PromPatchVault.load());
   render();
   const vault = { empty: !!$('vault-empty') };
+  // 마감 칸 (2026-12-23): 가이드에서 읽은 날로 채우고, 가이드를 바꾸면 따라 바뀌어요. 직접 고르면 그 날짜예요
+  const dayBox = () => $('guide-day').value;
+  type('지어낸 가이드\n리뷰 마감: 2099년 3월 4일');
+  vault.day = [dayBox()];
   type(DATA.guide2);
+  vault.day.push(dayBox() === (Calendar.deadline(DATA.guide2) || ''));
   $('vault-name').value = '시험 캠페인';
   $('vault-name').dispatchEvent(new Event('input'));
   $('vault-put').click();
@@ -264,6 +269,8 @@ HARNESS = r"""
     cal: [...document.querySelectorAll('#camp-head [data-cal]')].map(a => [a.dataset.cal, a.getAttribute('download'), decodeURIComponent(a.getAttribute('href'))]) };
   // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
   type(DATA.guide);
+  $('guide-day').value = '2099-02-03';
+  $('guide-day').dispatchEvent(new Event('change'));
   vault.unpicked = S.campaign === null && !!$('vault-put');
   await go();
   await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
@@ -315,6 +322,19 @@ HARNESS = r"""
   Object.assign(again, { reads, text: S.res.request.draft_text.includes('새로 고친 줄') });
   // 보관함 4: 마감일을 직접 고르고, 지워요
   show('input');
+  vault.picked = [PromPatchVault.get(mine.id).deadline, PromPatchVault.get(mine.id).deadlineFrom];
+  // 마감일을 비우면 "마감일을 넣어 주세요"가 되고, 누르면 날짜 칸이 바로 펴져요. 목록에서 눌러도 그 캠페인을 열고 펴요
+  const opened = () => !!$(`due-${mine.id}`) && !$(`due-${mine.id}`).parentElement.hidden && document.activeElement === $(`due-${mine.id}`);
+  $(`due-${mine.id}`).value = '';
+  $(`due-${mine.id}`).dispatchEvent(new Event('change'));
+  await pause();
+  const ask = document.querySelector('#camp-head [data-ask-due]');
+  vault.ask = [ask.textContent, opened()];
+  ask.click();
+  vault.ask.push(opened());
+  type(DATA.guide + '\n');                               // 캠페인이 풀린 화면의 목록에서
+  document.querySelector(`#vault-list [data-ask-due="${mine.id}"]`).click();
+  vault.ask.push(opened(), S.campaign === mine.id);
   const due = $(`due-${mine.id}`);
   due.value = '2099-01-05';
   due.dispatchEvent(new Event('change'));
@@ -323,6 +343,18 @@ HARNESS = r"""
   document.querySelector(`[data-drop="${mine.id}"]`).click();
   await pause();
   vault.dropped = { gone: !(await stored())[mine.id], campaign: S.campaign, guide: S.guide, view: S.view };
+  // 보관함 5: 전에 저장해 둔 캠페인과 말투 카드는 확장을 새로 열어도 저장된 그대로 남아요 (2026-12-23)
+  const saved = { [KEY]: { ckeep01: { ...mine, id: 'ckeep01', name: '남는 캠페인', deadline: '2099-01-05', aiPrints: [[1, 2, 3]],
+      made: { result: { title: '지어낸 제목', examples: 0, progress: {}, blocks: [{ kind: 'memo', text: '지어낸 글', parts: [{ text: '지어낸 글' }] }] }, memo: '적은 답' } } },
+    'pp.voices': [{ id: '0000abcd', guide: '', at: '2026-12-01', card: Style.card([DATA.keepPost]) }], 'pp.style': Style.card([DATA.keepPost]) };
+  await during(chrome.storage.local.set(saved));
+  await during(PromPatchVault.load());
+  await during(PromPatchVoice.load());
+  render();
+  const now = await during(chrome.storage.local.get(Object.keys(saved)));
+  const flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));      // 확장 저장소는 칸의 차례를 바꿔 돌려줘요
+  vault.kept = { changed: Object.keys(saved).filter(k => flat(now[k]) !== flat(saved[k])), rows: rows().map(e => e.querySelector('.vault-name').textContent),
+    made: PromPatchVault.made('ckeep01').memo, voices: PromPatchVoice.list().length, card: flat(PromPatchVoice.get()) === flat(saved['pp.style']) };
   await report({
     before, oldKeys, ...first, paste, vault, again,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
@@ -443,7 +475,7 @@ class InBrowser(unittest.TestCase):
                                                  f'<span class="se-fs32 __se-node">{TITLE[5:]}</span>' + COVER_BUTTONS),
                 "plainCoverTitle": TITLE_BLOCK.format(f'<span class="se-fs32">{TITLE}</span>' + COVER_BUTTONS),
                 "body": '<div class="se-main-container">' + text("samples", "editor", "editor-test.html") + "</div>",
-                "viewer": text("samples", "viewer", "viewer-test.html")}
+                "viewer": text("samples", "viewer", "viewer-test.html"), "keepPost": "라떼가 고소했어요. 창가 자리가 좋았어요. 또 가고 싶어요!"}
         ai_calls = fake_llm.calls
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
@@ -513,7 +545,7 @@ class InBrowser(unittest.TestCase):
         vault = got["vault"]
         self.assertTrue(vault["empty"])
         self.assertEqual((vault["put"]["view"], vault["put"]["name"], vault["put"]["picked"]), ("input", "시험 캠페인", True))
-        self.assertRegex(vault["put"]["row"][0], r"^(12월 9일 마감|마감일 모름)$")
+        self.assertRegex(vault["put"]["row"][0], r"^(12월 9일 마감|마감일을 넣어 주세요)$")
         self.assertGreaterEqual(len(vault["put"]["row"]), 3)                       # 마감일과 주요 항목이 한 줄에 하나씩이에요 (2026-12-16)
         known = bool(vault["put"]["due"])                          # 지울 날을 넘긴 마감일은 모름이에요
         self.assertRegex(vault["put"]["left"] or "", r"^(마감까지 \d+일|오늘 마감|마감 \d+일 지남)$" if known else r"^$")      # 웹과 같은 글자
@@ -547,8 +579,11 @@ class InBrowser(unittest.TestCase):
         # 지난 결과를 기억해서, 다시 열어도 "지난번과 달라졌어요"가 나와요
         self.assertEqual(vault["changed"], [vault["flip"]])
         self.assertTrue(vault["tag"])
+        self.assertEqual((vault["day"], vault["picked"]), (["2099-03-04", True], ["2099-02-03", "manual"]))
+        self.assertEqual(vault["ask"], ["마감일을 넣어 주세요", False, True, True, True])
         self.assertEqual(vault["manual"], ["2099-01-05", "manual"])
         self.assertEqual(vault["dropped"], {"gone": True, "campaign": None, "guide": "", "view": "input"})
+        self.assertEqual(vault["kept"], {"changed": [], "rows": ["남는 캠페인"], "made": "적은 답", "voices": 1, "card": True})
 
 
 # ── 사진 확인 브라우저 시험 ────────────────────────────────────────────────

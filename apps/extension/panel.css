@@ -83,7 +83,6 @@ main { padding: 0; }
 .vault-name { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: #191F28; text-align: left; text-decoration: none; }
 .vault-row .tab-dday { display: block; margin-top: 4px; font-size: 13px; color: #4E5968; }
 .vault-row .camp-facts { margin-top: 2px; }
-.vault-files { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0; font-size: 13px; }
 .sheet-help { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: #6B7280; }
 .intro h1 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.5; }
 .sheet-label { display: block; margin: 0; font-size: 15px; font-weight: 700; color: #191F28; }
@@ -91,7 +90,11 @@ main { padding: 0; }
 .paper-input { display: block; width: 100%; min-height: 180px; max-height: 50vh; margin-top: 8px; box-sizing: border-box; border: 1px solid #DCE1E7; border-radius: 12px; padding: 14px 16px; font: inherit; font-size: 15px; line-height: 1.7; color: #191F28; background: #FFFFFF; resize: vertical; }
 .vault-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
 .vault-save .title-input { height: 44px; box-sizing: border-box; border: 1px solid #DCE1E7; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 14.5px; min-width: 0; }
-.vault-save .quiet { min-height: 44px; }
+.vault-save > .title-input { grid-column: 1 / -1; }      /* 이름 한 줄, 그 아래에 마감 칸과 단추 */
+.vault-save .d-field { gap: 4px; min-width: 0; font-size: 13px; }
+.vault-save .d-field .title-input { width: 100%; }
+.vault-save .quiet { min-height: 44px; align-self: end; }
+.camp-facts .link { min-height: 0; padding: 0; font-size: inherit; }
 .vault-save .hint { grid-column: 1 / -1; }
 .paper-input:focus, .vault-save .title-input:focus { border-color: #03C75A; box-shadow: 0 0 0 3px #E8F8EE; outline: 0; }
 .camp-head { margin-top: 14px; }

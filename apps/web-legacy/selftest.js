@@ -449,24 +449,14 @@
   ok('사용 가이드는 가려서 처음 온 사람에게도 안내 칸, 다시 보기 단추, 메뉴의 "사용 가이드"가 없음 (코드는 남음)',
     S.onboarded === false && !$('onboard') && !$('onboard-open') && !$('onboard-close') && ONBOARD_HIDDEN === true && typeof onboard === 'function'
     && !all('button, a').some(b => /사용 (가이드|안내)/.test(b.textContent)));
-  // 2026-12-04 카티 결정: 사이트에서는 파일로 내보내기·가져오기·모두 지우기를 가려요 (코드는 그대로예요. 크롬 확장은 내보내기·가져오기를 써요)
-  ok('웹에도 캠페인 보관함이 있고, 사이트에는 파일로 내보내기·가져오기·모두 지우기가 없음',
-    !!$('vault') && !$('vault-export') && !$('vault-import') && !$('vault-file') && !$('vault-clear') && Store.web && !q('[data-tab="data"]'));
-  // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요
+  ok('웹에도 캠페인 보관함이 있음', !!$('vault') && Store.web);
+  // 시험에 쓸 캠페인 하나를 저장소에 두고 보관함이 읽게 해요
   {
-    const today = Calendar.today();
-    const file = new File([JSON.stringify({ kind: 'prompatch-backup', version: 1, campaigns: {
-      cselftest1: { id: 'cselftest1', savedAt: today, name: '시험 캠페인', guide: '지어낸 가이드', doc: { conditions: [] }, deadline: null, product: '시험 제품', full: true },
-      bad: { id: 'bad id', name: 1 } } })], 'prompatch.json', { type: 'application/json' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    const tools = PromPatchVault.files();          // 화면에서는 가렸지만 가져오기 코드는 그대로예요 (화면 밖에서 불러요)
-    const inCode = !!tools.querySelector('#vault-export') && !!tools.querySelector('#vault-import') && !tools.querySelector('#vault-clear') === !Store.web;
-    const pick = tools.querySelector('#vault-file');
-    pick.files = dt.files;
-    pick.dispatchEvent(new Event('change'));
-    ok('가린 가져오기 코드로 보관함 파일을 넣으면 맞는 캠페인 하나만 들어감', inCode && await until(() => all('#vault-list [data-campaign]').length === 1
-      && !!q('[data-campaign="cselftest1"]')));
+    await Store.set({ 'pp.campaigns': { cselftest1: { id: 'cselftest1', savedAt: Calendar.today(), name: '시험 캠페인', deadline: null, deadlineFrom: 'guide', guide: '지어낸 가이드',
+      doc: { conditions: [] }, form: null, full: true, edits: {}, gone: [], last: null, product: '시험 제품' } } });
+    await PromPatchVault.load();
+    render();
+    ok('저장소에 둔 캠페인이 보관함에 보임', await until(() => all('#vault-list [data-campaign]').length === 1 && !!q('[data-campaign="cselftest1"]')));
     // 왼쪽 메뉴 (2026-12-16 새 시안): 내 캠페인 · 말투 카드 · 크롬 확장
     ok('메뉴에 내 캠페인·말투 카드·크롬 확장이 있고, 로그인·알림·프로필은 없음', all('#tabs button').map(b => b.textContent).join() === '내 캠페인,말투 카드,크롬 확장'
       && !!$('clear-fields') && !$('onboard-open') && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
@@ -1479,14 +1469,27 @@
     type($('draft'), '');
     localStorage.removeItem('pp.aiNotice');
     S.aiNotice = false;
-    const realConfirm = window.confirm;
-    window.confirm = () => true;
-    PromPatchVault.files().querySelector('#vault-clear').click();      // 사이트에서는 가렸지만 코드는 그대로예요
-    ok('가린 "이 브라우저에서 모두 지우기" 코드를 부르면 보관함이 비고 저장소에도 남지 않음',
-      await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
-    ok('모두 지우기는 쌓인 말투 카드도 지우고, 열어 둔 캠페인의 초안 칸도 닫음',
-      await until(() => !$('voice-list')) && !localStorage.getItem('pp.style') && !localStorage.getItem('pp.voices') && !$('draft-box'));
-    window.confirm = realConfirm;
+    for (const c of PromPatchVault.all()) await PromPatchVault.remove(c.id);
+    ok('캠페인을 하나씩 다 지우면 보관함이 비고 저장소에도 남지 않으며, 열어 둔 캠페인의 초안 칸도 닫힘. 말투 카드는 그대로임',
+      await until(() => !!$('vault-empty')) && localStorage.getItem('pp.campaigns') === '{}' && !$('draft-box') && !!$('voice-list') && !!localStorage.getItem('pp.voices'));
+    // 전에 저장해 둔 캠페인과 말투 카드는 새로 열어도 저장된 그대로 남아요 (2026-12-23)
+    const card = Style.card(['라떼가 고소했어요. 창가 자리가 좋았어요. 또 가고 싶어요!']);
+    const stay = { 'pp.campaigns': { ckeep01: { id: 'ckeep01', savedAt: Calendar.today(), name: '남는 캠페인', deadline: '2099-01-05', deadlineFrom: 'manual', guide: '지어낸 가이드', doc: { conditions: [] },
+      form: null, full: true, edits: {}, gone: [], last: null, aiPrints: [[1, 2, 3]],
+      made: { result: { title: '지어낸 제목', examples: 0, progress: {}, blocks: [{ kind: 'memo', text: '지어낸 글', parts: [{ text: '지어낸 글' }] }] }, memo: '적은 답' } } },
+    'pp.voices': [{ id: '0000abcd', guide: '', at: '2026-12-01', card }], 'pp.style': card };
+    for (const [k, v] of Object.entries(stay)) localStorage.setItem(k, JSON.stringify(v));
+    await PromPatchVault.load();
+    await VOICE.load();
+    render();
+    await settle();
+    ok('저장해 둔 캠페인, 만든 초안, 말투 카드는 새로 열어도 그대로 남음', Object.entries(stay).every(([k, v]) => localStorage.getItem(k) === JSON.stringify(v))
+      && all('#vault-list [data-campaign]').map(e => e.dataset.campaign).join() === 'ckeep01' && PromPatchVault.made('ckeep01').memo === '적은 답' && VOICE.list().length === 1);
+    await Store.set({ 'pp.campaigns': null, 'pp.voices': null, 'pp.style': null });
+    await PromPatchVault.load();
+    await VOICE.load();
+    render();
+    await settle();
   }
   ok('점검 설정 칸이 없고, AI 확인은 기본으로 켜져 있음 (예시 모드에서는 묻는 칸도 AI 체크도 없음)',
     !$('settings') && !$('opt-captions') && !$('opt-tips') && S.ai === true && !$('ask-ai') && !$('use-ai'));

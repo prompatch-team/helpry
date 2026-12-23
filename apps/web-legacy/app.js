@@ -466,6 +466,7 @@ function viewInput() {
       if (!draftReady() && typeof Draft === 'object' && Draft.has()) S.draftStale = true;
       WEBUI.guideChanged(was);
     } else if (was) { $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    else if (VAULT) VAULT.guessDay();
     if ($('words-change') && !draftReady()) $('words-change').remove();
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });

@@ -134,7 +134,7 @@ const Draft = (() => {
       const want = p.text.replace(skip, ''), tag = want.startsWith('#');
       for (let i = want ? flat.indexOf(want) : -1; i >= 0; i = flat.indexOf(want, i + 1)) {
         const last = i + want.length, end = at[last - 1] + 1, before = i ? text.slice(at[i - 1] + 1, at[i]) : '\n', after = last < at.length ? text.slice(end, at[last]) : '\n';
-        const cut = (gap, c) => gap.includes('\n') || (gap && (tag || /[.!?~]/.test(c)));
+        const cut = (gap, c) => gap.includes('\n') || (gap && (tag || /[.!?~ㅋㅎㅠㅜ]/.test(c)));
         if (cut(before, flat[i - 1]) && cut(after, flat[last - 1])) out.set(at[i], [at[i], end]);
       }
     }

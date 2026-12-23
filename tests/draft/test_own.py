@@ -35,6 +35,13 @@ class SameWords(unittest.TestCase):
                            ("앞치마를 입으니 따뜻했어요.", "앞치마 입으니까 따뜻했음"), ("그런데 끈이 짧았어요.", "근데 끈이 짧았음"), ("집에 갈 때는 버스를 탔어요.", "집에 갈땐 버스 탐")):
             self.assertTrue(own.same(text, said), (text, said))
 
+    def test_chat_shorthand_may_be_written_out(self):
+        for text, said in (("너무 무거워서 처음에는 손목이 조금 아팠어요.", "넘 무거워서 첨엔 손목 쫌 아팠음"), ("다음 달에 또 오기로 했어요. 나올 때 비가 왔어요.", "담달에 또 오기로 나올때 비 옴"), ("흙이 잘 마르지는 않았어요.", "흙 잘 마르진않음"),
+                           ("진짜 좋았어요.", "ㄹㅇ 좋았음"), ("동생이 고개를 끄덕이셨어요.", "동생 고개 끄덕임"), ("앞치마를 제가 고른 것은 초록이에요.", "앞치마 내가 고른건 초록임"), ("너무 추워서 문을 닫았어요.", "개추워서 문 닫음")):
+            self.assertTrue(own.same(text, said), (text, said))
+        for text, said in (("너무 좋았어요.", "좋았음"), ("진짜 좋았어요.", "좋았음"), ("흙이 잘 말랐어요.", "흙 잘 마르진않음"), ("손에 흙 묻음이 있었어요.", "손에 흙 묻음 거의없음")):
+            self.assertFalse(own.same(text, said), (text, said))
+
     def test_nothing_may_be_added_dropped_or_turned_around(self):
         for text, said in (("흙이 손끝에서 부드럽게 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("흙이 올라왔어요.", "흙이 손끝에서 쑥 올라옴"), ("그래서 다시 뭉쳤어요.", "다시 뭉침"),
                            ("두 번째부터는 흔들렸어요.", "두번째부터는 덜 흔들렸어요"), ("접시가 깨졌어요.", "접시 안깨짐"), ("가마 문이 닫혀 있었어요.", "가마 문 닫아둠"), ("네 덩이를 나눠 주셨어요.", "세덩이 나눠주심"),
@@ -60,12 +67,15 @@ class Tell(unittest.TestCase):
     def test_the_ending_alone_changes(self):
         for said, want in (("겉옷 다시 입음ㅋㅋ", "겉옷 다시 입었어요."), ("15분 기다림!", "15분 기다렸어요!"), ("배부름", "배불렀어요."), ("초록 고름ㅠㅠ", "초록 골랐어요."), ("손 차가움", "손 차가웠어요."),
                            ("초록으로 감", "초록으로 갔어요."), ("20분 봄", "20분 봤어요."), ("이런 사람에게 추천", "이런 사람에게 추천해요."), ("맛있었어요ㅎㅎ", "맛있었어요."), ("버스가 한대라서..", "버스가 한대라서요."),
-                           ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("올라갔더니 해가 막 뜨는 중", "올라갔더니 해가 막 뜨는 중이었어요."), ("담엔 접시 만들까 얘기 중", "담엔 접시 만들까 얘기 중이에요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
+                           ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("올라갔더니 해가 막 뜨는 중", "올라갔더니 해가 막 뜨는 중이었어요."), ("담엔 접시 만들까 얘기 중", "다음엔 접시 만들까 얘기 중이에요."), ("둘이 고개 끄덕임", "둘이 고개 끄덕였어요."), ("옆 사람과 눈 마주쳐서 웃음ㅋ", "옆 사람과 눈 마주쳐서 웃었어요."), ("넘 커서 젤 뒤에 둠", "너무 커서 제일 뒤에 뒀어요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
             self.assertEqual(own.tell(said), want)
 
     def test_run_on_answers_are_split_at_their_endings(self):
         self.assertEqual(own.sentences("난간 잡았어요 갈까말까 고민함 설명서 글씨 작아서 확대해서 읽음ㅋㅋ 화장품 냄새 예민한 동생도 괜찮다고 함"),
                          ["난간 잡았어요", "갈까말까 고민함", "설명서 글씨 작아서 확대해서 읽음ㅋㅋ", "화장품 냄새 예민한 동생도 괜찮다고 함"])
+        for whole in ("앞치마에 흙 튐 거의 없음", "마르고 나서 갈라짐 하나도 없음!", "손에 까끌함 좀 남음"):      # 나누면 뜻이 뒤집혀요
+            self.assertEqual(own.sentences(whole), [whole])
+        self.assertEqual(own.sentences("하루 두면 더 단단해진대 집에 와서도 계속 만짐"), ["하루 두면 더 단단해진대", "집에 와서도 계속 만짐"])
         self.assertEqual(own.sentences("고요 조명은 지금 처음 봄에 샀어요."), ["고요 조명은 지금 처음 봄에 샀어요."])
 
     def test_only_the_spacing_is_taken_from_a_refused_line(self):
@@ -207,6 +217,21 @@ class InPlace(unittest.TestCase):
         self.lines(self.BLOCKS + facts, extra=tags[1:])
         self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])
 
+    def test_the_first_paragraph_tells_when_and_then_the_moment(self):
+        blocks = [written("흙빛동 언덕 끝에 있는 단층 공방이에요.", kind="guide"), written("흙이 손끝에서 쑥 올라왔어요.", "주말 오전에 다녀왔어요.")] + self.BLOCKS[2:]
+        self.lines(blocks)
+        self.assertTrue(self.said[0].startswith("주말 오전에 동생과 같이 다녀왔어요. 물레 돌리는데"), self.said[0])
+
+    def test_a_long_recommendation_is_still_the_last_line(self):
+        rows = own.rows_of("흙을 만지는 건 좋아하는데 무엇부터 배워야 할지 모르는 사람에게 추천해요\n흙을 오래 만졌더니 손이 조금 거칠어졌고 그래서 크림을 발랐어요", False)
+        self.assertEqual([r["pick"] for r in rows], [True, False])
+
+    def test_a_missing_name_goes_to_facts_without_a_subject(self):
+        doc = {**DOC, "conditions": [cond("k", "keyword_count", keywords=["흙빛동 공방"], min=2)]}
+        lines = self.lines([written("주말 오전에 다녀왔어요."), written("화요일부터 토요일까지 열어요.", "물은 셀프예요.", kind="guide")], doc=doc)
+        self.assertIn("흙빛동 공방은 화요일부터 토요일까지 열어요.", lines)
+        self.assertIn("물은 셀프예요.", lines)
+
     def test_cons_the_guide_forbids_are_not_told(self):
         said = [r["said"] for r in own.rows_of(MEMO, True)]
         self.assertFalse(any("불편" in s for s in said))
@@ -239,6 +264,18 @@ class Make(unittest.TestCase):
         self.assertEqual(draft.last_hand, {})
         self.assertEqual(self.make(MEMO, lambda r: ("글", None)), good)
         self.assertNotRegex(good, "ㅋ|ㅠ|올라옴|신기")
+
+    def test_only_refused_lines_are_asked_again(self):
+        """작은 모델이 말을 더한 문장만 초안 모델에 한 번 더 물어요. 더한 말은 초안에 남지 않아요."""
+        def helper(r):
+            asked = [ln.split(": ", 1) for ln in r["messages"][0]["content"].splitlines()[1:-1]] if r["system"].startswith("너는 블로거가 급히") else []
+            if r["model"] == own.MEET_MODEL and asked:
+                again.append([t for _, t in asked])
+            return {"rows": [{"n": int(n), "say": ("엄청 " if "택배" in t else "") + own.tell(t)} for n, t in asked], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 1}
+        again = []
+        made = self.make(MEMO, helper)
+        self.assertEqual(again, [["구운 접시는 3주 뒤에 택배로 받음"]])
+        self.assertNotIn("엄청", made)
 
     def test_a_short_answer_is_left_alone(self):
         self.make("동생과 같이 갔어요", lambda r: ({}, None))

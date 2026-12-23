@@ -3678,7 +3678,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if unknown:
         draft["unknown"] = unknown
     if hand:
-        own_text.finish(draft, rows, hand, card, names, conditions, product)      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+        own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)))      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
         last_hand = hand.usage
         count(draft)
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면

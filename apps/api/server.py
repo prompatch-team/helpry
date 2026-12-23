@@ -745,6 +745,8 @@ async def api_reader(request: Request):
         log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
+    if ai_reader.last_title:                       # 적은 답으로 제목을 지은 부름의 비용도 더해요 (2026-12-23)
+        cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_title, ai_reader.click_own.MODEL) or 0), 3)
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
               guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))

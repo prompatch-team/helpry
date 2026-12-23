@@ -1003,7 +1003,7 @@ class DraftTags(unittest.TestCase):
     def test_only_required_tags_no_made_tags(self):
         """2026-12-08 카티 결정 (지어낸 가이드·메모): 가이드 필수 태그만 글자 그대로 넣어요.
         가이드 키워드·표기나 메모 낱말로 태그를 만들지 않고, 말투 카드의 태그 습관 수가 커도 더하지 않아요."""
-        memo = "교재와 더불어 원어민 음원도 함께 제공되는 점이 좋았다. 창가 자리가 넓었어요. 소금빵은 바삭했어요."
+        memo = "계단 옆 어항에 금붕어 두 마리가 살고 있었다. 창가 자리가 넓었어요. 소금빵은 바삭했어요."
         for long in (0, 1):
             card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": long, "end": 1}}
             made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, self.DOC, card, memo), self.DOC, card)
@@ -1231,8 +1231,8 @@ class EnginesAgree(unittest.TestCase):
 
     def make(self, title, reader=None):
         from tests import textbook_case as tb
-        answer = {"title": title, "blocks": [block("text", part(f"{tb.PRODUCT}로 공부했어요.", "example")),
-                                             block("text", part("발음 설명이 차근차근 나와 있었어요.", "example")), block("photo", part("교재 표지", "example"))]}
+        answer = {"title": title, "blocks": [block("text", part(f"{tb.PRODUCT}로 연습했어요.", "example")),
+                                             block("text", part("줄 맞추는 법이 그림으로 나와 있었어요.", "example")), block("photo", part("교재 표지", "example"))]}
         sent = []
 
         def fake(request):
@@ -1246,38 +1246,38 @@ class EnginesAgree(unittest.TestCase):
         from tests import textbook_case as tb
         from packages.reader import reader as rd
         from packages.reader.subengines.click import checks
-        made, _ = self.make("영어 회화 독학 2주 후기")                        # 제품 이름이 없는 AI 제목
+        made, _ = self.make("우쿨렐레 연주 독학 2주 후기")                        # 제품 이름이 없는 AI 제목
         self.assertIn(tb.PRODUCT.replace(" ", ""), draft.unmark(made["title"]).replace(" ", ""))
         for req in ({"product_name": tb.PRODUCT}, {"product_name": tb.PRODUCT, "keywords": [tb.PRODUCT]}):
             self.assertEqual([x for x in checks.recheck(draft.unmark(made["title"]), rd.Ctx(tb.CONDITIONS, {"guide_text": tb.GUIDE, **req}))
                               if x["code"] == "keyword"], [])
         self.assertEqual(draft.title_musts(tb.CONDITIONS, (), tb.PRODUCT), [[tb.PRODUCT]])
-        spaced = draft.fill_fixed({"title": "하루십분 영어회화 워크북 후기", "blocks": []}, tb.CONDITIONS, None, tb.PRODUCT)
-        self.assertEqual(spaced["title"], "하루십분 영어회화 워크북 후기")              # 띄어쓰기만 다르면 있는 것으로 봐요 (점검과 같아요)
+        spaced = draft.fill_fixed({"title": "동백골 우쿨렐레연주 워크북 후기", "blocks": []}, tb.CONDITIONS, None, tb.PRODUCT)
+        self.assertEqual(spaced["title"], "동백골 우쿨렐레연주 워크북 후기")              # 띄어쓰기만 다르면 있는 것으로 봐요 (점검과 같아요)
 
     def test_main_keyword_goes_to_the_ai_and_code_adds_it_without_a_repeat(self):
         """2026-12-08 카티 결정: 메인 키워드를 지시문에 보내 AI가 넣게 하고, 빠뜨렸을 때만 코드가 넣어요. 겹치는 낱말은 한 번만 남겨요."""
         from tests import textbook_case as tb
-        picked = "직장인 영어 독학, 2주 써 본 후기"                                  # 메인 키워드(제품 이름)가 없는 추천 제목
-        reader = {"who": "출퇴근하는 직장인", "situation": "영어를 혼자 시작하려는", "reasons": [], "title": picked}
+        picked = "직장인 우쿨렐레 독학, 2주 써 본 후기"                                  # 메인 키워드(제품 이름)가 없는 추천 제목
+        reader = {"who": "출퇴근하는 직장인", "situation": "우쿨렐레를 혼자 시작하려는", "reasons": [], "title": picked}
         made, prompt_text = self.make("AI가 쓴 제목", reader)
         self.assertIn(f"<main_keyword>\n{tb.PRODUCT}\n</main_keyword>", prompt_text)
-        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 직장인 독학, 2주 써 본 후기")     # AI가 빠뜨려서 코드가 넣었고 "영어"는 한 번만
+        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 직장인 독학, 2주 써 본 후기")     # AI가 빠뜨려서 코드가 넣었고 "우쿨렐레"는 한 번만
         self.assertEqual(draft.title_repeats(made), [])
         natural = f"직장인 {tb.PRODUCT}로 독학, 2주 써 본 후기"
         made, _ = self.make(natural, reader)
         self.assertEqual(draft.unmark(made["title"]), natural)                      # AI가 넣었으면 그 제목을 그대로 써요
         made, _ = self.make("AI가 쓴 제목", {**reader, "title": f"{tb.PRODUCT} 2주 후기"})
         self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 2주 후기")        # 고른 제목에 있으면 고른 제목이에요
-        self.assertEqual(draft.title_repeats({"title": f"{tb.PRODUCT} 영어 후기"}, draft.title_names(tb.CONDITIONS))[0]["label"],
+        self.assertEqual(draft.title_repeats({"title": f"{tb.PRODUCT} 우쿨렐레 후기"}, draft.title_names(tb.CONDITIONS))[0]["label"],
                          "제목 낱말 반복")                                          # 제품 이름이 겹친 반복도 알려요 (빼지 않아요)
-        self.assertEqual(draft.drop_words("직장인 영어, 2주 후기", tb.PRODUCT), "직장인, 2주 후기")
+        self.assertEqual(draft.drop_words("직장인 우쿨렐레, 2주 후기", tb.PRODUCT), "직장인, 2주 후기")
 
     def test_picked_title_words_missing_from_the_body_are_flagged(self):
         """추천 제목의 낱말이 본문에 없으면 점검의 "제목이 말한 내용"에 걸려요. 지시문과 코드가 같은 낱말(promise_gaps)을 봐요."""
         from tests import textbook_case as tb
-        picked = f"직장인 영어 독학, {tb.PRODUCT} 2주 써 본 후기"
-        reader = {"who": "출퇴근하는 직장인", "situation": "영어를 혼자 시작하려는", "reasons": [], "title": picked}
+        picked = f"직장인 우쿨렐레 독학, {tb.PRODUCT} 2주 써 본 후기"
+        reader = {"who": "출퇴근하는 직장인", "situation": "우쿨렐레를 혼자 시작하려는", "reasons": [], "title": picked}
         made, prompt_text = self.make("AI가 쓴 제목", reader)
         self.assertEqual(draft.unmark(made["title"]), picked)
         said = prompt_text.split("<title_words>\n")[1].split("</title_words>")[0]

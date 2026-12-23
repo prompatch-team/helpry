@@ -200,19 +200,19 @@ class TextbookAndGuidePhotos(unittest.TestCase):
         count = lambda kind: len(re.findall(pr.INDUSTRY[kind][0], g))
         self.assertGreater(count("교육·강의"), count("교재·도서"))                # 가이드 글만 보면 강의 쪽이 많아요
         self.assertEqual(self.run_case(self.tb.PRODUCT)["industry"]["kind"], "교재·도서")   # 제품 이름의 "워크북" 덕분이에요
-        self.assertEqual(self.run_case("하루십분 영어 회화", g.replace("워크북", ""))["industry"]["kind"], "교육·강의")   # 제품 이름에 교재 낱말이 없고 강의 낱말이 더 많으면 그대로
+        self.assertEqual(self.run_case("동백골 우쿨렐레 연주", g.replace("워크북", ""))["industry"]["kind"], "교육·강의")   # 제품 이름에 교재 낱말이 없고 강의 낱말이 더 많으면 그대로
         even = "교재 교재 교재 교재 교재와 무료강의 강의"
-        self.assertEqual(self.run_case("하루십분 영어 회화", even)["industry"]["kind"], "교재·도서")     # 배송이고 교재 낱말이 더 많아요
-        self.assertEqual(self.run_case("하루십분 영어 회화", even, meet="visit")["industry"]["kind"], "교재·도서")   # 방문이어도 더 많이 걸린 쪽이에요
+        self.assertEqual(self.run_case("동백골 우쿨렐레 연주", even)["industry"]["kind"], "교재·도서")     # 배송이고 교재 낱말이 더 많아요
+        self.assertEqual(self.run_case("동백골 우쿨렐레 연주", even, meet="visit")["industry"]["kind"], "교재·도서")   # 방문이어도 더 많이 걸린 쪽이에요
         self.assertEqual(pr.industry("교재 제공 무료 수업 강의 수강", "", [], "ship")["kind"], "교육·강의")   # 강의 낱말이 더 많으면 배송이어도 그대로
 
     def test_guide_photo_conditions_come_first_and_the_ban_is_a_note(self):
         out = self.run_case(self.tb.PRODUCT)
         scenes = [s["scene"] for s in out["shots"]]
         self.assertEqual([s["from"] for s in out["shots"][1:4]], ["guide"] * 3)        # 대표 사진 바로 다음이 가이드 사진이에요
-        self.assertEqual(scenes[1:4], ["교재 표지와 내부 페이지 사진", "무료강의를 틀어 두고 문제를 푸는 장면", "무료강의 재생 화면을 찍은 사진"])   # 가이드 문장 그대로
+        self.assertEqual(scenes[1:4], ["창틀에 교재를 세워 둔 사진", "거실에서 무료강의 박자에 손뼉 치는 장면", "무료강의 신청 카드를 든 사진"])   # 가이드 문장 그대로
         self.assertFalse([s for s in scenes if re.search("교실|수업 장면|피드백|유료 강의", s)], scenes)
-        self.assertIn("가이드: 유료 강의 화면은 넣지 마세요.", out["notes"])              # 넣지 말라는 조건은 찍을 사진이 아니라 주의예요
+        self.assertIn("가이드: 유료 강의 악보는 넣지 마세요.", out["notes"])              # 넣지 말라는 조건은 찍을 사진이 아니라 주의예요
         with_count = {"conditions": [{"type": "photo_count", "params": {"min": 2, "subject": "펼친 내부 페이지"}}]}
         got = pr.decide(with_count, "", self.tb.PRODUCT, [], {}, "ship", "", "", NO_AI)
         self.assertEqual((got["shots"][1]["scene"], got["shots"][1]["count"], got["shots"][1]["from"]), ("펼친 내부 페이지", 2, "guide"))

@@ -678,6 +678,8 @@ async def api_draft(request: Request):
     made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
+    if ai_draft.last_hand:                         # 적은 답을 다듬은 부름의 비용도 더해요 (2026-12-23)
+        cost = round((cost or 0) + sum(ai_client.cost_krw(u, m) or 0 for m, u in ai_draft.last_hand.items()), 3)
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
               blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)

@@ -273,6 +273,26 @@ def _past(stem: str) -> str:
     return stem + "었어요"
 
 
+# 추천하는 문장 ("세 번 가고 만 분께 추천해요"). 누구에게까지는 적은 그대로 두고 끝말만 바꿔요 (2026-12-23 카티 결정). "추천했어요"는 지난 일이라 추천하는 문장으로 보지 않아요
+ADVISE = re.compile(r"^(.*(?:[가-힣](?:에게|께|한테)(?:는|도|만)?|(?:분|사람)들?(?:이면|이라면|은|는)?)(?=\s).*?)(\s?(?:추천|강추))\s?(안\s?(?:해요?|합니다|함)|해요?|합니다|한다|함|드려요?|드립니다|드림|할게요?|이에요|임|요|하고\s?싶(?:어요?|습니다|네요|다|음))?[\s.!~ㅋㅎㅠㅜ]*$")
+
+
+def advice(said: str) -> str | None:
+    """추천하는 문장이면 끝말만 해요체로 맞춘 글. 아니면 None."""
+    if not (m := ADVISE.match(said.strip())):
+        return None
+    end = re.sub(r"\s", "", m.group(3) or "")
+    return m.group(1) + m.group(2) + ("하고 싶어요" if end.startswith("하고") else " 안 해요" if end.startswith("안") else "드려요" if end.startswith("드") else "할게요" if end.startswith("할게") else "해요")
+
+
+def whole(text: str, said: str) -> bool:
+    """추천하는 문장을 자르거나 지난 일로 바꾸지 않았는지: "세 번 갔어요. 만 분께 추천해요"가 되면 블로거가 한 일로 읽혀요."""
+    if not (a := ADVISE.match(said.strip())):
+        return True
+    flat = lambda s: re.sub(r"[^가-힣A-Za-z0-9.!?]", "", s)
+    return bool(b := ADVISE.match(text.strip())) and flat(a.group(1)) in flat(b.group(1))
+
+
 def tell(said: str) -> str:
     """적은 답 한 문장을 해요체로. ㅋㅋ와 ㅠㅠ는 떼고 끝말만 바꿔요."""
     bang = "!" if "!" in said[len(said.rstrip(" ㅋㅎㅠㅜ.!~")):] else "."
@@ -281,6 +301,8 @@ def tell(said: str) -> str:
         body = rx.sub(to, body)
     body = re.sub(r"[ㄱ-ㅎㅏ-ㅣ;]+", " ", body)
     body = re.sub(r"\s+([.!?,])", r"\1", " ".join(body.split())).rstrip(" .,!~…")
+    if told := advice(body):
+        return told + bang
     if not body or not "가" <= body[-1] <= "힣":
         return (body + (bang if body and body[-1] != "?" else "")).strip()
     head, _, word = body.rpartition(" ")
@@ -347,6 +369,7 @@ def sentences(line: str) -> list[str]:
     for s in base.SENTENCES.split(line.strip()):
         if out and out[-1].endswith("?") and re.search(r"(?:분|시간|번|개|명|정도|쯤)\?$", out[-1]) and s.split() and _verbal(s.split()[0]):      # "한 15분? 기다림"은 한 문장이에요
             s = out.pop()[:-1] + " " + s
+        picked = len(line.strip()) <= base.OWN_LINE_MIN and bool(ADVISE.match(s))      # 추천할 사람을 고르거나 짧게 적은 줄은 가운데서 나누지 않아요 ("강남 사는 분께")
         words, run = IF_SHORT.sub("으면", re.sub(r"(?<=[가-힣])\(", " (", re.sub(r" (?!ㄹㅇ)(?=[ㄱ-ㅎㅏ-ㅣ;~^]+(?: |$))", "", " ".join(s.split())))).split(), []      # "57점 나옴 ㄷㄷ 팀장님이"의 ㄷㄷ는 앞말에 붙여요
         neat = bool(SAYS.search(words[-1].rstrip(".!?"))) and s.rstrip()[-1:] in ".!?" if words else False
         for i, w in enumerate(words):
@@ -359,7 +382,7 @@ def sentences(line: str) -> list[str]:
             verbal = w not in ("봄", "감") and _verbal(w) and not (i and words[i - 1] in ("한", "두", "세", "네", "몇")) and (not neat or bool(SURE_M.search(w)))
             if verbal and STATE.match(" ".join(words[i + 1:])):                    # "번들거림 거의 없음", "꼬소함 남음": 앞말이 이름씨라 나누면 뜻이 뒤집혀요
                 continue
-            if i + 1 < len(words) and re.search(r"[가-힣]|ㄹㅇ", words[i + 1]) and len(run) > 1 and (SAYS.search(w) or verbal or HEARD.search(w)):
+            if (not picked or SAYS.search(w) or SURE_M.search(w)) and i + 1 < len(words) and re.search(r"[가-힣]|ㄹㅇ", words[i + 1]) and len(run) > 1 and (SAYS.search(w) or verbal or HEARD.search(w)):
                 out.append(" ".join(run))
                 run = []
         if run:
@@ -428,9 +451,10 @@ def ask_say(said: list[str], first: int, card: dict | None) -> tuple[dict, dict]
             continue
         used[model] = usage
         for r in data.get("rows") or []:
-            if isinstance(r, dict) and isinstance(r.get("say"), str) and r.get("n") in left and same(r["say"], left[r["n"]]):
+            if isinstance(r, dict) and isinstance(r.get("say"), str) and r.get("n") in left and same(r["say"], left[r["n"]]) and whole(r["say"], left[r["n"]]):
                 out.append(r)
                 left.pop(r["n"])
+        left = {n: s for n, s in left.items() if not ADVISE.match(s)}      # 추천하는 문장은 코드가 끝말만 맞춰요
         if not left:
             break
     return {"rows": out}, used
@@ -628,7 +652,7 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
     for i, r in enumerate(rows):
         ai = str((says.get(i) or {}).get("say") or "").strip()
         ai = re.sub(r"(?<=[!.])[!.]+", "", re.sub(r"\s*[ㄱ-ㅎㅏ-ㅣ]+", "", base.EMOJI.sub("", ai))).strip()
-        good = ai and same(ai, r["said"]) and (_ends(ai) in (tails or ["요"]) or ai.endswith("?"))
+        good = ai and same(ai, r["said"]) and whole(ai, r["said"]) and (_ends(ai) in (tails or ["요"]) or ai.endswith("?"))
         r["say"] = base.ended(ai) if good else respace(tell(r["said"]) if plain else base.ended(r["said"]), ai)      # 해요체가 아닌 카드는 적은 끝말 그대로
     for b in draft["blocks"]:                            # 답을 소제목처럼 한 줄로 떼어 둔 것도 경험 문장이에요
         t = b["parts"][0]["text"].strip() if base.is_head_block(b) else ""
@@ -804,7 +828,7 @@ def meet(draft: dict, rows: list[dict], hand: Hand, conditions: dict, product: s
     used: set[int] = set()
     for n, f, text in hand.met():
         text = re.sub(r"\s*[ㅋㅎㅠㅜ]+", "", text).strip()
-        if not (0 <= n < len(rows) and 0 <= f < len(hand.facts)) or {n, -f - 1} & used or len(text) > MEET_MAX or _echoes(text) or not re.search(r"요[.!]?$", text) or not same(text, rows[n]["said"], names, [hand.facts[f]]):
+        if not (0 <= n < len(rows) and 0 <= f < len(hand.facts)) or {n, -f - 1} & used or len(text) > MEET_MAX or _echoes(text) or not re.search(r"요[.!]?$", text) or not same(text, rows[n]["said"], names, [hand.facts[f]]) or not whole(text, rows[n]["said"]):
             continue
         fact, told = _content(hand.facts[f], names), re.sub(r"[\s,]", "", text)
         lines = [(b, p) for b in _bodies(draft) for p in b["parts"] if p["from"] == ["guide"] and not any(w in p["text"] for w in keep)

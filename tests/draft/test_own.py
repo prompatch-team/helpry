@@ -74,6 +74,28 @@ class Tell(unittest.TestCase):
                            ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("올라갔더니 해가 막 뜨는 중", "올라갔더니 해가 막 뜨는 중이었어요."), ("담엔 접시 만들까 얘기 중", "다음엔 접시 만들까 얘기 중이에요."), ("둘이 고개 끄덕임", "둘이 고개 끄덕였어요."), ("옆 사람과 눈 마주쳐서 웃음ㅋ", "옆 사람과 눈 마주쳐서 웃었어요."), ("넘 커서 젤 뒤에 둠", "너무 커서 제일 뒤에 뒀어요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
             self.assertEqual(own.tell(said), want)
 
+    def test_a_sentence_that_recommends_changes_only_its_ending(self):
+        """"세 번 가고 만 분께 추천해요"가 "세 번 갔어요. 만 분께 추천해요"가 되면 블로거가 한 일로 읽혀요 (2026-12-23 카티 결정)."""
+        said = "물레를 사 놓고 세 번 돌리고 만 분께 추천해요"
+        for bad in ("물레를 사 놓고 세 번 돌렸어요. 만 분께 추천해요.", "물레를 사 놓고 세 번 돌리고 만 분께 추천했어요.", "세 번 돌리고 만 분께 추천해요."):
+            self.assertFalse(own.whole(bad, said), bad)
+        self.assertTrue(own.whole("물레를 사 놓고 세 번 돌리고 만 분께 흙빛동 공방을 추천해요.", said))
+        self.assertTrue(own.whole("친구한테 추천했어요.", "친구한테 추천함 했었음"))                 # 추천하는 문장이 아니면 보지 않아요
+        for said, want in ((said, said + "."), ("흙 만지기 싫어하는 분들께 추천함ㅋㅋ", "흙 만지기 싫어하는 분들께 추천해요."), ("혼자 온 사람한테도 추천하고싶음", "혼자 온 사람한테도 추천하고 싶어요."),
+                           ("조용한 거 찾는 분께 추천드림!", "조용한 거 찾는 분께 추천드려요!"), ("손톱 긴 분께는 추천 안함", "손톱 긴 분께는 추천 안 해요."), ("친구한테 추천했어요", "친구한테 추천했어요.")):
+            self.assertEqual(own.tell(said), want)
+        self.assertEqual(own.sentences("강남 사는 분께 추천해요"), ["강남 사는 분께 추천해요"])
+        self.assertEqual(own.sentences("흙 재미있었음 친구한테 추천함"), ["흙 재미있었음", "친구한테 추천함"])
+        asked = []
+
+        def fake(request):
+            asked.append(request["messages"][0]["content"])
+            return {"rows": [{"n": 0, "say": "물레를 사 놓고 세 번 돌렸어요. 만 분께 추천해요."}, {"n": 1, "say": "없는 말이에요."}]}, None
+        rows = [{"said": "물레를 사 놓고 세 번 돌리고 만 분께 추천해요"}, {"said": "앞치마 다시 입음"}]
+        with mock.patch.object(draft, "call_llm", fake):
+            self.assertEqual(own.ask_say([r["said"] for r in rows], 0, None)[0], {"rows": []})
+        self.assertEqual(asked[1], "<answers>\n1: 앞치마 다시 입음\n</answers>")                   # 추천하는 문장은 다시 묻지 않아요: 코드가 맞춰요
+
     def test_run_on_answers_are_split_at_their_endings(self):
         self.assertEqual(own.sentences("난간 잡았어요 갈까말까 고민함 설명서 글씨 작아서 확대해서 읽음ㅋㅋ 화장품 냄새 예민한 동생도 괜찮다고 함"),
                          ["난간 잡았어요", "갈까말까 고민함", "설명서 글씨 작아서 확대해서 읽음ㅋㅋ", "화장품 냄새 예민한 동생도 괜찮다고 함"])

@@ -146,9 +146,6 @@ class DeviceStorage(unittest.TestCase):
         for word in ("draft", "request", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
             self.assertNotIn(word, code, word)
         self.assertIsNone(re.search(r"S\.", code))
-        # 내보낸 파일에 들어가는 것: 보관함과 말투 카드뿐이에요
-        self.assertIn("campaigns: got[KEY] || {}, style: got[STYLE_KEY] || null }", code)
-        self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
         app = read("app.js")
         saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
         self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "extra", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
@@ -219,8 +216,6 @@ class Rules(unittest.TestCase):
             text = read(name)
             if name == "calendar.js":                  # 내려받는 것은 마감일 일정(.ics) 하나뿐이에요. 아래에서 따로 봐요
                 text = text.replace("내려받기", "").replace("download:", "", 1)
-            if name == "vault.js":                     # 보관함 내보내기 파일 하나뿐이에요 (가이드뿐이에요. 내 글은 없어요: DeviceStorage에서 봐요)
-                text = text.replace("createObjectURL", "", 1).replace("new Blob", "", 1).replace("download:", "", 1)
             for bad in ("내려받기", "createObjectURL", "new Blob", "download:", "download=", "JSON 복사"):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
         tool = (ROOT / "tools" / "paste-test.html").read_text(encoding="utf-8")
@@ -1433,7 +1428,6 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         # 마지막 초안과 메모 (2026-12-06 카티 결정): 그 캠페인에 같이 둬요. 캠페인을 지우면 같이 지워지고, 그릴 수 없는 모양은 두지도 돌려주지도 않아요
         self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),", code)
         self.assertIn("if (!c || !madeOk(result)) return;", code)
-        self.assertIn("...(madeOf(c) ? { made: madeOf(c) } : {}),", code)                                 # 가져오기도 그릴 수 있는 모양만
         self.assertIn("if (mine !== turn) return;", read("draft.js"))                                    # 늦게 온 초안은 다른 캠페인에 두지 않아요
         self.assertIn("const id = S.campaign;", app)
         self.assertIn("keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },", app)
@@ -1524,9 +1518,6 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("[todoCard(), redoCard(tools), checkCard(tools, asks)]", code)                                  # "답 고쳐서 다시 만들기"는 초안 화면의 오른쪽 칸에 있어요 (2026-12-18)
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")
-        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
-        self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
-        self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("const endLoad = () => { if (load) load.stop(); load = null; busy = ''; };", code)
@@ -1550,19 +1541,13 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("return post('draft', { conditions: doc, request }, 60000);", api)
         self.assertIn("credentials: 'omit'", api)                                                       # 쿠키를 싣지 않아요 (로그인이 없어요)
 
-    def test_file_and_wipe_carry_the_voice_card_too(self):
-        code = read("vault.js")
-        self.assertIn("await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });", code)      # 가져온 카드는 한도에 맞게 잘라요
-        self.assertIn("await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });", code)          # 쌓인 카드도 지워요
+    def test_stored_names_and_the_privacy_page(self):
         self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';", read("voice.js"))
-        self.assertIn("VOICES_KEY = 'pp.voices'", code)
-        self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
                      "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검과 말투 분석에만 쓰고 저장하지 않습니다.",
-                     "파일에는 가이드와 초안, 질문 창에 적은 답, 점검 결과가 들어 있으니",
                      "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 그 캠페인의 초안, 질문 창에 적은 답, 점검 결과도 함께 지워집니다.",
-                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.", '크롬 확장에서 "파일로 내보내기"를 누르면',
+                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.",
                      "다른 사람의 글 화면에서는 버튼이 꺼져 있습니다. 이렇게 읽은 글은 이 기기 밖으로 나가지 않습니다.",
                      "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 값)을 카드나 캠페인과 같이 두고 같이 지웁니다."):
             self.assertIn(line, page, line)
@@ -1592,9 +1577,8 @@ class WebShell(unittest.TestCase):
         for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "Api.check", "Api.extract", "Api.draft", "Store.", "localStorage", "chrome.",
                      "innerHTML", "<img", "http://", "https://", "로그인", "알림", "프로필"):
             self.assertNotIn(word, code, word)
-        # 2026-12-04 카티 결정: 데이터 탭은 가리고(코드는 둬요), 설정 탭은 비어서 없앴어요. 2026-12-07: 하나 남은 탭도 없애고 머리의 단추로 바꿨어요
+        # 2026-12-04 카티 결정: 설정 탭은 비어서 없앴어요. 2026-12-07: 하나 남은 탭도 없애고 머리의 단추로 바꿨어요
         self.assertNotIn("function tabs()", code)
-        self.assertIn("menuOf(VAULT.files())", code[code.index("function dataPage()"):])
         self.assertNotIn("settingsPage", code)
         self.assertNotIn("p.options", code)
         css = read("web.css")
@@ -1628,19 +1612,14 @@ class WebShell(unittest.TestCase):
     def test_no_try_a_sample_and_no_data_menu_on_the_site(self):
         """2026-12-19 카티 결정: 내 캠페인 아래의 "초안 만들기"와 "예시로 해 보기" 단추를 뺐어요.
         2026-12-04 결정: 점검 화면의 "예시로 해 보기"는 단추, 안내 글, 예시 실행을 모두 뺐어요. 예시 데이터(mock-data.js)는 시험이 쓰니 남겨요.
-        사이트의 파일로 내보내기·가져오기·모두 지우기는 가려요. 코드(vault.js, menuOf, dataPage)는 그대로 두고 가린 자리에 짧게 적어요."""
+        파일로 내보내기·가져오기·모두 지우기는 웹과 확장 모두에서 코드까지 뺐어요 (2026-12-23 카티 결정)."""
         app, web = read("app.js"), read("web.js")
         for word in ("runSample", "trySample", "sampleGuide", "try-sample", "data-sample", "예시로 해 보기", "load-sample", "loadSample", "quick-draft", "openQuickDraft"):
             self.assertNotIn(word, app + web, word)
         self.assertIn("if (!VAULT) return;", app)
         self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 예시 데이터는 그대로예요
-        top = app[app.index("function topButtons()"):app.index("// 고른 캠페인의 머리")]
-        self.assertNotIn("menuOf(", top)
-        self.assertNotIn("VAULT.files()", top)
-        self.assertEqual(web.count("menuOf(VAULT.files())"), 1)                        # 가려 둔 "데이터" 쪽에만 있어요
-        self.assertIn("모두 지우기(vault.js의 files)는 사이트에서 가려요", web)
-        self.assertIn("\"데이터\" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요", web)
-        self.assertIn("function fileTools()", read("vault.js"))                        # 지우지 않았어요 (크롬 확장은 내보내기·가져오기를 그대로 써요)
+        for gone in ("내보내기", "가져오기", "모두 지우기", "exportAll", "importFile", "fileTools", "dataPage", "menuOf"):
+            self.assertNotIn(gone, app + web + read("vault.js") + read("privacy.html"), gone)
 
     def test_captions_always_count_and_tips_always_show(self):
         """2026-12-04 카티 결정: 사진 설명은 늘 글자 수에 넣고 팁은 늘 보여 줘요. 웹과 크롬 확장 모두 두 설정 칸을 없앴어요 (확장 패널도 app.js를 써요)."""

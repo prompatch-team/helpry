@@ -16,10 +16,7 @@ const PromPatchWeb = (() => {
     search: [16, 'M2 7a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l3 3', 1.6],
     dots: [24, 'M6 12h.01M12 12h.01M18 12h.01', 3],
     paste: [24, 'M8 4h8a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 4.5V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4', 1.6],
-    out: [24, 'M12 4v11m-5-4 5 5 5-5M5 20h14', 1.8],
-    into: [24, 'M12 16V5M7 9l5-5 5 5M5 20h14', 1.8],
     sheet: [26, 'M8 3.5h10a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-13a3 3 0 0 1 3-3M9 9h8M9 13h8M9 17h5', 1.8],
-    trash: [24, 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', 1.8],
   };
   function icon(name, size = 16) {
     const [box, d, width] = ICONS[name], svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
@@ -28,16 +25,6 @@ const PromPatchWeb = (() => {
     path.setAttribute('d', d);
     svg.append(path);
     return svg;
-  }
-  // 2026-12-04 카티 결정: "데이터" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요. dataPage는 그대로 둬요.
-  // 모두 지우기(vault.js의 files)는 사이트에서 가려요. vault.js와 menuOf는 그대로 둬요
-  // 보관함의 파일 단추(vault.js가 만든 것)를 메뉴 모양으로: 아이콘을 붙여요. 하는 일은 그대로예요
-  function menuOf(files) {
-    for (const [id, name] of [['vault-export', 'out'], ['vault-import', 'into'], ['vault-clear', 'trash']]) {
-      const b = files.querySelector(`#${id}`);
-      if (b) { b.className = 'side-item'; b.prepend(icon(name, 20)); }
-    }
-    return files;
   }
   // "칸 비우기": 고른 캠페인을 내려놓고 가이드 칸과 내 글 칸(제목·본문·사진 수)을 비워요.
   function clearFields() {
@@ -367,23 +354,11 @@ const PromPatchWeb = (() => {
       item('side-ext', '크롬 확장', false, openExtension, { 'aria-haspopup': 'dialog' }));
   }
 
-  // "데이터" 탭: 보관함과 말투 카드를 파일로 옮기거나 지워요
-  function dataPage() {
-    return h('div', { class: 'web-page', id: 'web-data' },
-      h('h1', { id: 'page-title', tabindex: '-1', text: '데이터' }),
-      h('p', { class: 'lead', text: '보관함과 말투 카드는 이 브라우저 안에만 있어요. 파일로 옮기거나 지울 수 있어요.' }),
-      h('section', { class: 'w-card' },
-        menuOf(VAULT.files()),
-        h('p', { class: 'hint', text: VAULT.keepNote() }),
-        h('p', { class: 'hint', text: '내보낸 파일에는 가이드와 만든 초안, 적은 답, 점검 결과가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 저희 서버로 가지 않아요.' })));
-  }
-
   // 어느 칸으로 가는지 보고 입력 화면의 쪽을 골라요 (app.js의 show)
   const PANE = { vault: 'list', voice: 'voice', draft: 'post', 'post-title': 'post', 'choose-check': 'post' };
   return {
     openGuide, nav, topBar, guideChanged,
     paneOf: id => (id === 'form-error' ? (S.pane === 'post' ? 'post' : 'guide') : PANE[id] || 'guide'),
-    dataPage,                  // 사이트에서는 가려 둔 "데이터" 쪽 (부르는 곳이 없어요)
     // 처음 화면 (app.js의 viewInput이 불러요). bar: 쪽마다의 아래 막대는 app.js의 chooseBar예요
     input(p) {
       const panes = { list: listPane(), guide: guidePane(p), post: postPane(p), voice: voicePane(p) };

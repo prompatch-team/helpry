@@ -2,15 +2,13 @@
 //
 // 지키는 선 (PRIVACY.md의 "기기에 저장하는 것"과 "데이터 저장 규칙"):
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
-//   받은 글 설계(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
+//   받은 글 설계(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워져요),
 //   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요),
-//   마지막으로 만든 초안 하나와 질문 창에 적은 답(memo. 2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워지고 내보내져요),
-//   마지막 점검 결과(check. 2026-12-18 카티 결정: 새로 고침해도 남게요. 캠페인과 같이 지워지고 내보내져요. 내 글 원문은 빼고, 우리 초안에서 온 글만 같이 둬요. 모양은 app.js의 checkKept가 봐요).
+//   마지막으로 만든 초안 하나와 질문 창에 적은 답(memo. 2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워져요),
+//   마지막 점검 결과(check. 2026-12-18 카티 결정: 새로 고침해도 남게요. 캠페인과 같이 지워져요. 내 글 원문은 빼고, 우리 초안에서 온 글만 같이 둬요. 모양은 app.js의 checkKept가 봐요).
 // - 저장하지 않는 것: 내 글(제목·본문). "이 초안으로 점검"으로 온 글만 예외예요 (made의 edited, check의 mine).
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
-// - 내보내기·가져오기: 보관함을 파일 하나로 옮겨요 (컴퓨터를 바꿀 때, 웹↔확장). 파일은 블로거 기기에만 생기고 서버로 가지 않아요.
-// - 웹은 공용 컴퓨터일 수 있어서 "이 브라우저에서 모두 지우기"가 있어요.
 // 화면의 상태는 fe/app.js가 맡아요. 여기서는 app.js의 currentGuide, openSaved, forgetSaved, render만 불러요.
 'use strict';
 
@@ -20,10 +18,7 @@ const PromPatchVault = (() => {
   const KEEP_WITHOUT_DEADLINE = 60;   // 일. 마감일을 모르는 캠페인은 넣은 날부터 (우리 기준)
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
   let items = {};                     // id → 캠페인
-  let name = '', day = null, note = '', fileNote = '', busy = null, failed = null;      // day: 아직 넣지 않은 캠페인의 마감 칸에서 직접 고른 날 (null이면 가이드에서 읽은 날). failed: 웹에서 분석하지 못한 가이드와 까닭
-  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style', VOICES_KEY = 'pp.voices';     // 내보낸 파일의 표시, 합친 말투 카드와 쌓인 카드 자리 (voice.js의 KEY·LIST와 같아요)
-  const MAX_FILE = 5 * 1024 * 1024;
-  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  let name = '', day = null, note = '', busy = null, failed = null;      // day: 아직 넣지 않은 캠페인의 마감 칸에서 직접 고른 날 (null이면 가이드에서 읽은 날). failed: 웹에서 분석하지 못한 가이드와 까닭
 
   const save = () => Store.set({ [KEY]: items });
   // 이 캠페인이 지워지는 날
@@ -89,84 +84,6 @@ const PromPatchVault = (() => {
     if (typeof done === 'function') done();
   }
 
-  // 내보내기: 보관함과 말투 카드를 JSON 파일 하나로 내려받아요
-  async function exportAll() {
-    const got = await Store.get([KEY, STYLE_KEY]);
-    const file = { kind: BACKUP, version: 1, made: Calendar.today(), campaigns: got[KEY] || {}, style: got[STYLE_KEY] || null };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
-    const a = h('a', { href: url, download: `prompatch-${Calendar.today()}.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    fileNote = '파일로 내보냈어요. 가이드와 만든 초안, 적은 답, 점검 결과가 들어 있어요. 다른 사람에게 보내지 마세요.';
-    render();
-  }
-  // 글 설계(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
-  // 옛 추천(0.1)도 받아요: PromReader 줄과 미리보기 첫 두 줄 없이 그려요 (2026-12-05). 지금 서버가 내는 0.3도 받아요 (2026-12-10)
-  const readerOk = r => !!r && ['0.1', '0.2', '0.6'].includes(r.version) && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
-    && !!r.click && !!r.read_to_end && Array.isArray(r.read_to_end.order) && Array.isArray(r.to_check) && !!r.hypothesis;
-  // 가져온 캠페인은 아는 칸만 남겨요 (모양이 다르면 버려요)
-  function fromFile(c) {
-    if (!c || typeof c.id !== 'string' || !/^c[a-z0-9]{4,20}$/.test(c.id) || typeof c.name !== 'string' || typeof c.guide !== 'string'
-      || !c.doc || !Array.isArray(c.doc.conditions) || !DAY.test(c.savedAt || '') || (c.deadline != null && !DAY.test(c.deadline))) return null;
-    return { id: c.id, savedAt: c.savedAt, name: c.name.slice(0, 30), deadline: c.deadline || null, deadlineFrom: c.deadlineFrom === 'manual' ? 'manual' : 'guide',
-      guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
-      edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
-      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}), ...(typeof c.words === 'string' ? { words: c.words.slice(0, 200) } : {}),
-      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}), ...(c.check && typeof c.check === 'object' ? { check: c.check } : {}),
-      // 초안 지문도 같이 가져와요 (가져온 초안을 거의 그대로 올린 글로 말투 카드를 쌓지 않게요). 숫자 모음만 받아요
-      ...(Array.isArray(c.aiPrints) ? { aiPrints: c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS) } : {}) };
-  }
-  // 가져오기: 같은 캠페인은 파일의 것으로 바꾸고, 지울 날이 지난 것은 바로 지워요
-  async function importFile(file) {
-    let data;
-    try {
-      if (!file || file.size > MAX_FILE) throw new Error('size');
-      data = JSON.parse(await file.text());
-      if (!data || data.kind !== BACKUP || data.version !== 1) throw new Error('kind');
-    } catch {
-      fileNote = '내보내기로 만든 파일이 아니에요. 다시 골라 주세요.';
-      return render();
-    }
-    const got = Object.values(data.campaigns && typeof data.campaigns === 'object' ? data.campaigns : {}).map(fromFile).filter(Boolean);
-    for (const c of got) items[c.id] = c;
-    await save();
-    await load();
-    let style = false;
-    if (data.style && typeof data.style === 'object' && typeof Style === 'object') {
-      await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });      // 쌓인 카드 대신 가져온 카드 한 장으로 시작해요
-      style = true;
-      if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
-    }
-    fileNote = `캠페인 ${got.length}개${style ? '와 말투 카드' : ''}를 가져왔어요.`;
-    render();
-  }
-  // 웹에서만: 이 브라우저에 둔 보관함과 말투 카드를 모두 지워요 (공용 컴퓨터)
-  async function clearAll() {
-    if (!window.confirm('이 브라우저의 보관함과 말투 카드를 모두 지울까요? 되돌릴 수 없어요.')) return;
-    await wipe();
-  }
-  // 묻지 않고 지워요
-  async function wipe() {
-    const ids = Object.keys(items);
-    items = {};
-    await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });     // 빈 목록도 남기지 않고 지워요 (쌓인 말투 카드도)
-    if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
-    fileNote = '모두 지웠어요.';
-    for (const id of ids) forgetSaved(id);
-    render();
-  }
-  function fileTools() {
-    const pick = h('input', { type: 'file', accept: '.json,application/json', id: 'vault-file', hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
-    pick.addEventListener('change', () => { importFile(pick.files[0]); pick.value = ''; });
-    return h('div', { class: 'vault-files' },
-      button('파일로 내보내기', 'link', exportAll, { id: 'vault-export' }),
-      button('파일에서 가져오기', 'link', () => pick.click(), { id: 'vault-import' }), pick,
-      Store.web ? button('이 브라우저에서 모두 지우기', 'link', clearAll, { id: 'vault-clear' }) : null,
-      h('p', { class: 'hint', id: 'vault-file-note', role: 'status', text: fileNote }));
-  }
-
   // 우리가 만든 초안의 지문을 그 캠페인에 둬요. 숫자 모음만 받고 글은 받지 않아요. 캠페인과 같이 지워져요
   const PRINTS = 5;                   // 캠페인마다 최근 5개 (우리 기준)
   async function addPrint(id, print) {
@@ -176,7 +93,7 @@ const PromPatchVault = (() => {
     await save();
   }
 
-  // 마지막으로 만든 초안과 적은 답을 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제, 모두 지우기)
+  // 마지막으로 만든 초안과 적은 답을 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제)
   // 화면이 그릴 수 있는 모양일 때만 두고 돌려줘요. 모양이 다르면(옛 판, 손댄 파일) 말없이 버려요
   const MEMO_MAX = 3000;              // 초안 요청의 memo 한도와 같아요
   const said = list => list == null || (Array.isArray(list) && list.every(x => x && typeof x.label === 'string' && typeof x.note === 'string'));
@@ -187,7 +104,7 @@ const PromPatchVault = (() => {
     && (d.title_picks == null || (Array.isArray(d.title_picks) && d.title_picks.every(t => t && typeof t.text === 'string' && Array.isArray(t.marks))))
     && (d.advice || []).every(a => a.suggest == null || (typeof a.suggest.text === 'string' && typeof a.suggest.field === 'string'));
   // edited (2026-12-11 카티 결정): "이 초안으로 점검"으로 가져가 내 글 칸에서 고친 글이에요. 그 길로 들어온 글만 두고, 직접 붙여 넣은 글은 두지 않아요.
-  // 초안 옆에 두고 초안과 같이 지우고 내보내요. 새 초안이 오면(문단이 달라지면) 버려요. 제목만 고른 것은 같은 초안이라 그대로 둬요
+  // 초안 옆에 두고 초안과 같이 지워요. 새 초안이 오면(문단이 달라지면) 버려요. 제목만 고른 것은 같은 초안이라 그대로 둬요
   const EDITED_MAX = 60000;            // 내 글 칸의 한도 (app.js의 MAX_DRAFT)
   const madeOf = c => (c && c.made && madeOk(c.made.result)
     ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '',
@@ -271,8 +188,17 @@ const PromPatchVault = (() => {
     }, { 'aria-expanded': 'false', 'aria-controls': box.id }));
     return h('div', { class: 'camp-tools', id: 'camp-edit' }, h('div', { class: 'camp-acts' }, acts), all.map(x => x.box));
   }
-  // 캠페인의 주요 항목: 마감일과 조건. 한 줄에 하나씩 보여요
-  const facts = c => h('ul', { class: 'camp-facts' }, [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].map(text => h('li', { text })));
+  // 마감일이 없는 캠페인의 "마감일을 넣어 주세요" (2026-12-23): 그 캠페인을 열고 "마감일 고치기"의 날짜 칸을 바로 펴요
+  function askDue(c) {
+    openSaved(c);
+    document.querySelector('#camp-edit .camp-acts button').click();
+    const date = document.getElementById(`due-${c.id}`);
+    date.focus();
+    try { date.showPicker(); } catch { /* 달력을 못 띄우는 브라우저에서는 칸만 펴져요 */ }
+  }
+  // 캠페인의 주요 항목: 마감일과 조건. 한 줄에 하나씩 보여요 (확장 패널)
+  const facts = c => h('ul', { class: 'camp-facts' }, h('li', {}, c.deadline ? `${Calendar.say(c.deadline)} 마감` : button('마감일을 넣어 주세요', 'link', () => askDue(c), { 'data-ask-due': c.id })),
+    mainLabels(c.doc).map(text => h('li', { text })));
 
   // 인덱스 탭: 마감 차례로 색 넷을 돌려 써요 (t0~t3). 누르면 그 캠페인을 열어요
   function row(c, picked, i) {
@@ -295,7 +221,6 @@ const PromPatchVault = (() => {
     failure: () => (failed && failed.guide === currentGuide() ? failed.text : ''),      // 지금 가이드를 분석하지 못한 까닭 (고치면 사라져요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
-    files: fileTools,         // 파일로 내보내기·가져오기·모두 지우기 단추
     get: id => items[id] || null,
 
     // 처음 화면 맨 위: 넣어 둔 캠페인 목록
@@ -305,18 +230,20 @@ const PromPatchVault = (() => {
         h('p', { class: 'sheet-label', id: 'vault-label', text: '내 캠페인' }),
         all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
-        fileTools(),
         h('p', { class: 'sheet-help', text: keepNote() }));
     },
 
-    // 확장 패널의 가이드 칸 아래: 이름 칸과 "보관함에 넣기" (웹은 위의 fields와 web.js의 "가이드 분석")
+    // 확장 패널의 가이드 칸 아래: 이름 칸, 마감 칸(2026-12-23), "보관함에 넣기" (웹은 위의 fields와 web.js의 "가이드 분석")
     saveRow(pickedId) {
       if (pickedId) return h('p', { class: 'hint', id: 'vault-picked', text: '내 캠페인에서 고른 것이에요. 가이드를 고치면 새 캠페인으로 넣어요.' });
       const input = h('input', { type: 'text', id: 'vault-name', class: 'title-input', autocomplete: 'off', maxlength: '30',
         placeholder: '캠페인 이름 (비우면 가이드 첫 줄)', 'aria-label': '캠페인 이름' });
       input.value = name;
       input.addEventListener('input', () => { name = input.value; });
-      return h('div', { class: 'vault-save' }, input,
+      const date = h('input', { type: 'date', id: 'guide-day', class: 'title-input' });
+      date.value = day !== null ? day : guessed();
+      date.addEventListener('change', () => { day = date.value; });
+      return h('div', { class: 'vault-save' }, input, h('label', { class: 'd-field' }, '리뷰 마감', date),
         button('내 캠페인에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy !== null }),
         busy ? loadNode('vault', { id: 'vault-note', title: '가이드를 분석하고 있어요', small: true, tag: 'p', steps: READ_STEPS })
           : h('p', { class: 'hint', id: 'vault-note', role: 'status', text: note }));

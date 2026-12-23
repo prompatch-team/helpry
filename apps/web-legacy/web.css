@@ -26,21 +26,7 @@
 
 .ico { flex: none; }
 
-/* 가려 둔 "데이터" 쪽의 단추 (web.js의 menuOf. 코드는 남겨요) */
-.side-item, button.side-item {
-  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); background: none; border: 0; border-radius: var(--r-sm);
-  color: var(--c-text); font-size: var(--t-sm); font-weight: 700; text-align: left; text-decoration: none;
-}
-.side-item:hover { background: var(--c-sunken); }
-
 /* 크롬 확장 설치 창 */
-
-/* ── 데이터, 설정 탭 ── */
-.web-page { display: grid; gap: var(--s-4); max-width: 760px; }
-.web-page h1 { font-size: 28px; }
-.web-page h1:focus { outline: none; }
-.web-page .vault-files { display: grid; gap: var(--s-1); margin: 0; }
-
 
 /* ── 01 처음 화면 (2026-12-16 시안의 값 그대로, 이름 앞에 l-만 붙였어요) ── */
 .landing[hidden], .d-shell[hidden] { display: none; }

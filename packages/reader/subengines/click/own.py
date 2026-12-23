@@ -90,6 +90,57 @@ def told(text: str, rows: list[dict], names: list[str], guide: str) -> bool:
     return lived
 
 
+PERSON = re.compile(r"(?:남편|아내|와이프|신랑|친구|동생|언니|오빠|누나|엄마|아빠|부모님|할머니|할아버지|아이|아기|애들?|아들|딸|동료|조카|사장님|선생님|직원분?|강아지|고양이|[가-힣]+님)(?:이|가|은|는|도|께서|께서는)?$")
+UNREAL = re.compile(r"(?:면|려고|려다가?|으려|려는데|라고|다고|자고|대서|래서|까봐|까|줄|뻔)$")      # "앉아 있으면", "꺼내려고"는 한 일이 아니에요
+ACTED = re.compile(r"^(?:써|쓴|써본|써보니|먹은|먹고|직접)$")
+ASKED_END = re.compile(r"(?:얼마|언제|어디|무엇|뭐|몇|(?:^|[가-힣])(?:이|일|될|되|할|하|갈|들|걸릴|걸리|있을|있|좋을|좋))(?:까|까요|나요|가요|은가요|인가요|ㄴ가요)?[?？]*$")
+
+
+def _part_of(words: list[str], said: str) -> bool:
+    """그 답의 한 부분을 옮긴 것이고, 누가 했는지나 안 한 일이라는 말을 잘라 내지 않았는지."""
+    have = own._words(re.sub(r"[ㅋㅎㅠㅜ]+", " ", said))
+    for i in range(len(have)):
+        for j in range(i + 1, len(have) + 1):
+            if not _from_row(words, " ".join(have[i:j])) or any(_from_row(words, " ".join(have[a:b])) for a, b in ((i + 1, j), (i, j - 1)) if a < b):
+                continue
+            left, last, after = have[:i], have[j - 1], " ".join(have[j:j + 2])
+            if left and (left[-1] in ("안", "못", "덜") or re.search(r"(?:[이께]|[^다]가|께서)$", left[-1]) and len(left[-1]) > 1) or any(PERSON.search(w) for w in left):
+                continue
+            if UNREAL.search(last) and words[-1] != last or re.match(r"않|못|없|뻔|싶|줄|척|말[았고]|할까|하려", after):
+                continue
+            return True
+    return False
+
+
+def fair(text: str, ctx) -> bool:
+    """추천해도 되는 제목인지 (2026-12-23 카티 결정: 답보다 세거나 답에 없는 행동을 말하는 제목은 추천하지 않아요). 토막마다 답 한 문장의 한 부분이거나, 가이드에 글자 그대로 있는 말로만 된 것이어야 해요.
+    ponytail: 가이드 낱말은 차례를 보지 않아요. 가이드의 사실을 잘못 이은 제목은 놓칠 수 있어요"""
+    rows = own.rows_of(ctx.memo, True)
+    names = [w for g in checks.title_musts(ctx) for w in g] + [ctx.product or ""]
+    asking = checks.is_question(text)
+    for name in sorted((n for n in names if n), key=len, reverse=True):
+        text = re.sub(re.escape(name) + r"(?:은|는|이|가|을|를|에서|에|의|와|과|로|으로)?(?=[\s,?？]|$)", ",", text)
+    bare = lambda w: {w} | {w[:-len(j)] for j in (*own.CASE, "까지", "부터", "도", "만") if w.endswith(j) and len(w) > len(j)}
+    literal = lambda s: {f for w in own._words(s) for f in bare(w)}
+    guide, said = literal(ctx.guide), literal("\n".join(r["said"] for r in rows))
+    picked = {f for r in rows if r["pick"] for w in own._words(r["said"]) for f in _shapes(w) | bare(w)}
+    clauses = [c for c in text.split(",") if own._words(c)]
+    for n, clause in enumerate(clauses):
+        words = own._words(clause)
+        if asking and n == len(clauses) - 1:                     # 묻는 말은 빼고 봐요
+            if not ASKED_END.search(words[-1]):
+                return False
+            words = [w for w in words[:-1] if not re.match(r"얼마|언제|어디|무엇|뭐|몇|어떤|어느|왜|어떻게", w)]
+        acted = any(ACTED.match(w) for w in words)
+        while words and words[-1] in FREE:
+            words.pop()
+        if not words or any(_part_of(words, r["said"]) for r in rows if not r["pick"]):
+            continue
+        if not all(bare(w) & (picked | FREE | (said if acted else guide)) for w in words):
+            return False
+    return True
+
+
 def ask(ctx, call) -> tuple[list[str], dict | None]:
     """지은 제목 가운데 대조를 지난 것 (셋까지)."""
     rows = [r for r in own.rows_of(ctx.memo, True)]
@@ -102,7 +153,7 @@ def ask(ctx, call) -> tuple[list[str], dict | None]:
                         "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}}})
     names = [w for g in musts for w in g] + [ctx.product or ""]
     got = [re.sub(r"\s+", " ", t).strip() for t in data.get("titles") or [] if isinstance(t, str)]
-    return [t for t in dict.fromkeys(got) if told(t, rows, names, ctx.guide)][:checks.TITLES_MAX], usage
+    return sorted((t for t in dict.fromkeys(got) if told(t, rows, names, ctx.guide)), key=lambda t: not fair(t, ctx))[:checks.TITLES_MAX], usage
 
 
 def put_first(data: dict, titles: list[str]) -> dict:

@@ -363,8 +363,8 @@ def alike(a: str, b: str, ctx: common.Ctx) -> bool:
     return bool(x and y) and is_question(a) == is_question(b) and len(x & y) >= ALIKE * max(len(x), len(y))
 
 
-def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
-    """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
+def recommended(data: dict, ctx: common.Ctx, fair=None) -> list[dict]:
+    """추천 제목 [{text, marks}] (세 개까지). fair: 보여 줄 때만 더 보는 검사 (다시 부를지 정할 때는 안 봐요). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
     out: list[dict] = []
     for raw in titles_of(data, RECEIVED_MAX):
@@ -373,6 +373,7 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or unfit(text, ctx)               # 안내 말, 낚시성 말, 답과 다른 내용 (2026-12-22 카티 결정)
+                or fair and not fair(text, ctx)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
                 or any(common.squeeze(text) == common.squeeze(t["text"]) or alike(text, t["text"], ctx) for t in out)):
             continue
@@ -525,7 +526,8 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
-    found = [] if ctx.locked["title"] else recommended(data, ctx)
+    from . import own                              # own이 이 파일을 불러서 여기서 불러요
+    found = [] if ctx.locked["title"] else recommended(data, ctx, own.fair if draft.own_words(ctx.conditions, ctx.memo) else None)
     titles = offered(found) or ([*made_title(ctx), *found] if titles_of(data) and not ctx.locked["title"] else [])      # 보통 제목이 하나도 안 남으면 코드가 하나 만들어요
     first = first_of(titles) if found or titles else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
     click = {"title": first, "titles": titles,

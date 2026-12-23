@@ -603,6 +603,24 @@ class LivedTitles(unittest.TestCase):
         few = reader.Ctx(self.DOC, {"guide_text": self.GUIDE, "memo": "동생과 같이 갔어요"})
         self.assertIsNone(checks.dull("흙빛동 공방, 주차 다섯 대까지", few))                 # 답이 적으면 전과 같아요
 
+    def test_only_what_was_told_is_recommended(self):
+        guide = self.GUIDE + "\n- 유약은 48가지 가운데 직접 고르실 수 있어요. 수업은 90분이에요."
+        memo = self.MEMO + "\n동생이 졸다가 웃었어요. 문을 열어 두면 덜 답답하다고 하셨어요. 컵을 떨어뜨릴 뻔했어요. 키가 작아서 발판을 놨어요. 유약은 파란색으로 골랐어요."
+        ctx = reader.Ctx(self.DOC, {"guide_text": guide, "memo": memo, "product_name": "달그락"})
+        good = ("완성한 컵은 받침이 안 휜 흙빛동 공방, 동생과 다녀온 주말 오전 후기", "흙빛동 공방 물레 수업 후기", "흙빛동 공방 수업은 몇 분일까요?")
+        bad = ("48가지 유약을 직접 맡아 고른 흙빛동 공방",                     # 답보다 센 말
+               "키 작은 사람도 선반까지 닦은 흙빛동 공방", "졸다가 웃은 흙빛동 공방",      # 답에 없는 행동, 동생이 한 일
+               "문을 열어 둔 흙빛동 공방", "컵을 떨어뜨린 흙빛동 공방",                    # 안 한 일
+               "흙빛동 공방 손이 덜 가요", "흙빛동 공방, 물레 직접 써 본 후기 48가지")
+        for t in good:
+            self.assertTrue(own.fair(t, ctx), t)
+        for t in bad:
+            self.assertFalse(own.fair(t, ctx), t)
+        got = checks.build({"title": bad[0], "more_titles": [good[0], *bad[1:3]]}, ctx)["titles"]
+        self.assertEqual([t["text"] for t in got], [good[0]])
+        made = checks.build({"title": bad[0], "more_titles": list(bad[1:4])}, ctx)["titles"]      # 하나도 안 남으면 이름, 키워드, 고른 때와 사람으로만
+        self.assertEqual([t["text"] for t in made], ["주말 오전 동생과 다녀온 달그락 후기, 흙빛동 공방 찾는 분께"])
+
     def test_titles_from_the_answers_come_first_and_the_engine_keeps_one_question(self):
         data = {"title": "흙빛동 공방 가는 길", "more_titles": ["흙빛동 공방 주차는 몇 대까지 될까요?", "흙빛동 공방 물레 수업"]}
         got = checks.titles_of(own.put_first(data, ["앞치마를 다시 입은 흙빛동 공방"]))

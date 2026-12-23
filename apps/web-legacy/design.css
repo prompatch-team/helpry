@@ -682,7 +682,8 @@ button.tip-say { padding: 0; border: 0; background: none; font: inherit; color: 
   .pick-bar:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #FFFFFF; border-top: 1px solid #E5E8EB; }
   .pick-bar-text { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick-bar .quiet { flex: none; min-width: 44px; min-height: 44px; }
-  body:has(.pick-bar:not([hidden])) .d-foot { display: none; }
+  .bar > .pick-bar:not([hidden]) { position: static; padding: 0 0 8px; border: 0; }      /* 점검 결과: 아래 막대 안의 윗줄 */
+  body:has(#at-bar:not([hidden])) .d-foot { display: none; }
 }
 @media (max-width:700px) {
   .choose-bar .long, .choose-why:not(.why-on) { display: none; }      /* 확장 패널의 두 단추: 설명 줄은 aria-describedby로 읽혀요 */

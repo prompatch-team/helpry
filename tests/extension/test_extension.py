@@ -300,6 +300,19 @@ HARNESS = r"""
   vault.changed = [...(S.changed || [])];
   vault.flip = flip;
   vault.tag = !!document.querySelector('.tag.changed');
+  // 고칠 것을 눌러 아래 띠가 떠도 "고치고 다시 점검"이 보이고, 누르면 그때 편집 중인 글을 다시 읽어 점검해요 (2026-12-23)
+  const fix = document.querySelector('#notes button.pick');
+  fix.click();
+  await pause();
+  const box = $('edit').getBoundingClientRect(), readNow = Panel.read, seen = S.res;
+  let reads = 0;
+  Panel.read = async () => { reads++; return Panel.clean(grabEditor(page(DATA.title + DATA.body.replace('</p>', ' 새로 고친 줄</p>')))); };
+  const again = { bar: !$('pick-bar').hidden && $('pick-bar').offsetHeight > 0, narrow: innerWidth <= 1080,
+    onTop: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === $('edit') };
+  $('edit').click();
+  await settle(() => S.res !== seen && S.view === 'result' && !S.judging);
+  Panel.read = readNow;
+  Object.assign(again, { reads, text: S.res.request.draft_text.includes('새로 고친 줄') });
   // 보관함 4: 마감일을 직접 고르고, 지워요
   show('input');
   const due = $(`due-${mine.id}`);
@@ -311,7 +324,7 @@ HARNESS = r"""
   await pause();
   vault.dropped = { gone: !(await stored())[mine.id], campaign: S.campaign, guide: S.guide, view: S.view };
   await report({
-    before, oldKeys, ...first, paste, vault,
+    before, oldKeys, ...first, paste, vault, again,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
     useAi: aiDefault, real, grabbed,
@@ -482,6 +495,7 @@ class InBrowser(unittest.TestCase):
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
         self.assertRegex(got["summary"], SUMMARY)
         self.assertEqual(got["edit"], "고치고 다시 점검")
+        self.assertEqual(got["again"], {"bar": True, "narrow": True, "onTop": True, "reads": 1, "text": True})
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)

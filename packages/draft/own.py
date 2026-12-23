@@ -698,6 +698,8 @@ def _tied(rows: list[dict], i: int) -> bool:
         return True
     if a["line"] != b["line"]:
         return False
+    if b["said"][:1].isdigit():                          # "2,500원은 언니가 냈어요", "10분만에 245로 바꿈" (2026-12-24 카티 결정)
+        return True
     first, last = _words(b["said"])[:1], _words(a["said"])[-1:]
     return b["moment"] or bool(REFERS.search(b["said"])) or not b["pick"] and bool(re.match(r"(?:저는|저희는|나는|난|전)\s", b["said"])) and "추천" not in b["said"] or bool(first and last and first[0][:2] == last[0][:2] and len(first[0]) > 2)
 
@@ -734,6 +736,16 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True) -> None:
         part = here[0]["parts"].pop(here[1])
         b, n = spot(i - 1)
         b["parts"].insert(n + 1, part)
+
+
+def hold_numbers(draft: dict, rows: list[dict]) -> None:
+    """문단을 나누다가 숫자로 시작하는 답이 앞 답과 다른 문단에 놓였으면 앞 문단 끝으로 (2026-12-24 카티 결정)."""
+    for a, b in zip(draft["blocks"], draft["blocks"][1:]):
+        if a.get("kind") == b.get("kind") == "text" and not a.get("fixed") and not b.get("fixed") and a.get("parts") and b.get("parts"):
+            p, q = a["parts"][-1], b["parts"][0]
+            if "row" in p and "row" in q and p.get("rows", [p["row"]])[-1] == q["row"] - 1 and rows[q["row"]]["line"] == rows[q["row"] - 1]["line"] and rows[q["row"]]["said"][:1].isdigit():
+                a["parts"], b["parts"] = a["parts"] + [q], b["parts"][1:]
+    draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
 
 
 def join_lone(draft: dict, end: dict | None = None) -> None:
@@ -1070,6 +1082,7 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     base.drop_empty_heads(draft)
     base.split_paragraphs(draft, card)
+    hold_numbers(draft, rows)
     join_lone(draft, close(draft, rows, hand, names))
     _sync(draft)                                         # 키워드는 문단의 글자로 세요
     name_in(draft, conditions, product, rows, names, lost)

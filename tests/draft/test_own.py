@@ -196,6 +196,18 @@ class InPlace(unittest.TestCase):
         at = [next(i for i, t in enumerate(lines) if w in t) for w in ("올라왔", "숨 참", "주말 오전에 동생과 같이 다녀왔어요.")]
         self.assertEqual(at[1] - at[0], 1, lines)
 
+    def test_an_answer_that_starts_with_a_number_follows_the_one_before(self):
+        """"2,500원은 동생이 냈어요"는 앞 문장이 있어야 무엇의 값인지 알 수 있어요 (2026-12-24 카티 결정)."""
+        memo = MEMO + "\n가마 앞에서 엽서를 한 장 골랐어요. 2,500원은 동생이 냈어요. 버스를 놓쳐서 언덕을 걸어 내려왔어요."
+        card, last = "가마 앞에서 엽서를 한 장 골랐어요.", written("2,500원은 동생이 냈어요.", "버스를 놓쳐서 언덕을 걸어 내려왔어요.")
+        for some in ([written("주말 오전에 다녀왔어요."), written(card), *self.BLOCKS[1:], last],                               # 다른 문단에 떨어져 있어요
+                     [written("주말 오전에 다녀왔어요."), *self.BLOCKS[1:3], written("월요일은 쉬어요.", "주차는 못 해요.", kind="guide") + written(card), last]):
+            self.lines(some, memo=memo)
+            self.assertEqual(sum("엽서를 한 장 골랐어요. 2,500원은 동생이 냈어요." in t for t in self.said), 1, self.said)      # 같은 문단이에요
+        two = {**CARD, "paragraph": {"sentences_median": 2}}                                                                 # 두 문장씩 나누면 둘 사이가 갈리는 자리예요
+        self.lines([written("주말 오전에 다녀왔어요."), *self.BLOCKS[1:], written("월요일은 쉬어요.", kind="guide") + written(card) + last], memo=memo, card=two)
+        self.assertEqual(sum("엽서를 한 장 골랐어요. 2,500원은 동생이 냈어요." in t for t in self.said), 1, self.said)
+
     def test_two_short_neighbours_become_one_line(self):
         at = {k: next(i for i, s in enumerate(self.ROWS) if s.startswith(k)) for k in ("첫번째는", "두번째", "유약은", "구운", "앞치마")}
         blocks = [written(*self.ROWS[:4]), written(*self.ROWS[4:7]), written(*self.ROWS[7:10]), written(*self.ROWS[10:])]

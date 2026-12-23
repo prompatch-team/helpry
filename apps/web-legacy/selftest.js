@@ -1253,7 +1253,7 @@
         const block = (from, ...texts) => ({ kind: 'text', text: texts.join(' '), parts: texts.map(x => part(x, from)) });
         // 초안 점검 결과를 누르면 그 문장으로 (2026-12-22 카티 결정). 두 화면이 같은 알림을 써요
         {
-          const keep = Draft.current(), told = ['이 초안의 첫 말이에요.', '라떼가 진했어요.', '또 갈래요.'];
+          const keep = Draft.current(), told = ['이 초안의 첫 말이에요ㅋㅋ', '라떼가 진했어요.', '또 갈래요.'];
           const rows = { ...keep, title: '솔바람 카페 후기', title_left: undefined, blocks: [block('memo', told[0], `${X}라떼가 정말 라떼가 진했어요.`), block('memo', `${X}라떼가 진했어요.`, '창이 컸어요.'), block('memo', told[2])], advice: [], left: [
             { label: '가이드와 같은 문장', status: 'hold', group: 'advice', note: '같은 문장이 3곳 있어요', places: told.map(text => ({ text })) },
             { label: '소제목 없음', status: 'hold', group: 'advice', note: '소제목이 없어요' },

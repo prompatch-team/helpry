@@ -120,6 +120,39 @@ class OwnWords(unittest.TestCase):
         said = [p["text"] for b in made["blocks"] for p in b.get("parts") or [] if "토성" in p["text"]]
         self.assertEqual(said, [full])
 
+    # 카톡처럼 적은 답 (2026-12-23): "ㅋㅋ"로 이은 문장이 두 번 나오거나 사라졌어요
+    REST = "\n" + "번호표를 뽑고 운석 조각을 구경했어요. 매점 유리창에 별자리 스티커가 붙어 있었어요. 고개를 넘는 버스에서 창밖만 봤어요. 담요를 두 장 빌려서 무릎에 덮었어요. 해설사 목소리가 라디오 같았어요. " * 2
+    ASKED = "망원경 줄에서 이십 분이나 떨었어요ㅋㅋ 결국 토성 고리를 봤어요ㅠㅠ 단 음료를 좋아하면 코코아 추천"
+
+    def whole(self, memo, *paragraphs):
+        blocks = [{"kind": "text", "parts": [{"text": s, "from": ["memo"]} for s in p]} for p in paragraphs]
+        answers = iter([{"title": "천문대 이야기", "blocks": blocks}])
+        with mock.patch.object(draft, "call_llm", lambda r: (next(answers, {"paragraphs": []}), None)):
+            made = draft.make({"version": "0.4", "conditions": []}, None, memo=memo, guide_text="천문대 방문 체험단")
+        return "\n".join(b["text"] for b in made["blocks"] if b["kind"] == "text")
+
+    def test_sentences_joined_by_laughter_are_told_once(self):
+        rest = draft.SENTENCES.split(self.REST.strip())[:5]
+        split = ["망원경 줄에서 이십 분이나 떨었어요.", "결국 토성 고리를 봤어요.", "단 음료를 좋아하면 코코아 추천해요."]
+        for name, first in (("나눠 씀", [split]), ("한 조각에 그대로", [[self.ASKED]]), ("빠뜨림", [])):
+            for lead in ("", f"{draft.MOMENT_LEAD}: "):
+                with self.subTest(name, lead=lead):
+                    said = self.whole(lead + self.ASKED + self.REST, *first, rest)
+                    self.assertEqual([said.count(w) for w in ("이십 분이나", "토성 고리", "코코아 추천")], [1, 1, 1], said)
+                    self.assertNotRegex(said, r"[ㅋㅎㅠㅜ]\.|\[예시\]")
+
+    def test_a_last_answer_without_a_full_stop_is_told_once(self):
+        for memo in (f"{draft.MOMENT_LEAD}: 단 음료를 좋아하면 코코아 추천", "단 음료를 좋아하면 코코아 추천"):
+            for written in ("단 음료를 좋아하면 코코아 추천", "단 음료를 좋아하면 코코아 추천해요."):
+                for tail in (self.REST, ""):                       # 거의 안 적었을 때도
+                    with self.subTest(memo, written=written, few=not tail):
+                        said = self.whole(memo + tail, ["운석 조각을 구경했어요.", written])
+                        self.assertEqual(said.count("코코아 추천"), 1, said)
+
+    def test_laughter_does_not_take_the_next_sentence_away(self):
+        self.assertEqual(draft.without_denial("이거 협찬 아님ㅋㅋ 접시가 예뻐서 사진을 찍었어요").strip("ㅋ "), "접시가 예뻐서 사진을 찍었어요")
+        self.assertEqual([draft.ended(s) for s in ("웃었어요ㅋㅋ", "추웠어요ㅠㅠ", "코코아 추천", "좋았어요!")], ["웃었어요ㅋㅋ", "추웠어요ㅠㅠ", "코코아 추천.", "좋았어요!"])
+
     # 적은 답의 자리 (2026-12-22 카티 결정): 도착·주문·기다린 이야기는 앞쪽 맞는 문단 옆, 나온 이야기는 마무리 앞, 추천은 맨 뒤
     VISIT = ("망원경으로 본 토성 고리가 귀걸이 같았어요.\n관측할 별자리로 전갈자리를 골랐어요. 전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.\n매점에서 코코아를 마셨어요.\n별을 좋아하는 아이에게 추천해요\n"
              "버스를 잘못 타서 고개를 하나 더 넘었어요. 번호표는 41번이었어요. 기다리며 운석 조각을 만져 봤어요. 집까지 오는 내내 하늘만 봤어요.")

@@ -1364,15 +1364,17 @@ function pick(key) {
   S.selected = key;
   redrawSheet();
   if ($('pick-bar')) $('pick-bar').replaceWith(pickBar());
+  watchBar();                                          // 띠만큼 높아진 막대를 바로 재요 (고른 자리가 막대에 가리지 않게)
   markPicked(key);
 }
 
-// 고른 항목을 풀어요 (2026-12-20, #345): 좁은 화면에서 아래 띠의 "목록"을 누르면 띠를 닫아서, 숨었던 아래 막대(고치고 다시 점검)가 다시 보여요
+// 고른 항목을 풀어요 (2026-12-20, #345): 좁은 화면에서 아래 띠의 "목록"을 누르면 띠를 닫아요
 function unpick() {
   pick(null);
 }
 
 // 좁은 화면의 아래 띠 (2026-12-06): 글과 목록이 위아래라서, 고른 항목 한 줄과 앞·뒤, 목록으로 돌아가기를 화면 아래에 붙여 둬요.
+// 아래 막대 안의 윗줄이라 "고치고 다시 점검"이 늘 같이 보여요 (2026-12-23. 전에는 띠가 막대를 가렸어요).
 // 넓은 화면에서는 보이지 않아요 (style.css). 앞·뒤는 글에 자리가 있는 고칠 것만 차례로 돌아요
 function pickBar() {
   const cur = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
@@ -1638,9 +1640,8 @@ function viewResult() {
         // 문제없는 항목은 맨 아래에 접어 둬요 (2026-12-18 카티 결정). 가이드 조건과 우리 기본 점검을 나눠서 보여요
         kept.length || none ? h('details', { class: 'fold', id: 'kept-list' }, h('summary', { text: `문제없는 항목 ${kept.length}개 보기` }),
           h('ol', { class: 'rows', id: 'kept' }, keptRows(kept, e => card(e.kind, e.r, { cls: 'row' }), none))) : null)))),
-    pickBar(),
-    // 아래 막대: 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
-    h('div', { class: 'bar d-foot result-bar', id: 'result-bar' }, h('div', { class: 'd-in' },
+    // 아래 막대: 화면 아래에 늘 붙어 있어요. 좁은 화면에서는 고른 항목의 띠(pick-bar)가 단추 위에 한 줄로 쌓여요
+    h('div', { class: 'bar d-foot result-bar', id: 'result-bar' }, pickBar(), h('div', { class: 'd-in' },
       back,
       h('div', { class: 'd-acts' }, WEBUI ? button('내 캠페인으로', 'd-btn d-sec', showDashboard, { id: 'to-list' }) : null,
         button('고치고 다시 점검', 'd-btn d-pri d-main-act', again, { id: 'edit' })))),

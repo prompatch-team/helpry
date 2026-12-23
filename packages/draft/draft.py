@@ -310,7 +310,7 @@ def without_denial(memo: str | None) -> str | None:
     블로거에게는 화면이 메모 칸 아래에 "협찬 글에는 이 말을 쓸 수 없어요"로 알려요."""
     if not memo:
         return memo
-    return "".join(piece for piece in re.split(r"(?<=[\n.!?])", memo) if not DENIAL.search(piece))
+    return "".join(piece for piece in re.split(r"(?<=[\n.!?])|(?<=[ㅋㅎㅠㅜ])(?=\s)", memo) if not DENIAL.search(piece))
 # 지어낸 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 코드가 빈칸(○○)으로 바꿔요.
 # - 목록의 이름(packages/checker/phrases.py의 REGIONS)은 낱말 맨 앞에 있고 뒤가 구역 끝말·조사·장소 말일 때만 지역으로 봐요 ("대구탕", "성수기", "1분당"은 아니에요).
 # - 목록에 없는 이름은 "○○동", "○○역" 바로 뒤에 장소 말이 오거나 대괄호가 닫힐 때만 봐요 ("감동 맛집", "지하철역 근처"는 아니에요).
@@ -386,7 +386,7 @@ def blank_regions(text: str, known: str, once: bool = False) -> str:
 # 메모와 맞는지 볼 때 세지 않는 흔한 낱말의 앞 두 글자 (우리 기준)
 MEMO_STOP = {"정말", "진짜", "너무", "아주", "조금", "그리", "그래", "하지", "다만", "저는", "제가", "오늘", "이번", "그냥", "살짝", "약간", "생각",
              "있었", "있어", "했어", "했고", "해서", "같아", "같았", "입니", "이에", "예요", "에요", "이었", "였어", "되었", "됐어", "보니", "느낌"}
-MEMO_LINE = re.compile(r"[\n.!?]+")     # 메모를 줄로 나누는 곳 (메모 한 줄 = 경험 하나로 봐요)
+MEMO_LINE = re.compile(r"(?:[\n.!?]|[ㅋㅎㅠㅜ]+(?=\s))+")     # 메모를 줄로 나누는 곳 (메모 한 줄 = 경험 하나로 봐요)
 STEM_END = set("게음어아았었고서니며면다요기함")       # 두 글자 낱말의 둘째 글자가 어미면 첫 글자로 맞춰요 ("넓게"와 "넓음". 2026-12-10 2회차 #3)
 
 
@@ -1507,6 +1507,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
 
     # 이름표("쓰기 시작한 때: ")를 뗀 메모 줄. 이만큼 긴 줄이 글자 그대로 든 문장은 블로거가 적은 답이에요 (from_memo)
     squash = lambda s: re.sub(r"[\s.,!?~]+", "", s)
+    memo_said = {squash(s) for line in (memo or "").splitlines() for s in SENTENCES.split(line.strip())}
     typed = [t for t in (squash(re.sub(r"^[^:：]{1,20}[:：]", "", line)) for line in raw_lines) if len(t) >= TYPED_MIN]
 
     def from_memo(sentence: str) -> bool:
@@ -1522,7 +1523,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if any(squash(m.group()) not in squash(memo_text) for m in OFTEN.finditer(rest)):
             return False
         words = re.findall(r"[가-힣A-Za-z0-9]{2,}", rest)
-        if ADVICE.search(rest) and not ADVICE.search(memo_text):
+        if ADVICE.search(rest) and not ADVICE.search(memo_text) and not ("추천" in rest and any(ADVISES.search(line) for line in raw_lines)):
             return False
         # 메모의 아쉬운 줄을 담은 문장이면 아쉬운 말을 바꿔 써도 메모의 말이에요 (2026-12-11 A2: "불편했음" → "아쉬웠어요").
         # 좁게 봐요: 가이드 낱말을 뺀 문장에서, 그 줄(내용 낱말 둘 이상)의 아쉬운 말 밖 낱말이 모두 있고, 문장에 메모 밖 내용 낱말이 없을 때만
@@ -1653,6 +1654,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
+            if "memo" in source and is_head(sentence) and squash(sentence) in memo_said:
+                sentence = ended(sentence)            # 마침표 없이 적은 짧은 답("~면 밤라떼 추천")은 소제목이 아니에요 (2026-12-23: 소제목으로 떼어 두고 답을 한 번 더 넣었어요)
             sentence = FOOTNOTE.sub("", sentence)
             if own and "guide" in source and any(content_words(sentence) <= content_words(s) for s in told_guide):
                 continue                              # 앞에서 쓴 가이드 사실을 또 썼어요 (2026-12-22)
@@ -1745,7 +1748,12 @@ WROTE_IT = re.compile(r"제가\s*(?:직접\s*)?(?:썼|써\s*봤)(?:어요|습니
 TOLD_TO = re.compile(r"(?:모습|디자인|기능|내용|점|특징|사용감|소감)[을를]\s*(?:소개|강조|언급|작성|촬영)(?:해요|합니다|할게요)[.!~]*$")      # "전시 모습을 소개해요"
 NAMES_ONLY = re.compile(r"\s*(?:오늘\s*소개할\s*)?(?:제품|곳|가게)?\s*(?:은|는|이|가)\s*(?:이에요|예요|입니다)[.!~]*\s*")      # "노을식당은 해오름역 맛집이에요"에서 이름과 키워드를 뺀 것
 FOOTNOTE = re.compile(r"\*[¹²³⁴⁵⁰-⁹]+|(?<=[가-힣)])\*+(?=[가-힣\s])")          # 가이드의 각주 표시 ("유약*¹으로")
-SENTENCES = re.compile(r"(?<=[.!?~])\s+(?=[\"'“‘○\[]*[가-힣A-Za-z0-9○])")
+SENTENCES = re.compile(r"(?<=[.!?~ㅋㅎㅠㅜ])\s+(?=[\"'“‘○\[]*[가-힣A-Za-z0-9○])")      # "했어요ㅋㅋ 다음 문장"도 나눠요 (2026-12-23: 두 번 나오거나 사라졌어요)
+
+
+def ended(s: str) -> str:
+    """마침표 없이 적은 답의 끝에 마침표를. "ㅋㅋ", "ㅠㅠ" 뒤에는 붙이지 않아요 (2026-12-23)."""
+    return s if s[-1] in ".!?~…ㅋㅎㅠㅜ" else f"{s}."
 
 
 def one_by_one(text: str, whole: list[str]) -> list[str]:
@@ -1787,7 +1795,7 @@ def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool) -
                     put(near[0])
                     fresh = []
                 continue
-            part = {"text": card_habit(s if s[-1] in ".!?~" else f"{s}.", card), "from": ["memo"], "example": False}
+            part = {"text": card_habit(ended(s), card), "from": ["memo"], "example": False}
             n += 1
             if near:
                 near[0]["parts"].insert(near[0]["parts"].index(near[1]) + 1, part)
@@ -1848,7 +1856,7 @@ STAGES = ((LEFT, re.compile(r"(?<![이가] )나올 때(?!까지)|나오면서|�
           (ENTERED, re.compile(r"문을 열|들어서자|들어가자|들어갔|갔더니")),
           (GOING, re.compile(r"역에서|정류장|버스를|택시를|차에서 내|걸어(?:서|왔|갔)|걸었|걷고|지도를 보|(?:가게|매장|카페|식당)로 갔|도착(?:했|하니)")))
 LATE_MOVES = re.compile(r"기다(?:리|렸)|진동벨|번호표|웨이팅|주문하고|계단")      # 주문부터 위층까지는 이 말이 있을 때만 옮겨요 ("유자차를 시켰어요"는 음료 문단에 두어요)
-ADVISES = re.compile(r"추천(?:해요|하고 ?싶|합니다|드려요|드립니다|할 ?만)")
+ADVISES = re.compile(r"추천(?:해요|하고 ?싶|합니다|드려요|드립니다|할 ?만|(?:함|드림)?[.!~ㅋㅎㅠㅜ\s]*$)")      # "~면 밤라떼 추천"처럼 끝낸 말도요 (2026-12-23)
 FROM_DOOR = re.compile(r"외관|입구|위치|가는|찾아|도착|매장|가게|공간|건물")      # 가이드의 글 순서가 이런 것으로 시작하면 가는 길을 맨 앞에 둬도 돼요
 ORDER_ARROW = re.compile(r"→|➔|➜|▶|->|>")
 
@@ -1916,7 +1924,7 @@ def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> 
     pull(advice)
     for s in (ln.strip() for ln in LEADS.sub("", memo or "").splitlines()):      # 고른 추천 대상을 AI가 빠뜨렸으면 적은 그대로
         if len(s) <= OWN_LINE_MIN and ADVISES.search(s) and not any(len(content_words(s) & w) >= TOLD_AGAIN * len(content_words(s)) for w in written):
-            advice.append({"text": s if s[-1] in ".!?~" else f"{s}.", "from": ["memo"], "example": False})
+            advice.append({"text": ended(s), "from": ["memo"], "example": False})
 
     # 가이드가 글 순서를 정했으면 첫 문단(도입)은 짧게: 도입에 이어 쓴 장면은 같은 것을 먹거나 쓴 문장 옆으로
     if items and len(body[0]["parts"]) > PARAGRAPH_SENTENCES:
@@ -2267,7 +2275,8 @@ def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = Non
     body = [i for i, b in enumerate(blocks) if b["kind"] == "text" and b.get("parts") and not is_head_block(b) and not opening_only(b)]
     def scene(p: dict) -> bool:
         n = len(want & keys(p["text"]))
-        return not p["example"] and (n >= MEMO_LINE_HITS or n * 2 > len(want)) and is_past(p["text"])
+        # 추천하는 말은 지난 일 꼴이 아니에요 (2026-12-23: "~면 밤라떼 추천"이 "추천해요"로 이미 있는데 한 번 더 들어갔어요)
+        return not p["example"] and (n >= MEMO_LINE_HITS or n * 2 > len(want)) and (is_past(p["text"]) or bool(ADVISES.search(moment) and ADVISES.search(p["text"])))
     if not want or not body:
         return
     first = blocks[body[0]]
@@ -2276,7 +2285,7 @@ def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = Non
     when = next((i for i, p in enumerate(parts) if asked & keys(p["text"]) and not scene(p)), None)      # 언제·누구와 다녀왔는지 적은 줄
     here = next((i for i, p in enumerate(parts) if scene(p)), None)
     if here is None and not any(scene(p) for i in body[1:] for p in blocks[i]["parts"]):
-        parts.insert(min(2, len(parts)) if when is None else when + 1, {"text": moment if moment[-1] in ".!?~" else f"{moment}.", "from": ["memo"], "example": False})
+        parts.insert(min(2, len(parts)) if when is None else when + 1, {"text": ended(moment), "from": ["memo"], "example": False})
     elif here is not None and when is not None and here < when:
         parts.insert(when, parts.pop(here))
     first["text"] = " ".join(p["text"] for p in parts)

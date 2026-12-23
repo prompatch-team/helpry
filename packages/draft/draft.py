@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import os
@@ -482,6 +483,7 @@ last_model: str | None = None
 last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
 last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
 last_hand: dict[str, dict] = {}    # 마지막 초안에서 적은 답을 다듬은 부름의 토큰 수 (모델마다)
+last_failed: tuple[str, str] | None = None    # 마지막 초안에서 적은 답을 다듬다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
 
 
 def model_name(model: str | None = None) -> str:
@@ -3595,15 +3597,18 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_names, last_hand
-    last_hand = {}
+    global last_usage, last_model, last_moved, last_names, last_hand, last_failed
+    last_hand, last_failed = {}, None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
     hand = None
     if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
-        rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
-        hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
+        try:
+            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
+            hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
+        except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
+            last_failed = ("hand", type(why).__name__)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
@@ -3682,9 +3687,13 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if unknown:
         draft["unknown"] = unknown
     if hand:
-        own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)))      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+        kept = copy.deepcopy(draft)
+        try:
+            own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)))      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+            count(draft)
+        except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
+            draft, last_failed = kept, ("finish", type(why).__name__)
         last_hand = hand.usage
-        count(draft)
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     last_usage, last_model = total, name

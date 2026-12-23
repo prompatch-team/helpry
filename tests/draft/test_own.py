@@ -330,6 +330,26 @@ class Make(unittest.TestCase):
         self.assertEqual(again, [["구운 접시는 3주 뒤에 택배로 받음"]])
         self.assertNotIn("엄청", made)
 
+    def test_an_error_while_retelling_gives_the_draft_before_it(self):
+        """다듬다가, 또는 다듬을 준비를 하다가 오류가 나도 초안은 나와요 (2026-12-24 카티 결정)."""
+        quiet = lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3})
+        with mock.patch.object(own, "finish", lambda *a: None):
+            before = self.make(MEMO, quiet)                                      # 다듬기 전의 초안
+        self.assertNotEqual(self.make(MEMO, quiet), before)
+        self.assertIsNone(draft.last_failed)
+
+        def broken(*a, **k):
+            raise KeyError("물레 돌리는데")
+        for name in ("retell", "close", "marks"):                                # 처음, 중간, 끝: 고치다 만 글이 섞이지 않아요
+            with mock.patch.object(own, name, broken):
+                self.assertEqual(self.make(MEMO, quiet), before, name)
+            self.assertEqual(draft.last_failed, ("finish", "KeyError"))
+            self.assertTrue(draft.last_hand)                                     # 이미 부른 값은 그대로 세요
+        for name in ("rows_of", "Hand", "ThreadPoolExecutor"):
+            with mock.patch.object(own, name, broken):
+                self.assertEqual(self.make(MEMO, quiet), before, name)
+            self.assertEqual((draft.last_failed, draft.last_hand), (("hand", "KeyError"), {}))
+
     def test_a_short_answer_is_left_alone(self):
         self.make("동생과 같이 갔어요", lambda r: ({}, None))
         self.assertEqual(self.sent, [])

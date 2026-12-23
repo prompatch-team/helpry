@@ -1,6 +1,7 @@
 """AI API를 부르는 곳은 이 파일 하나예요 (조건 뽑기와 정성 판단이 같이 써요).
 
 - 시간 제한: 기본 20초, .env의 PROMPATCH_AI_TIMEOUT(초)으로 바꿔요.
+- 요청에 timeout(초)을 실으면 그 시간까지만 기다리고 다시 부르지 않아요 (적은 답 다듬기, 답으로 짓는 제목. 2026-12-23).
 - 재시도: 1회. 시간 초과, 연결 오류, 429, 5xx는 SDK가 한 번 더 불러요.
 - 프롬프트 캐싱: system 지침에 cache_control을 붙여요. 응답의 cache_read_input_tokens를 usage에 담아요.
 - 실패하면 이유 코드(AI_*)를 단 AIError를 내요. 메시지에 가이드·원고 글을 넣지 않아요.
@@ -94,9 +95,9 @@ def call(request: dict) -> tuple[dict, dict | None]:
     import anthropic   # 테스트는 여기까지 오지 않아서, SDK 없이도 돌아가요
 
     try:
-        response = anthropic.Anthropic(timeout=timeout(), max_retries=RETRIES).messages.create(**request)
+        response = anthropic.Anthropic(timeout=timeout(), max_retries=0 if "timeout" in request else RETRIES).messages.create(**request)
     except anthropic.APITimeoutError as e:
-        raise AIError(AI_TIMEOUT, f"AI 응답이 {timeout():.0f}초 안에 오지 않았어요") from e
+        raise AIError(AI_TIMEOUT, f"AI 응답이 {request.get('timeout') or timeout():.0f}초 안에 오지 않았어요") from e
     except anthropic.AuthenticationError as e:
         raise AIError(AI_4XX, "API 키가 맞지 않아요. .env의 ANTHROPIC_API_KEY를 확인해 주세요", 401) from e
     except anthropic.NotFoundError as e:

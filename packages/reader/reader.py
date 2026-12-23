@@ -171,6 +171,7 @@ last_usage: dict | None = None
 last_model: str | None = None
 last_tries = 0
 last_title: dict | None = None         # 적은 답으로 제목을 지은 부름의 토큰 수 (click.own.MODEL)
+last_failed: tuple[str, str] | None = None    # 적은 답으로 제목을 짓다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
 
 
 def model_name(model: str | None = None) -> str:
@@ -543,22 +544,25 @@ def say(problem: str) -> str:
 
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
-    global last_usage, last_model, last_tries, last_title
+    global last_usage, last_model, last_tries, last_title, last_failed
     ctx = Ctx(conditions, req)
     name = model_name(model)
     titles = None
+    last_title, last_failed = None, None
     if not ctx.locked["title"] and draft.own_words(ctx.conditions, ctx.memo):      # 적은 답으로 짓는 제목은 엔진과 같이 불러요 (2026-12-23 카티 결정)
-        pool = ThreadPoolExecutor(1)
-        titles = pool.submit(click_own.ask, ctx, call_llm)
-        pool.shutdown(wait=False)
+        try:
+            pool = ThreadPoolExecutor(1)
+            titles = pool.submit(click_own.ask, ctx, call_llm)
+            pool.shutdown(wait=False)
+        except Exception as why:                           # 부르지 못해도 엔진의 제목으로 이어 가요 (2026-12-24 카티 결정)
+            last_failed = ("title", type(why).__name__)
     data, usage = ask(ctx, name)
     mine: list[str] = []
-    last_title = None
     if titles:
         try:
             mine, last_title = titles.result(timeout=click_own.SECONDS)
-        except Exception:                                  # 못 받아도 엔진의 제목으로 이어 가요
-            pass
+        except Exception as why:                           # 못 받아도 엔진의 제목으로 이어 가요
+            last_failed = ("title", type(why).__name__)
     data = click_own.put_first(data, mine)
     left, tries, other = problems(data, ctx), 1, None
     if left:

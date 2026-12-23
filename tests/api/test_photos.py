@@ -268,6 +268,38 @@ class Subjects(PhotoCase):
         principles, results = photos.disclosure_patch(doc(banner), request(banner=True), pictures, clear)
         self.assertEqual(([p["status"] for p in principles], [r["status"] for r in results]), (["kept"], ["kept"]))
 
+    BANNER = {"question": "본문 맨 위에 체험단 배너를 넣었는가", "banner": "top"}
+
+    def test_a_banner_put_in_by_hand_is_told_by_its_place(self):
+        """직접 올린 배너 그림(주소로 못 알아봐요)에서 협찬 문구를 읽으면 배너 항목이 그 그림을 알려요. 늘 사진에서 확인할 것이에요 (2026-12-23)."""
+        banner = cond("c1", "judgment", countable=False, **self.BANNER)
+        words = "체험단 · 협찬 본 포스팅은 시험카페로부터 제품과 서비스를 제공받아 작성했습니다"
+        def note(top, text=words, legible="clear"):
+            got = self.read([picture(1, top=top == 1), picture(3, top=top == 3)], [{"n": 3 if top == 0 else top, "text": text, "legible": legible}], doc(banner))
+            return [(r["status"], r["group"], r["note"]) for r in got["results"]]
+        self.assertEqual(note(1), [("hold", "photo", "맨 위 1번째 그림에 협찬 문구가 있어요. 맞는지 확인해 주세요")])
+        self.assertEqual(note(1, legible="faint"), note(1))                 # 흐려도 읽었으면 못 찾았다고 하지 않아요
+        self.assertEqual(note(0), [("hold", "photo", "3번째 그림에 협찬 문구가 있어요. 글 맨 위로 옮겨 주세요")])
+        self.assertEqual(note(1, "시험카페 가을 행사"), [])                    # 협찬 문구가 아니면 코드 결과 그대로 (못 찾았어요)
+
+    def test_banner_is_read_in_the_one_photo_request_when_the_words_are_written(self):
+        """글 앞에 글자 협찬 문구가 있으면 협찬 그림을 따로 읽지 않아요. 그때는 사진 내용 요청 하나에서 배너 글자도 받아요 (AI를 더 부르지 않아요)."""
+        conditions = doc(cond("c1", "judgment", countable=False, **self.BANNER), cond("c2", "judgment", countable=False, question="빵 단면 사진인가", about="photo"))
+        written, pictures = request(text=f"{DISCLOSURE}.\n\n라떼가 고소했어요."), [picture(1, "sticker", True), picture(2)]
+        def ask(req, items):
+            self.answers["show"], calls = {"items": [{"id": "c2", "pictures": [1, 2]}], "read": items}, len(self.calls)
+            got = self.ask("show", pictures, conditions, req).json()
+            self.assertEqual((server.shape_errors("photo-result", got), len(self.calls)), ([], calls + 1))
+            return {r["condition_id"]: r["note"] for r in got["results"]}
+        seen = ask(written, [{"n": 1, "text": "협찬 제공받았어요", "legible": "clear"}, {"n": 9, "text": "협찬", "legible": "clear"}])
+        self.assertEqual(seen["c1"], "맨 위 1번째 그림에 협찬 문구가 있어요. 맞는지 확인해 주세요")
+        self.assertIn("(2번째 그림)", seen["c2"])                              # 스티커는 사진 내용 항목의 번호로 받지 않아요
+        self.assertIn("못 찾았어요", ask(written, [])["c1"])                   # 그림을 봤는데 없으면 그 말을 돌려줘요
+        # 글자 문구가 없으면 read가 따로 봐요. 맨 위 배너를 주소로 알아봤으면 볼 것이 없어요. 둘 다 요청은 전과 같아요
+        for req in (request(), request(text=f"{DISCLOSURE}.\n\n라떼가 고소했어요.", banner=True)):
+            self.assertNotIn("c1", ask(req, []))
+            self.assertIs(self.calls[-1]["output_config"]["format"]["schema"], ai_photos.SHOW_SCHEMA)
+
     def test_ai_alone_never_makes_a_photo_item_kept_or_missing(self):
         """AI가 사진을 몇 장 고르든, 사진 내용 항목은 직접 볼 것이에요 (잘 지킨 것도, 고칠 것도 되지 않아요)."""
         asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]

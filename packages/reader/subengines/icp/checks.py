@@ -43,6 +43,27 @@ def about_reader(reader: dict, quote: str) -> bool:
     return any(t in flat for t in tokens(reader.get("who") or ""))
 
 
+# 가이드가 읽을 사람을 직접 정한 줄 ("20대 여성을 대상으로 써 주세요"). "반려견과 앉을 수 있어요"는 가게의 사실이라 아니에요 (2026-12-23 카티 결정). 우리 기준 낱말이에요
+TARGET = re.compile(r"대상(?:으로|은|:|층|\s*고객|\s*독자)|타[겟깃]|독자|고객층|겨냥|(?:분|사람|고객|여성|남성|부모|직장인|학생)(?:들)?(?:께|에게|이|을|를)?\s*(?:위(?:한|해)|추천|어필|공감|읽)")
+PICKED = re.compile(r"^(?!혼자 갔어요$)(\S+?)(?:과|와) 같이 갔어요$|^(.+?)\s*(?:사람|분)(?:들)?에게\s*추천|^이런 사람에게 추천해요:\s*(.+)$|^(혼자) 갔어요$|^(?:같이 간 사람):\s*(.+)$", re.M)
+
+
+def targeted(quote: str, guide: str) -> bool:
+    """그 인용이 든 가이드 줄이 읽을 사람을 직접 정했는지."""
+    q = common.squeeze(quote)
+    return bool(q) and any(TARGET.search(ln) for ln in guide.splitlines() if q in common.squeeze(ln) or len(ln.strip()) > 5 and common.squeeze(ln) in q)
+
+
+def picked_first(reader: dict, ctx: common.Ctx) -> int:
+    """답을 넉넉히 적었을 때의 차례 (2026-12-23 카티 결정): 0 가이드가 직접 정한 사람, 1 블로거가 고른 동행·추천 대상, 2 나머지. 답이 적으면 모두 2라 전과 같아요."""
+    if not draft.own_words(ctx.conditions, ctx.memo):
+        return 2
+    if reader["quote"] and targeted(reader["quote"], ctx.guide):
+        return 0
+    mine = {t[:2] for m in PICKED.finditer(ctx.memo) for g in m.groups() if g for t in tokens(g)}
+    return 1 if mine & {t[:2] for t in tokens(f"{reader['situation']} {reader['who']}")} else 2
+
+
 def generic(reader: dict) -> bool:
     """어디에나 맞는 사람: who가 제품·업종에 "찾는 사람"만 붙인 꼴이에요 ("가벼운 청소기를 찾는 사람"). 셋을 채울 때만 맨 뒤에 써요.
     앞에 낱말이 셋 넘으면 그 사람의 사정이 있는 거라 어디에나 맞는 사람이 아니에요 ("주말에 친구와 만날 장소를 찾는 사람").
@@ -116,7 +137,7 @@ def build(data: dict, ctx: common.Ctx) -> list[dict]:
         good = bool(q) and common.in_guide(q, ctx.guide) and about_reader(item, q)     # 인용이 그 사람을 말할 때만 가이드 근거예요
         readers.append({**item, "source": "guide" if good else "guess", "quote": common.cut(q, 300) if good else None})
     out: list[dict] = []
-    for r in sorted(readers, key=lambda r: (generic(r), r["source"] != "guide")):      # 가이드가 정해 준 사람이 먼저, 어디에나 맞는 사람은 맨 뒤
+    for r in sorted(readers, key=lambda r: (generic(r), picked_first(r, ctx), r["source"] != "guide")):      # 가이드가 정해 준 사람이 먼저, 어디에나 맞는 사람은 맨 뒤
         if not any(same(r, o) for o in out):
             out.append(r)
     return out[:WANT]

@@ -76,8 +76,8 @@ class Hand:
     """손질을 받은 셈 쳐요: {답 번호: 문장}."""
     usage = None
 
-    def __init__(self, says=(), met=(), join=(), seen=()):
-        self.how = dict(join), set(seen)
+    def __init__(self, says=(), met=(), join=(), seen=(), ends=()):
+        self.how, self.last = (dict(join), set(seen)), list(ends)
         self.got = {n: {"n": n, "say": t, "join": ""} for n, t in dict(says).items()}
         self.facts, self.pairs = [x[1] for x in met], [(x[0], i, x[2]) for i, x in enumerate(met)]
 
@@ -86,6 +86,9 @@ class Hand:
 
     def joined(self):
         return self.how
+
+    def endings(self):
+        return self.last
 
     def says(self):
         return self.got
@@ -98,11 +101,12 @@ class InPlace(unittest.TestCase):
               written("유약은 초록이랑 파랑중에 고민하다가 초록으로 고름", "주차할데 없어서 두바퀴 돌았어요") + written("체험 값은 32,000원이에요.", kind="guide")]
     ROWS = [r["said"] for r in own.rows_of(MEMO, False)]
 
-    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=()):
-        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS]}
-        own.finish(made, own.rows_of(MEMO, False), Hand(says, met, join, seen), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
-        self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"]))
-        return [p["text"] for b in made["blocks"] for p in b["parts"]]
+    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=(), ends=(), extra=()):
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS] + list(extra)}
+        own.finish(made, own.rows_of(MEMO, False), Hand(says, met, join, seen, ends), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
+        self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"] if not b.get("fixed")))
+        self.said = [b["text"] for b in made["blocks"]]
+        return [p["text"] for b in made["blocks"] for p in b.get("parts") or []]
 
     def test_every_answer_is_told_once_in_plain_words(self):
         lines = self.lines()
@@ -191,6 +195,18 @@ class InPlace(unittest.TestCase):
             self.assertIn(fact, lines)
             self.assertEqual(sum("두바퀴 돌았" in t for t in lines), 1, lines)
 
+    def test_the_draft_ends_with_one_experience_and_the_recommendation(self):
+        """끝 문단은 옮긴 경험 하나와 추천이고, 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""
+        at = lambda k: next(i for i, s in enumerate(self.ROWS) if s.startswith(k))
+        tags = [{"kind": "text", "text": "다음에 또 올게요.", "parts": [{"text": "다음에 또 올게요.", "from": ["style"], "example": False}]}, {"kind": "text", "text": "#흙빛동공방", "fixed": True}]
+        facts = [written("월요일은 쉬어요.", "주차는 못 해요.", kind="guide")]
+        rec = "손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요."
+        lines = self.lines(self.BLOCKS + facts, ends=[at("물레"), at("앞치마"), at("나도"), at("구운")], extra=tags)      # 첫 문단 경험, 아쉬운 일, 앞 문장에 기대는 말은 옮기지 않아요
+        self.assertEqual(self.said[-3:], ["구운 접시는 3주 뒤에 택배로 받았어요. " + rec, "다음에 또 올게요.", "#흙빛동공방"])
+        self.assertEqual(sum("택배로 받았" in t for t in lines), 1)
+        self.lines(self.BLOCKS + facts, extra=tags[1:])
+        self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])
+
     def test_cons_the_guide_forbids_are_not_told(self):
         said = [r["said"] for r in own.rows_of(MEMO, True)]
         self.assertFalse(any("불편" in s for s in said))
@@ -215,7 +231,7 @@ class Make(unittest.TestCase):
     def test_the_draft_is_the_same_when_the_small_model_fails(self):
         def broken(_):
             raise RuntimeError("끊김")
-        good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": []}, {"input_tokens": 3}))
+        good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3}))
         self.assertTrue(any("<facts>" in r["messages"][0]["content"] for r in self.sent))
         self.assertEqual(draft.last_hand, {"input_tokens": 3 * len(self.sent)})
         self.assertEqual(self.make(MEMO, broken), good)

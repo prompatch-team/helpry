@@ -148,6 +148,28 @@ def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
 # 제목에 새어 나온 지시문 말("30자 정리")과 낚시성 말 (2026-12-22 카티 결정: 들어가면 코드가 버려요). 가이드 키워드와 이름 안의 말은 빼고 봐요. 우리 기준 낱말이에요
 TITLE_TALK = re.compile(r"\d+\s*자(?![가-힣])|글자\s*수|키워드|가이드|독자|미리보기")
 TITLE_LURE = re.compile(r"꼭\s*(?:가야|가\s*봐야|알아|써야|써\s*봐야|먹어야|봐야|확인)|알아야\s*할|모르면|이것만|비밀|후회|놓치면|필독|안\s*가면|깜짝|찐\s*(?:후기|리뷰|맛집)|숨(?:은|겨진)\s*(?:맛집|명소|곳)")
+# 같은 뜻이 겹친 말("후기 이야기"), 안내하는 끝("정리해요"), 가 보기 전에 찾는 사실 (2026-12-23 카티 결정). 우리 기준 낱말이에요
+TITLE_TWICE = re.compile(r"(?:후기|이야기|기록|리뷰|사용기|방문기|체험기)\s*(?:후기|이야기|기록|리뷰|사용기|방문기|체험기|정리)")
+TITLE_NOTICE = re.compile(r"(?:정리해|정리했|알려\s*드|적어\s*봤|확인해|소개해|전해)[가-힣]*[.!]?$|(?:정리|이야기)$")
+TITLE_VISIT = re.compile(r"주차|영업\s*시간|여는\s*시간|입실|퇴실|체크인|체크아웃|휴무|브레이크")
+SINCE = re.compile(r"(일주일|한 달|두 달|석 달|\d+\s*(?:일|주|달|개월))\s*(?:안에|이내|전에|전부터) 쓰기 시작")
+
+
+def lived(text: str, ctx: common.Ctx) -> bool:
+    """제목에 적은 답에만 있는 말(가이드에 없는 말)이 들었는지."""
+    return bool((draft.content_words(ctx.memo) - draft.content_words(ctx.guide)) & draft.content_words(ctx.without_names(text)))
+
+
+def dull(text: str, ctx: common.Ctx) -> str | None:
+    """답을 넉넉히 적었을 때 추천하지 않는 제목의 그 말: 같은 뜻이 겹친 말, 주차·영업시간 같은 사실뿐인 제목, 쓰기 시작한 때를 쓴 기간으로 바꾼 말."""
+    if not draft.own_words(ctx.conditions, ctx.memo):
+        return None
+    rest = ctx.without_names(text)
+    since = SINCE.search(ctx.memo)
+    m = TITLE_TWICE.search(rest) or (None if lived(text, ctx) else TITLE_VISIT.search(rest)) or since and re.search(rf"{since.group(1)}\s*(?:동안|째|간|정도|쯤)?\s*(?:써|쓴|쓰고|쓰니|사용|발라|바른|바르)", rest)
+    return m.group() if m else None
+
+
 def off_topic(text: str, ctx: common.Ctx) -> str | None:
     """답과 다르거나 답·가이드에 없는 제목의 그 말. 답을 안 적었으면 보지 않아요 (전처럼 고칠 자리로 표시해요). 초안 제목의 [예시]와 같은 함수예요 (draft.off_topic)."""
     if not ctx.memo:
@@ -176,7 +198,7 @@ def unfit(text: str, ctx: common.Ctx) -> str | None:
     """추천 제목으로 쓰지 않을 말 (안내 말, 낚시성 말, 답과 다른 내용). 없으면 None."""
     rest = ctx.without_names(text)
     m = TITLE_TALK.search(rest) or TITLE_LURE.search(rest)
-    return m.group() if m else off_topic(text, ctx)
+    return m.group() if m else dull(text, ctx) or off_topic(text, ctx)
 
 
 def made_title(ctx: common.Ctx) -> list[dict]:
@@ -304,8 +326,13 @@ SHORT = "쓸 수 있는 추천 제목"
 
 def check_short(data: dict, ctx: common.Ctx) -> list[str]:
     """걸린 제목을 빼서 셋이 안 될 때. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build). more_titles가 없는 옛 답은 보지 않아요."""
-    if ctx.locked["title"] or "more_titles" not in data or (n := len(recommended(data, ctx))) >= TITLES_MAX:
+    if ctx.locked["title"] or "more_titles" not in data:
         return []
+    got = recommended(data, ctx)
+    if (n := len(got)) >= TITLES_MAX and (not draft.own_words(ctx.conditions, ctx.memo) or lived(got[0]["text"], ctx)):
+        return []
+    if n >= TITLES_MAX:
+        return [f"{SHORT}에 블로거가 겪은 일이 없어요: <answers>에만 있는 일 하나를 적은 낱말 그대로 넣어 title과 more_titles를 다시 써 주세요. 질문형은 마지막 하나만이에요"]
     off = list(dict.fromkeys(w for t in titles_of(data) if (w := unfit(t, ctx))))
     return [f"{SHORT}이 {n}개뿐이에요: title과 more_titles를 앞 답과 다른 제목 네 개로 다시 써 주세요. "
             + (f"블로거의 답과 가이드에 있는 내용만 쓰고 {', '.join(repr(w) for w in off)} 같은 말은 빼 주세요. " if off else "") + "질문형은 마지막 하나만이고, "
@@ -350,6 +377,8 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
                 or any(common.squeeze(text) == common.squeeze(t["text"]) or alike(text, t["text"], ctx) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
+    if draft.own_words(ctx.conditions, ctx.memo):        # 답을 넉넉히 적었으면 적은 경험이 든 제목이 먼저, 키워드를 두 번 쓰거나 안내하는 말로 끝난 제목은 뒤 (2026-12-23 카티 결정)
+        out.sort(key=lambda t: (not lived(t["text"], ctx), any(t["text"].count(w) > 1 for g in title_musts(ctx) for w in g) or bool(TITLE_NOTICE.search(t["text"]))))
     # 키워드를 끝에 이어 붙인 제목은 늘 빼요 (2026-12-17). 나란히 붙인 제목은 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
     out = [t for t in out if not tacked(t["text"], ctx)]
     clean = [t for t in out if not stuck(t["text"], ctx)]

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 from packages.checker import engine as rules
 
@@ -24,6 +25,7 @@ from packages.draft import draft
 from packages.reader import inner_words, promreader
 # 서브 엔진 다섯 (packages/reader/subengines/): 지시 조각(prompt)과 그 단계만 쓰는 검사·결과 조각(checks). 폴더마다 담당이 있어요
 from .subengines.click import checks as click_checks
+from .subengines.click import own as click_own
 from .subengines.click import prompt as click_prompt
 from .subengines.icp import checks as icp_checks
 from .subengines.icp import prompt as icp_prompt
@@ -168,6 +170,7 @@ SAY = (("(denial)", "대가를 부정하는 말이 있어서 뺐어요"), ("(eff
 last_usage: dict | None = None
 last_model: str | None = None
 last_tries = 0
+last_title: dict | None = None         # 적은 답으로 제목을 지은 부름의 토큰 수 (click.own.MODEL)
 
 
 def model_name(model: str | None = None) -> str:
@@ -540,13 +543,27 @@ def say(problem: str) -> str:
 
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
-    global last_usage, last_model, last_tries
+    global last_usage, last_model, last_tries, last_title
     ctx = Ctx(conditions, req)
     name = model_name(model)
+    titles = None
+    if not ctx.locked["title"] and draft.own_words(ctx.conditions, ctx.memo):      # 적은 답으로 짓는 제목은 엔진과 같이 불러요 (2026-12-23 카티 결정)
+        pool = ThreadPoolExecutor(1)
+        titles = pool.submit(click_own.ask, ctx, call_llm)
+        pool.shutdown(wait=False)
     data, usage = ask(ctx, name)
+    mine: list[str] = []
+    last_title = None
+    if titles:
+        try:
+            mine, last_title = titles.result(timeout=click_own.SECONDS)
+        except Exception:                                  # 못 받아도 엔진의 제목으로 이어 가요
+            pass
+    data = click_own.put_first(data, mine)
     left, tries, other = problems(data, ctx), 1, None
     if left:
         again, more = ask(ctx, name, left)
+        again = click_own.put_first(again, mine)
         usage, tries = add_usage(usage, more), 2
         left_again = problems(again, ctx)
         other = again

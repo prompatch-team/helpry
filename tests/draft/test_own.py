@@ -185,9 +185,10 @@ class InPlace(unittest.TestCase):
         self.assertFalse(any("ㅠ" in t or "!" in t for t in lines), lines)
         self.assertTrue(all(re.search(r"올라왔어요|사진찍었어요", t) for t in lines if "ㅋ" in t), lines)
 
-    def test_the_keyword_stays_and_is_put_where_a_name_fits(self):
+    def test_the_keyword_is_not_put_before_an_answer(self):
+        """"실내 클라이밍은 아쉬운 건 …"처럼 되지 않게 적은 답 앞에는 키워드를 붙이지 않아요 (2026-12-24 카티 결정). 추천하는 문장에는 넣어요."""
         lines = self.lines()
-        self.assertEqual(sum(t.startswith("흙빛동 공방은 주차할데 없어서") for t in lines), 1, lines)
+        self.assertEqual([t for t in lines if "주차할데 없어서" in t], ["주차할데 없어서 두바퀴 돌았어요."], lines)
         self.assertIn("손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요.", lines)
 
     def test_lines_that_lean_on_the_one_before_stay_together(self):

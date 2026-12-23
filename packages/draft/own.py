@@ -625,18 +625,13 @@ def _bodies(draft: dict) -> list[dict]:
     return [b for b in draft["blocks"] if b.get("kind") == "text" and not b.get("fixed") and b.get("parts") and not base.is_head_block(b) and not base.opening_only(b)]
 
 
-# 이름을 앞에 세우면 어긋나는 문장: 이미 다른 말로 시작했어요 ("침대 독서등은 책을 덮을 때는 …", "… 카페는 저는 …")
-OTHER_TOPIC = re.compile(r"^(?:근데|그런데|그래서|다만|하지만|저[는도]|제가)(?=\s)|^(?:\S+\s){0,3}\S*(?:때|에)는\s|^(?:\S+\s)?\S*(?:은|는|엔)\s")
-
-
 def _named(text: str, row: str, say: str, names: list[str]) -> str:
-    """초안의 문장에 끼워 둔 키워드나 가게 이름을 살린 문장. 없거나 적은 답과 다르면 빈 글자."""
+    """초안의 문장 가운데에 끼워 둔 키워드나 가게 이름을 살린 문장. 없거나 적은 답과 다르면 빈 글자.
+    앞에 붙인 이름은 살리지 않아요 (2026-12-24 카티 결정): "실내 클라이밍은 아쉬운 건 …"처럼 돼요. 키워드가 모자라면 점검이 알려요."""
     for name in sorted(names, key=len, reverse=True):
         if name not in text or name in row or PICK.search(row):
             continue
-        lead = re.match(rf"(?:[이그] )?{re.escape(name)}(은|는|에|에서|에는|에서는)\s", text)
-        if lead and name.split()[-1] not in say and not (lead.group(1) in "은는" and (OTHER_TOPIC.search(say) or re.search(r"^(?:\S+\s){0,2}\S+[이가]\s", say))) and same(lead.group() + say, row, names):
-            return lead.group() + say
+
         if not re.match(rf"(?:[이그] )?{re.escape(name)}", text) and re.search(r"[요다][.!?]?$", text) and not re.search(r"[ㅋㅎㅠㅜ]", text) and len(text.split()) >= len(say.split()) and same(text, row, names):
             return text
     return ""

@@ -760,13 +760,15 @@ def join_lone(draft: dict, end: dict | None = None) -> None:
 SAME_FACT = 0.8                            # 사실 문장의 낱말이 다른 사실 문장에 이만큼 들었고 숫자도 모두 있으면 되풀이예요 (우리 기준)
 LIGHT = {"개", "있", "수", "할", "이에", "예", "쓸", "것", "때"}       # 내용이 아닌 말
 MEET_MAX = 90                              # 합친 문장의 글자 수의 끝 (우리 기준)
+# 값, 시간, 수가 든 사실은 답과 합치지 않아요 (2026-12-24 카티 결정): "교환용 패킹 1세트 2,500원"과 "패킹을 씻어서"를 합치면 씻은 패킹이 2,500원짜리가 돼요
+COUNTED = re.compile(r"\d|무료|유료|공짜|정시|정각|오전|오후|요일|(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?(?:개|명|칸|시간|번|장|병|잔|곳|대|층|자리|가지|종류|달|주|판|줄|권|켤레|벌|쪽|마리|분|살|평|모금|그릇|인분|박|통|세트)")
 
 
 def _content(text: str, names: list[str]) -> set[str]:
     """견줄 낱말의 줄기. 이름과 키워드는 빼요."""
     for n in sorted((n for n in names if n), key=len, reverse=True):
         text = text.replace(n, " ")
-    return {re.sub(r"(?<=.)(?:부터|까지|쯤)$", "", min(_forms(w, False), key=len)) for w in _words(text) if len(w) > 1 or w.isdigit()} - LIGHT
+    return {re.sub(r"(?<=.)(?:부터|까지|쯤)$", "", min(_forms(w, False), key=lambda f: (len(f), f))) for w in _words(text) if len(w) > 1 or w.isdigit()} - LIGHT
 
 
 def _figures(text: str) -> set[str]:
@@ -828,10 +830,10 @@ def meet(draft: dict, rows: list[dict], hand: Hand, conditions: dict, product: s
     used: set[int] = set()
     for n, f, text in hand.met():
         text = re.sub(r"\s*[ㅋㅎㅠㅜ]+", "", text).strip()
-        if not (0 <= n < len(rows) and 0 <= f < len(hand.facts)) or {n, -f - 1} & used or len(text) > MEET_MAX or _echoes(text) or not re.search(r"요[.!]?$", text) or not same(text, rows[n]["said"], names, [hand.facts[f]]) or not whole(text, rows[n]["said"]):
+        if not (0 <= n < len(rows) and 0 <= f < len(hand.facts)) or COUNTED.search(hand.facts[f]) or {n, -f - 1} & used or len(text) > MEET_MAX or _echoes(text) or not re.search(r"요[.!]?$", text) or not same(text, rows[n]["said"], names, [hand.facts[f]]) or not whole(text, rows[n]["said"]):
             continue
         fact, told = _content(hand.facts[f], names), re.sub(r"[\s,]", "", text)
-        lines = [(b, p) for b in _bodies(draft) for p in b["parts"] if p["from"] == ["guide"] and not any(w in p["text"] for w in keep)
+        lines = [(b, p) for b in _bodies(draft) for p in b["parts"] if p["from"] == ["guide"] and not COUNTED.search(p["text"]) and not any(w in p["text"] for w in keep)
                  and (mine := _content(p["text"], names)) and len(mine & fact) >= SAME_FACT * len(mine) and all(w in told for w in mine) and _figures(p["text"]) <= _figures(text)]
         mine = next((p for b in _bodies(draft) for p in b["parts"] if p.get("row") == n), None)
         if not lines or mine is None:

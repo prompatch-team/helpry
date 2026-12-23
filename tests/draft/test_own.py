@@ -2,14 +2,19 @@
 
 AI API를 부르지 않아요. 글·가이드·답은 전부 지어낸 것이에요.
 """
+import os
 import re
+import subprocess
+import sys
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from packages.draft import draft, own
 from tests.draft.test_draft import block, cond, part
 
+ROOT = Path(__file__).resolve().parents[2]
 MEMO = """첫 문단에 쓸 경험: 물레 돌리는데 흙이 손끝에서 쑥 올라옴ㅋㅋ 나도 모르게 숨 참음
 주말 오전에 다녀왔어요
 동생과 같이 갔어요
@@ -147,9 +152,9 @@ class InPlace(unittest.TestCase):
               written("유약은 초록이랑 파랑중에 고민하다가 초록으로 고름", "주차할데 없어서 두바퀴 돌았어요") + written("체험 값은 32,000원이에요.", kind="guide")]
     ROWS = [r["said"] for r in own.rows_of(MEMO, False)]
 
-    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=(), ends=(), extra=()):
+    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=(), ends=(), extra=(), memo=MEMO):
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS] + list(extra)}
-        own.finish(made, own.rows_of(MEMO, False), Hand(says, met, join, seen, ends), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
+        own.finish(made, own.rows_of(memo, False), Hand(says, met, join, seen, ends), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
         self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"] if not b.get("fixed")))
         self.said = [b["text"] for b in made["blocks"]]
         return [p["text"] for b in made["blocks"] for p in b.get("parts") or []]
@@ -225,21 +230,38 @@ class InPlace(unittest.TestCase):
             self.assertIn(left, lines)
 
     def test_a_fact_and_an_answer_about_one_thing_become_one_line(self):
-        fact, blocks = "주차는 언덕 아래에 두 대까지 할 수 있어요.", self.BLOCKS + [written("주차는 언덕 아래에 두 대까지 할 수 있어요.", kind="guide")]
+        fact, blocks = "주차는 언덕 아래에 할 수 있어요.", self.BLOCKS + [written("주차는 언덕 아래에 할 수 있어요.", kind="guide")]
         n = next(i for i, s in enumerate(self.ROWS) if s.startswith("주차할데"))
-        good = "언덕 아래에 두 대까지 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요."
+        good = "언덕 아래에 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요."
         self.assertNotIn(good, self.lines(blocks, met=[(n, fact, good)]))                   # 합치면 키워드가 모자라져요
         doc = {**DOC, "conditions": []}
         lines = self.lines(blocks, met=[(n, fact, good)], doc=doc)
         self.assertIn(good, lines)
-        self.assertEqual((sum("두 대" in t for t in lines), sum("바퀴 돌았" in t for t in lines)), (1, 1), lines)
-        for bad in ("언덕 아래에 두 대까지 할 수 있는 주차할 데 없어서 힘들게 두 바퀴 돌았어요.",      # 어디에도 없는 말
-                    "언덕 아래 주차할 데 없어서 두 바퀴 돌았어요.",                                  # 사실이 빠져요
-                    "언덕 아래에 세 대까지 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요.", "언덕 아래에 두 대까지 할 수 있는 주차할 데 없었어요."):
+        self.assertEqual((sum("언덕 아래" in t for t in lines), sum("바퀴 돌았" in t for t in lines)), (1, 1), lines)
+        for bad in ("언덕 아래에 할 수 있는 주차할 데 없어서 힘들게 두 바퀴 돌았어요.",      # 어디에도 없는 말
+                    "언덕에 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요.",                    # 사실이 빠져요
+                    "언덕 아래에 할 수 있는 주차할 데 없었어요."):
             lines = self.lines(blocks, met=[(n, fact, bad)], doc=doc)
             self.assertNotIn(bad, lines)
             self.assertIn(fact, lines)
             self.assertEqual(sum("두바퀴 돌았" in t for t in lines), 1, lines)
+
+    def test_a_fact_with_a_price_a_time_or_a_number_is_never_put_into_an_answer(self):
+        """"1세트 2,500원인 교환용 패킹을 씻어서"는 틀린 말이에요 (2026-12-24 카티 결정)."""
+        n = next(i for i, s in enumerate(self.ROWS) if s.startswith("주차할데"))
+        for fact, text in (("주차는 언덕 아래에 두 대까지 할 수 있어요.", "언덕 아래에 두 대까지 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요."),
+                           ("주차는 1시간 1,000원이에요.", "1시간 1,000원인 주차할 데 없어서 두 바퀴 돌았어요."), ("주차는 오전에 할 수 있어요.", "오전에 할 수 있는 주차할 데 없어서 두 바퀴 돌았어요."),
+                           ("주차는 무료예요.", "무료인 주차할 데 없어서 두 바퀴 돌았어요.")):
+            lines = self.lines(self.BLOCKS + [written(fact, kind="guide")], met=[(n, fact, text)], doc={**DOC, "conditions": []})
+            self.assertNotIn(text, lines)
+            self.assertIn(fact, lines)
+
+    def test_the_same_answers_give_the_same_draft_every_time(self):
+        """서버를 켤 때마다 파이썬의 묶음 차례가 달라져도 견주는 낱말이 같아요 (2026-12-24 카티 결정)."""
+        code = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); from packages.draft import own; "
+                "print([sorted(own._content(s, [])) for s in ('방마다 툇마루가 있는 언덕 아래 공방이에요', '물레를 돌리면 흙이 올라와요', '접시는 가마에 넣어요', '동반 한 명까지 들어와요')])")
+        got = {subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "PYTHONHASHSEED": str(k)}, capture_output=True, text=True, encoding="utf-8", check=True).stdout for k in range(1, 7)}
+        self.assertEqual(len(got), 1, got)
 
     def test_the_draft_ends_with_one_experience_and_the_recommendation(self):
         """끝 문단은 옮긴 경험 하나와 추천이고, 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""

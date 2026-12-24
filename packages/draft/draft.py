@@ -627,10 +627,16 @@ def tone_kind(conditions: dict | None, product: str | None, guide_text: str | No
     return promreader.industry(guide_text or "", product or "", guide_wording(conditions), None)["kind"]
 
 
-def visits(conditions: dict | None, product: str | None, guide_text: str | None) -> bool:
-    """가서 쓰는 글인지 (음식점·카페처럼). 받아 보는 제품이나 온라인 수업이면 아니에요."""
+# 질문 창에서 받아 써 본 제품이라고 답한 줄 (draft.js의 product 질문). 가이드만으로는 배송형도 방문으로 읽힐 때가 많아요 (2026-12-24)
+USED = re.compile(r"(?m)^(?:쓰기 시작한 때|쓴 사람): |^(?:오늘 처음|일주일 안|한 달 안|한 달 넘게)(?:에 쓰기 시작했어요| 써 봤어요)$|^.{1,12}(?:에 쓰기 시작했어요|(?:째|부터) 써 ?봤어요)$|^(?:제가|가족이|아이가|친구가) 썼어요$")
+
+
+def told_kind(conditions: dict | None, product: str | None, guide_text: str | None, memo: str | None = None) -> str:
+    """겪은 이야기의 차례를 무엇으로 볼지 (2026-12-24 카티 결정): "visit"(음식점·카페처럼 한 번 가서 겪은 차례대로), "stay"(숙소는 날짜 차례대로), "goods"(받아 써 본 제품은 적은 차례대로)."""
     from packages.reader import promreader
-    return promreader.industry(guide_text or "", product or "", guide_wording(conditions), None)["meet"] == "visit"
+    got = promreader.industry(guide_text or "", product or "", guide_wording(conditions), None)
+    sent = got["kind"] == "기타" and re.search(r"제품명 ?[:：]", guide_text or "")      # 어디서 만나는지 적지 않은 제품 가이드
+    return "goods" if got["meet"] != "visit" or sent or USED.search(memo or "") else "stay" if got["kind"] == "숙박·여행" else "visit"
 
 
 def tone_pattern(phrase: str) -> re.Pattern:
@@ -1612,6 +1618,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
 
     told_memo: list[set] = []                         # 앞에서 쓴 메모 문장마다 든 메모 낱말
     told_guide: list[str] = []                        # 앞에서 쓴 가이드 사실
+    must_say = [w for c in conditions.get("conditions") or [] if c.get("type") in ("required_phrase", "exact_phrase") for w in guide_wording({"conditions": [c]})]      # 가이드가 꼭 넣으라고 한 문장
     said: list[str] = []                              # 앞에서 쓴 문장 (같은 사실을 두 번 쓴 문장을 빼요)
     counted = [w for words, _, _ in keyword_items(conditions) for w in words]
     no_cons = bans_cons(conditions, guide or "")
@@ -1669,6 +1676,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 continue                              # 앞에서 쓴 가이드 사실을 또 썼어요 (2026-12-22)
             if own and (WROTE_IT.fullmatch(sentence) or "guide" in source and TOLD_TO.search(sentence)):
                 continue                              # 고른 단추나 가이드의 시킨 말을 그대로 옮긴 말이에요 (2026-12-22)
+            if facts.about_writing(re.sub(r"#\S+", "", sentence)) and ("guide" in source or not from_memo(sentence)) and not any(squash(w) in squash(sentence) or squash(sentence) in squash(w) for w in must_say):
+                continue                              # 글자 수, 사진 장수처럼 글을 어떻게 쓰라는 말 (2026-12-24 카티 결정). 태그 자체(#…)와 가이드가 꼭 넣으라고 한 문장은 둬요
             if LATER.search(sentence):
                 continue                              # 블로거가 아니라 AI가 하는 말 ("링크는 나중에 붙일게요". 2026-12-22)
             if (BODY_CHANGE.search(without_terms(sentence)) or SELF_PICKED.search(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
@@ -1777,7 +1786,7 @@ TOLD_AGAIN = 0.75        # 뒤의 문장이 앞 답의 낱말을 이만큼 담�
 OWN_TOLD = 0.6           # 답 한 문장의 낱말이 이만큼 든 문장이 있으면 그 답은 이미 쓴 것이에요 (우리 기준)
 
 
-def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool) -> int:
+def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool, kind: str = "visit") -> int:
     """글에 안 들어간 답을 적은 그대로 넣어요 (2026-12-22 카티 결정: 지어낸 예시 대신 적은 답으로 채워요). 같은 칸에 적은 앞뒤 문장 옆에 두고, 없으면 마무리 앞에 새 문단으로 둬요.
     ponytail: 낱말이 겹치는지로만 봐서, 다른 말로 풀어 쓴 답은 한 번 더 들어갈 수 있어요. 그래도 블로거가 적은 말이에요"""
     keys = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
@@ -1787,28 +1796,30 @@ def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool) -
                 for i, p in enumerate(b["parts"]) if not p.get("example") and "guide" not in p["from"] and "style" not in p["from"]]
         return max(hits, key=lambda h: h[0], default=None)
     for no, line in enumerate(LEADS.sub("", memo or "").splitlines()):
-        near, fresh = None, []
+        near, near_at, fresh = None, None, []
         if len(line.strip()) <= OWN_LINE_MIN:
             continue
-        for s in SENTENCES.split(line.strip()):
+        for s, at in staged(line, kind):                     # 마침표 없는 답이 한 덩어리로 들어가면 덩어리째 옮겨져요 (2026-12-24)
             want = keys(s)
             if len(want) < 2 or EFFICACY.search(s) or DENIAL.search(s) or no_cons and leaning(s) == "down":
                 continue
             hit = where(want, no)
             if hit and hit[0] >= OWN_TOLD:
-                near = (hit[1], hit[1]["parts"][hit[2]])
+                near, near_at = (hit[1], hit[1]["parts"][hit[2]]), at
                 if fresh:                             # 앞 문장들은 이 문장 바로 앞에
-                    at = near[0]["parts"].index(near[1])
-                    near[0]["parts"][at:at] = fresh
+                    k = near[0]["parts"].index(near[1])
+                    near[0]["parts"][k:k] = fresh
                     put(near[0])
                     fresh = []
                 continue
             part = {"text": card_habit(ended(s), card), "from": ["memo"], "example": False}
             n += 1
+            if at == LEFT and near_at not in (LEFT, AFTER):      # 가게 안 이야기에 이어 적은 집 가는 이야기는 마무리 앞에
+                near = None
             if near:
                 near[0]["parts"].insert(near[0]["parts"].index(near[1]) + 1, part)
                 put(near[0])
-                near = (near[0], part)
+                near, near_at = (near[0], part), at
             else:
                 fresh.append(part)
         if fresh:
@@ -1856,17 +1867,29 @@ def drop_told_twice(draft: dict, names: list[str] = ()) -> None:
 # 적은 답의 때 (2026-12-22 카티 결정: 도착·주문·기다린 이야기는 앞쪽 맞는 문단 옆, 나온 이야기는 마무리 앞, 추천은 맨 뒤). 가는 길 0 → 들어감 1 → 주문 2 → 기다림 3
 # → 먹음 4 → 위층으로 5 → 나옴 8. 한 문장에 둘이면 뒤의 때로 봐요. ponytail: 우리 기준 낱말로만 가려요. 때를 모르는 문장은 옮기지 않아요
 GOING, ENTERED, EATING, UPSTAIRS, LEFT, AFTER = 0, 1, 4, 5, 8, 9       # AFTER: 나온 이야기 뒤에 이어 적어서 때를 정하지 않는 문장
-STAGES = ((LEFT, re.compile(r"(?<![이가] )나올 때(?!까지)|나오면서|나오는 길|들고 나오는데|(?:먹고|마시고|계산하고|끝나고) (?:나오|나와|나왔|나서니)|돌아오는|돌아와|집에 (?:가서|가는|와서|오는|올 때|도착)|집까지|다음 날|이튿날|포장해 (?:와|왔)")),
-          (UPSTAIRS, re.compile(r"계단|(?:층|테라스|루프탑|옥상)(?:으로|로|에)? ?올라")),
-          (EATING, re.compile(r"먹었|먹으니|마셨|마실수록|마시니|씹")),
-          (3, re.compile(r"기다(?:리|렸)|진동벨|번호표|웨이팅")),
-          (2, re.compile(r"주문하|주문했|골랐|고르다|집었|시켰")),
-          (ENTERED, re.compile(r"문을 열|들어서자|들어가자|들어갔|갔더니")),
-          (GOING, re.compile(r"역에서|정류장|버스를|택시를|차에서 내|걸어(?:서|왔|갔)|걸었|걷고|지도를 보|(?:가게|매장|카페|식당)로 갔|도착(?:했|하니)")))
-LATE_MOVES = re.compile(r"기다(?:리|렸)|진동벨|번호표|웨이팅|주문하고|계단")      # 주문부터 위층까지는 이 말이 있을 때만 옮겨요 ("유자차를 시켰어요"는 음료 문단에 두어요)
+# "~음"으로 끊은 편한 말은 낱말이 거기서 끝날 때만 봐요 ("집음기", "포장함에", "기다림이"는 아니에요. 2026-12-24)
+_CUT = r"(?=[\s.!~…ㅋㅎㅠㅜ]|$)"
+# 집에 간 뒤와 다음 날의 이야기는 그 말로 시작하는 문장만이에요 (2026-12-24 카티 결정). "차를 가져가서 못 드셨는데 집에 와서도 …"처럼 가운데에 있으면 앞 문장에 이어지는 말이에요 (own._tied)
+_NEXT_DAY = r"(?:그 ?)?(?:다음 ?날|담날|이튿날)"
+_HOME = r"집(?:에)? ?(?:가서|가는|와서|오는|올 ?때|도착)|집까지"
+HOME, HOME_INSIDE = re.compile(rf"^(?:{_HOME}|{_NEXT_DAY})"), re.compile(rf"(?<![가-힣])(?:{_HOME}|{_NEXT_DAY})")
+TOOK_HOME = re.compile(r"포장해서 ?(?:저녁|밤|집|다음 ?날|아침)")      # "남은 것은 포장해서 저녁에 구워 먹었어요"
+STAGES = ((LEFT, re.compile(TOOK_HOME.pattern + r"|(?<![이가] )나올 때(?!까지)|(?:^|(?:에서|가게|카페|매장|식당|고|랑) )나올때(?!까지)|나갈 ?때(?!까지)|(?:가게|카페|매장|식당)를 나[서섰]|나오면서|나오는 ?길|들고 나오는데|(?:먹고|마시고|계산하고|끝나고) ?(?:나오|나와|나왔|나서니|나옴)|돌아오는|돌아와"
+                            r"|" + HOME.pattern + r"|포장해 ?(?:와|왔|옴)|더 포장했|포장(?:함|했음)[\s.!~…ㅋㅎㅠㅜ]*$")),
+          (UPSTAIRS, re.compile(r"계단(?!.{0,15}내려)|(?:층|테라스|루프탑|옥상)(?:으로|로|에)? ?올라")),
+          (EATING, re.compile(rf"(?<!마음)(?<!마음 )(?<!맘)(?<!맘 )(?<!겁)(?<!겁 )(?<!까)(?<!욕)(?:먹었|먹음{_CUT})|먹으니|다 ?먹고|마셨|마심{_CUT}|마실수록|마시니|씹|다 비[웠움]")),
+          (3, re.compile(rf"기다(?:리|렸)|기다림{_CUT}(?! ?(?:없|끝))|진동벨|번호표|웨이팅|나오기까지|나올 ?때까지|\d분 ?만에 ?(?:다 ?)?(?:나왔|나옴)")),
+          (2, re.compile(rf"주문하|주문했|주문함{_CUT}|골랐|고르다|(?<![가-힣])고름{_CUT}|집었|(?<![가-힣])집음{_CUT}|(?<!못)(?<!못 )(?<!안 )시켰|(?<![가-힣])(?<!못 )(?<!안 )시킴{_CUT}")),
+          (ENTERED, re.compile(r"문을 열|(?<![가-힣])(?<!냉장고 )(?<!오븐 )(?<!차 )문 ?열(?:자|고)|(?<![이가] )(?:들어서자|들어서니|들어가니)|들어가자|들어갔|갔더니"
+                               r"|(?:쯤|\d분|\d시|\d시에|시 ?반|날|혼자|같이|랑|일찍|늦게|(?:주말|평일|요일|오전|오후|새벽|아침|점심|저녁|밤|낮|시 ?반)에) ?갔는데")),
+          (GOING, re.compile(rf"역에서|정류장|(?:버스|지하철|택시)에서 내|버스를|택시를|(?:버스|택시) ?타고|차에서 내|걸어(?:서|왔|갔)|걸었|(?:분|쯤|정도) ?걸음{_CUT}|걷고|지도를 보|(?:가게|매장|카페|식당)로 갔|길을? ?헤[매맸]|도착(?:했|하니|해서|하자|함?{_CUT})")))
+LATE_MOVES = re.compile(r"기다[리렸림]|진동벨|번호표|웨이팅|나오기까지|나올 ?때까지|\d분 ?만에|주문하고|계단")      # 주문부터 위층까지는 이 말이 있을 때만 옮겨요 ("유자차를 시켰어요"는 음료 문단에 두어요)
 ADVISES = re.compile(r"추천(?:해요|하고 ?싶|합니다|드려요|드립니다|할 ?만|(?:함|드림)?[.!~ㅋㅎㅠㅜ\s]*$)")      # "~면 밤라떼 추천"처럼 끝낸 말도요 (2026-12-23)
 FROM_DOOR = re.compile(r"외관|입구|위치|가는|찾아|도착|매장|가게|공간|건물")      # 가이드의 글 순서가 이런 것으로 시작하면 가는 길을 맨 앞에 둬도 돼요
 ORDER_ARROW = re.compile(r"→|➔|➜|▶|->|>")
+
+
+ORDERED = re.compile(r"주문(?:하고|하자|한|했)|진동벨|나오기까지|나올 ?때까지")       # 주문한 뒤에 기다린 이야기 (들어가려고 줄을 선 것은 아니에요)
 
 
 def order_items(conditions: dict) -> list[str]:
@@ -1880,22 +1903,70 @@ def order_items(conditions: dict) -> list[str]:
     return []
 
 
-def stages_of(memo: str | None) -> list[tuple[set, int | None, int]]:
-    """적은 답 문장마다 (낱말, 때, 줄 번호). 같은 줄에서 나온 이야기 뒤의 문장은 그 뒤의 일이에요 ("집에 와서 … 한 시간쯤 걸었어요")."""
+# 숙소 글의 때 (2026-12-24 카티 결정: 도착 → 첫날 → 밤 → 다음 날 아침 → 나옴). 열의 자리가 날이에요: 2는 첫날, 3은 다음 날. 숙소에서 "다음 날"은 집에 간 이야기가 아니에요. ponytail: 우리 기준 낱말로만 가려요
+ARRIVE = ((18, re.compile(r"네비|내비|막혀서|길을? ?(?:잘못|헤매|헤맸|찾)|역에서|버스|택시|운전|주차")), (19, re.compile(r"도착|입실|체크인")), (20, re.compile(r"방문을 ?열|(?<![가-힣])(?:방|객실|숙소)(?:에|으로)? ?들어")))
+STAY_OUT, STAY_HOME = re.compile(r"퇴실|체크아웃|짐을? ?(?:싸|챙)|나올 ?때(?!까지)|나오는 ?길|떠나"), re.compile(rf"^(?:{_HOME}|돌아가는 ?(?:길|배|차|버스|기차|비행기)|돌아오는 ?(?:기차|비행기))")
+IN_DAY = ((0, re.compile(r"새벽|아침|조식|일출|해가? ?(?:막 )?(?:뜨|떴|올라)|일어나")), (1, re.compile(r"점심|오후|낮(?:에|잠)|산책|바닷가|짐을? ?풀|돌아오는 ?길")), (2, re.compile(r"저녁|밤(?:에|엔|이|새|하늘|\s|\d)|불멍|장작|숯불|바[비베]큐|노을|별(?:이|을|도) |야식|잠들|자기 전")))
+SECOND_DAY = re.compile(rf"{_NEXT_DAY}|둘째 ?날|마지막 ?날")
+
+
+def _stay_date(s: str) -> int | None:
+    """숙소 답 한 문장의 때. 여럿이면 먼저 나온 말로 봐요 ("아침 전복죽은 … 퇴실 전에 마저"는 아침이에요). 도착한 이야기는 언제였든 맨 앞이에요."""
+    if STAY_HOME.match(s):
+        return 90
+    if way := [k for k, rx in ARRIVE if rx.search(s)]:
+        return way[0]
+    if s.find("새벽") >= 0 and "일출" not in s:          # 자다가 겪은 일은 밤과 아침 사이예요 ("새벽에 조금 추웠어요")
+        return 29
+    hits = [(m.start(), k) for k, rx in (*IN_DAY, (80, STAY_OUT)) if (m := rx.search(s))]
+    part, second = min(hits)[1] if hits else None, SECOND_DAY.search(s)
+    if part is None:
+        return 30 if second else 21 if "첫날" in s else None
+    return part if part == 80 else 20 + part + 10 * bool(second or part == 0 and "첫날" not in s)
+
+
+ASIDE = re.compile(r"아쉬|고민한|불편했던")            # 이 말로 시작한 뒤는 차례대로 겪은 이야기가 아니라 따로 모아 적은 말이에요 ("고민한 건 주차예요. 두 바퀴 돌다가 …")
+
+
+def staged(line: str, kind: str = "visit") -> list[tuple[str, int | None]]:
+    """답 한 줄의 문장마다 때. 같은 줄에서 나온 이야기 뒤의 문장은 그 뒤의 일이에요 ("집에 와서 … 한 시간쯤 걸었어요").
+    숙소는 때를 모르는 문장이 같은 줄의 앞 문장을 따라가요. 제품은 때를 보지 않아요."""
+    if kind != "visit":
+        out, now, aside = [], None, False
+        for s in own_text.sentences(line):
+            aside = aside or bool(ASIDE.match(s))
+            at = _stay_date(s) if kind == "stay" and "추천" not in s else None
+            at = at + 10 if None not in (at, now) and 20 < at < 30 <= now < 80 else at      # "다음 날은 … 점심에는 …"
+            now = None if aside else now if at is None else at
+            out.append((s, now))
+        soon = next((at for _, at in out if at is not None), None) if kind == "stay" and not ASIDE.match(line) else None
+        lead = 18 if soon in (18, 19, 20) else soon if soon and soon < 29 else None      # 같은 줄에서 "도착했어요"보다 먼저 적은 이야기는 가는 길, "밤에는 …"보다 먼저 적은 이야기는 늦어도 그때예요
+        until = next((i for i, (_, at) in enumerate(out) if at is not None), 0)
+        return [(s, lead if i < until else at) for i, (s, at) in enumerate(out)]
+    out, left, aside = [], False, False
+    for s in own_text.sentences(line):                 # 마침표 없이 이어 적은 답도 나눠요 (2026-12-24)
+        aside = aside or bool(ASIDE.match(s))
+        at = None if aside else next((k for k, rx in STAGES if rx.search(s)), None)
+        left = left or at == LEFT
+        out.append((s, AFTER if left and at != LEFT else at))
+    # 같은 줄에는 겪은 차례대로 적어요 (2026-12-24): "도착했더니"보다 먼저 적은 것은 가는 길이고, "문 열자마자"보다 먼저 줄을 선 것은 들어가기 전이에요
+    ats, came = [at for _, at in out], max((i for i, (s, at) in enumerate(out) if at == GOING and "도착" in s), default=0)
+    return [(s, GOING if i < came and at in (None, UPSTAIRS) and not ASIDE.match(line) else ENTERED if at == 3 and ENTERED in ats[i:] and not ORDERED.search(s) else at) for i, (s, at) in enumerate(out)]
+
+
+def stages_of(memo: str | None, kind: str = "visit") -> list[tuple[set, int | None, int]]:
+    """적은 답 문장마다 (낱말, 때, 줄 번호). 첫 문단에 쓸 장면의 첫 문장은 차례와 상관없이 맨 앞에 두는 것이라 때를 정하지 않아요."""
     out = []
-    for no, line in enumerate(LEADS.sub("", memo or "").splitlines()):
-        left = False
-        for s in SENTENCES.split(line.strip()):
-            at = next((k for k, rx in STAGES if rx.search(s)), None)
-            left = left or at == LEFT
-            at = AFTER if left and at != LEFT else at
-            out.append((content_words(s), at, no))
+    for no, line in enumerate((memo or "").splitlines()):
+        first = line.startswith(MOMENT_LEAD)
+        for n, (s, at) in enumerate(staged(LEADS.sub("", line), kind)):
+            out.append((content_words(s), None if first and not n else at, no))
     return out
 
 
-def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> None:
+def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> None:
     """차례가 어긋난 답을 제자리로. 때가 뒤바뀐 문장만 옮기고 글자는 그대로 둬요. 가이드가 글 순서를 정했으면 그 순서대로 놓인 문단 옆에 둬요."""
-    blocks, told = draft["blocks"], stages_of(memo)
+    blocks, told = draft["blocks"], stages_of(memo, kind)
     usable = lambda b: b["kind"] == "text" and not b.get("fixed") and b.get("parts") and not is_head_block(b) and not opening_only(b)
     body = [b for b in blocks if usable(b)]
     if len(body) < 3:
@@ -1946,15 +2017,18 @@ def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> 
             pull(extra)
             beside(extra, rest[at])
 
-    if visit:
+    if kind == "visit":
         # 2) 앞의 이야기인데 뒤에 온 문장. 첫 문단은 관심을 끄는 도입이라 보지 않아요
         parts = [p for b, p in flat() if b is not body[0]]
+        came = {t[2] for t in told if t[1] in (GOING, ENTERED)}      # 도착한 이야기를 적은 줄. 거기 이어 적은 주문은 도착한 다음이에요 (2026-12-24)
         late, top = [], -1
-        for p in parts:
+        for before, p in zip([None] + parts, parts):
             k = stage(p)
+            if k == 3 and before and before not in late and next_told(before, p):      # 바로 앞에 적은 문장 뒤에 있으면 제자리예요 ("하나만 시켜서 나눠 먹었어요. 주문하고 10분 만에 나왔어요")
+                continue
             if k in (None, AFTER):
                 continue
-            if k < top and k != EATING and (k in (GOING, ENTERED) or LATE_MOVES.search(p["text"])) and "아쉬" not in p["text"]:
+            if k < top and k != EATING and (k in (GOING, ENTERED) or LATE_MOVES.search(p["text"]) or k == 2 and told[src[id(p)]][2] in came) and "아쉬" not in p["text"]:
                 late.append(p)
             else:
                 top = max(top, k)
@@ -1968,7 +2042,7 @@ def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> 
         moved: dict[int, dict] = {}
         for p in sorted(late, key=lambda p: src[id(p)]):
             k, rest = stage(p), [q for b, q in flat() if b is not body[0]]
-            same = [q for q in rest if stage(q) == k and id(q) not in map(id, late)]
+            same = [q for q in rest if stage(q) == k and id(q) not in map(id, late) and (k != 3 or bool(ORDERED.search(q["text"])) == bool(ORDERED.search(p["text"])))]      # 줄을 선 것과 주문하고 기다린 것은 달라요
             before = [q for q in rest if stage(q) is not None and stage(q) < k]
             if k in moved:
                 beside([p], moved[k])
@@ -1986,9 +2060,27 @@ def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> 
                 lower = [q for q in before if later is None or rest.index(q) < rest.index(later)]
                 beside([p], *((lower[-1],) if lower else (later or rest[0], False)))
             moved[k] = p
+        # 고르고 주문한 뒤에 기다렸으면 "집었어요"가 "기다렸어요"보다 먼저예요 (2026-12-24 카티 결정). 기다린 이야기 바로 다음에 고른 이야기가 올 때만 그 뒤로 옮겨요
+        rest = [q for b, q in flat() if b is not body[0]]
+        w = next((i for i, p in enumerate(rest) if stage(p) == 3 and ORDERED.search(p["text"])), None)
+        if w is not None and not any(stage(p) == 2 for p in rest[:w]):
+            e = w + 1
+            while e < len(rest) and stage(rest[e]) == 3:
+                e += 1
+            # 도착한 이야기를 적은 칸의 때 모르는 문장은 맛을 본 이야기가 아니라서 건너뛰어요
+            k = next((i for i in range(e, len(rest)) if mine(rest[i]) and stage(rest[i]) not in (UPSTAIRS, LEFT, AFTER) and not (stage(rest[i]) is None and src.get(id(rest[i])) is not None and told[src[id(rest[i])]][2] in came)), None)
+            if k is not None and stage(rest[k]) == 2 and not re.search(r"추가|더 시|또 ", rest[k]["text"]):
+                while k + 1 < len(rest) and stage(rest[k + 1]) == 2:
+                    k += 1
+                pull(rest[w:e])
+                beside(rest[w:e], rest[k])
         # 3) 나온 이야기 뒤에 가게 안 이야기가 또 나오면, 나온 이야기를 마무리 앞으로. 이어 적은 문장은 같이 가요
         seq = [p for _, p in flat() if p is not first]
-        stay = [i for i, p in enumerate(seq) if stage(p) not in (None, LEFT, AFTER)]
+        out = max((told[src[id(p)]][2] for p in seq if stage(p) == LEFT), default=-1)
+        line = lambda p: told[src[id(p)]][2]
+        home = {line(p) for p in seq if stage(p) == LEFT and (HOME.search(p["text"]) or TOOK_HOME.search(p["text"]))}      # 집에 온 뒤까지 적은 줄은 맨 뒤
+        inside = lambda p: stage(p) not in (LEFT, AFTER) or stage(p) == LEFT and bool(home) and line(p) not in home if stage(p) is not None else src.get(id(p)) is not None and told[src[id(p)]][2] < out and "아쉬" not in p["text"]      # 때를 몰라도 나온 이야기보다 앞 칸에 적은 답은 가게 안 이야기예요 (2026-12-24)
+        stay = [i for i, p in enumerate(seq) if inside(p)]
         end = stay[-1] if stay else -1
         away, on = [], False
         for i, p in enumerate(seq[:max(end, 0)]):
@@ -2001,8 +2093,6 @@ def place_told(draft: dict, memo: str | None, conditions: dict, visit: bool) -> 
         if away:
             away += [p for p in seq[max(end, 0):] if mine(p) and stage(p) == LEFT and p not in away]
             pull(away)
-            line = lambda p: told[src[id(p)]][2]
-            home = {line(p) for p in away if re.search(r"다음 날|이튿날|집에 (?:와|도착)", p["text"])}      # 집에 온 뒤까지 적은 줄은 맨 뒤
             away = sorted(away, key=lambda p: (line(p) in home, src[id(p)]))
             last = max(i for i, b in enumerate(blocks) if usable(b) and any(mine(p) and stage(p) != LEFT for p in b["parts"])) + 1
             while last < len(blocks) and blocks[last]["kind"] == "photo":
@@ -3602,10 +3692,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
-    hand = None
+    hand, kind_told = None, told_kind(conditions, product, guide_text, memo)
     if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
         try:
-            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""))
+            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
             hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
         except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
             last_failed = ("hand", type(why).__name__)
@@ -3635,9 +3725,9 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     last_moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     own, near, unknown = not previous and own_words(conditions, memo), near_goal(conditions), tidied.pop("unknown", [])
     if own:
-        tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""))
+        tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""), kind_told)
         drop_empty_heads(tidied)
-        place_told(tidied, memo, conditions, visits(conditions, product, guide_text))
+        place_told(tidied, memo, conditions, kind_told)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11)
     one_feeling(tidied, conditions)      # 나눈 문단마다 같은 느낌 말은 한 번 (#292)
     if not previous:
@@ -3689,7 +3779,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if hand:
         kept = copy.deepcopy(draft)
         try:
-            own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)))      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
+            own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)), kind_told)      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
             count(draft)
         except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
             draft, last_failed = kept, ("finish", type(why).__name__)

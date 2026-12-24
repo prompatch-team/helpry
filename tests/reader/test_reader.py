@@ -214,6 +214,8 @@ class Engine(unittest.TestCase):
         self.assertEqual(click["first_lines"]["lines"][0]["from"], "fixed")          # 배너를 최상단에 두라고 정해도 협찬 줄을 넣고 두 줄을 짜요
         self.assertIn("<locked>\n제목, 대표 사진, 글 차례\n</locked>", fake.calls[0]["messages"][0]["content"])
         self.assertEqual(reader.locks(conds(), "글 첫 문단에는 가게 이름을 넣어 주세요")["first"], reader.LOCK_NOTES["first"])
+        for text, lock in (("글의 첫머리에 다음 문장을 적어 주세요.\n\"달그락에서 제품을 제공받아 작성했습니다.\"", None), ("글의 첫머리에 다음 문장을 적어 주세요.\n\"겨울에는 역시 따뜻한 차예요.\"", reader.LOCK_NOTES["first"])):
+            self.assertEqual(reader.locks(conds(), text)["first"], lock)      # 협찬 문구의 자리만 정한 줄은 첫 문단을 정한 것이 아니에요 (2026-12-24)
         self.assertEqual(reader.locks(conds(), "제목 키워드: 시장 백반")["title"], None)   # 제목 키워드만으로는 잠그지 않아요
         first = run(Fake(answer()), guide=GUIDE + "\n글 첫 문단에는 가게 이름을 넣어 주세요")["click"]["first_lines"]
         self.assertEqual(first, {"lines": [], "locked": True, "note": reader.LOCK_NOTES["first"]})

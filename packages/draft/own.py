@@ -232,7 +232,7 @@ def _tails(word: str) -> set[str]:
 NOUN_M = re.compile(r"(?:기름|여드름|고드름|처음|다음|마음|요즘|지금|조금|사람|이름|크림|그림|구름|여름|주름|얼음|아침|점심|가슴|모임|게임|타임|프레임|양념|기념|느낌|바람|보람|책임|필름|가끔|무침|튀김|조림|볶음|씨름|싸움|도움|모음|믿음|웃음|졸음|발음|소음|방음|녹음|묶음|걸음|가뭄|비빔|만큼|처럼|한참|이참)$"
                     r"|^(?:찜|김|햄|잼|룸|폼|솜|틈|홈|밤|힘|꿈|몸|참|잠|땀|담|님|점|짐|섬|금|음|임|흠|남|즈음|쯤|좀|및|.+(?:님|쯤|점|룸|홈))$")
 # "~음"으로 끝낸 말의 끝 글자. 모르는 이름씨("화장품", "시스템")를 끝말로 보지 않게 자주 쓰는 것만 둬요 (우리 기준)
-VERBAL_M = re.compile(r"(?:(?<=[가-힣])음|[함됨림짐춤킴심줌둠옴남냄름움깸침김낌핌씀뜸힘빔샘맴]|^큼|임|봄|감|삼|앎|듦)$")
+VERBAL_M = re.compile(r"(?:(?<=[가-힣])음|[함됨림짐춤킴심줌둠옴남냄름움깸침김낌핌씀뜸힘빔샘맴]|아픔|고픔|^큼|임|봄|감|삼|앎|듦)$")
 MORE_NOUN_M = re.compile(r"(?:기침|지침|알림|올림|흐름|이음|바꿈|방침|스크림|중심|관심|안심|욕심|양심|결심|진심|의심|조심|배움|외로움|수납함|보관함|명함|우편함|서랍함)$")
 
 
@@ -241,6 +241,20 @@ def _verbal(word: str) -> bool:
     if re.search(r"(?:놀람|다님|뺌)$", word):
         return True
     return not re.match(r"(?:한|두|세|네|몇)[가-힣]{1,2}$", word) and not NOUN_M.search(word) and not MORE_NOUN_M.search(word) and bool(VERBAL_M.search(word))
+
+
+# 이름씨이기도 한 말이 여기서는 한 일인 때: "3분쯤 걸음", "간판을 그림으로 그림", "유리에 언니가 얼굴 그림", "냄새 확 남" (2026-12-24)
+ACTS = {"웃음": "웃", "걸음": "걸", "싸움": "싸우", "그림": "그리", "모음": "모으", "묶음": "묶", "비빔": "비비", "볶음": "볶", "남": "나", "봄": "보"}
+
+
+def _acts(head: str, word: str) -> bool:
+    if word == "걸음":
+        return bool(re.search(r"(?:분|시간|쯤|정도|m|km|킬로)$", head))
+    if word == "남":
+        return bool(re.search(r"(?:^|\s)(?:확|안|막|솔솔|살짝|계속|자꾸|엄청|많이|진하게)$|(?:냄새|향|향기|소리|생각|땀|김)(?:이|가|도)?$", head))      # "나무냄새 남 퇴실할 때 …" (2026-12-24)
+    if word == "봄":
+        return bool(re.search(r"(?:^|\s)(?:별|달|영화|공연|노을|야경|일출|풍경)(?:을|를|도)?$", head))      # "테라스에서 별 봄 모기 없어서 …"
+    return word in ACTS and bool(re.search(r"[을를]$", head) or word == "그림" and re.search(r"으?로$|\S에 (?:\S+ )*?\S+[이가] .*(?<![은는을던린])$", head))
 
 
 VERB_IM = re.compile(r"(?:(?<![가-힣])데|(?<![가-힣])베|끄덕|숙|붐|글썽|묻|파|보|붙|쓰|줄|끓|녹|높|먹|움직|죽|속|들|기울|망설|서성|뒤척|반짝|헤매|벌|덜|늘|풀|물|걸|열|잘|날|팔|밀|말|빨|돌|눌|갈|알|울|살|놀|불|틀|털|달|졸)임$")
@@ -307,8 +321,8 @@ def tell(said: str) -> str:
         return (body + (bang if body and body[-1] != "?" else "")).strip()
     head, _, word = body.rpartition(" ")
     lead = head + " " if head else ""
-    if head and word in ("웃음", "걸음", "싸움") and not re.search(r"(?:[이가의은는을를한된린른쁜큰던])$", head):      # "혼자 웃음", "20분 걸음"
-        out = lead + _past({"웃음": "웃", "걸음": "걸", "싸움": "싸우"}[word])
+    if head and (_acts(head, word) or word in ("웃음", "걸음", "싸움") and not re.search(r"(?:[이가의은는을를한된린른쁜큰던])$", head)):      # "혼자 웃음", "20분 걸음"
+        out = lead + _past(ACTS[word])
     elif word.endswith(("요", "니다")) or body.endswith("?"):
         out = body
     elif word.endswith("추천"):
@@ -354,7 +368,7 @@ SAYS = re.compile(r"(?:[어아해여예에네와워려져봐써커돼줘가나�
 
 STATE = re.compile(r"(?:(?:거의|하나도|전혀|별로|아예|좀|조금|살짝|더|덜|안|꽤)\s?)*(?:없|있|남[음았아는]|많[음았아이]|적[음었어]|심[하함했]|덜[하함했]|약[하함했]|강[하함했]|느껴|올라오)(?!(?:은|는|던|을)(?:\s|$))[가-힣]*(?=[\s.!~,ㅋㅎㅠㅜ]|$)")
 HEARD = re.compile(r"(?:(?:진|된|는|았|었|했|한)대|(?:[았었였했갔왔봤섰]|[켰렸졌])[구고]요)$")      # 들은 말 ("더 부드러워진대 집 가는 버스에서도")과 "시켰구요"
-SURE_M = re.compile(r"(?:[았었였했갔왔봤졌렸켰있없]음|함|됨)$")      # 맞춤법대로 적은 문장 안에서는 이런 끝에서만 나눠요 ("털이 한 움큼 나왔어요", "세 모금 마셨어요")
+SURE_M = re.compile(r"(?:[았었였했갔왔봤졌렸켰있없]음|함|됨|마심|먹음|집음|받음|찍음|앉음|시킴|기다림|아픔|나옴|들어옴|(?:올라|내려|들어|나|돌아)감)$")      # 맞춤법대로 적은 문장 안에서는 이런 끝에서만 나눠요 ("털이 한 움큼 나왔어요", "세 모금 마셨어요")
 # "~으면"을 줄인 "~음": "앞에 앉아있음 덜 불안해한대요", "집이었음 다 내가 치웠겠지". 끝말로 보면 뜻이 뒤집혀요
 IF_SHORT = re.compile(r"(?<=[아어여]있)음(?=\s(?:덜|더)\s)|(?<=[아어여] 있)음(?=\s(?:덜|더)\s)|(?<=[았었였했])음(?=\s(?:[^\s.!?]+\s){0,5}[^\s.!?]*[았었였했웠렸졌]겠)|(?<=[있없았었였했])음(?=\s(?:[^\s.!?]+\s){0,2}(?:좋|편했|나|괜찮)(?:았을|을|겠))")
 
@@ -379,7 +393,7 @@ def sentences(line: str) -> list[str]:
                 out.append(" ".join(run))
                 run = []
                 continue
-            verbal = w not in ("봄", "감") and _verbal(w) and not (i and words[i - 1] in ("한", "두", "세", "네", "몇")) and (not neat or bool(SURE_M.search(w)))
+            verbal = _acts(" ".join(run[:-1]), w) or w not in ("봄", "감") and _verbal(w) and not (i and words[i - 1] in ("한", "두", "세", "네", "몇")) and (not neat or bool(SURE_M.search(w)))
             if verbal and STATE.match(" ".join(words[i + 1:])):                    # "번들거림 거의 없음", "꼬소함 남음": 앞말이 이름씨라 나누면 뜻이 뒤집혀요
                 continue
             if (not picked or SAYS.search(w) or SURE_M.search(w)) and i + 1 < len(words) and re.search(r"[가-힣]|ㄹㅇ", words[i + 1]) and len(run) > 1 and (SAYS.search(w) or verbal or HEARD.search(w)):
@@ -578,11 +592,11 @@ def josa(word: str, j: str) -> str:
 
 
 FOR_WHOM = re.compile(r"(?:에게|께) 추천해요[.]?$")          # 추천할 사람을 길게 직접 적은 것도 고른 답이에요
-PICK = re.compile(r"(?:갔|왔|시작했|썼)어요[.]?$|추천")      # 고른 답 ("혼자 갔어요", "주말 오후에 다녀왔어요")
+PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤)어요[.]?$|추천")      # 고른 답 ("혼자 갔어요", "주말 오후에 다녀왔어요")
 
 
-def rows_of(memo: str | None, no_cons: bool) -> list[dict]:
-    """적은 답을 문장으로: said(적은 글), line(몇째 줄), pick(고른 답인지). 초안에 쓰지 않는 말(효능, 대가를 받지 않았다는 말, 가이드가 막은 아쉬운 점)은 빼요."""
+def rows_of(memo: str | None, no_cons: bool, kind: str = "visit") -> list[dict]:
+    """적은 답을 문장으로: said(적은 글), line(몇째 줄), pick(고른 답인지), at(겪은 때, draft.staged. 제품은 없어요). 초안에 쓰지 않는 말(효능, 대가를 받지 않았다는 말, 가이드가 막은 아쉬운 점)은 빼요."""
     from packages.draft import draft as base
     out: list[dict] = []
     for no, line in enumerate((memo or "").splitlines()):
@@ -591,12 +605,12 @@ def rows_of(memo: str | None, no_cons: bool) -> list[dict]:
             if (m := rx.match(line)) and not re.search(r"[요다음함]$", m.group(1)):
                 line = made(m.group(1))
         line = base.LEADS.sub("", line)
-        for s in sentences(line):
+        for s, at in base.staged(line, kind):
             if re.fullmatch(r"[하아휴헉와엥흑음]+[\s.!~ㅋㅎㅠㅜ]*", s):                # 한숨 같은 외마디
                 continue
             if base.EFFICACY.search(s) or base.DENIAL.search(s) or base.WROTE_IT.fullmatch(s) or no_cons and base.leaning(s) == "down":
                 continue
-            out.append({"said": s, "line": no, "moment": moment, "pick": bool(PICK.search(s)) and (len(line) <= base.OWN_LINE_MIN or s == line and bool(FOR_WHOM.search(s)))})
+            out.append({"said": s, "line": no, "moment": moment, "at": at, "pick": bool(PICK.search(s)) and (len(line) <= base.OWN_LINE_MIN or s == line and bool(FOR_WHOM.search(s)))})
     return out
 
 
@@ -658,9 +672,9 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
     home: dict[int, list[int]] = {}
     for i, r in enumerate(rows):
         need = PICK_TOLD if r["pick"] else TOLD
-        best = max(((_share(r["said"], p["text"]), -k) for k, (_, p) in enumerate(spots)), default=(0, 0))
+        best = max(((_share(r["said"], p["text"]), _share(p["text"], r["said"]), -k) for k, (_, p) in enumerate(spots)), default=(0, 0, 0))      # 짧은 답이 여러 문장에 다 들어 있으면 더 비슷한 문장
         if best[0] >= need:
-            home.setdefault(-best[1], []).append(i)
+            home.setdefault(-best[2], []).append(i)
     for k, (_, p) in enumerate(spots):                   # 되풀이한 문장에 키워드를 끼워 두었으면 남는 문장에 옮겨 줘요
         for i, r in enumerate(rows):
             if "text" not in r and any(n in p["text"] for n in names) and _share(r["said"], p["text"]) >= TOLD and (kept := _named(p["text"], r["said"], r["say"], names)):
@@ -669,7 +683,7 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
     told = {i for v in home.values() for i in v}
     for k, (b, p) in enumerate(spots):
         at = next(n for n, q in enumerate(b["parts"]) if q is p)
-        b["parts"][at:at + 1] = [part(i) for i in home.get(k, [])]
+        b["parts"][at:at + 1] = [part(i) for i in sorted(home.get(k, []), key=lambda i: rows[i]["at"] not in (base.GOING, base.ENTERED))]      # 한 문장에 답 둘이 들었으면 도착한 이야기 먼저 ("도착했더니 자리가 비어 있었어요. 창가에 앉았어요")
     for i, r in enumerate(rows):                         # 빠진 답
         if i in told:
             continue
@@ -688,74 +702,292 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
 
 
 # 앞 문장이 있어야 뜻이 통하는 말로 시작한 문장 ("엄마가 그걸 보고 …", "기다리는 동안 …")
-REFERS = re.compile(r"^(?:근데|그런데|그래서|그래도|다만|하지만|하나를)|^(?:\S+\s){0,1}(?:그거|그걸|그게|그건|그럴|그때|이때|이거|이걸|이게|이건)\b")
+GONE_ON = re.compile(r"^(?:첫|두|세|네|다섯)\s?번째|^(?:ㄹㅇ|진짜|정말|완전|아|와)\s")      # "세번째에 겨우 건졌어", "ㄹㅇ 신기"
+REFERS = re.compile(r"^(?:결국|근데|그런데|그래서|그래도|다만|하지만|하나를)|^(?:\S+\s){0,1}(?:그거|그걸|그게|그건|그럴|그때|이때|이거|이걸|이게|이건)\b")
+
+
+# 앞 문장의 사람·물건·까닭을 가리키는 말로 시작한 문장 (2026-12-24 카티 결정: 바로 앞에 적은 문장과 떨어뜨리지 않고, 옮기면 같이 옮겨요). "다음 날 아침에 그분들이 …"처럼 때나 한 낱말이 앞에 와도요
+# ponytail: 우리 기준 낱말로만 가려요. "그날"은 다녀온 날이라 앞 문장을 가리키는 말로 보지 않아요
+POINTS = re.compile(r"^(?:덕분에|때문에|그 ?덕|그 ?바람에|그러(?:니까?|다가?|자|더니|면)\s|그랬더니|그리고\s|거기[가-힣]{0,3}\s|그(?:것|거|걸|게|건)[가-힣]{0,2}\s|그곳|그 ?중|그 ?다음|그 ?뒤|그 ?후|그\s(?!날))"
+                    r"|^(?:(?:(?:그 ?)?다음 ?날|담날|이튿날|나중에|새벽에?|아침에?|점심에?|낮에?|저녁에?|밤에?)\s){0,2}(?:[가-힣]+\s)?(?:그|이) ?(?:분|직원|사장|손님|친구|사람|아저씨|아주머니|아이)(?:님)?(?:들)?(?:이|가|은|는|께서|께|을|를|도|한테|의|이랑|랑|과|와|하고)?\s")
+
+
+NUMBER_ON = re.compile(r"\d+(?!\d|시(?!간))")            # "2,500원은 언니가 냈어요". "3시쯤 갔는데"는 앞 문장에 이어지는 말이 아니에요 (2026-12-24)
+
+
+def _points(rows: list[dict], i: int) -> bool:
+    """바로 앞에 적은 문장이 있어야 뜻이 통하는 답인지. 가게 글에서 집이나 다음 날로 시작한 문장은 뒤로 가는 이야기라 묶지 않아요."""
+    from packages.draft import draft as base
+    b = rows[i]
+    return i > 0 and rows[i - 1]["line"] == b["line"] and not b["pick"] and bool(REFERS.search(b["said"]) or POINTS.search(b["said"])) and not (b["at"] == base.LEFT and base.HOME.match(b["said"]))
 
 
 def _tied(rows: list[dict], i: int) -> bool:
     """앞 문장 바로 뒤에 있어야 하는 답인지."""
+    from packages.draft import draft as base
     a, b = rows[i - 1], rows[i]
     if a["pick"] and b["pick"] and "추천" not in a["said"] + b["said"]:      # 다녀온 때와 같이 간 사람
         return True
     if a["line"] != b["line"]:
         return False
-    if b["said"][:1].isdigit():                          # "2,500원은 언니가 냈어요", "10분만에 245로 바꿈" (2026-12-24 카티 결정)
+    if base.HOME_INSIDE.search(b["said"]) and not base.HOME.match(b["said"]):      # "차를 가져가서 못 드셨는데 집에 와서도 그 얘기를" (2026-12-24 카티 결정)
+        return True
+    if NUMBER_ON.match(b["said"]):                       # "2,500원은 언니가 냈어요", "10분만에 245로 바꿈" (2026-12-24 카티 결정)
         return True
     first, last = _words(b["said"])[:1], _words(a["said"])[-1:]
-    return b["moment"] or bool(REFERS.search(b["said"])) or not b["pick"] and bool(re.match(r"(?:저는|저희는|나는|난|전)\s", b["said"])) and "추천" not in b["said"] or bool(first and last and first[0][:2] == last[0][:2] and len(first[0]) > 2)
+    return _points(rows, i) or b["moment"] and bool(GONE_ON.search(b["said"])) or not b["pick"] and bool(re.match(r"(?:저는|저희는|나는|난|전)\s", b["said"])) and "추천" not in b["said"] or bool(first and last and first[0][:2] == last[0][:2] and len(first[0]) > 2)
 
 
-def regroup(draft: dict, rows: list[dict], opens: bool = True) -> None:
-    """떨어진 이어지는 답을 앞 문장 바로 뒤로. 첫 문단은 (이름을 소개하는 한 줄) → 언제·누구와 → 첫 문단에 쓸 경험 차례예요 (2026-12-20 카티 결정). opens: 가이드가 첫 문단을 정하지 않았는지."""
+def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visit") -> None:
+    """떨어진 이어지는 답을 앞 문장 바로 뒤로. 첫 문단은 (이름을 소개하는 한 줄) → 언제·누구와 → 첫 문단에 쓸 경험의 첫 장면 차례예요 (2026-12-20 카티 결정). opens: 가이드가 첫 문단을 정하지 않았는지.
+    첫 장면은 한두 문장이고 나머지는 있던 자리에 둬요. 집에 간 뒤의 이야기는 첫 문단에 두지 않고, 겪은 때가 거꾸로 되는 옮기기는 하지 않아요 (2026-12-24 카티 결정)."""
+    from packages.draft import draft as base
     def spot(i: int):
         return next(((b, n) for b in draft["blocks"] if b.get("kind") == "text" and not b.get("fixed") for n, p in enumerate(b.get("parts") or []) if p.get("row") == i), None)
+    def place(at) -> tuple[int, int]:
+        return next(k for k, b in enumerate(draft["blocks"]) if b is at[0]), at[1]
     body = _bodies(draft)
-    said = [i for i, r in enumerate(rows) if r["moment"] and spot(i)]
+    said, tail = [i for i, r in enumerate(rows) if r["moment"] and spot(i)], []
     if said and body and opens:
+        out = (base.LEFT, base.AFTER) if kind == "visit" else (80, 90)
+        home = lambda i: rows[i]["at"] in out and rows[said[0]]["at"] not in out                      # 첫 문장부터 집 이야기면 그것이 첫 장면이에요
         when = [i for i, r in enumerate(rows) if r["pick"] and "추천" not in r["said"] and spot(i)]
         intro = re.search(r"(?:이에요|예요|입니다)[.!]?$", spot(said[0])[0]["parts"][spot(said[0])[1]]["text"]) and rows[said[0]].get("text")
-        order = said[:1] + when + said[1:] if intro else when + said
+        scene = said[:1] if kind == "visit" else said[:3] if kind == "stay" and len(said) == 3 else said[:2]
+        for i, after in zip(said[1:], said[2:] + [None]) if kind == "visit" else ():
+            stays = after and rows[i]["at"] is not None and not _tied(rows, after) and (rows[after]["at"] == rows[i]["at"] or spot(after)[0] is spot(i)[0] and spot(after)[1] == spot(i)[1] + 1)      # 때를 아는 장면이 다음 문장과 이어지면 거기 두어요 ("한 조각을 먼저 먹었어요. 남은 반은 …")
+            if home(i) or len(scene) > 2 or not _tied(rows, i) and (len(scene) > 1 or stays):
+                break
+            scene.append(i)
+        if kind != "visit":                              # 이어 적은 이야기는 바로 다음 문단에 적은 차례대로 (2026-12-24 카티 결정). 숙소는 같은 때의 이야기까지만
+            tail = [i for i in said if i not in scene and not home(i)]
+            if kind == "stay":
+                tail = tail[:next((n for n, i in enumerate(tail) if rows[i]["at"] != rows[said[0]]["at"]), len(tail))]
+        else:
+            here = [i for i in said if i not in scene and not home(i) and spot(i)[0] is body[0]]
+            scene += here if len(said) <= base.PARAGRAPH_SENTENCES else []                             # 한 문단이 될 만큼 짧은 이야기면 이미 첫 문단에 있던 문장은 그대로
+        order = scene[:1] + when + scene[1:] if intro else when + scene
         lead = []
         for i in order:
             b, n = spot(i)
             lead.append(b["parts"].pop(n))
         body[0]["parts"][:0] = lead
-    def order(at) -> tuple[int, int]:
-        return next(k for k, b in enumerate(draft["blocks"]) if b is at[0]), at[1]
+        if tail:
+            told = [b["parts"].pop(n) for b, n in (spot(i) for i in tail)]
+            told[0]["apart"] = True
+            rest = body[0]["parts"][len(lead):]           # 첫 문단에 있던 가이드 문장이 첫 장면과 그 뒷이야기 사이에 끼지 않게 뒤로 보내요
+            body[0]["parts"] = body[0]["parts"][:len(lead)]
+            top = next(k for k, b in enumerate(draft["blocks"]) if b is body[0]) + 1
+            draft["blocks"][top:top] = [{"kind": "text", "text": "", "parts": told}] + ([{"kind": "text", "text": "", "parts": rest}] if rest else [])
+        # 첫 장면의 나머지가 도착하고 주문한 이야기보다 앞에 남았으면 같은 것을 말한 답 뒤로, 없으면 나온 이야기 앞으로 (2026-12-24)
+        inside = [i for i, r in enumerate(rows) if kind == "visit" and not r["moment"] and not r["pick"] and r["at"] not in out and not base.ASIDE.match(r["said"]) and spot(i)]
+        came, chose = (min((place(spot(i)) for i in inside if rows[i]["at"] in ks), default=None) for ks in ((base.GOING, base.ENTERED), (2,)))
+        soon = lambda at: came and (at < came or chose and came < at < chose)
+        # 첫 장면에 이어 먹은 이야기가 첫 문단이나 위층에 올라간 뒤에 놓였으면 맛을 본 이야기 뒤로 (2026-12-24 카티 결정: 먹음 → 자리)
+        up = min((place(spot(i)) for i in inside if rows[i]["at"] == base.UPSTAIRS), default=None)
+        ate = [i for i in said if up and i not in scene and rows[i]["at"] == base.EATING]
+        if any(spot(i)[0] is body[0] or place(spot(i)) > up for i in ate):
+            words = _content(rows[said[0]]["said"], [])      # "한 조각"이 어느 것인지는 첫 장면에 있어요
+            taste = [i for i in inside if rows[i]["at"] in (None, base.EATING) and place(spot(i)) < up and any(len(w) > 1 for w in words & _content(rows[i]["said"], [])) and any(r["at"] == base.EATING and r["line"] == rows[i]["line"] for r in rows)]
+            if taste:
+                near = taste[0]
+                while near + 1 in taste:
+                    near += 1
+                parts = [b["parts"].pop(n) for b, n in map(spot, ate)]
+                b, n = spot(near)
+                b["parts"][n + 1:n + 1] = parts
+        early = [i for i in said if inside and i not in scene and not home(i) and (spot(i)[0] is body[0] or soon(place(spot(i))))]
+        if early:
+            words = set().union(*(_content(rows[i]["said"], []) for i in early))
+            if any(re.search(r"먹|마시|한 ?입", rows[i]["said"]) for i in early):      # 먹은 이야기면 첫 장면에서 먹은 것의 맛 이야기 뒤로 ("마지막 하나는 서로 먹으라고 미뤘어요")
+                words |= _content(rows[said[0]]["said"], [])
+            like = lambda i: sum(len(w) > 1 for w in words & _content(rows[i]["said"], []))
+            near = max(inside, key=lambda i: (like(i), place(spot(i))))
+            parts = [b["parts"].pop(n) for b, n in map(spot, early)]
+            b, n = spot(near)
+            b["parts"][n + 1:n + 1] = parts
+        rest = [i for i in said if i not in scene and i not in tail and not home(i) and spot(i)[0] is not body[0]]
+        if rest:                                         # 첫 문단과 이어지는 장면 사이에 가이드 문장만 끼었으면 첫 문단 바로 뒤로
+            (b, n), top = spot(rest[0]), next(k for k, x in enumerate(draft["blocks"]) if x is body[0])
+            at = place((b, n))[0]
+            if not any("row" in p for x in draft["blocks"][top + 1:at] for p in x.get("parts") or []) and not any("row" in p for p in b["parts"][:n]):
+                draft["blocks"].insert(top + 1, {"kind": "text", "text": "", "parts": [b["parts"].pop(n)]})
+        late = [i for i in said if home(i) and spot(i)[0] is body[0]]
+        if late and len(body) > 1:
+            parts = [b["parts"].pop(n) for b, n in map(spot, late)]
+            at = base.closing_at(draft["blocks"])
+            left = [(b, n) for b in draft["blocks"][at:] if b.get("kind") == "text" for n, p in enumerate(b.get("parts") or []) if "row" in p and rows[p["row"]]["at"] == base.LEFT]
+            if left:                                     # "나올 때는 …"이 마무리 문단에 있으면 그 뒤에
+                left[-1][0]["parts"][left[-1][1] + 1:left[-1][1] + 1] = parts
+            else:
+                draft["blocks"].insert(at, {"kind": "text", "text": "", "parts": parts})
+    def when_of(among) -> list[int]:                      # 때를 아는 답만
+        return [rows[p["row"]]["at"] for p in among if "row" in p and rows[p["row"]]["at"] is not None]
     for i in range(1, len(rows)):
-        here, prev = spot(i), spot(i - 1)
-        if not here or not prev or here[0] is prev[0] and here[1] == prev[1] + 1:
+        here, prev, at = spot(i), spot(i - 1), rows[i]["at"]
+        if not here or not prev or i in tail or here[0] is prev[0] and here[1] == prev[1] + 1:
             continue
-        if rows[i]["line"] == rows[i - 1]["line"] and order(here) < order(prev):      # 같은 칸에 이어 적은 이야기가 거꾸로 놓였으면 적은 차례로
+        if rows[i]["line"] == rows[i - 1]["line"] and place(here) < place(prev):      # 같은 칸에 이어 적은 이야기가 거꾸로 놓였으면 적은 차례로
+            passed = [p for k, b in enumerate(draft["blocks"]) if b.get("kind") == "text" for n, p in enumerate(b.get("parts") or []) if place(here) < (k, n) <= place(prev)]
+            if at is not None and not _points(rows, i) and any(x > at for x in when_of(passed)):                                # 더 나중에 겪은 일 뒤로 가면 그대로 둬요 (2026-12-24 카티 결정)
+                continue
             part = here[0]["parts"].pop(here[1])
             b, n = spot(i - 1)
             b["parts"].insert(n + 1, part)
             continue
         between = here[0]["parts"][prev[1] + 1:here[1]] if here[0] is prev[0] else []      # 같은 칸에 이어 적은 두 문장 사이에 다른 칸의 답이 끼었으면
+        was = rows[i - 1]["at"]
+        if kind == "goods" and rows[i]["line"] == rows[i - 1]["line"]:      # 제품은 이어 적은 이야기 사이에 가이드 문장 하나가 끼지 않게 해요
+            gap = [p for k, b in enumerate(draft["blocks"]) if b.get("kind") == "text" for n, p in enumerate(b.get("parts") or []) if place(prev) < (k, n) < place(here)]
+            if len(gap) == 1 and "row" not in gap[0]:
+                prev[0]["parts"].insert(prev[1] + 1, here[0]["parts"].pop(here[1]))
+                continue
+        if not _tied(rows, i) and any(x < at or x == at != was if at is not None else was is not None and was < x < base.EATING for x in when_of(between)):      # 주문과 먹은 이야기 사이에 둔 기다린 이야기, 문을 연 뒤에 둔 "창가 자리가 남아 있었어요"도 그대로
+            continue
         if not _tied(rows, i) and not (between and rows[i]["line"] == rows[i - 1]["line"] and all("row" in p and rows[p["row"]]["line"] != rows[i]["line"] for p in between)):
             continue
         part = here[0]["parts"].pop(here[1])
         b, n = spot(i - 1)
         b["parts"].insert(n + 1, part)
+    if kind != "visit":
+        return
+    # 나온 뒤의 이야기는 나올 때 → 그날 집에서 → 다음 날 차례로 ("포장해서 저녁에 …"가 "나올 때 …"보다 앞에 오지 않게. 2026-12-24)
+    def phase(i: int) -> int | None:
+        return None if rows[i]["at"] != base.LEFT else 2 if re.match(base._NEXT_DAY, rows[i]["said"]) else 1 if base.HOME.match(rows[i]["said"]) or base.TOOK_HOME.search(rows[i]["said"]) else 0
+    for i in sorted((i for i in range(len(rows)) if phase(i) and spot(i)), key=lambda i: (phase(i), i)):
+        after = [j for j in range(len(rows)) if phase(j) is not None and phase(j) < phase(i) and spot(j) and place(spot(j)) > place(spot(i))]
+        if not after:
+            continue
+        near = max(after, key=lambda j: place(spot(j)))
+        while near + 1 < len(rows) and near + 1 != i and rows[near + 1]["line"] == rows[near]["line"] and rows[near + 1]["at"] == base.AFTER and spot(near + 1):      # 이어 적은 문장 뒤에
+            near += 1
+        for k in [i] + [k for k in range(i + 1, len(rows)) if all(rows[x]["line"] == rows[i]["line"] and rows[x]["at"] == base.AFTER for x in range(i + 1, k + 1)) and spot(k)]:
+            b, n = spot(k)
+            part = b["parts"].pop(n)
+            b, n = spot(near)
+            b["parts"].insert(n + 1, part)
+            near = k
 
 
-def hold_numbers(draft: dict, rows: list[dict]) -> None:
-    """문단을 나누다가 숫자로 시작하는 답이 앞 답과 다른 문단에 놓였으면 앞 문단 끝으로 (2026-12-24 카티 결정)."""
+def by_date(draft: dict, rows: list[dict]) -> None:
+    """숙소 글의 답을 날짜 차례대로 (2026-12-24 카티 결정). 이미 차례가 맞는 답은 그대로 두고 어긋난 것만 옮겨요. 첫 문단은 관심을 끄는 장면이라 보지 않아요."""
+    from packages.draft import draft as base
+    first, held = _bodies(draft)[:1], set()
+    for p in (_bodies(draft)[1:2] or [{"parts": []}])[0]["parts"]:      # 둘째 문단 앞에 이어지는 첫 장면도 그대로
+        if not ("row" in p and rows[p["row"]]["moment"] and rows[p["row"]]["at"] == rows[0]["at"]):
+            break
+        held.add(id(p))
+    spots = lambda: [(b, p) for b in _bodies(draft) if b not in first for p in b["parts"] if id(p) not in held]
+    key = lambda p: (rows[p["row"]]["at"], p["row"])
+    came, order = {r["line"] for r in rows if r["at"] in (18, 19, 20)}, [rows[p["row"]] for _, p in spots() if "row" in p]
+    for n, r in enumerate(order):                        # 때를 모르는 답이 도착한 이야기보다 앞에 놓였으면 첫날 이야기로 봐요 ("자전거를 빌려 달렸어요")
+        if r["at"] is None and not r["pick"] and not r["moment"] and r["line"] not in came and any(x["at"] in (18, 19, 20) for x in order[n:]) and all(x["at"] is None for x in rows if x["line"] == r["line"]) and not base.ASIDE.match(next(x["said"] for x in rows if x["line"] == r["line"])):
+            for x in rows:
+                x["at"] = 21 if x["line"] == r["line"] else x["at"]
+    seq = [p for _, p in spots() if "row" in p and rows[p["row"]]["at"] is not None and not rows[p["row"]]["pick"]]
+    runs: list[list[dict]] = []                          # 여기까지 차례가 맞는 가장 긴 줄
+    for p in seq:
+        runs.append(max((r for r in runs if key(r[-1]) < key(p)), key=len, default=[]) + [p])
+    stay = max(runs, key=len, default=[])
+    kept = {id(p) for p in stay}
+    for p in sorted((p for p in seq if id(p) not in kept), key=key):
+        home = next(b for b, q in spots() if q is p)
+        home["parts"] = [q for q in home["parts"] if q is not p]
+        now = spots()
+        before = max((k for k, (_, q) in enumerate(now) if id(q) in kept and key(q) < key(p)), default=None)
+        if before is None:
+            b, q = now[next(k for k, (_, q) in enumerate(now) if id(q) in kept)]
+        else:
+            until = next((k for k in range(before + 1, len(now)) if id(now[k][1]) in kept), len(now))
+            words = _content(p["text"], [])
+            near = [k for k in range(before + 1, until) if now[k][1]["from"] == ["guide"] and any(len(w) > 1 for w in words & _content(now[k][1]["text"], []))]      # 같은 것을 말한 가이드 문장이 있으면 그 뒤에
+            b, q = now[near[-1] if near else before]
+        b["parts"].insert(next(n for n, x in enumerate(b["parts"]) if x is q) + (before is not None), p)
+        kept.add(id(p))
+    for i in range(1, len(rows)):                        # 같은 칸에 이어 적은 같은 때의 두 문장 사이에 다른 문장이 끼었으면 붙여요
+        now = spots()
+        at = {p["row"]: k for k, (_, p) in enumerate(now) if "row" in p}
+        if i in at and i - 1 in at and rows[i]["line"] == rows[i - 1]["line"] and rows[i]["at"] == rows[i - 1]["at"] is not None and (at[i] - at[i - 1] > 2 or at[i] - at[i - 1] == 2 and not any(len(w) > 1 for w in _content(rows[i]["said"], []) & _content(now[at[i] - 1][1]["text"], []))):      # 같은 것을 말한 가이드 한 문장은 그대로 ("욕실에 욕조가 있어요. 밤에는 욕조에 …")
+            (b, p), (c, q) = now[at[i]], now[at[i - 1]]
+            b["parts"] = [x for x in b["parts"] if x is not p]
+            c["parts"].insert(next(n for n, x in enumerate(c["parts"]) if x is q) + 1, p)
+    out = []                                             # 때가 바뀌면 문단도 바꿔요 (첫날 | 밤 | 다음 날)
+    for b in draft["blocks"]:
+        out.append(b)
+        last = None
+        for n, p in enumerate(list(b["parts"]) if any(b is x for x in _bodies(draft)) else []):
+            at = rows[p["row"]]["at"] if "row" in p else None
+            if None not in (at, last) and max(at, 20) != max(last, 20) and b not in first:
+                out[-1]["parts"], rest = out[-1]["parts"][:-(len(b_all) - n)], b_all[n:]
+                out.append({**b, "parts": rest})
+            if n == 0:
+                b_all = list(b["parts"])
+            last = at if at is not None else last
+    draft["blocks"] = out
+    last = None
+    for b, p in spots():                                 # 한 문장만 남아도 앞 때의 문단에는 붙이지 않아요
+        at = rows[p["row"]]["at"] if "row" in p else None
+        if None not in (at, last) and max(at, 20) != max(last, 20):
+            b["parts"][0]["apart"] = True
+        last = at if at is not None else last
+
+
+def hold_numbers(draft: dict, rows: list[dict], kind: str = "visit") -> None:
+    """문단을 나누다가 숫자나 앞을 가리키는 말로 시작하는 답이 앞 답과 다른 문단에 놓였으면 앞 문단 끝으로 (2026-12-24 카티 결정). 제품의 첫 문단은 첫 장면 두 문장까지라 그대로예요."""
+    from packages.draft import draft as base
+    top = _bodies(draft)[:1]
     for a, b in zip(draft["blocks"], draft["blocks"][1:]):
         if a.get("kind") == b.get("kind") == "text" and not a.get("fixed") and not b.get("fixed") and a.get("parts") and b.get("parts"):
             p, q = a["parts"][-1], b["parts"][0]
-            if "row" in p and "row" in q and p.get("rows", [p["row"]])[-1] == q["row"] - 1 and rows[q["row"]]["line"] == rows[q["row"] - 1]["line"] and rows[q["row"]]["said"][:1].isdigit():
-                a["parts"], b["parts"] = a["parts"] + [q], b["parts"][1:]
+            if "row" in p and "row" in q and p.get("rows", [p["row"]])[-1] == q["row"] - 1 and rows[q["row"]]["line"] == rows[q["row"] - 1]["line"] and (re.match(NUMBER_ON.pattern + r"|(?:두|세|네|다섯) ?번 ", rows[q["row"]]["said"]) or _points(rows, q["row"]) and not (kind == "goods" and a in top and sum("row" in x and rows[x["row"]]["moment"] for x in a["parts"]) > 1)):      # "세 번 누르면"도 "두 번 누르면"에 이어지는 말이에요
+                if len(a["parts"]) >= base.PARAGRAPH_MAX and not _tied(rows, p["row"]):      # 앞 문단이 길면 앞 문장을 데려와요
+                    a["parts"], b["parts"] = a["parts"][:-1], [p] + b["parts"]
+                else:
+                    a["parts"], b["parts"] = a["parts"] + [q], b["parts"][1:]
+    draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
+
+
+def regrets_later(draft: dict, rows: list[dict], kind: str) -> None:
+    """아쉬운 이야기가 먼저 적은 이야기 사이에 끼었으면 그 뒤로, 가게 글에서 나중에 적은 나온 이야기 뒤에 있으면 그 앞으로 (2026-12-24)."""
+    from packages.draft import draft as base
+    out = (base.LEFT, base.AFTER) if kind == "visit" else (80, 90)
+    for i in [i for i, r in enumerate(rows) if r["said"].startswith("아쉬") and not r["moment"]]:
+        flat = [(b, p) for b in _bodies(draft) for p in b["parts"]]
+        at = {p["row"]: n for n, (_, p) in enumerate(flat) if "row" in p}
+        if i not in at:
+            continue
+        end = min((n for j, n in at.items() if rows[j]["at"] in out and n > at[i]), default=len(flat))
+        before = [n for j, n in at.items() if j < i and not rows[j]["pick"] and at[i] < n < end]
+        gone = [n for j, n in at.items() if kind == "visit" and j > i and rows[j]["line"] != rows[i]["line"] and rows[j]["at"] in out and n < at[i]]
+        if not before and not gone:
+            continue
+        own = [flat[at[k]] for k in range(i, len(rows)) if rows[k]["line"] == rows[i]["line"] and k in at and rows[k]["at"] not in out]
+        near, last = flat[max(before) if before else min(gone)]
+        if any(p is last for _, p in own):
+            continue
+        for b, p in own:
+            b["parts"] = [q for q in b["parts"] if q is not p]
+        n = next(n for n, q in enumerate(near["parts"]) if q is last) + bool(before)
+        told, rest = [p for _, p in own], near["parts"][n:]      # 따로 한 문단으로: 산책 이야기 끝에 와이파이 이야기가 붙지 않게
+        near["parts"] = near["parts"][:n]
+        for parts in filter(None, (told, rest)):
+            parts[0]["apart"] = True
+        k = next(k for k, b in enumerate(draft["blocks"]) if b is near) + 1
+        draft["blocks"][k:k] = [{"kind": "text", "text": "", "parts": parts} for parts in (told, rest) if parts]
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
 
 
 def join_lone(draft: dict, end: dict | None = None) -> None:
-    """문장 하나만 남은 문단은 바로 이웃한 문단에 붙여요 (넷까지)."""
+    """문장 하나만 남은 문단은 바로 이웃한 문단에 붙여요 (넷까지). 답 문장은 앞의 가이드 정보보다 뒤에 오는 답에 붙여요."""
     from packages.draft import draft as base
     out: list[dict] = []
     body = {id(b) for b in _bodies(draft) if b is not end}
-    for b in draft["blocks"]:
+    told = lambda b: any("row" in p for p in b["parts"])
+    for b, after in zip(draft["blocks"], draft["blocks"][1:] + [None]):
         last = out[-1] if out else None
-        if last and id(b) in body and id(last) in body and 1 in (len(b["parts"]), len(last["parts"])) and len(b["parts"]) + len(last["parts"]) <= base.PARAGRAPH_MAX:
+        if last and id(b) in body and id(last) in body and after and id(after) in body and len(b["parts"]) == 1 and told(b) and told(after) and len(last["parts"]) > 1 and not told(last) and not after["parts"][0].get("apart") and len(after["parts"]) < base.PARAGRAPH_MAX:
+            out.append(b)
+        elif last and id(b) in body and id(last) in body and not (b["parts"][0].get("apart") and any("row" in p for p in last["parts"])) and 1 in (len(b["parts"]), len(last["parts"])) and len(b["parts"]) + len(last["parts"]) <= base.PARAGRAPH_MAX:
             last["parts"] += b["parts"]
         else:
             out.append(b)
@@ -884,6 +1116,90 @@ def meet(draft: dict, rows: list[dict], hand: Hand, conditions: dict, product: s
         used |= {n, -f - 1}
 
 
+SIGHT = re.compile(r"(?P<at>.*?(?<![가-힣])(?P<what>[가-힣]+)[이가]\s(?:[^\s,]+\s){0,3}?)(?P<be>있|보이|나|놓여 있|들리|펼쳐지)(?P<end>어요|여요|요|고|며|는)$")
+KEEP_FACT = re.compile(r"마다|주차|예약|휴무|영업|반려|포장|배달|콘센트|와이파이|화장실|엘리베이터|할인|혜택|이벤트|문의|알레르기|수 있|놓여")      # 답에 있어도 읽는 사람이 찾는 정보는 남겨요
+
+
+def _present(stem: str) -> str:
+    """줄기 → "~아요/어요" ("놓여 있" → "놓여 있어요", "보이" → "보여요")."""
+    was = _past(stem)[:-2]
+    cho, jung, _ = _split(was[-1])
+    return was[:-1] + _make(cho, jung) + "요"
+
+
+def once_told(draft: dict, rows: list[dict], conditions: dict, product: str | None, names: list[str]) -> list[str]:
+    """가게의 냄새, 간판, 창밖 풍경을 답에서도 말했으면 가이드 문장에서는 그 토막만 빼요 (2026-12-24 카티 결정). 뺀 토막을 돌려줘요.
+    값, 수, 주소, 영업시간 같은 정보와 가이드가 꼭 넣으라고 한 문장은 두고, 키워드나 가이드 글자 수가 모자라지면 빼지 않아요."""
+    from packages.draft import draft as base
+    keep, gone = base.guide_wording(conditions), []
+    told = [p["text"] for b in _bodies(draft) for p in b["parts"] if "row" in p]
+    def lacks() -> tuple[int, int]:
+        trial = copy.deepcopy(draft)
+        _sync(trial)
+        return _lacks(draft, rows, conditions, product, names), base.length_short(trial, conditions, True)
+    def known(clause: str) -> bool:
+        m = SIGHT.match(clause)
+        if not m or COUNTED.search(clause) or KEEP_FACT.search(clause):
+            return False
+        words, what = _content(m["at"], []), m["what"]
+        kind_of = re.search(r"(?:^|\s)([가-힣]+)\s" + what + r"[이가]\s", m["at"])      # "버터 냄새"의 "버터": 커피 냄새와 버터 냄새는 다른 것이에요
+        kind_of = kind_of and not re.search(r"(?:에|에서|에는|은|는|한|운|쪽)$", kind_of.group(1)) and kind_of.group(1)
+        for a, b in zip(told, told[1:] + [""]):
+            flat = re.sub(r"\s", "", a)
+            if what in flat and not re.search(r"없|못|안 ", a) and (kind_of in flat if kind_of else _within(words, a + " " + b, []) >= 0.5):
+                return True
+        return False
+    for b in _bodies(draft):
+        for p in list(b["parts"]):
+            if p["from"] != ["guide"] or any(w in p["text"] for w in keep if len(w) > 15):
+                continue
+            cuts = re.split(r"(?<=[고며]),\s*|(?<=있고)\s|(?<=보이고)\s", p["text"].rstrip(". "))
+            left, topic, out = [], "", []
+            for c in cuts:
+                head = re.match(r"(?:\S+\s){0,3}?\S+에서는\s", c)      # "2층 테라스 자리에서는"은 남는 토막에 붙여요
+                lead, body = (head.group(), c[head.end():]) if head else ("", c)
+                inner = re.match(r"(.*?(?:있|보이|나)는)\s(\S+(?:\s\S+)?(?:이에요|예요))$", body)      # "간판이 있는 베이커리 카페예요"
+                if known(body):
+                    topic, out = lead or topic, out + [body]
+                elif inner and left and known(inner.group(1)):
+                    left.append(inner.group(2))
+                    out.append(inner.group(1))
+                else:
+                    left.append((lead or topic) + body)
+                    topic = ""
+            if not out:
+                continue
+            last = left[-1] if left else ""
+            if re.search(r"[고며]$", last):
+                noun = re.match(r"(.*[가-힣])이[고며]$", last)
+                left[-1] = noun.group(1) + "이에요" if noun and _coda(noun.group(1)[-1]) and not re.search(r"(?:놓|쌓|높|붙|섞)$", noun.group(1)) else _present(last[:-1])
+            before, old, at = lacks(), p["text"], next(i for i, x in enumerate(b["parts"]) if x is p)
+            if left:
+                p["text"] = ", ".join(left) + "."
+            else:
+                b["parts"].pop(at)
+            if any(now > was for now, was in zip(lacks(), before)):
+                p["text"] = old
+                if not left:
+                    b["parts"].insert(at, p)
+                continue
+            gone += out
+    return gone
+
+
+# "나는", "내가" (2026-12-24 카티 결정): "김이 나는"의 "나는"은 그대로 둬요. 문장이나 토막의 첫머리에 온 것만 봐요
+MYSELF = ((re.compile(r"(^|[,.!?]\s*|(?:는데|은데|인데|[고니면]|(?<!에)서|까|지만|때|근데|결국|역시)\s)나는(?=\s(?!듯|\S{0,8}(?:향|냄새|소리|연기|김이)))"), r"\1저는"),      # "꽃집에서 나는 꽃향기"의 "나는"은 사람이 아니에요
+          (re.compile(r"(?<![가-힣])내가(?=\s)(?![^.!?]*게요?\s?(?:라고|하))"), "제가"))
+
+
+def polite_me(text: str) -> str:
+    if re.search(r"[\"'“‘]", text):                       # 따온 말은 그 사람이 한 말이에요
+        return text
+    for rx, to in MYSELF:
+        text = rx.sub(to, text)
+    return text
+
+
 # ── 짧은 두 문장 잇기 ─────────────────────────────────────
 
 def _when_who(a: str, b: str) -> str | None:
@@ -976,6 +1292,7 @@ def close(draft: dict, rows: list[dict], hand: Hand, names: list[str]) -> dict |
     if last is None:
         return None
     moved, whom = [], {w for w in _content(re.sub(r"추천.*$", "", rows[last]["said"]), names) if len(w) > 1} - COMMON
+    whom -= set().union(*(_content(r["said"], names) for r in rows if r["pick"] and "추천" not in r["said"]))      # 같이 간 사람은 어느 문장에나 나와서 추천으로 이어지는 말이 아니에요 (2026-12-24)
     for n in hand.endings():
         told = where[n][1].get("rows", [n]) if n in where else []
         if (told and whom & _content(" ".join(rows[i]["said"] for i in told), names) and last not in told and not any(rows[i]["moment"] or rows[i]["pick"] or base.leaning(rows[i]["said"]) == "down" or any(w in rows[i]["said"] for w in base.MEMO_DOWN) for i in told)
@@ -1071,18 +1388,47 @@ def _sync(draft: dict) -> None:
             b["text"] = " ".join(p["text"] for p in b["parts"])
 
 
-def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: list[str], conditions: dict, product: str | None, opens: bool = True) -> None:
+def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: list[str], conditions: dict, product: str | None, opens: bool = True, kind: str = "visit") -> None:
     """다 만든 초안의 경험 문장만 고쳐요. 가이드의 사실 문장, 협찬 줄, 태그, 사진 자리는 그대로예요."""
     from packages.draft import draft as base
+    for i in range(1, len(rows)) if kind == "stay" else ():
+        if _points(rows, i):                             # 앞 문장과 같은 때로 봐요: "죄송해서 귤을 드렸어요. 다음 날 아침에 그분들이 커피를 주셨어요" (2026-12-24 카티 결정)
+            rows[i]["at"] = rows[i - 1]["at"]
     retell(draft, rows, hand.says(), card, names)
-    regroup(draft, rows, opens)
+    regroup(draft, rows, opens, kind)
+    if kind == "stay":
+        by_date(draft, rows)
+        for i in range(1, len(rows)):                    # 날짜대로 옮긴 뒤에도 가리키는 문장은 앞 문장 바로 뒤에
+            at = {p["row"]: (b, n) for b in _bodies(draft) for n, p in enumerate(b["parts"]) if "row" in p}
+            if _points(rows, i) and i in at and i - 1 in at and not (at[i][0] is at[i - 1][0] and at[i][1] == at[i - 1][1] + 1):
+                part = at[i][0]["parts"].pop(at[i][1])
+                b, prev = at[i - 1][0], at[i - 1][0]["parts"]
+                prev.insert(next(n for n, p in enumerate(prev) if p.get("row") == i - 1) + 1, part)
+        draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     lost = once_each(draft, rows, conditions, product, names)
     meet(draft, rows, hand, conditions, product, names)
+    if kind != "goods":                                  # 제품의 "○○이 들어 있어요"는 구성이라 빼지 않아요
+        once_told(draft, rows, conditions, product, names)
     join_pairs(draft, rows, hand, conditions, product, names)
+    if kind != "goods" and not base.order_items(conditions):      # 가이드가 정한 글 순서가 먼저예요
+        regrets_later(draft, rows, kind)
+    aside = {r["line"] for r in rows if base.ASIDE.match(r["said"])}
+    for b in _bodies(draft):                             # 아쉬운 이야기 다음에 온 다른 이야기도 새 문단에서 시작해요 (2026-12-24)
+        cut = next((n for n, (p, q) in enumerate(zip(b["parts"], b["parts"][1:]), 1) if "row" in p and "row" in q and rows[p["row"]]["line"] in aside and rows[q["row"]]["line"] != rows[p["row"]]["line"]), None)
+        if cut:
+            b["parts"][cut]["apart"] = True
+            draft["blocks"].insert(next(k for k, x in enumerate(draft["blocks"]) if x is b) + 1, {**b, "parts": b["parts"][cut:]})
+            b["parts"] = b["parts"][:cut]
+    for b in _bodies(draft):                             # "아쉬운 건 …", "고민한 건 …"은 새 문단에서 시작해요 (이어지는 문장과 갈라지지 않게)
+        cut = next((n for n, p in enumerate(b["parts"]) if n > 1 and base.ASIDE.match(p["text"])), None)
+        if cut:
+            b["parts"][cut]["apart"] = True
+            draft["blocks"].insert(next(k for k, x in enumerate(draft["blocks"]) if x is b) + 1, {**b, "parts": b["parts"][cut:]})
+            b["parts"] = b["parts"][:cut]
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     base.drop_empty_heads(draft)
     base.split_paragraphs(draft, card)
-    hold_numbers(draft, rows)
+    hold_numbers(draft, rows, kind)
     join_lone(draft, close(draft, rows, hand, names))
     _sync(draft)                                         # 키워드는 문단의 글자로 세요
     name_in(draft, conditions, product, rows, names, lost)
@@ -1091,7 +1437,10 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     for b in draft["blocks"]:
         if b.get("kind") == "text" and not b.get("fixed"):
             for p in b["parts"]:
+                if not card and "row" in p:
+                    p["text"] = polite_me(p["text"])
                 p.pop("row", None)
                 p.pop("rows", None)
                 p.pop("met", None)
+                p.pop("apart", None)
     _sync(draft)

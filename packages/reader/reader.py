@@ -211,7 +211,8 @@ def locks(conditions: dict, guide_text: str) -> dict:
     lines = [ln for ln in guide_text.splitlines() if ln.strip()]
     found = {
         "title": rules.title_lock(conditions, guide_text)["locked"],      # 초안·점검과 같은 판단 (2026-12-10)
-        "first": any(FIRST_LOCK.search(ln) and not SPONSOR.search(ln) for ln in lines),
+        # "첫머리에 다음 문장을 기재"의 다음 문장이 협찬 문구면 첫 문단의 내용을 정한 것이 아니에요 (2026-12-24)
+        "first": any(FIRST_LOCK.search(ln) and not SPONSOR.search(ln + (after if re.search(r"다음|아래", ln) else "")) for ln, after in zip(lines, lines[1:] + [""])),
         "cover": any(COVER_LOCK.search(ln) for ln in lines),
         "order": any(ORDER_LOCK.search(ln) for ln in lines),
     }

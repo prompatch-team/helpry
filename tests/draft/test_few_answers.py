@@ -157,16 +157,120 @@ class OwnWords(unittest.TestCase):
     VISIT = ("망원경으로 본 토성 고리가 귀걸이 같았어요.\n관측할 별자리로 전갈자리를 골랐어요. 전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.\n매점에서 코코아를 마셨어요.\n별을 좋아하는 아이에게 추천해요\n"
              "버스를 잘못 타서 고개를 하나 더 넘었어요. 번호표는 41번이었어요. 기다리며 운석 조각을 만져 봤어요. 집까지 오는 내내 하늘만 봤어요.")
 
-    def place(self, paragraphs, conditions=None, memo=VISIT, visit=True):
+    def place(self, paragraphs, conditions=None, memo=VISIT, kind="visit"):
         of = lambda s: "guide" if s.startswith("천문대") else "memo"
         made = {"blocks": [{"kind": "text", "text": " ".join(p), "parts": [{"text": s, "from": [of(s)], "example": False} for s in p]} for p in paragraphs]}
-        draft.place_told(made, memo, conditions or need(), visit)
+        draft.place_told(made, memo, conditions or need(), kind)
         return [[p["text"] for p in b["parts"]] for b in made["blocks"]]
 
     INTRO = ["망원경으로 본 토성 고리가 귀걸이 같았어요."]
     CHOSE, TAIL, COCOA = "관측할 별자리로 전갈자리를 골랐어요.", "전갈자리 꼬리는 낚싯바늘처럼 휘어 있었어요.", "매점에서 코코아를 마셨어요."
     WAY, TICKET, WAIT, LEFT = "버스를 잘못 타서 고개를 하나 더 넘었어요.", "번호표는 41번이었어요.", "기다리며 운석 조각을 만져 봤어요.", "집까지 오는 내내 하늘만 봤어요."
     ADVICE = "별을 좋아하는 아이에게 추천해요."
+
+    def test_chat_words_tell_the_time_too(self):
+        """마침표도 맞춤법도 없이 적은 답도 겪은 때를 알아요 (2026-12-24 카티 결정)."""
+        at = lambda s: draft.staged(s)[0][1]
+        for want, said in ((draft.GOING, ("언덕길 5분쯤 걸음", "버스 타고 감", "천문대 도착함")), (draft.ENTERED, ("문 열자마자 별 지도 보임", "8시 반쯤 갔는데 자리가 둘 남음", "토요일에 갔는데 붐빔")),
+                           (2, ("코코아 두 잔 주문함", "운석 엽서 집음", "핫도그 시킴ㅋㅋ")), (3, ("번호 부를때까지 20분 기다림", "코코아 나올때까지 별 봄")), (draft.EATING, ("코코아 마심", "핫도그 반씩 먹음ㅋㅋ")),
+                           (draft.UPSTAIRS, ("2층 올라감",)), (draft.LEFT, ("나올때 별똥별 봄", "집 가서도 하늘 봄", "담날 목 아팠음", "엽서 두 장 포장함"))):
+            for s in said:
+                self.assertEqual(at(s), want, s)
+        for s in ("큰맘 먹음", "마음먹음", "겁먹음", "집음기 소리가 컸음", "포장함에 넣어 줌", "기다림 없이 봄", "산책 나갔는데 추웠음", "냉장고 문 열자 불 켜짐", "꽃집 가서 물어봄", "계단이 가팔라서 내려올 때 난간 잡음", "사람이 나올때까지"):
+            self.assertIn(at(s), (None, 3) if s.endswith("까지") else (None,), s)
+
+    def test_chat_answers_are_put_in_order(self):
+        """다 먹은 이야기 뒤에 도착하고 기다린 이야기가 나오지 않아요 (2026-12-24 카티 결정)."""
+        memo = "망원경 보고 소리 지름\n코코아 두잔 마심 핫도그 반씩 먹음\n8시 반쯤 갔는데 자리 둘 남음 주문하고 20분 기다림 나올때 별똥별 봄"
+        intro, ate, came, wait, left = ["망원경 보고 소리 질렀어요."], ["코코아 두잔 마셨어요.", "핫도그 반씩 먹었어요."], "8시 반쯤 갔는데 자리 둘 남았어요.", "주문하고 20분 기다렸어요.", "나올때 별똥별 봤어요."
+        got = [s for p in self.place([intro, ate, [came, wait, left], ["천문대는 새벽에 문을 닫아요."]], memo=memo) for s in p if not s.startswith("천문대")]
+        self.assertEqual(got, [*intro, came, wait, *ate, left])
+        made = {"blocks": [{"kind": "text", "text": " ".join(p), "parts": [{"text": s, "from": ["memo"], "example": False} for s in p]} for p in (intro, ate, ["별을 좋아하는 아이에게 추천해요."])]}
+        draft.tell_rest(made, memo, None, False)                                                       # AI가 빠뜨린 줄도 문장마다 넣어서 하나씩 옮길 수 있어요
+        self.assertTrue(any("갔는데" in p["text"] and "별똥별" not in p["text"] for b in made["blocks"] for p in b["parts"]), made)
+        draft.place_told(made, memo, need(), "visit")
+        flat = " ".join(p["text"] for b in made["blocks"] for p in b["parts"])
+        self.assertEqual(sorted(map(flat.index, ("갔는데", "20분", "코코아", "별똥별", "추천"))), [flat.index(w) for w in ("갔는데", "20분", "코코아", "별똥별", "추천")], flat)
+
+    def test_a_line_is_read_in_the_order_it_was_written(self):
+        """같은 줄에는 겪은 차례대로 적어요. 도착하기 전은 가는 길, 문을 열기 전에 선 줄은 들어가기 전이에요 (2026-12-24)."""
+        ats = lambda s: [at for _, at in draft.staged(s)]
+        self.assertEqual(ats("버스에서 내려 언덕을 올라갔어요. 문구점 옆 계단을 올라갔어요. 6시쯤 도착했어요."), [0, 0, 0])
+        self.assertEqual(ats("칠판에 이름 적고 15분 기다림. 문 열자마자 종이 울림."), [1, 1])
+        self.assertEqual(ats("12시 땡하자마자 뛰어갔어요. 입구가 안 보였어요. 도착했더니 한 자리 남았어요. 우동을 시켰어요. 5분 만에 나왔어요."), [0, 0, 0, 2, 3])
+        self.assertEqual(ats("도착했어요. 문을 열고 들어갔어요. 주문했어요. 계단을 올라갔어요."), [0, 1, 2, 5])
+        self.assertEqual(ats("배불러서 볶음밥은 못 시켰어요."), [None])
+        self.assertEqual([ats(s) for s in ("길을 헤맸어요.", "정오에 도착", "들어가니까 사람이 많았음", "나갈 때 사탕을 주셨어요.", "남은 만두는 포장해서 저녁에 구워 먹었어요.", "도착지가 멀어요.", "치즈가 들어가니 고소했어요.")], [[0], [0], [1], [8], [8], [None], [None]])
+
+    def test_the_days_of_a_stay(self):
+        """숙소: 새벽은 밤과 아침 사이, "첫날"은 첫날 낮, 방에 들어간 것은 도착한 뒤예요 (2026-12-24)."""
+        ats = [draft.staged(s, "stay")[0][1] for s in ("네비가 이상한 길로 안내했어요.", "3시에 도착했어요.", "방 들어가니까 나무 향이 났어요.", "첫날 배를 탔어요.", "밤에는 별을 봤어요.", "새벽에 조금 추웠어요.", "아침에 새소리를 들었어요.", "퇴실할 때 차를 주셨어요.", "집 오는 길에 국수를 먹었어요.")]
+        self.assertEqual([at for _, at in draft.staged("고개가 꼬불꼬불했어요. 4시에 도착했어요. 저녁에 국수를 먹었어요.", "stay")], [18, 19, 22])      # 같은 줄에는 차례대로 적어요
+        self.assertEqual([at for _, at in draft.staged("고기를 구웠어요. 밤에는 별을 봤어요.", "stay")], [22, 22])
+        self.assertEqual([at for _, at in draft.staged("아쉬운 건 방음이에요. 밤에 소리가 들렸어요.", "stay")], [None, None])
+        self.assertEqual(ats, sorted(set(ats)))
+        self.assertNotIn(None, ats)
+
+    def test_an_order_told_with_the_arrival_moves_up(self):
+        """적은 줄 차례대로 쓴 초안이어도 도착에 이어 적은 주문은 맛 이야기 앞이에요 (2026-12-24)."""
+        memo = "망원경으로 달을 봤어요\n별 쿠키부터 먹었어요. 코코아는 진했어요\n의자가 뒤로 젖혀졌어요\n지하철에서 내려 걸었어요. 8시에 도착했어요. 코코아를 주문했어요. 5분 만에 나왔어요. 나올 때는 눈이 왔어요"
+        got = " ".join(s for p in self.place([["망원경으로 달을 봤어요."], ["별 쿠키부터 먹었어요.", "코코아는 진했어요."], ["의자가 뒤로 젖혀졌어요."], ["지하철에서 내려 걸었어요.", "8시에 도착했어요.", "코코아를 주문했어요.", "5분 만에 나왔어요.", "나올 때는 눈이 왔어요."]], memo=memo) for s in p)
+        order = ("지하철", "8시", "주문", "5분", "쿠키부터", "나올 때")
+        self.assertEqual(sorted(map(got.index, order)), [got.index(w) for w in order], got)
+
+    def test_how_to_write_lines_stay_out_of_the_body(self):
+        """AI가 글자 수나 사진 장수 지시를 사실처럼 써도 본문에 넣지 않아요. 가게를 설명하는 숫자, 가이드가 꼭 넣으라고 한 문장, 적은 답은 둬요 (2026-12-24 카티 결정)."""
+        phrase = "사진 20장 이상 찍고 싶은 천문대예요."
+        doc = need()
+        doc["conditions"].append({"id": "p1", "type": "required_phrase", "label": "문구", "params": {"phrase": phrase, "scope": "body"}, "guide_quote": {"text": phrase}, "countable": True})
+        memo = self.MEMO + "\n저는 사진을 30장 이상 찍었어요."
+        said = lambda source: ["글자 수는 900자 이상, 사진은 15장 이상이에요.", "해시태그는 #천문대 하나예요.", "사진 15장을 인화해 줘요.", "3회까지 다시 채워 줘요.", phrase]
+        for source in ("guide", "memo", "example"):
+            made = draft.tidy({"title": "", "blocks": [{"kind": "text", "parts": [{"text": s, "from": [source]} for s in said(source)] + [{"text": "저는 사진을 30장 이상 찍었어요.", "from": ["memo"]}]}]}, doc, None, memo=memo, guide="천문대 방문 체험단\n사진 15장을 인화해 줘요.\n3회까지 다시 채워 줘요.\n" + phrase)
+            text = " ".join(b["text"] for b in made["blocks"])
+            for gone in ("900자", "15장 이상", "해시태그"):
+                self.assertNotIn(gone, text, source)
+            self.assertIn("30장 이상 찍었어요", text)
+            if source == "guide":
+                for kept in ("15장을 인화", "3회까지", phrase):
+                    self.assertIn(kept, text)
+
+    def test_choosing_comes_before_waiting(self):
+        """고르고 주문한 뒤에 기다려요. 사이에 집에 간 이야기가 끼어 있어도요 (2026-12-24 카티 결정)."""
+        memo = "망원경 보고 소리 지름 집 가서도 별 생각남\n별 지도는 겨울 것으로 고름 종이가 빳빳했음\n8시 반쯤 갔는데 자리 둘 남음 주문하고 20분 기다림"
+        got = self.place([["망원경 보고 소리 질렀어요."], ["8시 반쯤 갔는데 자리 둘 남았어요."], ["집 가서도 별 생각났어요."], ["별 지도는 겨울 것으로 고름.", "종이가 빳빳했어요."], ["주문하고 20분 기다렸어요."]], memo=memo)
+        flat = " ".join(s for p in got for s in p)
+        self.assertEqual(sorted(map(flat.index, ("8시", "고름", "20분", "집 가서도"))), [flat.index(w) for w in ("8시", "고름", "20분", "집 가서도")], flat)
+
+    def test_going_home_comes_after_what_was_told_in_earlier_boxes(self):
+        """때를 모르는 이야기도 나온 이야기보다 앞 칸에 적었으면 나온 이야기 앞이에요. 집까지 적은 첫 칸이 있어도요 (2026-12-24)."""
+        memo = "망원경으로 달을 봤어요. 담날 아침에도 달이 생각났어요.\n의자가 뒤로 젖혀져서 목이 편했어요.\n나올 때 별똥별을 봤어요."
+        got = self.place([["망원경으로 달을 봤어요."], ["나올 때 별똥별을 봤어요."], ["의자가 뒤로 젖혀져서 목이 편했어요."], ["담날 아침에도 달이 생각났어요."], ["천문대는 새벽에 문을 닫아요."]], memo=memo)
+        flat = [s for p in got for s in p if not s.startswith("천문대")]
+        self.assertEqual(flat, ["망원경으로 달을 봤어요.", "의자가 뒤로 젖혀져서 목이 편했어요.", "나올 때 별똥별을 봤어요.", "담날 아침에도 달이 생각났어요."])
+
+    def test_a_used_product_has_no_visit_order(self):
+        guide = "천문대 앞 가게에서 보내는 망원경을 써 보고 글을 써요"
+        self.assertEqual(draft.told_kind(need(), None, guide, "주말 오후에 다녀왔어요"), "visit")
+        for memo in ("일주일 안에 쓰기 시작했어요", "2주 안에 쓰기 시작했어요", "지난달부터 써 봤어요", "쓰기 시작한 때: 지난달", "쓴 사람: 이모"):
+            self.assertEqual(draft.told_kind(need(), None, guide, memo), "goods", memo)
+        self.assertEqual(draft.told_kind(need(), None, "별빛 펜션에서 1박 숙박하고 글을 써요", "주말 오후에 다녀왔어요"), "stay")      # 하루를 넘기면 날짜 차례예요
+        self.assertEqual(draft.told_kind(need(), None, "제품명: 달그락 집게\n글자 수 700자 이상", "손잡이가 길어요"), "goods")      # 어디서 만나는지 적지 않은 제품 가이드
+
+    def test_only_a_sentence_that_starts_at_home_is_a_home_story(self):
+        """가게 이야기로 시작해 집까지 이어지는 문장은 집에 간 이야기가 아니에요 (2026-12-24 카티 결정)."""
+        for said, home in (("집에 가서도 별 생각이 났어요.", True), ("집 가서도 생각남", True), ("다음 날 목이 아팠어요.", True), ("이튿날에도 생각났어요.", True), ("망원경을 못 사고 왔는데 집에 와서도 계속 그 얘기를 했어요.", False)):
+            self.assertEqual(bool(draft.HOME.match(said)), home, said)
+
+    def test_a_stay_goes_by_date(self):
+        """숙소의 다음 날은 집에 간 이야기가 아니라 둘째 날이에요 (2026-12-24 카티 결정)."""
+        at = [k for _, k in draft.staged("길을 잘못 들어서 늦게 도착했어요. 짐을 풀고 언덕을 걸었어요. 저녁에는 별을 봤어요. 다음 날 아침에 죽을 먹었어요. 퇴실하고 엽서를 샀어요. 집에 와서도 별이 생각났어요.", "stay")]
+        self.assertEqual(at, sorted(at))
+        self.assertEqual(len(set(at)), 6, at)
+        self.assertEqual({k for _, k in draft.staged("8시에 도착했어요. 다 먹었어요.", "goods")}, {None})      # 제품에는 방문 차례가 없어요
+
+    def test_what_was_a_pity_is_not_part_of_the_day(self):
+        self.assertEqual([k for _, k in draft.staged("고민한 건 주차예요. 자리가 없어서 두 바퀴 돌았어요.")], [None, None])
 
     def test_late_scenes_go_beside_the_paragraph_they_belong_to(self):
         got = self.place([self.INTRO, [self.CHOSE, self.TAIL], [self.ADVICE, self.COCOA], ["천문대는 새벽에 문을 닫아요."], [self.WAY, self.TICKET, self.WAIT, self.LEFT]])
@@ -177,7 +281,7 @@ class OwnWords(unittest.TestCase):
         fine = [self.INTRO, [self.WAY, self.CHOSE, self.TICKET, self.WAIT], [self.TAIL, self.COCOA], [self.LEFT, self.ADVICE]]
         self.assertEqual(self.place(fine), fine)
         # 받아 보는 제품이면 추천만 뒤로 보내요
-        self.assertEqual(self.place([[self.ADVICE], [self.COCOA], [self.WAIT]], visit=False), [[self.COCOA], [self.WAIT, self.ADVICE]])
+        self.assertEqual(self.place([[self.ADVICE], [self.COCOA], [self.WAIT]], kind="goods"), [[self.COCOA], [self.WAIT, self.ADVICE]])
 
     def test_the_guide_order_comes_first(self):
         order = lambda row: {"version": "0.4", "conditions": [{**cond("o", "judgment", question=row), "guide_quote": {"text": f"- 글 순서: {row}", "start": 0, "end": 9}}]}

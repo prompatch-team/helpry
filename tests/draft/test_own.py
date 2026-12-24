@@ -196,6 +196,250 @@ class InPlace(unittest.TestCase):
         at = [next(i for i, t in enumerate(lines) if w in t) for w in ("올라왔", "숨 참", "주말 오전에 동생과 같이 다녀왔어요.")]
         self.assertEqual(at[1] - at[0], 1, lines)
 
+    SCENE = ("가마 문을 열자 접시가 반짝였어요.", "접시를 들고 한참 웃었어요.", "차를 따라 마셨어요.", "동생과 한 시간 넘게 떠들었어요.", "집에 가서도 생각나서 컵을 하나 더 샀어요.", "다음 날 아침에 그 컵으로 물을 마셨어요.")
+    DAY = ("언덕길을 10분쯤 걸었어요.", "번호표를 받고 20분 기다렸어요.")
+
+    def scene(self, blocks, chat=False, **more):
+        said = [s.replace("마셨어요.", "마심ㅋㅋ").replace("반짝였어요.", "반짝임ㅋㅋ").replace("샀어요.", "삼ㅋㅋ") for s in self.SCENE] if chat else self.SCENE
+        memo = "첫 문단에 쓸 경험: " + " ".join(said) + "\n주말 오전에 다녀왔어요\n동생과 같이 갔어요\n앞치마 끈이 짧아서 두 번 묶었어요. 흙 세 덩이를 나눠 받았어요.\n" + " ".join(self.DAY)
+        lines = self.lines(blocks, memo=memo, **more)
+        for word in ("반짝", "웃었", "따라", "떠들", "하나 더", "그 컵으로", "언덕길", "20분", "끈이", "세 덩이"):
+            self.assertEqual(sum(word in t for t in lines), 1, (word, lines))                         # 빠지거나 두 번 나오지 않아요
+        self.assertTrue(all(self.said), self.said)                                                     # 빈 문단이 없어요
+        return " ".join(self.said)
+
+    def test_only_the_first_scene_opens_the_post(self):
+        """첫 문단에 쓸 경험을 다 올리지 않아요. 집에 간 뒤의 이야기는 첫 문단에 두지 않아요 (2026-12-24 카티 결정)."""
+        a, b, c, d, e, f = self.SCENE
+        craft = written("앞치마 끈이 짧아서 두 번 묶었어요.", "흙 세 덩이를 나눠 받았어요.")
+        for chat in (False, True):
+            for blocks in ([written("주말 오전에 다녀왔어요.", a), written(*self.DAY), craft, written(b, c, d), written(e, f), written("공방은 월요일에 쉬어요.", kind="guide")],
+                           [written("주말 오전에 다녀왔어요.", a, e, f), written(*self.DAY), craft, written(b, c, d), written("공방은 월요일에 쉬어요.", kind="guide")]):
+                text = self.scene(blocks, chat)
+                self.assertRegex(self.said[0], "다녀왔어요.*반짝")
+                self.assertNotRegex(self.said[0], "떠들|하나 더|그 컵으로")
+                at = [text.index(w) for w in ("반짝", "언덕길", "20분", "따라", "떠들", "하나 더", "그 컵으로")]
+                self.assertEqual(at, sorted(at), text)
+
+    def test_a_short_answer_goes_where_it_was_written(self):
+        """짧은 답의 낱말이 다른 문장에도 들어 있으면 더 비슷한 문장의 자리에 둬요 ("물레자리 앉음"과 "물레자리 하나 남아 있었어요". 2026-12-24)."""
+        way = "언덕길 정류장에서 내려서 7분쯤 걸음 3시쯤 갔는데 물레자리 하나 남아있었음"
+        self.lines([written("흙을 만졌어요."), written(way), written("컵을 만들었어요."), written("물레자리에 앉았어요.", "앞치마 두꺼워서 옷에 흙 안묻었어요."), written("공방은 월요일에 쉬어요.", kind="guide")],
+                   memo="물레자리 앉음 앞치마 두꺼워서 옷에 흙 안묻음\n" + way)
+        text = " ".join(self.said)
+        self.assertLess(text.index("남아"), text.index("앉았"), text)
+
+    def test_a_product_story_opens_with_two_sentences(self):
+        """받아 써 본 제품은 때를 보지 않아서, 뒷이야기가 있는 둘째 문장까지 첫 문단에 둬요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 컵에 이름을 거꾸로 찍었어요. 말리고 나서야 알고 다시 찍었어요. 틀린 컵은 연필꽂이로 써요.\n쓰기 시작한 때: 지난달\n도장은 손잡이가 길어서 잡기 편했어요."
+        rows = own.rows_of(memo, False, "goods")
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+            written("컵에 이름을 거꾸로 찍었어요."), written("도장은 손잡이가 길어서 잡기 편했어요."), written("도장 값은 9,000원이에요.", kind="guide"), written("말리고 나서야 알고 다시 찍었어요.", "틀린 컵은 연필꽂이로 써요."), written("공방은 월요일에 쉬어요.", kind="guide"))]}
+        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="goods")
+        self.assertRegex(made["blocks"][0]["text"], "거꾸로 찍었어요.*다시 찍었어요")
+        self.assertNotIn("연필꽂이", made["blocks"][0]["text"])
+        self.assertIn("연필꽂이", made["blocks"][1]["text"])                                              # 이어 적은 이야기는 제품 정보 앞, 바로 다음 문단이에요
+
+    def test_a_stay_is_told_by_date(self):
+        """숙소는 도착 → 첫날 → 밤 → 다음 날 아침 → 나온 뒤 차례예요. 줄을 섞어 적어도, 밤 이야기가 낮 이야기 문단에 붙지 않아요 (2026-12-24 카티 결정)."""
+        came, day, night, morning, home = "길을 잘못 들어서 늦게 도착했어요.", "짐을 풀고 언덕을 걸었어요. 바람이 불어서 모자를 놓쳤어요.", "저녁에는 별을 봤어요. 담요를 두 장 덮었어요.", "다음 날 아침에 죽을 먹었어요.", "집에 와서도 별이 생각났어요."
+        memo = "첫 문단에 쓸 경험: 새벽에 닭 소리에 깼어요. 창밖이 온통 안개였어요.\n" + "\n".join((morning, night, home, day, came))
+        rows, cut = own.rows_of(memo, False, "stay"), lambda t: [x + "." for x in t.rstrip(".").split(". ")]
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+            written("새벽에 닭 소리에 깼어요.", "창밖이 온통 안개였어요."), written(morning), written(*cut(night)), written("방은 세 개예요.", kind="guide") + written(home), written(*cut(day)), written(came), written("월요일은 쉬어요.", kind="guide"))]}
+        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        said = [b["text"] for b in made["blocks"]]
+        text, order = " ".join(said), ("닭 소리", "도착", "언덕", "모자", "별을", "담요", "죽을", "생각났")
+        self.assertEqual([text.count(w) for w in order], [1] * len(order), said)
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], said)
+        self.assertFalse(any("언덕" in t and "별을" in t or "담요" in t and "죽을" in t for t in said), said)
+
+    def test_a_stay_keeps_its_opening_night_together(self):
+        """숙소: 첫 장면의 나머지는 바로 다음 문단, 때를 모르는 답은 도착한 뒤, 짐을 싼 이야기는 나온 때예요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 밤에 마당에서 처음 만난 분이 기타를 쳤어요. 동생과 저는 따라 불렀어요. 주인분이 밤에 귤을 더 내오셨어요. 동생이 그 노래를 흥얼거렸어요. 다음 날 아침에 그분이 차를 주셨어요.\n언덕에서 연을 날렸어요. 줄이 끊어졌어요.\n아침에 죽을 먹었어요. 10시에 짐을 싸서 나왔어요.\n배가 늦게 떠서 5시에 도착했어요. 돌아가는 배에서는 잠만 잤어요."
+        rows, said = own.rows_of(memo, False, "stay"), []
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+            written("밤에 마당에서 처음 만난 분이 기타를 쳤어요.", "동생과 저는 따라 불렀어요."), written("언덕에서 연을 날렸어요."), written("배가 늦게 떠서 5시에 도착했어요."), written("방은 세 개예요.", kind="guide") + written("줄이 끊어졌어요."),
+            written("아침에 죽을 먹었어요.", "10시에 짐을 싸서 나왔어요."), written("돌아가는 배에서는 잠만 잤어요."), written("주인분이 밤에 귤을 더 내오셨어요.", "동생이 그 노래를 흥얼거렸어요.", "다음 날 아침에 그분이 차를 주셨어요."), written("월요일은 쉬어요.", kind="guide"))]}
+        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        said = [b["text"] for b in made["blocks"]]
+        text, order = " ".join(said), ("기타", "따라", "귤을", "흥얼", "차를", "도착", "연을", "끊어", "죽을", "짐을", "잠만")      # "그분이"는 귤을 내온 사람이라 앞 이야기와 같이 있어요
+        self.assertEqual([text.count(w) for w in order], [1] * len(order), said)
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], said)
+
+    def test_a_sentence_that_points_back_stays_with_the_one_before(self):
+        """"그분들이", "거기서", "덕분에"처럼 앞을 가리키는 말로 시작한 문장은 앞 문장과 떨어지지 않고, 옮겨도 같이 가요 (2026-12-24 카티 결정)."""
+        for said in ("그분이 문을 잡아 주셨어요.", "그 직원이 우산을 접어 줬어요.", "거기서 도장을 찍었어요.", "덕분에 금방 끝났어요.", "나중에 그분들께 인사했어요."):
+            memo = f"첫 문단에 쓸 경험: 접시를 꺼내자 다 같이 손뼉을 쳤어요.\n옆자리 손님이 흙을 나눠 주셨어요. {said}\n선반이 높았어요. 창문이 컸어요."
+            got = self.lines([written("접시를 꺼내자 다 같이 손뼉을 쳤어요."), written("선반이 높았어요.", "창문이 컸어요."), written(said), written("공방은 언덕 끝에 있어요.", kind="guide"), written("옆자리 손님이 흙을 나눠 주셨어요.")], memo=memo)
+            self.assertTrue(any(f"나눠 주셨어요. {said}" in x for x in self.said), (said, self.said))
+        for said in ("그날은 비가 왔어요.", "그릇이 가벼웠어요.", "그늘이 넓었어요."):
+            rows = own.rows_of(f"손님이 흙을 나눠 주셨어요. {said}", False, "visit")
+            self.assertFalse(own._points(rows, 1), said)
+        rows = own.rows_of("사장님이 흙을 주셨어요. 집에 와서도 그분 이야기를 했어요.", False, "visit")
+        self.assertFalse(own._points(rows, 1))                                                          # 집 이야기는 뒤에 둬요
+
+    def test_after_leaving_comes_home_then_the_next_day(self):
+        """"포장해서 저녁에 …"는 "나올 때 …" 뒤, 다음 날 이야기 앞이에요. 이어 적은 문장도 같이 가요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 빵을 자르자 이모가 웃었어요. 남은 빵은 포장해서 저녁에 데워 먹었어요.\n선반이 높았어요. 창문이 컸어요.\n나올 때 사장님이 엽서를 주셨어요. 엽서에는 고래가 있었어요. 다음 날 아침에 이모가 또 가자고 했어요."
+        self.lines([written("빵을 자르자 이모가 웃었어요."), written("선반이 높았어요.", "창문이 컸어요."), written("공방은 언덕 끝에 있어요.", "주차는 못 해요.", kind="guide"),
+                    written("남은 빵은 포장해서 저녁에 데워 먹었어요.", "나올 때 사장님이 엽서를 주셨어요.", "엽서에는 고래가 있었어요.", "다음 날 아침에 이모가 또 가자고 했어요.")], memo=memo)
+        text, order = " ".join(self.said), ("웃었", "선반", "엽서를", "고래", "데워", "또 가자고")
+        self.assertEqual([text.count(w) for w in order], [1] * len(order), text)
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
+
+    def test_the_guide_does_not_cut_the_opening_story(self):
+        """첫 문단에 있던 가이드 문장이 첫 장면과 바로 다음 문단의 뒷이야기 사이에 끼지 않아요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 밤에 마당에서 별을 봤어요. 옆방 손님이 노래를 불렀어요. 고마워서 밤에 감을 나눠 드렸어요. 밤이 깊도록 그 노래를 흥얼거렸어요.\n4시에 도착했어요.\n아침에 죽을 먹었어요."
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+            written("숙소는 언덕 끝에 있어요.", kind="guide") + written("밤에 마당에서 별을 봤어요.", "옆방 손님이 노래를 불렀어요."), written("4시에 도착했어요."), written("고마워서 밤에 감을 나눠 드렸어요.", "밤이 깊도록 그 노래를 흥얼거렸어요."), written("아침에 죽을 먹었어요."), written("월요일은 쉬어요.", kind="guide"))]}
+        own.finish(made, own.rows_of(memo, False, "stay"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        text, order = " ".join(b["text"] for b in made["blocks"]), ("별을", "노래를 불렀", "감을", "흥얼", "언덕", "도착", "죽을")
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
+
+    def test_a_pointing_sentence_is_not_cut_into_the_next_paragraph(self):
+        """문단을 나눌 때도 "그걸로 …", "그래서 …"는 앞 문장과 같은 문단이에요. 제품의 첫 문단은 첫 장면 두 문장까지예요 (2026-12-24 카티 결정)."""
+        memo = "첫 문단에 쓸 경험: 컵에 이름을 거꾸로 찍었어요. 그래서 한참 웃었어요. 그 컵은 연필꽂이로 써요.\n쓰기 시작한 때: 지난달\n혼자 썼어요\n도장은 손잡이가 길었어요. 잉크는 금방 말랐어요. 종이가 도톰했어요. 그걸로 봉투를 접었어요."
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+            written("컵에 이름을 거꾸로 찍었어요.", "그래서 한참 웃었어요.", "그 컵은 연필꽂이로 써요."), written("혼자 썼어요."), written("도장은 손잡이가 길었어요.", "잉크는 금방 말랐어요.", "종이가 도톰했어요.", "그걸로 봉투를 접었어요."), written("공방은 월요일에 쉬어요.", kind="guide"))]}
+        own.finish(made, own.rows_of(memo, False, "goods"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="goods")
+        said = [b["text"] for b in made["blocks"]]
+        self.assertTrue(any("종이가" in t and "그걸로" in t for t in said), said)
+        self.assertTrue("거꾸로" in said[0] and "그래서" in said[0] and "연필꽂이" not in said[0], said)
+
+    def test_a_long_run_of_one_letter_does_not_take_long(self):
+        start = time.perf_counter()
+        for s in ("가" * 5000, "집에 " * 2000, " " * 5000, "그림이 " * 2000):
+            own.SIGHT.match(s)
+        self.assertLess(time.perf_counter() - start, 2)
+
+    def test_the_letdown_waits_for_the_stories_written_before_it(self):
+        """아쉬운 이야기는 먼저 적은 먹은 이야기 뒤, 나온 이야기 앞이에요. "고민한 건 …"은 그대로 둬요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 빵을 자르자 이모가 웃었어요.\n수프를 먹었는데 진했어요. 빵을 한 번 더 받았어요.\n아쉬운 건 옷걸이가 없는 점이었어요. 그래서 무릎에 올려 뒀어요.\n나올 때 줄이 길었어요. 집에 와서도 수프 이야기를 했어요."
+        self.lines([written("빵을 자르자 이모가 웃었어요."), written("수프를 먹었는데 진했어요.", "아쉬운 건 옷걸이가 없는 점이었어요.", "그래서 무릎에 올려 뒀어요."), written("빵을 한 번 더 받았어요."),
+                    written("공방은 언덕 끝에 있어요.", "주차는 못 해요.", kind="guide"), written("나올 때 줄이 길었어요."), written("집에 와서도 수프 이야기를 했어요.")], memo=memo)
+        text, order = " ".join(self.said), ("웃었", "진했", "한 번 더", "옷걸이", "무릎", "줄이", "이야기를 했")
+        self.assertEqual([text.count(w) for w in order], [1] * len(order), text)
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
+        self.assertTrue(any("나올 때" in t and "집에 와서도" in t and "주차" not in t for t in self.said), self.said)
+
+    def test_the_letdown_comes_before_leaving(self):
+        memo = "첫 문단에 쓸 경험: 빵을 자르자 이모가 웃었어요.\n수프를 먹었는데 진했어요.\n아쉬운 건 옷걸이가 없는 점이었어요. 그래서 무릎에 올려 뒀어요.\n나올 때 줄이 길었어요. 다음 날 아침에 또 생각났어요."
+        self.lines([written("빵을 자르자 이모가 웃었어요."), written("수프를 먹었는데 진했어요."), written("나올 때 줄이 길었어요.", "다음 날 아침에 또 생각났어요."), written("아쉬운 건 옷걸이가 없는 점이었어요.", "그래서 무릎에 올려 뒀어요."), written("공방은 언덕 끝에 있어요.", kind="guide")], memo=memo)
+        text, order = " ".join(self.said), ("웃었", "진했", "옷걸이", "무릎", "줄이", "또 생각")
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
+
+    def test_a_stay_moves_the_pair_together(self):
+        """숙소를 날짜 차례로 옮길 때 가리키는 문장이 앞 문장을 따라가요 (2026-12-24 카티 결정)."""
+        memo = "첫 문단에 쓸 경험: 새벽에 닭 소리에 깼어요.\n4시에 도착했어요.\n저녁에 옆방 손님이 옥수수를 주셨어요. 다음 날 아침에 그분들께 감을 드렸어요.\n아침에 죽을 먹었어요."
+        for tail in (["다음 날 아침에 그분들께 감을 드렸어요."], ["저녁에 옆방 손님이 옥수수를 주셨어요."]):
+            other = next(s for s in ("저녁에 옆방 손님이 옥수수를 주셨어요.", "다음 날 아침에 그분들께 감을 드렸어요.") if s not in tail)
+            made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
+                written("새벽에 닭 소리에 깼어요."), written(other), written("방은 세 개예요.", "마당이 넓어요.", kind="guide"), written("4시에 도착했어요."), written("아침에 죽을 먹었어요."), written(*tail), written("월요일은 쉬어요.", kind="guide"))]}
+            own.finish(made, own.rows_of(memo, False, "stay"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+            text = " ".join(b["text"] for b in made["blocks"])
+            self.assertIn("옥수수를 주셨어요. 다음 날 아침에 그분들께 감을 드렸어요.", text)
+            self.assertLess(text.index("도착"), text.index("옥수수"), text)
+            self.assertLess(text.index("감을"), text.index("죽을"), text)
+
+    def test_the_companion_does_not_pick_the_closing_scene(self):
+        """같이 간 사람 이름만 같은 문장은 추천 앞으로 옮기지 않아요. 아쉬운 이야기 다음의 다른 이야기는 새 문단이에요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 접시를 꺼내자 이모가 손뼉을 쳤어요.\n주말 오후에 다녀왔어요\n이모와 같이 갔어요\n유약은 초록이 고왔어요. 매실차는 새콤해서 이모가 다 드셨어요.\n아쉬운 건 버스였어요. 한 시간에 한 대였어요.\n나올 때는 비가 왔어요.\n이모와 특별한 하루를 보내고 싶은 사람에게 추천해요"
+        blocks = [written("주말 오후에 다녀왔어요.", "이모와 같이 갔어요.", "접시를 꺼내자 이모가 손뼉을 쳤어요."), written("유약은 초록이 고왔어요.", "매실차는 새콤해서 이모가 다 드셨어요."),
+                  written("아쉬운 건 버스였어요.", "한 시간에 한 대였어요.", "나올 때는 비가 왔어요."), written("이모와 특별한 하루를 보내고 싶은 사람에게 추천해요.")]
+        got = self.lines(blocks, ends=(6, 5), memo=memo)
+        self.assertTrue(any("고왔어요" in t and "새콤" in t for t in self.said), self.said)
+        self.assertFalse(any("한 대" in t and "나올 때" in t for t in self.said), self.said)
+
+    def test_a_short_opening_story_is_not_split_by_the_guide(self):
+        """첫 문단과 이어지는 장면 사이에 가이드 문장만 끼지 않아요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 동생이 물레 앞에서 안 움직였어요. 한참 보더니 접시가 몇 개인지 알려 줬어요. 자리에 앉아서도 계속 그 얘기를 했어요.\n앞치마 끈이 짧아서 두 번 묶었어요."
+        self.lines([written("동생이 물레 앞에서 안 움직였어요.", "한참 보더니 접시가 몇 개인지 알려 줬어요."), written("공방은 언덕 끝에 있어요.", "주차는 못 해요.", kind="guide"), written("자리에 앉아서도 계속 그 얘기를 했어요."), written("앞치마 끈이 짧아서 두 번 묶었어요.")], memo=memo)
+        text = " ".join(self.said)
+        self.assertLess(text.index("계속 그 얘기"), text.index("언덕 끝"), self.said)
+
+    def test_what_the_answer_already_told_is_cut_from_the_guide(self):
+        """냄새, 간판, 풍경을 답에서 말했으면 가이드 쪽의 겹친 토막만 빼요. 값과 수, 정보, 꼭 넣을 문장은 남아요 (2026-12-24 카티 결정)."""
+        told = ("문을 열자마자 흙냄새가 확 났어요.", "고래 간판 앞에서 사진을 찍었어요.", "앞이 다 대나무라 숲속 같았어요.", "앞치마 걸이를 못 찾았어요.")
+        memo = MEMO + "\n" + " ".join(told)
+        def facts(*said, doc=DOC):
+            lines = self.lines([*self.BLOCKS, written(*told), written(*said, kind="guide")], memo=memo, doc=doc)
+            for t in told:
+                self.assertEqual(sum(t in x for x in lines), 1, (t, lines))
+            return lines
+        for fact, left in (("선반에는 구운 접시가 줄지어 놓여 있고, 공방에 은은한 흙 냄새가 나요.", "선반에는 구운 접시가 줄지어 놓여 있어요."),
+                           ("언덕 끝에 있는 벽돌 건물이고, 입구 옆에 고래 간판이 있어요.", "언덕 끝에 있는 벽돌 건물이에요."),
+                           ("언덕 끝에 있는 벽돌 건물이고, 입구 옆에 고래 간판이 있는 도자기 공방이에요.", "언덕 끝에 있는 벽돌 건물이고, 도자기 공방이에요."),
+                           ("2층 물레 자리에서는 대나무 숲이 바로 앞에 보이고, 아이와 함께 앉을 수 있어요.", "2층 물레 자리에서는 아이와 함께 앉을 수 있어요.")):
+            lines = facts(fact)
+            self.assertIn(left, lines)
+            self.assertNotIn(fact, lines)
+        self.assertFalse(any("간판이 있" in t for t in facts("입구 옆에 고래 간판이 있어요.", "수업은 두 시간이에요.")))
+        for fact in ("입구 옆에 고래 간판이 세 개 있어요.", "문 옆에 앞치마 걸이가 있어요.", "자리마다 대나무 숲이 앞에 보여요.", "뒷마당에 우물이 있어요.", "공방에 나무 냄새가 나요."):
+            self.assertTrue(any(t.endswith(fact) for t in facts(fact)), fact)                             # 앞에 공방 이름이 붙을 수 있어요
+        need = "언덕 끝 달그락 공방 입구 옆에는 고래 간판이 있어요."
+        self.assertIn(need, facts(need, doc={**DOC, "conditions": DOC["conditions"] + [cond("p", "required_phrase", phrase=need)]}))
+        self.assertTrue(any("고래 간판이 있어요" in t for t in facts("입구 옆에 고래 간판이 있어요.", "수업은 두 시간이에요.", doc={**DOC, "conditions": DOC["conditions"] + [cond("n", "length", min=5000)]})))      # 가이드 글자 수가 먼저예요
+
+    def test_the_writer_is_polite_without_a_card(self):
+        """말투 카드가 없으면 "나는", "내가"를 맞춰요. "김이 나는"은 그대로예요 (2026-12-24 카티 결정)."""
+        for text, want in (("나는 파랑 동생은 초록을 골랐어요.", "저는 파랑 동생은 초록을 골랐어요."), ("동생은 컵을 만들자는데 나는 접시로 했어요.", "동생은 컵을 만들자는데 저는 접시로 했어요."), ("이걸 다 내가 치웠어요.", "이걸 다 제가 치웠어요."),
+                           ("김이 나는 가마를 봤어요.", None), ("꽃집에서 나는 꽃향기를 맡았어요.", None), ("뚜껑을 열면 나는 냄새가 좋아요.", None), ("소리 나는 쪽을 봤어요.", None), ("흙냄새가 나는 방이에요.", None), ("시내가 가까워요.", None), ("동생이 내가 낼게 하더라고요.", None), ('동생이 "내가 할래" 했어요.', None)):
+            self.assertEqual(own.polite_me(text), want or text)
+        memo = MEMO + "\n나는 파랑 물감을 골랐어요."
+        blocks = [*self.BLOCKS, written("나는 파랑 물감을 골랐어요.")]
+        self.assertIn("저는 파랑 물감을 골랐어요.", self.lines(blocks, memo=memo))
+        self.assertFalse(any("저는 파랑 물감" in t for t in self.lines(blocks, memo=memo, card=CARD)))
+
+    def test_the_next_day_comes_after_leaving(self):
+        """첫 문단에 있던 다음 날 이야기는 마무리 문단의 "나올 때" 뒤로 가요 (2026-12-24)."""
+        memo = "첫 문단에 쓸 경험: 가마 문을 열자 접시가 반짝였어요. 다음 날 아침에 그 접시에 빵을 담았어요.\n주말 오전에 다녀왔어요\n앞치마 끈이 짧아서 두 번 묶었어요. 나올 때 비가 왔어요."
+        self.lines([written("주말 오전에 다녀왔어요.", "가마 문을 열자 접시가 반짝였어요.", "다음 날 아침에 그 접시에 빵을 담았어요."), written("앞치마 끈이 짧아서 두 번 묶었어요."), written("흙을 만졌어요."), written("나올 때 비가 왔어요.") + written("공방은 월요일에 쉬어요.", kind="guide")], memo=memo)
+        text = " ".join(self.said)
+        self.assertEqual(sorted(map(text.index, ("반짝", "끈이", "나올 때", "다음 날"))), [text.index(w) for w in ("반짝", "끈이", "나올 때", "다음 날")], text)
+
+    def test_the_tasting_scene_stays_with_the_taste(self):
+        """첫 장면에 이어 먹은 이야기는 맛 이야기 뒤, 위층에 올라가기 전이에요. "3시쯤 갔는데"는 문을 연 뒤에 두어요 (2026-12-24 카티 결정: 먹음 → 자리)."""
+        memo = ("첫 문단에 쓸 경험: 호두파이를 자르자 김이 올라왔어요. 따뜻할 때 한 조각 먹었어요. 남은 반은 천천히 먹었어요.\n주말 오후에 다녀왔어요\n문 열자마자 종이 울렸어요. 천장이 높았어요.\n"
+                "호두파이는 속이 촉촉했어요. 호두가 바삭하게 씹혔어요.\n쟁반을 들고 2층에 올라갔어요. 창밖이 다 산이었어요.\n정류장에서 5분쯤 걸었어요. 3시쯤 갔는데 창가 자리가 하나 남아 있었어요.")
+        self.lines([written("주말 오후에 다녀왔어요.", "호두파이를 자르자 김이 올라왔어요."), written("정류장에서 5분쯤 걸었어요."), written("문 열자마자 종이 울렸어요.", "천장이 높았어요.", "3시쯤 갔는데 창가 자리가 하나 남아 있었어요."),
+                    written("호두파이는 속이 촉촉했어요.", "호두가 바삭하게 씹혔어요."), written("쟁반을 들고 2층에 올라갔어요.", "창밖이 다 산이었어요."), written("따뜻할 때 한 조각 먹었어요.", "남은 반은 천천히 먹었어요."), written("공방은 월요일에 쉬어요.", kind="guide")], memo=memo)
+        text = " ".join(self.said)
+        order = ("김이", "정류장", "종이", "3시쯤", "촉촉", "한 조각", "남은 반", "2층에")
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], self.said)
+
+    def test_the_rest_of_the_eating_scene_waits_for_the_order(self):
+        """첫 장면에 이어 먹은 이야기는 주문한 이야기보다 앞에 두지 않아요. 먹은 이야기가 아니면 맛 이야기 뒤로 당기지 않아요 (2026-12-24)."""
+        memo = ("첫 문단에 쓸 경험: 호두파이를 한입 먹자마자 동생 눈이 동그래졌어요. 빵인지 떡인지 계속 물어봤어요. 마지막 하나는 서로 먹으라고 미루다가 식었어요.\n주말 오후에 다녀왔어요\n"
+                "호두파이랑 수프를 시켰어요. 호두파이는 속이 촉촉했어요.\n창가 의자가 푹신했어요.\n정류장에서 5분쯤 걸었어요. 3시쯤 갔는데 앞에 두 팀 있었어요.")
+        self.lines([written("주말 오후에 다녀왔어요.", "호두파이를 한입 먹자마자 동생 눈이 동그래졌어요.", "빵인지 떡인지 계속 물어봤어요."), written("정류장에서 5분쯤 걸었어요.", "3시쯤 갔는데 앞에 두 팀 있었어요."), written("마지막 하나는 서로 먹으라고 미루다가 식었어요."),
+                    written("호두파이랑 수프를 시켰어요.", "호두파이는 속이 촉촉했어요."), written("창가 의자가 푹신했어요."), written("공방은 월요일에 쉬어요.", kind="guide")], memo=memo)
+        text = " ".join(self.said)
+        order = ("동그래", "정류장", "두 팀", "시켰", "촉촉", "마지막", "푹신")
+        self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], self.said)
+
+    def test_two_answers_in_one_sentence_keep_the_arrival_first(self):
+        memo = MEMO + "\n창가 자리에 앉았어요. 의자가 낮았어요.\n6시 조금 넘어 도착했더니 창가 자리가 하나 비어 있었어요."
+        self.lines([*self.BLOCKS[:1], written("6시 조금 넘어 도착했더니 창가 자리가 하나 비어 있었어요.", "의자가 낮았어요."), *self.BLOCKS[1:]], memo=memo)
+        text = " ".join(self.said)
+        self.assertLess(text.index("6시 조금"), text.index("창가 자리에 앉"), self.said)
+
+    def test_smells_and_views_end_a_note(self):
+        self.assertEqual(own.sentences("방 들어가니까 나무냄새 남 퇴실할때 허브티 주심"), ["방 들어가니까 나무냄새 남", "퇴실할때 허브티 주심"])
+        self.assertEqual(own.sentences("테라스에서 별 봄 모기 없어서 좋았음"), ["테라스에서 별 봄", "모기 없어서 좋았음"])
+        self.assertEqual(own.sentences("따뜻한 봄 날씨라 좋았음"), ["따뜻한 봄 날씨라 좋았음"])
+
+    def test_a_pity_starts_its_own_paragraph(self):
+        memo = MEMO + "\n고민한 것은 버스였어요. 한 시간에 한 대라 정류장에서 오래 서 있었어요."
+        self.lines([*self.BLOCKS[:2], written("유약은 초록이랑 파랑중에 고민하다가 초록으로 골랐어요.", "동생은 파랑 골라서 나란히 두고 사진찍었어요.", "고민한 것은 버스였어요."), written("한 시간에 한 대라 정류장에서 오래 서 있었어요."), *self.BLOCKS[2:]], memo=memo)
+        self.assertTrue(any(re.match("고민한 것은 버스였어요. 한 시간에", t) for t in self.said), self.said)
+
+    def test_an_earlier_scene_is_not_pulled_behind_a_later_one(self):
+        """앞으로 옮겨 둔 기다린 이야기가 같은 칸의 앞 문장을 따라 뒤로 가지 않아요 (2026-12-24 카티 결정)."""
+        a, b, c, d, e, f = self.SCENE
+        text = self.scene([written("주말 오전에 다녀왔어요.", a), written(self.DAY[1]), written("앞치마 끈이 짧아서 두 번 묶었어요.", "흙 세 덩이를 나눠 받았어요."), written(b, c, d), written(self.DAY[0]), written(e, f)])
+        self.assertLess(text.index("20분"), text.index("따라"), text)
+
     def test_an_answer_that_starts_with_a_number_follows_the_one_before(self):
         """"2,500원은 동생이 냈어요"는 앞 문장이 있어야 무엇의 값인지 알 수 있어요 (2026-12-24 카티 결정)."""
         memo = MEMO + "\n가마 앞에서 엽서를 한 장 골랐어요. 2,500원은 동생이 냈어요. 버스를 놓쳐서 언덕을 걸어 내려왔어요."

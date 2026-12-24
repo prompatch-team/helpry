@@ -3001,9 +3001,10 @@ def title_needs(conditions: dict | None, product: str | None = None) -> list[lis
     return title_musts(conditions, (), product) + [[p.strip()] for p in phrases if isinstance(p, str) and p.strip() and not blank_word(p)]
 
 
-def stuck_keywords(title: str, words: list[str]) -> bool:
+def stuck_keywords(title: str, words: list[str], name: str | None = None) -> bool:
     """제목에서 서로 다른 키워드·이름 둘이 띄어쓰기나 쉼표만 사이에 두고 붙어 있는지 (2026-12-10 카티 결정: 키워드를 이어 붙인 제목).
-    긴 말부터 자리를 잡아서 겹치는 말("달빛역 국밥" 안의 "달빛역")은 하나로 봐요. 대괄호 안팎은 붙은 것으로 보지 않아요."""
+    긴 말부터 자리를 잡아서 겹치는 말("달빛역 국밥" 안의 "달빛역")은 하나로 봐요. 대괄호 안팎은 붙은 것으로 보지 않아요.
+    name: 키워드 하나 바로 뒤에 이 가게·제품 이름이 오면 붙은 것으로 보지 않아요 (2026-12-24 카티 결정: 추천 제목의 기본 꼴이에요)."""
     text, spans = unmark(title or ""), []
     for w in sorted({w.strip() for w in words if isinstance(w, str) and w.strip()}, key=len, reverse=True):
         for m in re.finditer(re.escape(w), text):
@@ -3012,7 +3013,7 @@ def stuck_keywords(title: str, words: list[str]) -> bool:
     spans.sort()
     # 쉼표 뒤에 문장이 이어지면("○○ 추천, ○○으로 챙긴 후기") 붙은 것이 아니에요: 뒤 말에 조사가 바로 붙으면 문장이에요 (2026-12-10 2회차 #10)
     stuck = lambda a, b: re.fullmatch(r"\s*", text[a[1]:b[0]]) or (re.fullmatch(r"[\s,·/|]*", text[a[1]:b[0]]) and not re.match(r"[가-힣]", text[b[1]:]))
-    return any(a[2] != b[2] and stuck(a, b) for a, b in zip(spans, spans[1:]))
+    return any(a[2] != b[2] and stuck(a, b) and not (name and b[2] == name) for a, b in zip(spans, spans[1:]))
 
 
 def respace(title: str, words: list[str]) -> str:
@@ -3502,7 +3503,8 @@ def title_shape_notes(title: str, conditions: dict, product: str | None = None, 
     if isinstance(product, str) and product.strip() and product.strip() not in names:
         names = sorted([*names, product.strip()], key=len, reverse=True)
     out = title_repeats({"title": title}, names)
-    if stuck_keywords(title, [*names, *(w for g in title_needs(conditions, product) for w in g)]):
+    keys = [w for g in title_needs(conditions, product) for w in g]
+    if stuck_keywords(title, [*names, *keys], None if not (product or "").strip() or product.strip() in keys else product.strip()):
         out.append({"label": "키워드가 붙은 제목", "note": "제목에 키워드가 나란히 붙어 있어요. 한 문장으로 읽히게 고쳐 주세요", "group": "advice"})
     return [{**n, "about": "title"} for n in out]
 

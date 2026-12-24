@@ -630,6 +630,90 @@ class LivedTitles(unittest.TestCase):
         self.assertTrue(own.fair("선배는 옆에서 유약을 세 번 바른 흙빛동 공방", ctx))                 # 누가 했는지 있으면 괜찮아요
         self.assertTrue(own.fair("접시를 두 장 구운 흙빛동 공방", ctx))                               # 까닭이라는 뜻의 동기는 사람이 아니에요
 
+    def test_the_keyword_comes_first_and_the_scene_keeps_its_meaning(self):
+        """검사를 지난 제목의 차례만 바꿔요: "키워드 이름, 장면" (2026-12-24 카티 결정)."""
+        guide = ("[매장 소개] 솔길동 다과점은 유과와 식혜를 파는 가게예요. 꿀유과 4,000원, 매실차 5,000원, 단호박식혜 4,500원. 체험단은 매장에 방문해 드시고 후기를 써 주세요.\n- 제목과 본문에 '솔길동 다과점' 넣기")
+        memo = ("토요일 오후에 다녀왔어요\n누나와 같이 갔어요\n문 앞에 나무 말이 나란히 서 있었어요. 매실차는 잔 밑에 자갈이 깔려 있었어요. 단호박식혜는 다 팔려서 못 샀어요. 꿀유과는 통깨가 빼곡하게 붙어 있었어요. 매실차를 얼음까지 싹싹 비웠어요. 식혜를 저어 보니 잣이 가득 차 있었어요.\n"
+                "누나가 창가에서 엽서를 한 장 썼어요. 돌아오는 버스에서 누나가 유과 봉지를 안고 잠들었어요.\n" + "벽에는 떡살이 가득 걸려 있었어요. " * 6 + "\n혼자 책 읽기 좋아하는 사람에게 추천해요")
+        doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": ["솔길동 다과점"], "pick": "any"}}]}
+        ctx = reader.Ctx(doc, {"guide_text": guide, "memo": memo, "product_name": "다과점 달소반"})
+        self.assertTrue(draft.own_words(doc, memo))
+        turn = lambda *titles: [t["text"] for t in own.turned([{"text": t, "marks": []} for t in titles], {}, ctx)]
+        for before, after in (("매실차는 잔 밑에 자갈이 깔려 있던 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", "솔길동 다과점 달소반, 잔 밑에 자갈이 깔려 있던 매실차, 누나와 다녀온 토요일 오후"),
+                              ("통깨가 빼곡하게 붙어 있던 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", "솔길동 다과점 달소반, 통깨가 빼곡하게 붙어 있던 꿀유과, 누나와 다녀온 토요일 오후"),
+                              ("잣이 가득 차 있던 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", "솔길동 다과점 달소반, 잣이 가득 차 있던 식혜, 누나와 다녀온 토요일 오후"),
+                              ("문 앞에 나무 말이 나란히 서 있던 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", "솔길동 다과점 달소반, 문 앞에 나무 말이 나란히 서 있던 곳, 누나와 다녀온 토요일 오후"),
+                              ("누나가 창가에서 엽서를 한 장 쓴 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", None)):                  # "누나"가 두 번이라도 누가 했는지는 빼지 않아요
+            self.assertTrue(own.fair(before, ctx), before)
+            got = turn(before)[0]
+            self.assertEqual(got, after) if after else self.assertIn("누나가 창가에서 엽서를 한 장 쓴", got)
+        self.assertEqual(turn("누나가 창가에서 엽서를 한 장 쓴 솔길동 다과점 후기"), ["솔길동 다과점 달소반, 누나가 창가에서 엽서를 한 장 쓴 토요일 오후"])      # 짧으면 언제나 누구를 붙여요
+        self.assertIsNone(own_text.advice("사장님께 추천받은 유과를 골랐어요"))                               # 추천받은 것은 겪은 일이에요
+        away = "돌아오는 버스에서 누나가 유과 봉지를 안고 잠든 솔길동 다과점, 토요일 오후 꿀유과 후기"
+        self.assertEqual(turn(away), [away])                                                                     # 그 장소에서 일어난 일이 아니면 그대로예요
+        three = turn(away, *(f"{x} 솔길동 다과점, 누나와 다녀온 토요일 오후 후기" for x in ("문 앞에 나무 말이 나란히 서 있던", "벽에는 떡살이 가득 걸려 있던")))
+        self.assertTrue(three[0].startswith("솔길동 다과점 달소반, ") and three[-1] == away, three)              # 키워드가 앞에 있는 것이 1번
+        for t in three[:-1]:
+            self.assertFalse([n for n in draft.title_shape_notes(t, doc, "다과점 달소반", guide) if "붙은" in n["label"]], t)
+        for bad in ("혼자 책 읽기 좋은 솔길동 다과점, 누나와 다녀온 토요일 오후 후기", "솔길동 다과점, 책 읽기 좋아하는 사람 후기"):      # 추천할 사람 줄의 낱말
+            self.assertFalse(own.fair(bad, ctx) or own.told(bad, own_text.rows_of(memo, True), ["솔길동 다과점"], guide), bad)
+        # 답에 적은 가족은 써도 돼요. 답에 없는 사람과, 그 사람이 하지 않은 일은 막아요
+        good = "문 앞에 나무 말이 나란히 서 있던 솔길동 다과점, 누나와 다녀온 토요일 오후 후기"
+        got = [t["text"] for t in checks.build({"title": good, "more_titles": ["누나가 써본 솔길동 다과점, 토요일 오후 후기", good.replace("누나", "이모부와 할머니"), "단호박식혜는 다 팔려서 못 산 솔길동 다과점, 누나와 다녀온 토요일 오후 후기"]}, ctx)["titles"]]
+        self.assertEqual(got, ["솔길동 다과점 달소반, 문 앞에 나무 말이 나란히 서 있던 곳, 누나와 다녀온 토요일 오후"])      # 마지막 것은 아쉬운 장면이라 빼요
+        self.assertEqual((checks.stranger("누나와 간 곳", ctx), checks.stranger("할머니와 간 곳", ctx)), (None, "할머니"))
+        few = reader.Ctx(doc, {"guide_text": guide, "memo": "누나와 같이 갔어요"})
+        self.assertEqual(checks.stranger("누나와 간 곳", few), "누나")                                          # 답을 적게 적었으면 전과 같아요
+
+    def test_food_ends_with_its_name_and_a_product_with_how_long(self):
+        """"곳"은 그 장소에서 일어난 일일 때만. 음식 이야기는 음식 이름으로, 제품은 쓰기 시작한 때로 끝내요 (2026-12-24 카티 결정)."""
+        def turn(keyword, name, guide, memo, title, extra=()):
+            doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": [keyword], "pick": "any"}}, *extra]}
+            ctx = reader.Ctx(doc, {"guide_text": guide, "memo": memo, "product_name": name})
+            self.assertTrue(draft.own_words(doc, memo))
+            return own.turned([{"text": title, "marks": []}], {}, ctx)[0]["text"]
+        guide = "솔길동 카페는 음료와 빵을 파는 카페예요. 매장에 방문해 드시고 후기를 써 주세요.\n- 살구 타르트 6,000원, 보리 라떼 5,500원, 매실차(4,000원)\n- 제목과 본문에 '솔길동 카페' 넣기"
+        memo = ("일요일 낮에 다녀왔어요\n동생과 같이 갔어요\n살구타르트를 잘랐는데 살구가 층층이 쌓여 있었어요.\n보리 라떼와 매실차를 시켰어요. 크림이 컵 밖으로 흘렀어요.\n" + "창가 화분에 이름표가 붙어 있었어요. " * 14)
+        cafe = lambda scene, extra=(): turn("솔길동 카페", "토닥 베이커리 카페", guide, memo, f"{scene} 솔길동 카페, 동생과 다녀온 일요일 낮 후기", extra)
+        self.assertEqual(cafe("살구가 층층이 쌓여 있던"), "솔길동 카페 토닥 베이커리, 살구가 층층이 쌓여 있던 타르트, 동생과 다녀온 일요일 낮")
+        self.assertEqual(cafe("크림이 컵 밖으로 흐른"), "크림이 컵 밖으로 흐른 솔길동 카페, 동생과 다녀온 일요일 낮 후기")      # 어느 메뉴인지 몰라서 그대로
+        exact = {"id": "c2", "type": "exact_phrase", "label": "가게 이름 표기", "countable": True, "params": {"allowed": "토닥 베이커리 카페"}}
+        self.assertTrue(cafe("창가 화분에 이름표가 붙어 있던", [exact]).startswith("솔길동 카페 토닥 베이커리 카페, 창가 화분에"))      # 가이드가 이름을 그대로 넣으라고 했으면 빼지 않아요
+        guide = "[배송형 체험단]\n제품명: 도톰 매트\n- 두께 2cm\n- 제목과 본문에 '접이식 요가매트' 넣기"
+        for told, want in (("한 달 안에 쓰기 시작했어요", "한 달 후기"), ("일주일 안에 쓰기 시작했어요", "일주일 후기"), ("한 달 넘게 써 봤어요", "매트"), ("오늘 처음 써 봤어요", "매트"), ("쓰기 시작한 때: 지난가을", "매트")):      # 장면 뒤에 바로 붙지 않는 때는 쓰지 않고 물건 이름으로 끝내요
+            memo = f"{told}\n이모와 같이 썼어요\n돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어갔어요. 바닥에 두면 밀리지 않았어요. 전에는 매트가 자꾸 말려서 책으로 눌렀는데 이건 바로 펴졌어요.\n아쉬운 건 냄새예요. 베란다에 이틀 걸어 뒀어요.\n" + "물걸레로 닦으니 금방 말랐어요. " * 16
+            self.assertEqual(turn("접이식 요가매트", "도톰 매트", guide, memo, "돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 접이식 요가매트, 도톰 매트 후기"), f"접이식 요가매트 도톰, 돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 {want}")
+        ctx = reader.Ctx({"version": "0.4", "conditions": []}, {"guide_text": guide, "memo": memo, "product_name": "도톰 매트"})
+        self.assertTrue(own.fair("접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 도톰 매트 후기", ctx))
+        for bad in ("매트가 자꾸 말려서 책으로 누른 도톰 매트 후기", "베란다에 이틀 걸어 둔 도톰 매트 후기"):      # 전에 쓰던 것 이야기와 아쉬운 점 칸에 이어 적은 말
+            self.assertFalse(own.fair(bad, ctx), bad)
+
+    def test_a_title_names_everyone_or_no_one_and_no_dish_from_the_complaints(self):
+        """같이 간 사람이 여럿이면 다 쓰거나 빼고, 아쉬운 점에만 나온 메뉴는 붙이지 않아요 (2026-12-24 카티 결정)."""
+        guide = "솔길동 카페는 음료와 빵을 파는 카페예요.\n- 살구 타르트 6,000원, 보리 라떼 5,500원, 매실차(4,000원)\n- 제목과 본문에 '솔길동 카페' 넣기"
+        doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": ["솔길동 카페"], "pick": "any"}}]}
+        def fair(title, who):
+            memo = (f"일요일 낮에 다녀왔어요\n{who} 같이 갔어요\n종이 울리자 조카가 손뼉을 쳤어요. 창가 화분에 이름표가 붙어 있었어요.\n살구 타르트는 층층이 쌓여 있었어요. 매실차는 다 팔려서 못 마셨어요.\n"
+                    "아쉬운 건 보리 라떼가 늦게 나온 점이었어요.\n" + "창밖으로 기차가 지나갔어요. " * 12)
+            return own.fair(title, reader.Ctx(doc, {"guide_text": guide, "memo": memo, "product_name": "토닥 베이커리"}))
+        scene = "창가 화분에 이름표가 붙어 있던 솔길동 카페"
+        for who in ("이모와 조카와", "이모, 조카와", "이모 조카와"):
+            self.assertTrue(fair(f"{scene}, 이모와 조카와 다녀온 일요일 낮 후기", who), who)
+            self.assertTrue(fair(f"{scene}, 일요일 낮 살구 타르트 후기", who), who)
+            self.assertTrue(fair("종이 울리자 조카가 손뼉을 친 솔길동 카페, 일요일 낮 후기", who), who)                # 그 사람이 한 일은 괜찮아요
+            for tail in ("조카와 다녀온 일요일 낮 후기", "이모와 살구 타르트 후기", "일요일 낮 보리 라떼 후기", "일요일 낮 매실차 후기"):
+                self.assertFalse(fair(f"{scene}, {tail}", who), (who, tail))
+        self.assertTrue(fair(f"{scene}, 조카와 다녀온 일요일 낮 후기", "조카와"))
+        self.assertTrue(fair(f"{scene}, 사촌 동생과 다녀온 일요일 낮 후기", "사촌 동생과"))
+
+    def test_a_keyword_and_a_shop_name_are_not_stuck_keywords(self):
+        doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": ["흙빛동 공방", "물레 체험"], "pick": "all"}}]}
+        stuck = lambda t, name="달그락": any("붙은" in n["label"] for n in draft.title_shape_notes(t, doc, name))
+        self.assertFalse(stuck("흙빛동 공방 달그락, 앞치마를 다시 입은 곳"))
+        self.assertTrue(stuck("흙빛동 공방 물레 체험, 앞치마를 다시 입은 곳"))
+        self.assertTrue(stuck("흙빛동 공방 물레 체험 달그락, 앞치마를 다시 입은 곳"))
+        self.assertTrue(stuck("흙빛동 공방 물레 체험, 앞치마를 다시 입은 곳", "물레 체험"))           # 이름이 키워드이기도 하면 키워드 둘이에요
+
     def test_titles_from_the_answers_come_first_and_the_engine_keeps_one_question(self):
         data = {"title": "흙빛동 공방 가는 길", "more_titles": ["흙빛동 공방 주차는 몇 대까지 될까요?", "흙빛동 공방 물레 수업"]}
         got = checks.titles_of(own.put_first(data, ["앞치마를 다시 입은 흙빛동 공방"]))

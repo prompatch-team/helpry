@@ -440,6 +440,27 @@ class InPlace(unittest.TestCase):
         order = ("김이", "정류장", "종이", "3시쯤", "촉촉", "한 조각", "남은 반", "2층에")
         self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], self.said)
 
+    def test_the_first_paragraph_keeps_only_the_first_scene(self):
+        """첫 문단에 섞인 다른 칸의 답은 같은 칸의 답 옆으로 가고, 가는 길은 그보다 앞이에요 (2026-12-24 카티 결정)."""
+        memo = ("첫 문단에 쓸 경험: 가마 문을 열자 접시가 반짝였어요.\n주말 오후에 다녀왔어요\n동생과 같이 갔어요\n골목 끝에 굴뚝이 보여서 목욕탕인 줄 알았어요. 고래 간판 앞에서 사진부터 찍었어요.\n"
+                "앞치마 끈이 짧아서 두 번 묶었어요.\n차에서 내려서 5분쯤 걸었어요. 나올 때 비가 왔어요.")
+        opening = written("주말 오후에 다녀왔어요.", "동생과 같이 갔어요.", "가마 문을 열자 접시가 반짝였어요.")
+        intro, rest = written("공방은 언덕 끝에 있어요.", kind="guide"), [written("앞치마 끈이 짧아서 두 번 묶었어요."), written("나올 때 비가 왔어요."), written("공방은 월요일에 쉬어요.", kind="guide")]
+        road, house, sign = "차에서 내려서 5분쯤 걸었어요.", "골목 끝에 굴뚝이 보여서 목욕탕인 줄 알았어요.", "고래 간판 앞에서 사진부터 찍었어요."
+        for blocks in ([opening + written(house) + intro, written(road), written(sign)],                          # 같은 칸의 답이 뒤에 있을 때
+                       [opening + written(house) + intro, written(sign), written(road)],                          # 가는 길이 그보다 뒤에 있을 때
+                       [opening + written(house, sign) + intro, written(road)],                                   # 그 칸의 답이 모두 첫 문단에 있을 때
+                       [opening + written(house, sign, road) + intro]):
+            self.lines(blocks + rest, memo=memo)
+            text, order = " ".join(self.said), ("반짝", "차에서", "굴뚝", "고래", "끈이", "나올 때")
+            self.assertEqual([text.count(w) for w in order], [1] * len(order), text)
+            self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
+            first = next(t for t in self.said if "반짝" in t)
+            self.assertFalse([w for w in order[1:] if w in first], first)
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (opening + written(house), written(road), written(sign), *rest)]}
+        own.finish(made, own.rows_of(memo, False), Hand({}, (), (), (), ()), None, [], DOC, None, opens=False)
+        self.assertIn("굴뚝", next(b["text"] for b in made["blocks"] if "반짝" in b["text"]))                      # 가이드가 첫 문단을 정했으면 그대로예요
+
     def test_the_rest_of_the_eating_scene_waits_for_the_order(self):
         """첫 장면에 이어 먹은 이야기는 주문한 이야기보다 앞에 두지 않아요. 먹은 이야기가 아니면 맛 이야기 뒤로 당기지 않아요 (2026-12-24)."""
         memo = ("첫 문단에 쓸 경험: 호두파이를 한입 먹자마자 동생 눈이 동그래졌어요. 빵인지 떡인지 계속 물어봤어요. 마지막 하나는 서로 먹으라고 미루다가 식었어요.\n주말 오후에 다녀왔어요\n"

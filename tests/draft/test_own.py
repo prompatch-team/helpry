@@ -79,6 +79,38 @@ class Tell(unittest.TestCase):
                            ("아쉬운건 짧은거", "아쉬운건 짧은거예요."), ("올라갔더니 해가 막 뜨는 중", "올라갔더니 해가 막 뜨는 중이었어요."), ("담엔 접시 만들까 얘기 중", "다음엔 접시 만들까 얘기 중이에요."), ("둘이 고개 끄덕임", "둘이 고개 끄덕였어요."), ("옆 사람과 눈 마주쳐서 웃음ㅋ", "옆 사람과 눈 마주쳐서 웃었어요."), ("넘 커서 젤 뒤에 둠", "너무 커서 제일 뒤에 뒀어요."), ("준비물은 앞치마랑 화장품", "준비물은 앞치마랑 화장품."), ("좋아하는 건 그림", "좋아하는 건 그림.")):
             self.assertEqual(own.tell(said), want)
 
+    def test_a_casual_past_ending_gets_its_polite_form(self):
+        """"걸었어", "쌓여 있었어"도 해요체로. 말투 카드가 반말이면 적은 그대로예요 (2026-12-24 카티 결정)."""
+        for said, want in (("정류장까지 걸었어", "정류장까지 걸었어요."), ("창가가 좋았어!", "창가가 좋았어요!"), ("그릇이 쌓여 있었어ㅋㅋ", "그릇이 쌓여 있었어요."), ("아직 자리가 있었어", "아직 자리가 있었어요."), ("이거 얼마였어?", "이거 얼마였어?")):
+            self.assertEqual(own.tell(said), want)
+        said = "첫 문단에 쓸 경험: 그릇이 쌓여 있었어\n정류장까지 걸었어"
+        for card, want in ((None, "정류장까지 걸었어요."), ({"tails": [{"form": "어", "share": 0.9}, {"form": "요", "share": 0.1}]}, "정류장까지 걸었어.")):
+            rows = own.rows_of(said, False)
+            own.retell({"blocks": [{"kind": "text", "text": "", "parts": [{"text": "정류장까지 걸었어", "from": ["memo"], "example": False}]}]}, rows, {}, card, [])
+            self.assertEqual(rows[1]["say"], want)
+
+    def test_a_smell_came_and_bread_was_left(self):
+        """"향이 남"은 났다는 말, "빵이 남"은 남았다는 말 (2026-12-24 카티 결정)."""
+        for said, want in (("후추향이 남", "후추향이 났어요."), ("빵 냄새가 남ㅋㅋ", "빵 냄새가 났어요."), ("단맛이 남", "단맛이 났어요."), ("빵이 남", "빵이 남았어요."), ("자리가 남", "자리가 남았어요."), ("빵이 많이 남", "빵이 많이 남았어요."), ("떡 두 개 남", "떡 두 개 남았어요."), ("향이 남았음", "향이 남았어요.")):
+            self.assertEqual(own.tell(said), want)
+        for ai, said, want in (("국물은 맑고 후추 향이 남았어요.", "국물은 맑고 후추향이 남", "국물은 맑고 후추 향이 났어요."), ("빵이 남았어요.", "빵이 남", "빵이 남았어요."), ("손에 향이 남았어요.", "손에 향이 남았음", "손에 향이 남았어요.")):
+            self.assertEqual(own.aired(ai, said), want)
+            rows = own.rows_of(said, False)
+            own.retell({"blocks": [{"kind": "text", "text": "", "parts": [{"text": said, "from": ["memo"], "example": False}]}]}, rows, {0: {"say": ai}}, None, [])
+            self.assertEqual(rows[0]["say"], want)
+
+    def test_the_same_answer_twice_does_not_stop_the_order(self):
+        """첫 문단에 쓸 경험에 고른 답과 같은 말을 적거나, 같은 답이 두 번 있거나, 답이 합쳐져 자리가 없어도 오류 없이 넘어가요 (2026-12-24)."""
+        for memo in ("첫 문단에 쓸 경험: 혼자 갔어요\n혼자 갔어요\n빵을 골랐어요", "첫 문단에 쓸 경험: 토요일 점심에 다녀왔어요\n친구와 같이 갔어요\n창가에 앉았어요. 창가에 앉았어요",
+                     "첫 문단에 쓸 경험: 빵을 골랐어요. 빵을 골랐어요\n혼자 갔어요\n집에 와서 빵을 먹었어요\n집에 와서 빵을 먹었어요"):
+            for kind in ("visit", "goods", "stay"):
+                for gone in (None, 0, 1, 2):                         # 다른 답과 합쳐져 자리가 없는 답
+                    rows = own.rows_of(memo, False, kind)
+                    parts = [{"text": r["said"] + ".", "from": ["memo"], "example": False, "row": i} for i, r in enumerate(rows) if i != gone]
+                    d = {"blocks": [{"kind": "text", "text": "", "parts": [p]} for p in reversed(parts)]}
+                    own.regroup(d, rows, True, kind)
+                    self.assertEqual(sorted(p["row"] for b in d["blocks"] for p in b["parts"]), [p["row"] for p in parts], (memo, kind, gone))
+
     def test_a_sentence_that_recommends_changes_only_its_ending(self):
         """"세 번 가고 만 분께 추천해요"가 "세 번 갔어요. 만 분께 추천해요"가 되면 블로거가 한 일로 읽혀요 (2026-12-23 카티 결정)."""
         said = "물레를 사 놓고 세 번 돌리고 만 분께 추천해요"

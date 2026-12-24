@@ -247,11 +247,23 @@ def _verbal(word: str) -> bool:
 ACTS = {"웃음": "웃", "걸음": "걸", "싸움": "싸우", "그림": "그리", "모음": "모으", "묶음": "묶", "비빔": "비비", "볶음": "볶", "남": "나", "봄": "보"}
 
 
+# "남"이 "남았어요"인 때 (우리 기준 낱말): "빵이 남", "두 개 남". 모르는 말은 적은 그대로 둬요
+LEFT_OVER = re.compile(r"(?:빵|떡|밥|면|국물|고기|반찬|음식|자리|좌석|시간|돈|하나|(?:\d|(?<![가-힣])(?:한|두|세|네|다섯|몇|반)) ?(?:개|조각|장|병|잔|그릇|명|분|봉지|접시))(?:이|가|은|는|도|만)?(?: (?:안|좀|조금|많이|꽤|거의))?$")
+AIRED = re.compile(r"((?:냄새|향|향기|(?<![뒷끝])맛)(?:이|가|도)?\s?(?:(?:확|안|살짝|계속|자꾸|엄청|많이|진하게)\s)?)남")
+
+
+def aired(text: str, said: str) -> str:
+    """"후추향이 남"은 났다는 말이에요. 손질한 문장이 "남았어요"로 바꿨으면 "났어요"로 (2026-12-24 카티 결정). "향이 남았음"이라고 적었으면 그대로예요."""
+    if not re.search(AIRED.pattern + r"(?![가-힣])", said):
+        return text
+    return re.sub(AIRED.pattern + r"(았|아)", lambda m: m.group(1) + ("났" if m.group(2) == "았" else "나"), text)
+
+
 def _acts(head: str, word: str) -> bool:
     if word == "걸음":
         return bool(re.search(r"(?:분|시간|쯤|정도|m|km|킬로)$", head))
     if word == "남":
-        return bool(re.search(r"(?:^|\s)(?:확|안|막|솔솔|살짝|계속|자꾸|엄청|많이|진하게)$|(?:냄새|향|향기|소리|생각|땀|김)(?:이|가|도)?$", head))      # "나무냄새 남 퇴실할 때 …" (2026-12-24)
+        return not LEFT_OVER.search(head) and bool(re.search(r"(?:^|\s)(?:확|안|막|솔솔|살짝|계속|자꾸|엄청|많이|진하게)$|(?:냄새|향|향기|(?<![뒷끝])맛|소리|생각|땀|김)(?:이|가|도)?$", head))      # "나무냄새 남 퇴실할 때 …" (2026-12-24)
     if word == "봄":
         return bool(re.search(r"(?:^|\s)(?:별|달|영화|공연|노을|야경|일출|풍경)(?:을|를|도)?$", head))      # "테라스에서 별 봄 모기 없어서 …"
     return word in ACTS and bool(re.search(r"[을를]$", head) or word == "그림" and re.search(r"으?로$|\S에 (?:\S+ )*?\S+[이가] .*(?<![은는을던린])$", head))
@@ -325,6 +337,10 @@ def tell(said: str) -> str:
         out = lead + _past(ACTS[word])
     elif word.endswith(("요", "니다")) or body.endswith("?"):
         out = body
+    elif word.endswith("어") and _coda(word[-2:-1] or "가") == SS:      # "걸었어", "쌓여 있었어" (2026-12-24)
+        return body + "요" + bang
+    elif word == "남" and LEFT_OVER.search(head):
+        out = lead + "남았어요"
     elif word.endswith("추천"):
         out = body + "해요"
     elif word.endswith("괜찮"):
@@ -647,7 +663,7 @@ def _named(text: str, row: str, say: str, names: list[str]) -> str:
             continue
 
         if not re.match(rf"(?:[이그] )?{re.escape(name)}", text) and re.search(r"[요다][.!?]?$", text) and not re.search(r"[ㅋㅎㅠㅜ]", text) and len(text.split()) >= len(say.split()) and same(text, row, names):
-            return text
+            return aired(text, row)
     return ""
 
 
@@ -661,6 +677,7 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
     for i, r in enumerate(rows):
         ai = str((says.get(i) or {}).get("say") or "").strip()
         ai = re.sub(r"(?<=[!.])[!.]+", "", re.sub(r"\s*[ㄱ-ㅎㅏ-ㅣ]+", "", base.EMOJI.sub("", ai))).strip()
+        ai = aired(ai, r["said"])
         good = ai and same(ai, r["said"]) and whole(ai, r["said"]) and (_ends(ai) in (tails or ["요"]) or ai.endswith("?"))
         r["say"] = base.ended(ai) if good else respace(tell(r["said"]) if plain else base.ended(r["said"]), ai)      # 해요체가 아닌 카드는 적은 끝말 그대로
     for b in draft["blocks"]:                            # 답을 소제목처럼 한 줄로 떼어 둔 것도 경험 문장이에요
@@ -751,7 +768,7 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visi
     if said and body and opens:
         out = (base.LEFT, base.AFTER) if kind == "visit" else (80, 90)
         home = lambda i: rows[i]["at"] in out and rows[said[0]]["at"] not in out                      # 첫 문장부터 집 이야기면 그것이 첫 장면이에요
-        when = [i for i, r in enumerate(rows) if r["pick"] and "추천" not in r["said"] and spot(i)]
+        when = [i for i, r in enumerate(rows) if r["pick"] and i not in said and "추천" not in r["said"] and spot(i)]      # 첫 문단에 쓸 경험에 "혼자 갔어요"라고 적었으면 그것이 첫 장면이에요. 두 번 옮기지 않아요 (2026-12-24)
         intro = re.search(r"(?:이에요|예요|입니다)[.!]?$", spot(said[0])[0]["parts"][spot(said[0])[1]]["text"]) and rows[said[0]].get("text")
         scene = said[:1] if kind == "visit" else said[:3] if kind == "stay" and len(said) == 3 else said[:2]
         for i, after in zip(said[1:], said[2:] + [None]) if kind == "visit" else ():

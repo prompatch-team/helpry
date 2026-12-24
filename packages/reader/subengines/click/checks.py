@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from packages.draft import draft
+from packages.draft import draft, own as own_text
 from ... import reader as common
 
 # 가이드가 정한 자리 (제목, 첫 문단, 대표 사진). 잠그는 일은 common.locks가 해요
@@ -155,6 +155,19 @@ TITLE_VISIT = re.compile(r"주차|영업\s*시간|여는\s*시간|입실|퇴실|
 SINCE = re.compile(r"(일주일|한 달|두 달|석 달|\d+\s*(?:일|주|달|개월))\s*(?:안에|이내|전에|전부터) 쓰기 시작")
 
 
+# 답을 넉넉히 적었을 때 제목에 쓰지 않는 아쉬운 장면과, 다른 제목이 있으면 뒤로 보내는 애매한 장면 (2026-12-24 카티 결정. 우리 기준 낱말)
+SAD = re.compile(r"못 ?(?:샀|산|사서|사고|먹|마시|마셨|마신|앉|들어)|(?:다|전부|모두) ?팔(?:려|린|렸|리)|매진|품절|불편|별로|아쉬|아쉽|실망|(?:오래|한참|한 ?시간|두 ?시간|\d+ ?시간)[^,]{0,6}기다")
+MILD = re.compile(r"낯설|어색|(?<![가-힣])못 |안 ?[돼되]|기다[린렸]|헤매|헤맨|헤맸|힘들|비좁|좁[은아]|시끄|비싸|식은|안 ?보[여이인]")
+
+
+def stranger(text: str, ctx: common.Ctx) -> str | None:
+    """제목에 쓰면 안 되는 나이·성별·가족 말 (2026-12-24 카티 결정): 가이드에 없어도 답에 적은 사람이면 써도 돼요. 그 사람이 한 일이 맞는지는 own.fair가 봐요."""
+    if not draft.own_words(ctx.conditions, ctx.memo):
+        return common.who_guess(text, ctx)
+    told = "\n".join(line for line in ctx.memo.splitlines() if not own_text.advice(line))
+    return next((m.group() for m in common.WHO_WORDS.finditer(text or "") if m.group() not in ctx.guide and m.group() not in told), None)
+
+
 def lived(text: str, ctx: common.Ctx) -> bool:
     """제목에 적은 답에만 있는 말(가이드에 없는 말)이 들었는지."""
     return bool((draft.content_words(ctx.memo) - draft.content_words(ctx.guide)) & draft.content_words(ctx.without_names(text)))
@@ -166,7 +179,7 @@ def dull(text: str, ctx: common.Ctx) -> str | None:
         return None
     rest = ctx.without_names(text)
     since = SINCE.search(ctx.memo)
-    m = TITLE_TWICE.search(rest) or (None if lived(text, ctx) else TITLE_VISIT.search(rest)) or since and re.search(rf"{since.group(1)}\s*(?:동안|째|간|정도|쯤)?\s*(?:써|쓴|쓰고|쓰니|사용|발라|바른|바르)", rest)
+    m = SAD.search(rest) or TITLE_TWICE.search(rest) or (None if lived(text, ctx) else TITLE_VISIT.search(rest)) or since and re.search(rf"{since.group(1)}\s*(?:동안|째|간|정도|쯤)?\s*(?:써|쓴|쓰고|쓰니|사용|발라|바른|바르)", rest)
     return m.group() if m else None
 
 
@@ -370,7 +383,7 @@ def recommended(data: dict, ctx: common.Ctx, fair=None) -> list[dict]:
     for raw in titles_of(data, RECEIVED_MAX):
         # 끝에 괄호나 구분 기호로 덧붙인 키워드는 떼요 (2026-12-11 카티 결정. 떼도 메인 키워드가 모두 있을 때만)
         text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx), ctx.conditions)
-        if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
+        if (not text or common.bad_words(text, ctx) or stranger(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or unfit(text, ctx)               # 안내 말, 낚시성 말, 답과 다른 내용 (2026-12-22 카티 결정)
                 or fair and not fair(text, ctx)
@@ -379,7 +392,7 @@ def recommended(data: dict, ctx: common.Ctx, fair=None) -> list[dict]:
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
     if draft.own_words(ctx.conditions, ctx.memo):        # 답을 넉넉히 적었으면 적은 경험이 든 제목이 먼저, 키워드를 두 번 쓰거나 안내하는 말로 끝난 제목은 뒤 (2026-12-23 카티 결정)
-        out.sort(key=lambda t: (not lived(t["text"], ctx), any(t["text"].count(w) > 1 for g in title_musts(ctx) for w in g) or bool(TITLE_NOTICE.search(t["text"]))))
+        out.sort(key=lambda t: (not lived(t["text"], ctx), bool(MILD.search(t["text"])), any(t["text"].count(w) > 1 for g in title_musts(ctx) for w in g) or bool(TITLE_NOTICE.search(t["text"]))))
     # 키워드를 끝에 이어 붙인 제목은 늘 빼요 (2026-12-17). 나란히 붙인 제목은 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
     out = [t for t in out if not tacked(t["text"], ctx)]
     clean = [t for t in out if not stuck(t["text"], ctx)]
@@ -523,11 +536,19 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
     return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
 
 
+def passes(text: str, data: dict, ctx: common.Ctx) -> bool:
+    """코드가 차례를 바꾼 제목도 추천 제목의 검사를 지나는지."""
+    return not (common.bad_words(text, ctx) or stranger(text, ctx) or too_many(text) or title_problem(text, data, ctx) or draft.title_banned(text, ctx.conditions)
+                or unfit(text, ctx) or tacked(text, ctx) or stuck(text, ctx))
+
+
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     from . import own                              # own이 이 파일을 불러서 여기서 불러요
     found = [] if ctx.locked["title"] else recommended(data, ctx, own.fair if draft.own_words(ctx.conditions, ctx.memo) else None)
+    if found and draft.own_words(ctx.conditions, ctx.memo):
+        found = own.turned(found, data, ctx)
     titles = offered(found) or ([*made_title(ctx), *found] if titles_of(data) and not ctx.locked["title"] else [])      # 보통 제목이 하나도 안 남으면 코드가 하나 만들어요
     first = first_of(titles) if found or titles else common.slot("", ctx, ctx.locked["title"], title=True)      # 하나도 못 받았으면 안내 없이 비어 있고, 초안 AI가 제목을 써요
     click = {"title": first, "titles": titles,

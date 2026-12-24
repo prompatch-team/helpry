@@ -884,6 +884,30 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visi
             b, n = spot(near)
             b["parts"].insert(n + 1, part)
             near = k
+    if not (said and body and opens):
+        return
+    # 첫 문단에는 언제·누구와, 첫 장면, 가이드 문장만 둬요. 다른 칸의 답은 같은 칸의 답 옆으로, 그 칸의 답이 모두 첫 문단에 있었으면 바로 다음 문단으로 (2026-12-24 카티 결정)
+    mixed = sorted(p["row"] for p in body[0]["parts"] if "row" in p and not rows[p["row"]]["moment"] and not rows[p["row"]]["pick"])
+    parts = {i: body[0]["parts"].pop(spot(i)[1]) for i in mixed}
+    alone = []
+    for i in mixed:
+        mates = [j for j in range(len(rows)) if rows[j]["line"] == rows[i]["line"] and spot(j)]
+        if not mates:
+            alone.append(i)
+            continue
+        near = max((j for j in mates if j < i), default=mates[0])
+        b, n = spot(near)
+        b["parts"].insert(n + (near < i), parts[i])
+    if alone:
+        top = next(k for k, b in enumerate(draft["blocks"]) if b is body[0]) + 1
+        draft["blocks"].insert(top, {"kind": "text", "text": "", "parts": [parts[i] for i in sorted(alone, key=lambda i: (rows[i]["at"] != base.GOING, i))]})
+    for g in range(len(rows)) if mixed else ():          # 가는 길("차에서 내려 걸었어요")은 옮긴 답보다 앞이에요
+        late = [i for i in mixed if rows[i]["at"] != base.GOING and spot(g) and place(spot(i)) < place(spot(g))]
+        if rows[g]["at"] == base.GOING and late:
+            b, n = spot(g)
+            part = b["parts"].pop(n)
+            b, n = spot(min(late, key=lambda i: place(spot(i))))
+            b["parts"].insert(n, part)
 
 
 def by_date(draft: dict, rows: list[dict]) -> None:
@@ -1446,6 +1470,10 @@ def finish(draft: dict, rows: list[dict], hand: Hand, card: dict | None, names: 
     base.drop_empty_heads(draft)
     base.split_paragraphs(draft, card)
     hold_numbers(draft, rows, kind)
+    if kind == "visit" and opens:                        # 한 문장만 남은 다른 칸의 답이 첫 문단에 다시 붙지 않게 (2026-12-24)
+        for a, b in zip(_bodies(draft), _bodies(draft)[1:2]):
+            if any("row" in p and rows[p["row"]]["moment"] for p in a["parts"]) and "row" in b["parts"][0] and not rows[b["parts"][0]["row"]]["moment"]:
+                b["parts"][0]["apart"] = True
     join_lone(draft, close(draft, rows, hand, names))
     _sync(draft)                                         # 키워드는 문단의 글자로 세요
     name_in(draft, conditions, product, rows, names, lost)

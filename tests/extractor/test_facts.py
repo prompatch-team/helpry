@@ -27,6 +27,20 @@ class GuideFacts(unittest.TestCase):
             self.assertEqual(facts.guide_facts(line), [], line)
         self.assertEqual(facts.guide_facts(None), [])
 
+    def test_how_to_write_lines_are_not_facts(self):
+        """글자 수, 사진·영상 수, 키워드 횟수, 태그, 링크, 마감·제출은 글을 어떻게 쓰라는 말이에요. 가게나 제품을 설명하는 숫자는 사실이에요 (2026-12-24 카티 결정)."""
+        for line in ("글자 수 900자 이상, 사진 15장 이상", "1,200자 이상", "사진은 최소 12장 이상 필요해요.", "15초 이상 영상 1개", "키워드: 언덕 공방(본문 3회)", "해시태그 #언덕공방", "링크를 본문 하단에 넣어 주세요.",
+                     "리뷰 마감은 7월 10일이에요.", "마감일: 7월 10일", "제출 방법: 댓글", "글 맨 위에 문구를 넣어 주세요.", "예약 링크를 본문에 넣어 주세요."):
+            self.assertTrue(facts.about_writing(line), line)
+            self.assertEqual(facts.guide_facts(line) + facts.intro_lines(f"[공방 안내]\n{line}"), [], line)
+        for line in ("사진 15장을 인화해 줘요.", "3회까지 다시 채워 줘요.", "사진은 10장 이상 인화할 수 있어요.", "마감은 저녁 8시예요.", "예약 마감일은 3월 5일이에요.", "이름은 10자까지 새겨 줘요.", "사진 100장 이상 들어가는 앨범이에요.",
+                     "해시태그를 달면 음료를 드려요.", "영상은 하루 2회 상영해요.", "10회권은 180,000원이에요.", "테이블은 4자리예요.", "프로필 링크에서 예약해요."):
+            self.assertFalse(facts.about_writing(line), line)
+
+    def test_a_plain_writing_head_ends_the_shop_part(self):
+        """괄호 없이 적은 "작성 조건"부터는 가게 소개가 아니에요 (2026-12-24)."""
+        self.assertEqual(facts.intro_lines("공방 안내\n- 물레 자리는 여섯 개예요.\n작성 조건\n- 존댓말로 편하게 적기\n- 글자 수 900자 이상"), ["물레 자리는 여섯 개예요."])
+
     def test_hours_without_the_word_and_parking_lines_are_facts(self):
         """"영업시간"이라는 말 없이 적은 여는 시간과 주차 줄 (2026-12-22). 지어낸 줄이에요."""
         for line, kind in (("밤 8시부터 새벽 1시까지 문을 열어요.", "hours"), ("수요일 휴무", "hours"), ("연중무휴예요.", "hours"),

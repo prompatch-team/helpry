@@ -36,13 +36,35 @@ BULLET = re.compile(r"^[\s\-*※★☆•·>]+")
 LINE_MAX = 150                       # 이보다 긴 줄은 문단이라 사실 줄로 보지 않아요 (우리 기준)
 
 
+# 글을 어떻게 쓰라는 줄 (2026-12-24 카티 결정): 글자 수, 사진·영상 수, 키워드 횟수, 해시태그, 링크, 마감과 제출. 가게 사실이 아니라서 초안 본문에 쓰지 않아요.
+# ponytail: 우리 기준 낱말로만 가려요. 가게나 제품을 설명하는 숫자("사진 15장을 인화해 줘요")는 SERVICE로 남겨요
+_TEXT = r"(?:(?<![가-힣])글|본문|원고|포스팅|리뷰|후기)"
+_LEAST = r"\s*(?:이상|이하|이내|내외|안팎|넘게|필수)"
+WRITING = re.compile("|".join((
+    rf"(?:글자\s*수|분량|공백|{_TEXT})[^\n]{{0,15}}?\d\s*자(?!리)", rf"(?:\d,\d{{3}}|\d{{3}})\s*자(?:{_LEAST}|\s*정도)",
+    rf"(?:사진|이미지|컷)[^\n]{{0,12}}?\d\s*(?:장|컷|매|개){_LEAST}", rf"\d\s*장{_LEAST}[^\n]{{0,8}}?사진", r"(?:사진|이미지|영상|움짤|GIF)[^\n]{0,15}?(?:첨부|삽입|(?:넣어|올려)(?:\s?주세요|야))",
+    rf"(?:영상|움짤|GIF|릴스|쇼츠|숏폼)[^\n]{{0,12}}?\d\s*(?:개|초|편|컷|분){_LEAST}", rf"\d\s*초{_LEAST}[^\n]{{0,8}}?영상",
+    r"키워드(?:\s*[:：]|[는은]\s)", r"키워드[^\n]{0,20}?(?:\d\s*(?:회|번|개)|본문|제목|포함|반복|넣)", r"(?:본문|제목)[^\n]{0,15}?\d\s*(?:회|번)",
+    r"해시\s*태그|(?:필수|지정)\s*태그|(?:^|\s)#[가-힣A-Za-z_]",
+    r"(?:링크|URL)[^\n]{0,15}?(?:삽입|첨부|필수|포함|넣어|걸어|기재)", rf"(?:{_TEXT}|하단)[^\n]{{0,10}}?(?:링크|URL)",
+    rf"(?:{_TEXT}|작성|등록|제출|업로드|게시)\s*(?:마감|기한)", r"(?<!예약 )(?<!접수 )(?<!모집 )마감(?:일|\s*기한)?\s*(?:은|:|：)?\s*\d{1,2}\s*(?:월|/)", rf"(?:제출|업로드)\s*방법|(?:{_TEXT}|링크|URL)\S{{0,2}}\s*(?:제출|업로드|등록)",
+    rf"(?:{_TEXT}|제목|첫머리|첫\s*문단|맨\s*위|맨\s*아래|하단|상단)[^\n]{{0,60}}?(?:넣어|적어|써|포함해|표시해|달아)\s?(?:주세요|주십시오|야)")))
+SERVICE = re.compile(r"인화|출력|인쇄|현상|보정|각인|새겨|새길|들어가|담[을아은긴]|보관|꽂|저장|녹화|드려|드리|드립|줘요|줍니다|받을|받아|받는|할인|무료|수 있")
+WRITING_HEAD = re.compile(r"(?:(?:글|리뷰|포스팅|원고|콘텐츠)?\s*작성|글|포스팅|원고|리뷰|후기|콘텐츠|제출|필수|촬영|사진|키워드|해시\s*태그)\s*(?:조건|방법|기준|안내|가이드|규칙|미션|사항|주의\s*사항)")      # 괄호 없이 적은 "작성 조건"도 소개 칸을 끝내요
+
+
+def about_writing(line: str) -> bool:
+    """가게·제품 이야기가 아니라 글을 어떻게 쓰라는 말인지."""
+    return bool(WRITING.search(line)) and not SERVICE.search(line)
+
+
 def guide_facts(guide: str | None) -> list[dict]:
     """가이드 글 → [{"kind": 종류, "text": 그 가이드 줄}]. 가이드 차례 그대로, 같은 줄은 한 번만."""
     out, seen = [], set()
     for raw in (guide or "").splitlines():
         line = BULLET.sub("", raw).strip()
         head = len(line) <= HEAD_MAX and not re.search(r"\d", line) and HEAD.fullmatch(line)
-        if not line or len(line) > LINE_MAX or line in seen or head or ADMIN.search(line):
+        if not line or len(line) > LINE_MAX or line in seen or head or ADMIN.search(line) or about_writing(line):
             continue
         kind = next((k for k, rx in KINDS if rx.search(line)), None)
         if kind:
@@ -66,9 +88,9 @@ def intro_lines(guide: str | None) -> list[str]:
     for raw in (guide or "").splitlines():
         line = BULLET.sub("", raw).strip()
         bare = line.strip("[]【】<>■●◆▶#: ")
-        if line and len(bare) <= HEAD_MAX and not re.search(r"\d|[.!]$|(?:요|다)$", bare) and (INTRO_HEAD.search(bare) or line[0] in "[【<■●◆▶#"):
+        if line and len(bare) <= HEAD_MAX and not re.search(r"\d|[.!]$|(?:요|다)$", bare) and (INTRO_HEAD.search(bare) or WRITING_HEAD.fullmatch(bare) or line[0] in "[【<■●◆▶#"):
             on = bool(INTRO_HEAD.fullmatch(bare))
-        elif on and 5 <= len(line) <= LINE_MAX and line not in known and line not in out and not ADMIN.search(line) and not NOT_FACT.search(line) and not PROMO.search(line):
+        elif on and 5 <= len(line) <= LINE_MAX and line not in known and line not in out and not ADMIN.search(line) and not about_writing(line) and not NOT_FACT.search(line) and not PROMO.search(line):
             out.append(line)
     return out[:INTRO_MAX]
 

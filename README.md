@@ -53,3 +53,8 @@ pip install -r apps/api/requirements.txt -r packages/extractor/requirements.txt
 cp .env.example .env      # AI 키 없이 돌리려면 .env에 PROMPATCH_AI_MODE=recorded
 python -m uvicorn apps.api.server:app --port 8000 --no-access-log
 ```
+
+## 더 보기
+
+- [서비스 구조](docs/architecture.md)
+- [사용자 테스트](docs/user-test.md)

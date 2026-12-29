@@ -16,14 +16,19 @@ def doc(least=None, most=None, *more):
     return {"version": "0.4", "campaign_type": "방문형", "conditions": [*([{"id": "c1", "type": "length", "label": "글자 수", "countable": True, "params": {**size, "count_spaces": True}}] if size else []), *more]}
 
 
-def run(conditions, answers, scenes, card=None, fail=False):
-    """(만든 초안, 채우기를 부른 요청들). 답은 그대로 쓰고, 채우기에는 scenes를 돌려줘요."""
+def run(conditions, answers, scenes, card=None, fail=False, odd=()):
+    """(만든 초안, 채우기를 부른 요청들). 답은 그대로 쓰고, 채우기에는 scenes를 돌려줘요. odd: AI가 맞지 않는다고 고를 문장 ("끊김"이면 묻다가 끊겨요)."""
     fills = []
 
     def fake(request):
         ask, use = request["messages"][0]["content"], {"input_tokens": 1, "output_tokens": 1}
         if request["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA:
             return {"title": "모래시계 식당 후기", "blocks": [{"kind": "text", "parts": [{"text": s + ".", "from": ["memo"]}]} for s in answers]}, use
+        if request["output_config"]["format"]["schema"] is draft.ODD_SCHEMA:
+            if odd == "끊김":
+                raise RuntimeError("끊겼어요")
+            post = json.loads(ask[ask.index("<post>\n", ask.index("</memo>")) + 7:ask.rindex("\n</post>")])
+            return {"found": [{"why": "", "kind": "어긋남", "n": x["n"]} for x in post if x["text"] in odd]}, use
         if "[채우기]" not in ask:
             return {"paragraphs": []}, use
         fills.append(ask)
@@ -128,6 +133,18 @@ class Fill(unittest.TestCase):
         new = [row("누우면 물안개가 은은하게 올라와요.", "example"), row("모서리를 둥글게 마감했어요.", "guide"), row("무게는 3kg이에요.", "guide")]
         self.assertEqual(draft.sift(new, now, None, "", doc()), ["누우면 물안개가 은은하게 올라와요.", "모서리를 둥글게 마감했어요."])
         self.assertEqual(new[2]["parts"][0]["from"], ["guide"])
+
+    def test_an_example_the_ai_finds_wrong_goes_but_facts_and_answers_stay(self):
+        """맞지 않는다고 고른 문장도 [예시]만 빼고 다시 채워요. 가이드 사실과 적은 답은 골라도 그대로예요 (2026-12-30 카티 결정)."""
+        fact, scenes = "귤 화채는 6,000원이에요.", SCENES
+        got, fills = run(doc(500), LONG, [(fact, "guide"), *scenes], odd=(scenes[0], fact, LONG[0] + "."))
+        texts = [draft.unmark(p["text"]) for p in parts(got)]
+        self.assertNotIn(scenes[0], texts)
+        self.assertIn(fact, texts)
+        self.assertEqual(sum(LONG[0] in t for t in texts), 1)
+        if len(fills) > 1:
+            self.assertIn(scenes[0], fills[1])
+        self.assertIn(scenes[0], [draft.unmark(p["text"]) for p in parts(run(doc(500), LONG, [(fact, "guide"), *scenes], odd="끊김")[0])])      # 묻지 못하면 채운 그대로
 
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)

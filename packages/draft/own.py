@@ -167,13 +167,37 @@ def _words(text: str) -> list[str]:
     return NOISE.sub(" ", text).split()
 
 
+# 누가 누구에게 했는지 (2026-12-29 카티 결정): "친구가 사 줬어요"와 "친구에게 사 줬어요"는 다른 말이에요. 우리 기준 낱말이에요
+PEOPLE = r"(저희|우리|제|저|나|내|남자친구|여자친구|친구|언니|오빠|누나|형|동생|엄마|아빠|어머니|아버지|부모님|남편|아내|신랑|와이프|아이|아기|아들|딸|조카|선배|후배|동료|동기|사장님|직원분?|선생님|강사님|주인분?|손님|옆자리 분|이모|고모|삼촌|할머니|할아버지|가족)(?:들)?"
+CASE_OF = re.compile(rf"(?<![가-힣]){PEOPLE}(이랑|랑|와|과|하고|께서|에게서|한테서|에게|한테|께|보다|[이가은는도만을를의])?(?= |[.!?~,]|$)")
+ROLE = {**dict.fromkeys(("에게", "한테", "께"), "받는"), **dict.fromkeys(("을", "를"), "대상"), **dict.fromkeys(("이랑", "랑", "와", "과", "하고"), "같이"), "보다": "견줌", "의": "것", **dict.fromkeys(("에게서", "한테서"), "준")}
+ME_WORDS = {"저": "나", "제": "나", "내": "나", "저희": "우리", "직원분": "직원", "주인분": "주인"}
+
+
+def roles(text: str) -> set[tuple[str, str]]:
+    """글에 나온 사람과 그 자리: ("친구", "하는"), ("친구", "받는"). 조사가 없으면 자리는 빈 글자예요."""
+    return {(ME_WORDS.get(p, p), ROLE.get(j, "하는") if j else "") for p, j in CASE_OF.findall(text)}
+
+
+def crossed(a: str, b: str) -> bool:
+    """하는 사람과 받는 사람이 바뀌었는지: 같은 사람이 두 글에서 다른 자리에만 있어요."""
+    def at(text: str) -> dict[str, set]:
+        out: dict[str, set] = {}
+        for who, role in roles(text):
+            if role:
+                out.setdefault(who, set()).add(role)
+        return out
+    x, y = at(a), at(b)
+    return any(not x[who] & y[who] for who in x.keys() & y.keys())
+
+
 DID = ("했어요", "하셨어요", "했네요", "하셨네요", "하시더라고요", "하더라고요")      # 이름씨로 끊은 답에 붙이는 말
 
 
 def same(text: str, said: str, extra: list[str] = (), rows: list[str] = ()) -> bool:
     """text가 적은 답(said)과 같은 말인지. extra: 끼워 넣어도 되는 말(키워드, 가게 이름). rows: 합쳐도 되는 가이드의 사실 줄 (그 줄에 있는 낱말만 더할 수 있어요)."""
     t, s = _words(text), _words(said)
-    if not t or not s:
+    if not t or not s or crossed(text, said):
         return False
     if len(t) > 1 and t[-1] in DID and t[-2][-1] in "을를" and same(" ".join(t[:-1])[:-1], said, extra, rows):      # "계속 그 얘기"와 "계속 그 얘기를 하셨어요"
         return True
@@ -538,13 +562,13 @@ def ask_join(rows: list[str]) -> tuple[dict, dict | None]:
 class Hand:
     """초안을 쓰는 동안 같이 부르는 손질. 못 받으면 빈 답이고, 그때는 코드가 끝말만 맞춰요."""
 
-    def __init__(self, rows: list[dict], card: dict | None, facts: list[str] = ()):
+    def __init__(self, rows: list[dict], card: dict | None, facts: list[str] = (), say: bool = True):
         self.usage: dict[str, dict] = {}                 # 모델마다의 토큰 수 (모델마다 값이 달라요)
         self.done: dict = {}
         self.until = time.monotonic() + HAND_SECONDS     # 글쓰기가 끝난 뒤에 더 기다리는 일이 거의 없게, 부른 때부터 재요
         pool = ThreadPoolExecutor(8)
         said = [r["said"] for r in rows]
-        self.asked = [pool.submit(ask_say, said[i:i + HAND_ROWS], i, card) for i in range(0, len(said), HAND_ROWS)]
+        self.asked = [pool.submit(ask_say, said[i:i + HAND_ROWS], i, card) for i in range(0, len(said), HAND_ROWS) if say]      # 짧은 답은 이을 곳만 물어요 (2026-12-29)
         self.facts = list(facts)
         self.meet = pool.submit(ask_meet, said, self.facts) if facts and said else None
         self.join = pool.submit(ask_join, said) if len(said) > 1 else None

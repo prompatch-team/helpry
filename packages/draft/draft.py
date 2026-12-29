@@ -37,6 +37,7 @@ import threading
 from packages.checker import engine as rules
 from packages.checker import phrases
 from packages.draft import own as own_text
+from packages.draft import short as short_text
 
 from packages.extractor import client, extract, facts
 
@@ -2633,7 +2634,7 @@ def says_all(sentence: str, told: str) -> bool:
     in_ = lambda w: any(s.startswith(f) for f in {w, *own_text._forms(w, False)} if len(f) > 1 for s in words) or own_text._content(w, []) <= stems      # "감자"는 "감자전"을 말한 것이 아니에요
     left = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", told) if not in_(w)]
     left += [w for w in re.findall(r"[가-힣A-Za-z0-9]+", told) if (len(w) == 1 or w[-1] in "가이" and any(rx.search(w) for rx in LIFE) or re.match(r"(?:친구|직원|사장|선생|주인|손님)[가-힣]*[가이]$", w)) and not re.search(rf"(?<![가-힣]){w}(?![가-힣])", sentence)]      # 센 수("두 권")와 누가 했는지("친구가")
-    return not left and own_text._figures(told) <= own_text._figures(sentence) and bool(DENIES.search(told)) == bool(DENIES.search(sentence)) and not bends(told, sentence)
+    return not left and not own_text.crossed(sentence, told) and own_text._figures(told) <= own_text._figures(sentence) and bool(DENIES.search(told)) == bool(DENIES.search(sentence)) and not bends(told, sentence)
 
 
 def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = None) -> None:
@@ -4066,6 +4067,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
     # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
     total = usage
+    few = not previous and few_answers(conditions, memo) and bool(memo and memo.strip())
+    if few:
+        said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
+        said_names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]
+        keep_said(draft, said_rows, conditions, card, said_names, guide_text, last=False)      # 이어 쓰기 전에 맞춰서, 짧아진 만큼 이어 쓰기가 채워요
     trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
     for only_keywords in (False, True):
         # 답을 넉넉히 적었으면 아직 안 쓴 가이드 사실이 있을 때만 이어 써요. 그것도 없으면 짧은 글 그대로예요 (2026-12-22 카티 결정)
@@ -4091,6 +4097,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
             draft, last_call.failed = kept, ("finish", type(why).__name__)
         last_call.hand = hand.usage
+    if few:
+        keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join)      # 이어 쓴 문단의 문장도
     own_text.match_ends(draft, card, guide_wording(conditions))      # 끝맺음을 말투 카드에 맞춰요 (2026-12-29 카티 결정). 글자 수가 달라져서 최대를 보기 전에 해요
     count(draft)
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
@@ -4101,6 +4109,26 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
     return drop_wrap(draft)
+
+
+def where_to_join(rows: list[dict]) -> dict[int, str]:
+    """짧은 답에서 이으면 자연스러운 곳을 AI에 물어요 (own.join_pairs가 긴 답에 쓰는 것과 같은 질문. 2026-12-29 카티 결정). 못 받으면 잇지 않아요."""
+    hand = own_text.Hand(rows, None, say=False)
+    got = hand.joined()[0]
+    last_call.hand = hand.usage
+    return got
+
+
+def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide_text: str | None, last: bool = True, ask=None) -> None:
+    """짧은 답의 경험 문장을 적은 답과 맞춰요 (2026-12-29 카티 결정). 맞추다 잘못되면 맞추기 전의 초안 그대로예요."""
+    kept = copy.deepcopy(draft)
+    try:
+        short_text.settle(draft, rows, conditions, card, names, guide_text or "", last, ask)
+        count(draft)
+    except Exception as why:
+        draft.clear()
+        draft.update(kept)
+        last_call.failed = ("short", type(why).__name__)
 
 
 def add_usage(a: dict | None, b: dict | None) -> dict | None:

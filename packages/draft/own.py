@@ -188,7 +188,21 @@ def crossed(a: str, b: str) -> bool:
                 out.setdefault(who, set()).add(role)
         return out
     x, y = at(a), at(b)
-    return any(not x[who] & y[who] for who in x.keys() & y.keys())
+    return any(not x[who] & y[who] for who in x.keys() & y.keys()) or other_owner(a, b)
+
+
+OWNED = re.compile(rf"(?<![가-힣]){PEOPLE}(?:의|네)?\s([가-힣]{{1,10}})")
+
+
+def owned(text: str) -> set[tuple[str, str]]:
+    """누구의 무엇인지: "언니 집에 뒀어요"는 (언니, 집). "제가"처럼 조사가 붙은 사람은 아니에요."""
+    return {(ME_WORDS.get(p, p), re.sub(r"(?<=[가-힣])(?:에서는|에서|에는|에게|으로|까지|부터|은|는|이|가|을|를|에|도|로|의|과|와)$", "", w)) for p, w in OWNED.findall(text)}
+
+
+def other_owner(a: str, b: str) -> bool:
+    """같은 것의 주인이 바뀌었는지: "언니 집에 뒀어요"와 "제 집에 뒀어요" (2026-12-29 카티)."""
+    x, y = owned(a), owned(b)
+    return any(w == v and p != q and (p, v) not in y and {p, q} != {"나", "우리"} for p, w in x for q, v in y)
 
 
 DID = ("했어요", "하셨어요", "했네요", "하셨네요", "하시더라고요", "하더라고요")      # 이름씨로 끊은 답에 붙이는 말

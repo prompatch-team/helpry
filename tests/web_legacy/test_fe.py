@@ -1538,7 +1538,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string', c.nudged === true); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
-        self.assertIn("return post('draft', { conditions: doc, request }, 60000);", api)
+        self.assertIn("return post('draft', { conditions: doc, request }, 90000);", api)
         self.assertIn("credentials: 'omit'", api)                                                       # 쿠키를 싣지 않아요 (로그인이 없어요)
 
     def test_stored_names_and_the_privacy_page(self):

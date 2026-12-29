@@ -96,7 +96,7 @@ const Api = (() => {
     // 가이드 항목과 말투 카드(적었으면 메모도)가 AI 서비스로 가요. 내 글과 본인 글 원문은 보내지 않아요. 예시 모드에는 AI가 없어요
     async draft(doc, request) {
       if (!live) throw new Error('체험용 예시에서는 초안을 만들 수 없어요.');
-      return post('draft', { conditions: doc, request }, 60000);
+      return post('draft', { conditions: doc, request }, 90000);
     },
 
     // 제목 다시 점검 (2026-12-06 밤): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로만 다시 봐요.

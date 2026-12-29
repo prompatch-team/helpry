@@ -72,6 +72,40 @@ class Fill(unittest.TestCase):
         self.assertTrue(any(s in said for s in SCENES))
         self.assertNotIn("unknown", got)
 
+    def test_an_example_does_not_go_against_what_was_told(self):
+        told = {"비가 와서 숲길은 못 걸었어요": ["숲길에 솔방울이 떨어져 있었어요.", "산책하는 사람이 눈에 띄었어요.", "햇살이 마루까지 들어왔어요."],
+                "욕조는 이모만 썼어요. 저는 감기라 안 들어갔어요": ["욕조에 몸을 담그니 피로가 풀렸어요."],
+                "들깨국수는 품절이라 못 먹었어요": ["들깨국수는 국물이 걸쭉했어요."], "바람이 하나도 없었어요": ["들판 곳곳에 억새가 흔들리고 있었어요."], "제 방은 좁아서 못 놨어요": ["현관에서 방까지 들고 오기 괜찮았어요.", "밝은 방이라 잘 어울렸어요."], "높이는 62cm로만 썼어요": ["쓸 때마다 높이가 달라져서 재미있었어요."],
+                "공연은 늦게 가서 못 봤어요": ["북소리가 멀리까지 울렸어요."], "벽에는 안 걸었어요": ["벽에 걸어 두니 방이 달라 보였어요."],
+                "혼자 갔어요": ["둘이 나눠 먹기 좋았어요."], "아쉬운 건 방음이 약한 점이에요": ["방음은 나쁘지 않은 편이에요."],
+                "이모와 같이 갔어요": ["이모가 다음에 또 오자고 했어요.", "이모 걸음이 가벼워 보였어요.", "모양이 살아 있었대요.", "그 모습에 기분이 좋아졌어요.", "그래도 금방 잠들었어요.", "사진을 찍어 가도 되냐고 물었어요."], "세 번 가져왔어요. 물을 세 잔 마셨어요": ["물을 한 잔 마셨어요."],
+                "해가 진 다음에 갔어요": ["나무 그늘이 시원했어요.", "도착하니 해가 막 넘어가는 시간이었어요."]}
+        for said, wrong in told.items():
+            rows = draft.own_text.rows_of(said, False)
+            block = [{"kind": "text", "text": "", "parts": [{"text": t, "from": ["example"], "example": True} for t in ts]} for ts in (["수저통이 옆에 놓여 있었어요."], wrong)]
+            self.assertEqual((said, draft.sift(block, block, said, "모래시계 식당", doc())), (said, wrong))
+            self.assertTrue(all(draft.short_text.held_back(r["said"]) for r in rows if "못" in r["said"] or "안 " in r["said"]))
+
+    def test_a_scene_that_fits_the_answers_stays(self):
+        said = "참나무는 다 떨어져서 못 봤어요. 비가 와서 지하철을 탔어요. 아쉬운 건 방음이 약한 점이에요"
+        block = [{"kind": "text", "text": "", "parts": [{"text": t, "from": ["example"], "example": True}]} for t in ("공방 안에는 나무 냄새가 퍼져 있었어요.", "처음 해도 어렵지 않았어요.", "바닥이 따뜻해서 앉자마자 누웠어요.", "처마 끝에서 빗물이 떨어졌어요.")]
+        self.assertEqual(draft.sift(block, block, said, "모래시계 공방", doc()), [])
+
+    def test_scenes_written_after_a_place_that_was_not_visited_go_too(self):
+        block = [{"kind": "text", "text": "", "parts": [{"text": "걸어서 5분 거리에 연못이 있어요.", "from": ["guide"], "example": False}, {"text": "[예시] 물고기가 천천히 헤엄치고 있었어요.", "from": ["example"], "example": True}]}]
+        self.assertEqual(draft.sift(block, block, "연못은 못 가 봤어요", "", doc()), ["물고기가 천천히 헤엄치고 있었어요."])
+        self.assertEqual([p["text"] for p in block[0]["parts"]], ["걸어서 5분 거리에 연못이 있어요."])
+
+    def test_the_same_scene_is_not_filled_twice_and_the_next_ask_knows_it(self):
+        plain, _ = run(doc(), LONG, SCENES)
+        again = ["창가로 햇빛이 길게 들어오는 자리예요.", "메뉴판 글씨가 큼직해서 보기 편했어요."]
+        got, fills = run(doc(size(plain, doc()) + 400), LONG, [SCENES[0], SCENES[3], *again])
+        said = [draft.unmark(p["text"]) for p in parts(got)]
+        self.assertEqual([t for t in again if t in said], [])
+        self.assertEqual(len(fills), draft.FILL_TIMES)                # 모자라도 정해진 횟수까지만 불러요
+        self.assertIn(again[0], fills[1][fills[1].index("<dropped>"):fills[1].index("</dropped>")])
+        self.assertIn("커피는 못 마셨어요", fills[0][fills[0].index("<not_done>"):fills[0].index("</not_done>")])
+
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)
         c = doc(size(plain, doc()) + 30, size(plain, doc()) + 60)
@@ -86,6 +120,8 @@ class Fill(unittest.TestCase):
         self.assertIn(draft.FILL_KEYWORDS, fills[0])
         self.assertEqual(draft.keyword_gaps(got, c), [])
         self.assertEqual(sum(p["example"] for p in parts(got)), 1)   # 키워드가 든 문장 하나만 남아요
+        _, fills = run(c, LONG, ["귤빛 골목에서 커피를 마셨어요."])      # 어긋나서 빠지면 다음에는 하나 더 부탁해요
+        self.assertEqual([f'"times": {n}' in f for n, f in zip((1, 2), fills)], [True, True])
 
     def test_a_failed_fill_keeps_the_draft(self):
         plain, _ = run(doc(), LONG, SCENES)

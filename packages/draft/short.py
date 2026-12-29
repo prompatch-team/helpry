@@ -177,6 +177,8 @@ def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole:
     if (crossed(text, said) or people(text) - people(said) - me or not whole and _does(said) - _does(text) - me
             or "나" in _does(text) and _does(said) - me and "나" not in people(said) or _swapped_acts(text, said)):
         return "누가"
+    if not whole and any(p not in me and p not in people(text) and re.search(rf"(?<![가-힣]){w}", text) for p, w in own.owned(said)):      # "언니 집에 뒀어요" → "집에 뒀어요"
+        return "누가"
     if any(len(w) > 1 and w[-1] == "만" and w[-2] != "지" and w not in said for w in _words(text)):
         return "만"
     rest = DEGREE.sub(" ", re.sub(COUNT.pattern + COUNT_TAIL, " ", CASE_OF.sub(" ", text)))
@@ -308,6 +310,108 @@ def _opposite(text: str, said: str, names: list[str]) -> bool:
 def against(text: str, rows: list[dict]) -> bool:
     """적은 답과 같은 이야기를 하면서 뜻이 다른 문장인지 ("커피는 못 마셨어요"라고 적었는데 "커피를 마셨어요")."""
     return any(_opposite(text, r["said"], []) for r in rows if len(w := _content(text)) > 0 and _in(w, r["said"]) >= 0.5)
+
+
+# ── 채운 [예시]가 적은 답의 사정과 어긋나는지 (2026-12-29 카티 결정: 비가 와서 못 걸었다고 적었는데 "산책하는 사람이 눈에 띄었어요"가 나왔어요) ──────
+# ponytail: 우리 기준 낱말로만 봐요. [예시]는 다시 채울 수 있어서, 애매하면 빼는 쪽이에요
+
+SKY = (  # (적은 답의 날씨, 그때 쓰면 안 되는 말)
+    (re.compile(r"(?<![가-힣])비(?:가|를|는|도)?\s(?=[^.]{0,12}(?:오|와|왔|온|올|내|맞|때문|그[치쳐친]))|빗[소방물길]|우산|장마|소나기|(?<![가-힣])눈(?:이|은|을)?\s(?=[^.]{0,12}(?:오는|온 |와서|왔|내[리렸]|맞|쌓))|눈길|태풍"),
+     re.compile(r"햇[살빛볕]|햇님|화창|맑[은았]\s?(?:날|하늘)|파란 하늘|노을|별[이빛]|별을|달빛|선선|산책|나들이|소풍|돗자리|그늘|산들|야외|걷기 좋|걸었")),
+    (re.compile(r"흐[려렸린]|회색이"), re.compile(r"햇[살빛볕]|화창|맑[은았]\s?(?:날|하늘)|파란 하늘|노을|별[이빛]|그늘")),
+    (re.compile(r"해가 [진져졌지]|어두[워웠]|어둑|깜깜"), re.compile(r"해가 (?:막|지[기는려]|질|넘어)|해 지기|햇[살빛볕]|화창|파란 하늘|환[하한했]|그늘")),
+    (re.compile(r"햇[살빛볕]|화창|날이 맑|노을|하늘이"), re.compile(r"빗[소방물길]|우산|(?<![가-힣])비(?:가|를)?\s(?:오|와|왔|내|맞|냄새)|흐[려렸린]")),
+    (re.compile(r"추[워웠]|쌀쌀"), re.compile(r"더[워웠]|시원한 바람|선선|땀")), (re.compile(r"(?<![가-힣])더[워웠]|땀"), re.compile(r"추[워웠]|쌀쌀")),
+    (re.compile(r"바람이?\s(?:하나도\s|거의\s|전혀\s)?(?:없|안 불)"), re.compile(r"흔들리|펄럭|살랑|바람이\s(?!없)|바람에|높이 [뜨떠떴날]")),
+    (re.compile(r"(?<![가-힣])혼자"), re.compile(r"둘이|셋이|같이|함께|일행|나눠|번갈아")),
+)
+THING = re.compile(r"(?<![가-힣])([가-힣]{1,10}?)(은|는|을|를|도|에|에는|에서|에서는|까지는|까지|만|이|가)(?=\s)")
+NO_THING = re.compile(r"비|눈|낮|진|그|해|저|제|나|내|것|거|수|때|점|날|더|잘|못|한|두|세|하나|하나하나|둘|때문|뒤로|번|안|속|위|옆|앞|뒤|쪽|자리|손|시간|사람|혼자|아직|처음|오늘|이번|다음|그때|정도|건|생각|중간|끝")
+WORKERS = {"직원", "사장님", "주인", "손님", "선생님", "강사님", "나", "우리"}      # 같이 간 사람이 아니에요
+ADNOUN = re.compile(r"[펴가오보자사서쓰크남많작높같좋씻깎넓좁짧얇굵붉늦닫찾받듣걷웃입먹묻젊옳]")      # "남은 감자"의 남: 이름이 아니에요
+RELATED = (  # 하지 않은 것과 같이 나오는 말: 공연을 못 봤으면 북소리도 못 들었어요
+    ("공연", r"무대|북소리|북을|연주|관객|박자"), ("숲길|산책로|둘레길", r"산책|오솔길"), ("욕조|온천|탕", r"몸을 담|담그|목욕|반신욕|입욕"), ("장작불|모닥불", r"불멍|불꽃|장작|불 앞|불빛 앞|모닥불|타는 냄새"),
+    ("수영장|바다|계곡", r"수영|물놀이|물장구|파도|발을 담"), ("커피|음료|차", r"라떼|아메리카노|한 모금|찻잔|커피|음료"), ("방음|말소리", r"소리가|소리도|조용|고요"), ("사진", r"찍")
+)
+SAFE_DENY = re.compile(r"(?:어렵|불편|부족|아깝|지루|복잡|번거롭|힘들|무겁)지\s?않|(?:부담|막힘|걱정|문제|무리|불편함?|아쉬움)[이은]?\s없")      # 나쁘지 않았다는 말은 있었던 일을 뒤집지 않아요
+LAST_DENY = re.compile(r"(?:(?<![가-힣])(?:안|못)(?:\s[가-힣]+|[가-힣]{2,})|[가-힣](?:지[는도를]?|진|질)\s?(?:않|못)[가-힣]*|(?<![가-힣])없[가-힣]*|품절[가-힣]*)[.!~]*$")      # 문장이 하지 않았다는 말로 끝나는지
+SPOKE = re.compile(r"[다냐자라]고(?:도|는)?\s(?:[가-힣]+\s){0,2}(?:하셨|했|하시|하더|하네|함|말[했하씀]|물었|물어|그랬)|[았었했였]대(?:요|\b)")      # 누가 말한 것을 옮긴 문장 ("또 오자고 하셨어요")
+THEIRS = re.compile(rf"(?<![가-힣])({own.PEOPLE})(?:의)?\s[가-힣]{{1,5}}(?:이|가|은|는|도)\s")      # "아빠 걸음이 가벼워 보였어요": 같이 간 사람의 모습도 지어낸 것이에요
+FOLLOWS = re.compile(r"그(?:때|걸|게|런|\s)")      # 앞 문장을 가리키는 말로 시작하는 문장 ("그 모습만 봐도")
+COMMON = re.compile(r"(?:보[이여였니면고]|보|볼|본|봤|봐|앉|들어|나오|나가|나왔|놓|올[려라]|두|둬|더|먼저|한참|조금|천천히|바로|금방|생각|때|처음|하나|한번|있|좋|느낌|편|듯|정도)[가-힣]*")      # 장면이 달라도 자주 나오는 말 (alike)
+
+
+def undone(rows: list[dict], names: list[str] = ()) -> set[str]:
+    """하지 않았거나 아쉬웠다고 적은 것의 이름: "숲길은 못 걸었어요"의 숲길, "욕조는 이모만 썼어요"의 욕조. "안 들어갔어요"처럼 무엇인지 적지 않았으면 같은 줄의 앞 답에서 찾아요."""
+    out, before, line = set(), set(), None
+    for r in rows:
+        said, cons = COUNT.sub(" ", r["said"]) + " ", bool(CONS.match(r["said"]))
+        plain = lambda w: not (NO_THING.fullmatch(w) or re.fullmatch(own.PEOPLE, w) or any(w in n for n in names if n))
+        found = []
+        for m in THING.finditer(said):
+            w, j, first = m[1], m[2], re.search(r"(?<![가-힣])([가-힣]{1,6})\s$", said[:m.start()])
+            if not plain(w) and first and not re.search(r"[은는이가을를도에의데고서면운한인된]$", first[1]):      # "소설 쪽은"의 소설, 이름에 든 "들깨 수제비는"의 들깨
+                w = first[1]
+            if plain(w) and not (len(w) == 1 and (j in ("이", "가") or j in ("은", "는") and (ADNOUN.fullmatch(w) or bool(_coda(w)) != (j == "은"))) or j == "는" and w[-1] in "있없하되지리"):
+                found.append((w, j))
+        main = {w for w, j in found if j not in ("이", "가", "만")}
+        if r["line"] != line:
+            before, line = set(), r["line"]
+        if cons:
+            out |= {w for w, j in found if j in ("이", "가")}
+        elif any(j == "만" and p not in ME_WORDS for p, j in CASE_OF.findall(said)) or re.search(r"[가-힣A-Za-z]로만\s", r["said"]):      # "높이는 62cm로만 썼어요"
+            out |= main
+        elif DENY.search(said) and not re.search(r"안\s?걸[렸려리]", said) and (LAST_DENY.search(r["said"]) or re.search(r"(?<![가-힣])못\s", said)):
+            out |= main or (before if re.search(r"(?<![가-힣])(?:안|못)\s?[가-힣]+[.!~]*$", r["said"]) and not CASE_OF.sub(" ", said).count("이 못") else set())
+        before = main or before
+    return out
+
+
+def held_back(said: str) -> bool:
+    """하지 않은 일, 아쉬운 점, 날씨를 적은 답인지 (채우기를 부탁할 때 따로 알려 줘요)."""
+    return bool(DENY.search(said) or CONS.match(said) or re.search(r"[가-힣]만\s", said) and roles(said) or any(told.search(said) for told, _ in SKY))
+
+
+def touches(text: str, things: set[str]) -> bool:
+    """그 이름을 말한 문장인지. 한 글자 이름("벽")은 조사까지 봐요."""
+    words = _words(text)
+    if any(re.search(rel, text) for of, rel in RELATED if any(re.fullmatch(of, t) for t in things)):
+        return True
+    return any(re.search(rf"(?<![가-힣]){t}(?:은|는|이|가|을|를|에|에는|에서|도|의|까지|이라|이에요|으로|로|쪽[가-힣]*)?(?![가-힣])", text) if len(t) == 1 else any(w.startswith(t) for w in words) for t in things)
+
+
+def clashes(text: str, rows: list[dict], names: list[str] = ()) -> bool:
+    """적은 답과 어긋날 수 있는 [예시]인지: 뜻이 반대인 말, 그날과 다른 날씨, 같이 간 사람이 했다고 지어낸 일, 없었다거나 하지 않았다는 말, 답과 다른 수, 이미 답한 것을 다시 말한 문장."""
+    said = " ".join(r["said"] for r in rows)
+    if against(text, rows) or LAST_DENY.search(text) and not SAFE_DENY.search(text) or SPOKE.search(text) or any(told.search(said) and wrong.search(text) for told, wrong in SKY) or _does(text) - WORKERS or any(m[1] not in WORKERS for m in THEIRS.finditer(text)):
+        return True
+    words = _content(_no_names(text, names))
+    for r in rows:
+        same = sum(_in([w], r["said"]) for w in words)
+        if same >= 3 or same >= 2 and same >= len(words) * 0.6 or same and counts(r["said"]) and counts(text) - counts(r["said"]):
+            return True
+    return False
+
+
+def _no_names(text: str, names: list[str]) -> str:
+    for n in sorted(filter(None, names), key=len, reverse=True):
+        text = text.replace(n, " ")
+    return text
+
+
+def alike(a: str, b: str, names: list[str] = ()) -> bool:
+    """두 문장이 같은 장면을 말하는지: 이름과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같을 때예요 (우리 기준)."""
+    def of(s: str) -> list[str]:
+        out: list[str] = []
+        for w in _content(_no_names(s, names)):
+            if not COMMON.fullmatch(w) and not any(kin(w, o) for o in out):
+                out.append(w)
+        return out
+    x, y = sorted((of(a), of(b)), key=len)
+    if any(kin(x[i], y[j]) and kin(x[i + 1], y[j + 1]) for i in range(len(x) - 1) for j in range(len(y) - 1)):
+        return True
+    same = sum(any(kin(w, o) for o in y) for w in x)
+    return same >= 3 or same >= 2 and same * 2 > len(x)
 
 
 def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide: str = "", last: bool = True, ask=None) -> None:

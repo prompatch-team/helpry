@@ -601,7 +601,7 @@ thinking_off = client.thinking_off      # 조건 뽑기와 같은 값이에요
 
 def as_data(text: str) -> str:
     """자료 속의 태그가 우리 태그를 닫고 나오지 못하게 한 칸 띄워요 (프롬프트 주입 막기)."""
-    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words|main_keyword|keyword_plan|keyword_need|keyword_max|guide_facts|shop_lines|unused_facts)", r"<\1 \2", text, flags=re.IGNORECASE)
+    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words|main_keyword|keyword_plan|keyword_need|keyword_max|guide_facts|shop_lines|unused_facts|not_done|dropped)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 # 가이드의 빈자리 (#142, 2026-12-04): "#○○맛집", "○○ 후기"처럼 가이드가 채울 말을 비워 둔 낱말은 AI에 보내지 않고,
@@ -4035,7 +4035,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번 더 불러요 (2026-12-11 카티 결정). 그래도 가이드 최소에 못 미치면 FILL_TIMES까지 더 채워요 (2026-12-29). 고치기는 이어 쓰지 않아요."""
-    until = time.monotonic() + FILL_UNTIL
+    until, avoid = time.monotonic() + FILL_UNTIL, []
     last_call.hand, last_call.failed = {}, None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
@@ -4139,13 +4139,18 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 답을 얼마나 적었든 가이드 최소 글자 수는 채워요. 모자란 키워드도 같이 채워요 (2026-12-29 카티 결정). 끝맺음을 맞추면 글자 수가 달라져서 먼저 맞추고 세요
     own_text.match_ends(draft, card, guide_wording(conditions))
     trim_keywords(draft, conditions, guide=guide_text)              # 넘친 키워드를 뒤에 빼면 다시 모자라져서 세기 전에 빼요
+    whole = None
+    if near and length_need(conditions):                 # 처음부터 있던 [예시]도 적은 답과 어긋나거나 서로 비슷하면 빼고 채워요
+        avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions, same=False)
+        whole = json.loads(json.dumps(draft)), len(unknown)
+        avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions)
     for _ in range(FILL_TIMES if near and length_need(conditions) else 0):
         left = until - time.monotonic()
         if left < FILL_LEAST or not (below_least(draft, conditions) or keyword_gaps(draft, conditions)):
             break
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}
         try:
-            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True, wait=left)
+            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True, wait=left, avoid=avoid)
         except Exception:                                # 못 채워도 지금까지의 초안은 그대로예요
             break
         unknown += draft.pop("unknown", [])
@@ -4153,7 +4158,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         own_text.match_ends(draft, card, guide_wording(conditions))
         trim_keywords(draft, conditions, guide=guide_text)
         drop_extra(draft, conditions, old)
-        draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
+    lacks = lambda d: below_least(d, conditions) or bool(keyword_gaps(d, conditions))
+    if whole and lacks(draft) and not lacks(whole[0]):   # 비슷한 [예시]를 뺀 자리를 못 채웠으면 빼기 전으로: 지키던 가이드 숫자를 잃지 않아요
+        draft, unknown = whole[0], unknown[:whole[1]]
+    draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]      # 문장이 다 빠진 문단
     if unknown:
         draft["unknown"] = unknown
     count(draft)
@@ -4233,6 +4241,9 @@ FILL_RULE = """
 - <memo>의 이야기는 <previous>에 이미 다 썼어. 같은 장면을 다른 말로 또 쓰지 마. from에 "memo"는 쓰지 마.
 - <memo>와 어긋나는 말은 쓰지 마: 하지 않았다고 한 일, 다른 사람, 다른 수와 때, 반대되는 느낌, 적지 않은 아쉬운 점.
 - <unused_facts>가 있으면 그 줄부터 한 문장씩 써. from은 ["guide"]야. 그다음 모자란 만큼만 예시 문장(["example"])을 써.
+- <not_done>은 블로거가 하지 않았거나, 할 수 없었거나, 아쉬웠다고 적은 말이야. 거기 나온 곳과 물건은 새 문장에 아예 쓰지 마. 그날 날씨와 어긋나는 장면(비 온 날의 산책, 햇살)도 쓰지 마.
+- 같이 간 사람(엄마, 친구, 언니 등)이 주어인 문장은 하나도 쓰지 마. 코드가 모두 빼. 그 사람의 말, 행동, 느낌은 지어낼 수 없어. 글쓴이가 본 것과 한 일만 써. 하지 않은 일, 없던 것, 아쉬운 점도 지어내지 마.
+- <dropped>는 답과 어긋나거나 이미 쓴 장면이라 코드가 뺀 문장이야. 비슷하게도 다시 쓰지 마.
 - 예시 문장은 <memo>에 없는 빈 곳을 채워: 이야기 사이에 있었을 법한 작은 장면, 눈에 보이는 것, 쓰는 법, 고를 때 볼 점. 새 문장끼리도 같은 내용을 되풀이하지 마.
 - 모르는 사실을 ○○로 적은 문장은 쓰지 마."""
 FILL_KEYWORDS = "\n- <keyword_need>의 키워드가 하나라도 빠지면 이 요청은 실패야. 예시 문장 안에 글자 그대로 넣어. 예: \"초록공방 근처에는 나무 그늘이 있었어요.\""
@@ -4267,7 +4278,8 @@ def unused_facts(draft: dict, guide_text: str | None) -> list[str]:
 
 
 def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, memo: str | None = None, product: str | None = None,
-                 guide_text: str | None = None, model: str | None = None, need: list[tuple[str, int]] | None = None, fill: bool = False) -> dict:
+                 guide_text: str | None = None, model: str | None = None, need: list[tuple[str, int]] | None = None, fill: bool = False,
+                 avoid: list[str] = ()) -> dict:
     """이어 쓰기 요청: 처음 초안 요청의 자료(조건·말투·제품 이름·가게 정보·메모)와 지금 초안의 본문(코드가 넣은 줄은 빼요)."""
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
     parts = [f"<conditions>\n{dump(brief(conditions, quotes=True))}\n</conditions>", f"<style_card>\n{as_data(describe(card))}\n</style_card>"]
@@ -4288,10 +4300,16 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
     body = [{"n": n, "text": unmark(draft["blocks"][i]["text"])} for n, i in enumerate(body_blocks(draft))]
     parts.append(f"<previous>\n{dump(body)}\n</previous>")
     if need:
-        parts.append(f"<keyword_need>\n{dump([{'keyword': ' '.join(w.split()), 'times': k} for w, k in need])}\n</keyword_need>")
+        more = 1 if fill and avoid else 0                # 뺀 문장이 있었으면 키워드 문장도 빠질 수 있어서 하나 더 부탁해요. 넘치면 trim_keywords와 drop_extra가 빼요
+        parts.append(f"<keyword_need>\n{dump([{'keyword': ' '.join(w.split()), 'times': k + more} for w, k in need])}\n</keyword_need>")
     keywords = GROW_KEYWORDS_NEED if need else GROW_KEYWORDS_NONE
     if own or fill:
         parts.append(f"<unused_facts>\n{as_data(chr(10).join(f'- {x}' for x in unused_facts(draft, guide_text)))}\n</unused_facts>")
+    if fill:
+        rows = own_text.rows_of(memo, False)
+        parts.append(f"<not_done>\n{as_data(chr(10).join('- ' + r['said'] for r in rows if short_text.held_back(r['said'])))}\n</not_done>")
+        parts.append(f"<dropped>\n{as_data(chr(10).join('- ' + s for s in avoid))}\n</dropped>")
+        short = round(short * FILL_MORE) + FILL_SPARE
     filling = length_need(conditions) is not None and short > GROW_KEYWORD_CHARS * sum(k for _, k in need or [])       # 가이드 최소를 채우는 중
     n = grow_paragraphs(draft, short) if filling else max(1, min(6, round(short / GROW_PARAGRAPH)))
     parts.append(OWN_GROW.format(keywords=keywords + (OWN_KEYWORDS if need else "")) if own else
@@ -4386,22 +4404,35 @@ def drop_again(added: dict, blocks: list[dict], need: list[str]) -> None:
     added["blocks"] = [b for b in added["blocks"] if b.get("kind") != "text" or b.get("parts")]
 
 
-def only_examples(added: dict, memo: str | None, need: list[str]) -> None:
-    """채운 문장은 가이드 사실이 아니면 모두 [예시]예요. 적은 답을 또 말한 문장(모자란 키워드가 들었으면 둬요)과 답과 어긋나는 문장, 모르는 값(○○)이 든 문장은 빼요."""
-    rows = own_text.rows_of(memo, False)
-    for b in added["blocks"]:
-        if b.get("kind") != "text" or is_head_block(b):
-            continue
+def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | None, conditions: dict, need: list[str] = (), same: bool = True) -> list[str]:
+    """[예시] 가운데 적은 답과 어긋나거나, 모르는 값(○○)이 들었거나, 이미 쓴 장면과 비슷한 것을 빼고 뺀 문장을 돌려줘요 (2026-12-29 카티 결정).
+    new는 볼 문단들, blocks는 지금 초안이에요 (둘이 같으면 초안 안의 [예시]끼리도 견줘요). 새로 채운 문장은 가이드 사실이 아니면 모두 [예시]예요. need: 모자란 키워드. 든 문장은 비슷해도 두어요. same=False면 비슷한 것은 두어요."""
+    rows, gone = own_text.rows_of(memo, False), []
+    names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
+    things = short_text.undone(rows, names)
+    text_of = lambda bs: [b for b in bs if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b)]
+    seen = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if new is not blocks or not p.get("example")]
+    for b in text_of(new):
         kept = []
+        lost = new is not blocks                         # 바로 앞 문장이 빠졌는지 (새 문단은 어디에 들어갈지 몰라서 첫 문장도 같아요). "그래도 금방 잠들었어요"처럼 앞말을 받는 문장은 같이 빼요
+        there = any(p["from"] != ["memo"] and short_text.touches(p["text"], things) for p in b.get("parts") or [])      # "숲길이 있어요" 뒤에 이어 쓴 장면은 숲길에 간 장면이에요
         for p in b.get("parts") or []:
-            if p["from"] != ["guide"]:
-                text = unmark(p["text"])
-                if BLANK_MARK in text or p["from"] == ["memo"] and not any(w in text for w in need) or short_text.against(text, rows):
-                    continue
-                p = {**p, "text": EXAMPLE_MARK + text, "from": ["example"], "example": True}
-            kept.append(p)
-        b["parts"], b["text"] = kept, " ".join(p["text"] for p in kept)
-    added["blocks"] = [b for b in added["blocks"] if b.get("kind") != "text" or b.get("parts")]
+            text = unmark(p["text"])
+            if not p.get("example") and (new is blocks or p["from"] == ["guide"]):
+                kept.append(p)
+                lost = False
+                continue
+            if (lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or new is not blocks and (BLANK_MARK in text or p["from"] == ["memo"] and not any(w in text for w in need)) or there or short_text.clashes(text, rows, names)
+                    or same and not any(w in text for w in need) and any(short_text.alike(text, s, names) for s in seen)):
+                gone.append(text)
+                lost = True
+                continue
+            lost = False
+            seen.append(text)
+            kept.append({**p, "text": EXAMPLE_MARK + text, "from": ["example"], "example": True} if new is not blocks else p)
+        if len(kept) < len(b.get("parts") or []) or new is not blocks:
+            b["parts"], b["text"] = kept, " ".join(p["text"] for p in kept)
+    return gone
 
 
 def below_least(draft: dict, conditions: dict) -> bool:
@@ -4417,6 +4448,9 @@ def drop_extra(draft: dict, conditions: dict, old: set[str]) -> None:
         for p in reversed(b.get("parts") or []) if b.get("kind") == "text" and not b.get("fixed") else ():
             if not p.get("example") or p["text"] in old:
                 continue
+            after = next((unmark(q["text"]) for q, r in zip(b["parts"][1:], b["parts"]) if r is p), "")
+            if short_text.LINKED.match(after) or short_text.FOLLOWS.match(after):      # 뒤 문장이 이 문장을 받아요
+                continue
             parts, gaps = b["parts"], sum(n for _, n in keyword_gaps(draft, conditions))
             b["parts"] = [q for q in parts if q is not p]
             b["text"] = " ".join(q["text"] for q in b["parts"])
@@ -4426,15 +4460,17 @@ def drop_extra(draft: dict, conditions: dict, old: set[str]) -> None:
 
 
 FILL_TIMES = 2           # 최소를 채우려고 더 부르는 수의 끝 (우리 기준)
-FILL_UNTIL = 50          # 초안을 시작하고 이 초 안에만 채워요. 화면은 초안을 60초까지 기다려서, 넘기면 초안을 통째로 잃어요
+FILL_UNTIL = 75          # 초안을 시작하고 이 초 안에만 채워요. 화면(api.js)은 초안을 90초까지 기다려서, 넘기면 초안을 통째로 잃어요 (2026-12-29 카티 결정)
+FILL_MORE, FILL_SPARE = 1.5, 150      # 빠질 문장을 생각해서 이만큼 곱하고 더해 부탁해요. 남으면 drop_extra가 빼요 (우리 기준)
 FILL_LEAST = 5           # 남은 시간이 이 초보다 적으면 부르지 않아요 (우리 기준)
 
 
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,
-         reader: dict | None = None, model: str | None = None, only_keywords: bool = False, fill: bool = False, wait: float | None = None) -> dict:
+         reader: dict | None = None, model: str | None = None, only_keywords: bool = False, fill: bool = False, wait: float | None = None,
+         avoid: list[str] | None = None) -> dict:
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 가이드 횟수에 모자란 키워드도
     같이 채워요 (2026-12-11 카티 결정). 둘 다 모자라지 않으면 그대로예요. only_keywords면 키워드만 채워요 (글자 수는 키워드 하나에 GROW_KEYWORD_CHARS).
-    제목은 받은 그대로예요. fill이면 가이드 사실이 아닌 새 문장은 모두 [예시]이고, 적은 답을 되풀이하거나 답과 어긋나는 문장은 빼요. wait: 이 초까지만 기다려요."""
+    제목은 받은 그대로예요. fill이면 가이드 사실이 아닌 새 문장은 모두 [예시]이고, 적은 답을 되풀이하거나 답과 어긋나거나 이미 쓴 장면과 비슷한 문장은 빼요. wait: 이 초까지만 기다려요. avoid: 뺀 문장들. 다음에 채울 때 알려 줘요."""
     last_call.usage, last_call.model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
@@ -4444,7 +4480,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     if short <= 0:
         return draft
     name = model_name(model)
-    data, usage = call_llm({**grow_request(conditions, card, draft, short, memo, product, guide_text, name, need, fill), **({"timeout": wait} if wait else {})})
+    data, usage = call_llm({**grow_request(conditions, card, draft, short, memo, product, guide_text, name, need, fill, avoid or ()), **({"timeout": wait} if wait else {})})
     last_call.usage, last_call.model = usage, name
     unknown = []
     said = {sentence_core(p.get("text") or "") or " ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}
@@ -4466,7 +4502,10 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         unknown += made.pop("unknown", [])
         added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
         if fill:
-            only_examples(added, memo, [w for w, _ in need])
+            gone = sift(added["blocks"], blocks, memo, product, conditions, [w for w, _ in need])
+            added["blocks"] = [b for b in added["blocks"] if b.get("kind") != "text" or b.get("parts")]
+            if avoid is not None:
+                avoid += gone
         drop_again(added, blocks, [w for w, _ in need])
         split_paragraphs(added, card)            # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
         one_feeling(added, conditions)

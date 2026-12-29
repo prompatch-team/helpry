@@ -3955,14 +3955,14 @@ def answer_notes(draft: dict, conditions: dict, memo: str | None, product: str |
     stem = lambda s: squash(s)[:-2] if len(squash(s)) > 6 else squash(s)          # 끝맺음만 바꾸거나 이어 쓴 답은 들어간 답이에요
     shown = lambda s: any(stem(s) in squash(t) for t in texts)
     quoted = lambda s: '"' + s.strip().rstrip(" .") + '"'
-    out = []
+    out, names = [], [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
+    bare = lambda s: re.sub("|".join(re.escape(n) for n in sorted(filter(None, names), key=len, reverse=True)) or "$^", " ", s)      # 키워드 "진정 크림"의 "진정"은 효능을 말한 것이 아니에요
     for s in (s for line in memo.splitlines() for s in own_text.sentences(LEADS.sub("", line.strip()))):
-        why = DENIAL_OUT if DENIAL.search(s) else EFFECT_OUT if EFFICACY.search(s) else ""
+        why = DENIAL_OUT if DENIAL.search(s) else EFFECT_OUT if EFFICACY.search(bare(s)) else ""
         if why and not shown(s):
             out.append({"label": "뺀 답", "note": f"{quoted(s)} {why}"})
     kind = told_kind(conditions, product, guide_text, memo)
     rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind))
-    names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
     told = short_text.told_by(rows, texts, names, guide_text or "")
     for n, r in enumerate(rows):
         if n in told or shown(r["said"]) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):

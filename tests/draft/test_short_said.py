@@ -232,6 +232,24 @@ class AnswerNotes(unittest.TestCase):
         self.assertEqual(self.notes([*TOLD], [("지난주에 갔던 모래시계 식당은 문 앞에 풍경이 달려 있었어요.", "memo")]), [])      # 소개 줄에 든 답
         self.assertEqual(self.notes([*TOLD], [], campaign_type="기자단"), [])
 
+    def test_a_guide_keyword_with_an_effect_word_is_not_an_effect(self):
+        doc = {"conditions": [{"id": "c1", "type": "keyword_count", "countable": True, "params": {"keywords": ["진정 크림"], "min": 1}}]}
+        parts = [("진정 크림을 밤마다 듬뿍 발랐습니다.", "memo")]
+        self.assertEqual(self.notes(["진정 크림을 밤마다 발랐어요"], parts, **doc), [])
+        self.assertEqual([n[0] for n in self.notes(["진정 크림을 발랐더니 여드름이 가라앉았어요"], parts, **doc)], ["뺀 답"])
+
+    def test_they_are_things_to_look_at_and_fit_the_result_shape(self):
+        import json
+        from pathlib import Path
+        it = {"title": "", "blocks": [{"kind": "text", "text": "문 앞에 풍경이 달려 있었어요.", "parts": [{"text": "문 앞에 풍경이 달려 있었어요.", "from": ["memo"], "example": False}]}]}
+        got = draft.left({"results": [], "principles": []}, it, PLAIN, "문 앞에 풍경이 달려 있었어요. 화채가 시원했어요\n내돈내산이에요", guide_text=GUIDE)
+        mine = [g for g in got if g["label"] in ("뺀 답", "넣지 못한 답")]
+        self.assertEqual([(g["label"], g["group"], g["status"], bool(g.get("places"))) for g in mine], [("뺀 답", "look", "hold", False), ("넣지 못한 답", "look", "hold", True)])
+        shape = json.loads((Path(draft.__file__).parents[1] / "contracts" / "draft-result.schema.json").read_text(encoding="utf-8"))["properties"]["left"]["items"]
+        for g in mine:
+            self.assertLessEqual(set(g), set(shape["properties"]))
+            self.assertLessEqual(set(shape.get("required") or []), set(g))
+
     def test_a_con_is_told_once(self):
         it = {"title": "", "blocks": [{"kind": "text", "text": "지난주에 다녀왔어요.", "parts": [{"text": "지난주에 다녀왔어요.", "from": ["memo"]}]}]}
         got = draft.left({"results": [], "principles": []}, it, PLAIN, "지난주에 다녀왔어요\n아쉬운 건 문이 좁은 점이에요", guide_text=GUIDE)

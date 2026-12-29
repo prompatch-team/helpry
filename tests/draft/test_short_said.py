@@ -108,10 +108,25 @@ class ShortSaid(unittest.TestCase):
             short.settle(it, rows, want, None, [])
             self.assertEqual(any(text in t for t in flat([b["parts"] for b in it["blocks"]])), stays, text)
 
-    def test_a_removed_sentence_takes_its_linking_word_along(self):
+    def test_an_example_that_follows_an_answer_moves_with_it(self):
         got = flat(made([*TOLD, "귤 화채가 시원했어요"], [("귤 화채가 시원했어요", "memo"), ("의자는 편했어요", "guide")], [("귤 화채가 정말 시원했어요", "example"), ("그래서 한 그릇을 금방 비웠어요", "example")]))
-        self.assertFalse([t for t in got if "그래서" in t], got)
-        self.assertTrue([t for t in got if "[예시] 한 그릇을 금방 비웠어요" in t], got)
+        self.assertEqual(got[:2], ["귤 화채가 시원했어요", "[예시] 그래서 한 그릇을 금방 비웠어요"])
+
+    def test_the_downside_comes_after_the_scenes(self):
+        cons = "아쉬운 건 길이 좁은 점이에요"
+        got = flat(made([*TOLD, "귤 화채가 시원했어요", cons, "혼자 먹는 분께 추천해요"], [("지난주에 다녀왔어요.", "memo"), ("길이 좁았어요.", "memo"), ("그래서 천천히 걸었어요.", "example")], [("문 앞에 풍경이 달려 있었어요.", "memo")], [("귤 화채가 시원했어요.", "memo")], [("혼자 먹는 분께 추천해요.", "memo")]))
+        at = {k: next(i for i, t in enumerate(got) if k in t) for k in ("아쉬운 건", "천천히 걸었어요", "시원했어요", "추천해요")}
+        self.assertLess(at["시원했어요"], at["아쉬운 건"], got)
+        self.assertEqual(at["천천히 걸었어요"], at["아쉬운 건"] + 1, got)
+        self.assertLess(at["천천히 걸었어요"], at["추천해요"], got)
+
+    def test_an_opening_line_keeps_no_praise_of_its_own(self):
+        rows = own.rows_of("귤 화채가 시원했어요", False, "visit")
+        for text, want in (("귤 화채가 시원했던 멋진 모래시계 식당이에요.", "귤 화채가 시원했던 모래시계 식당이에요."), ("시원한 귤 화채가 매력인 모래시계 식당이에요.", "[예시] 시원한 귤 화채가 매력인 모래시계 식당이에요."), ("귤 화채가 시원했던 모래시계 식당을 소개해요.", "귤 화채가 시원했던 모래시계 식당을 소개해요.")):
+            it = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{"text": text, "from": ["memo"], "example": False}]}]}
+            own._sync(it)
+            short.settle(it, rows, PLAIN, None, ["모래시계 식당"])
+            self.assertIn(want, flat([b["parts"] for b in it["blocks"]]))
 
     def test_an_opening_line_that_says_since_when_is_not_said_twice(self):
         rows = own.rows_of("지난달부터 써 봤어요", False, "item")

@@ -4071,7 +4071,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if few:
         said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
         said_names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]
-        keep_said(draft, said_rows, conditions, card, said_names, guide_text)      # 이어 쓰기 전에 맞춰서, 짧아진 만큼 이어 쓰기가 채워요
+        keep_said(draft, said_rows, conditions, card, said_names, guide_text, last=False)      # 이어 쓰기 전에 맞춰서, 짧아진 만큼 이어 쓰기가 채워요
     trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
     for only_keywords in (False, True):
         # 답을 넉넉히 적었으면 아직 안 쓴 가이드 사실이 있을 때만 이어 써요. 그것도 없으면 짧은 글 그대로예요 (2026-12-22 카티 결정)
@@ -4111,11 +4111,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     return drop_wrap(draft)
 
 
-def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide_text: str | None) -> None:
+def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide_text: str | None, last: bool = True) -> None:
     """짧은 답의 경험 문장을 적은 답과 맞춰요 (2026-12-29 카티 결정). 맞추다 잘못되면 맞추기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
-        short_text.settle(draft, rows, conditions, card, names, guide_text or "")
+        short_text.settle(draft, rows, conditions, card, names, guide_text or "", last)
         count(draft)
     except Exception as why:
         draft.clear()

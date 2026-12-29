@@ -25,16 +25,18 @@ COUNT_TAIL = r"(?:정도|쯤|씩|째|이나|나|만|에|로|과|와|은|는|이|
 SPANS = {"하루": "1일", "이틀": "2일", "사흘": "3일", "나흘": "4일", "닷새": "5일", "일주일": "1주", "이주일": "2주", "보름": "15일", "반나절": "0.5낮", "한나절": "1낮", "혼자": "1명",
          "둘이": "2명", "둘이서": "2명", "셋이": "3명", "셋이서": "3명", "넷이": "4명", "넷이서": "4명", "절반": "0.5", "처음": "1번째", "첫": "1번째"}
 SPAN_TAIL = r"(?:쯤|동안|만에|만|째|간|이나|은|는|이라|이었[가-힣]*|에|에는|엔|부터|서|갔[가-힣]*)?"
+SPAN = re.compile(rf"(?<![가-힣])({'|'.join(sorted(SPANS, key=len, reverse=True))}){SPAN_TAIL}(?![가-힣])")
 NOT_COUNT = re.compile(r"(?<![가-힣])(?:이번|이 분|일주일|이주일|한번(?= 더| 보| 가| 해))")
 DENY = re.compile(r"(?<![가-힣])(?:안|못)(?![가-힣])|(?<![가-힣])(?:안|못)(?=[가-힣]{2,}(?:요|다|음|함|는데|고)(?![가-힣]))(?!안[경내방쪽팎전]|못지)|지[는도를]?\s?(?:않|못)|(?<![가-힣])없|아니|말고(?![가-힣])|실패")
 DEGREE = re.compile(r"(?<![가-힣])(더|덜|많이|조금|좀|살짝|약간|가끔|자주|매일|날마다|매번|항상|늘|계속|내내|무척|아주|너무|꽤|훨씬|제일|가장|전혀|별로|거의|겨우|벌써|아직|먼저|다시|또|오래|금방|바로|천천히|빨리|잘)(?:씩|은|는)?(?![가-힣])")
 SAME_DEGREE = {"좀": "조금", "살짝": "조금", "약간": "조금", "너무": "아주", "무척": "아주", "제일": "가장", "날마다": "매일", "항상": "늘", "또": "다시"}
 MUST_DEGREE = {"더", "덜", "가끔", "별로", "거의", "겨우", "전혀"}                           # 빠지면 뜻이 달라지는 말
-WHEN = re.compile(r"(?<![가-힣])(지난주|이번 주|지난달|이번 달|다음 주|다음 달|작년|올해|어제|그제|그저께|오늘|주말|평일|휴일|연휴|[월화수목금토일]요일|아침|점심|저녁|새벽|오전|오후|밤|낮|[올지난]*(?:(?<![써어아여해] )봄|여름|가을|겨울)|\d+월)")
+WHEN = re.compile(r"(?<![가-힣])(지난주|이번 주|지난달|이번 달|다음 주|다음 달|작년|올해|어제|그제|그저께|오늘|주말|평일|휴일|연휴|[월화수목금토일]요일|아침|점심|저녁|새벽|오전|오후|밤|낮|[올지난]*(?:(?<![써어아여해가사타와봐둬줘] )봄|여름|가을|겨울)|\d+월)")
 # 뜻을 더하지 않는 말
 FREE = re.compile(r"(?:나서|저는|저희는?|우리는?|제가|저도|그래서|그리고|그런데|근데|이번에?는?|같이|함께|직접|정말|진짜|정도|동안|때는?|것|거|곳|편|수|이곳은?|여기|여기서|이거|이|있[가-힣]*|하[가-힣]*|했[가-힣]*|한|해[가-힣]*|됐[가-힣]*|되[가-힣]*|돼[가-힣]*"
                   r"|갔[가-힣]*|감|왔[가-힣]*|다녀[가-힣]*|보[니면고았]|봤[가-힣]*|뒀[가-힣]*|둠|둔|두고|두었[가-힣]*|놨[가-힣]*|나왔[가-힣]*|나오[가-힣]*|주었[가-힣]*|줬[가-힣]*|이에요|예요|임|입니다|였[가-힣]*|이었[가-힣]*|편이[가-힣]*|곳이[가-힣]*|거[가-힣]{0,3}|것[가-힣]{0,3}|건|게|걸)")
 BREAK = re.compile(r"(?<=[고며서데만])\s|(?<=더니)\s|(?<=니까)\s|(?<=[가-힣]면)\s|(?<=,)\s")      # 답 한 문장을 토막으로 나누는 곳
+PIECES = 8
 THEN = re.compile(r"고\s|(?:뒤|후|다음)에?\s|나서\s|다가\s")
 AFTER_ONE = re.compile(r"[어아여았었였겠은는을던고지서니면며게네도자다기더구]|려(?=고|면|는|던)|[ㄴㄹㅁㅂ]")          # 한 글자 줄기 뒤에 올 수 있는 끝말의 첫 글자
 MORE_ENDS = ("더니", "니까", "니", "지만", "면", "서", "도", "지는", "지도", "지를", "고", "며", "던", "는", "은", "지", "게", "기", "다가", "자마자")
@@ -59,7 +61,7 @@ def _number(s: str) -> str:
 def counts(s: str) -> set[str]:
     """센 수와 단위: "세 시간"과 "3시간"은 3시간, "이틀"은 2일."""
     s = re.sub(r"(?<=\d),(?=\d{3})", "", s)
-    out = {v for w in re.findall(r"[가-힣]+", s) for k, v in SPANS.items() if re.fullmatch(k + SPAN_TAIL, w)}
+    out = {SPANS[k] for k in SPAN.findall(s)}
     out |= {_number(n) + {"주일": "주"}.get(u, u) for n, u in COUNT.findall(NOT_COUNT.sub(" ", s))}
     return out | set(re.findall(r"\d+", COUNT.sub(" ", s)))
 
@@ -173,15 +175,15 @@ def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole:
     return "차례" if _flipped(text, said) else ""
 
 
-@functools.lru_cache(maxsize=1024)
 def pieces(said: str) -> tuple[str, ...]:
-    """답 한 문장과 그 토막들. AI가 답 하나를 두 문장으로 나눠 쓸 때가 많아요."""
+    """답 한 문장과 그 토막들. AI가 답 하나를 두 문장으로 나눠 쓸 때가 많아요. 토막이 많으면(우리 기준 PIECES) 둘씩만 이어 봐요 (이어 적은 긴 답에 시간이 오래 걸리지 않게)."""
     c = [x.strip() for x in BREAK.split(said) if x.strip()]
     for i in range(1, len(c)):                           # "선배가 앉고 커피를 샀어요"의 뒤 토막도 선배가 한 일이에요
-        m = next((m for m in CASE_OF.finditer(c[i - 1]) if m[2] in ("이", "가", "은", "는", "께서") and m[1] not in ME_WORDS), None)
+        m = next((m for m in CASE_OF.finditer(c[i - 1]) if m[2] in ("이", "가", "은", "는", "께서") and m[1] not in ("저", "제", "나", "내", "저희", "우리")), None)
         if m and re.search(r"[고며]$", c[i - 1]) and not CASE_OF.search(c[i]):
             c[i] = f"{m[0].strip()} {c[i]}"
-    return tuple(dict.fromkeys([said] + [" ".join(c[i:j]) for i in range(len(c)) for j in range(i + 1, len(c) + 1)]))
+    far = len(c) if len(c) <= PIECES else 2
+    return tuple(dict.fromkeys([said] + [" ".join(c[i:j]) for i in range(len(c)) for j in range(i + 1, min(i + far, len(c)) + 1)]))
 
 
 def joined(text: str, saids: list[str]) -> list[str]:
@@ -254,6 +256,12 @@ def _again(row: dict, text: str) -> bool:
     return new <= 1 and (min(_in(_content(row["said"], row["pick"]), text), same) >= 0.5 or same >= 0.75)
 
 
+def _opposite(text: str, said: str, names: list[str]) -> bool:
+    """말을 보탠 것이 아니라 뜻이 다른지. "누가"는 사람이 바뀌었을 때만이에요."""
+    why = differs(text, said, names)
+    return why not in ("", "보탠 말", "만") and (why != "누가" or crossed(text, said) or any(p not in said for p in {p for p, _ in roles(text)} - {p for p, _ in roles(said)}))
+
+
 def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide: str = "") -> None:
     """짧은 답으로 만든 초안의 경험 문장을 적은 답(own.rows_of)과 맞춰요.
     뜻이 다르거나 말을 보탠 문장, 답이 반만 든 문장, 답이 안에만 남은 [예시]는 그 자리에서 적은 문장으로 바꾸고, 없는 답은 겪은 차례 자리에 넣어요.
@@ -282,9 +290,14 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         turned = any(DENY.search(s) and not DENY.search(bare(p)) and _in(_content(DENY.sub(" ", s)), bare(p)) >= NEAR for s in saids)
         return intro(p) and not turned and differs(bare(p), " ".join(saids), names, guide, whole=True) in ("", *(["보탠 말"] if shows else []))      # 소개 줄이 답의 말로 됐는지는 draft.tidy가 먼저 봤어요 (2026-12-20 카티 결정)
 
+    dotted = [bool(re.search(r"[.!?~]\W*$", p["text"])) for _, p in parts()]
+
     def written(i: int) -> dict:
         text = sentence_of(saids[i])
-        part = {"text": text if polite else base.ended(saids[i]), "from": ["memo"], "example": False}
+        said = text if polite else base.ended(saids[i])
+        if sum(dotted) * 2 < len(dotted):                # 마침표를 쓰지 않는 글이면 되돌린 문장에도 찍지 않아요
+            said = said.rstrip(".")
+        part = {"text": said, "from": ["memo"], "example": False}
         return part if text else example({**part, "text": base.ended(saids[i])})
 
     def swap(p: dict, new: list[dict]) -> None:
@@ -311,19 +324,25 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
             near = told == 1 and WENT.search(text) and (mine(p) or id(p) in opening) if pick else told >= NEAR      # 언제·누구와는 첫 문단에. 뒤 문단의 [예시] 자리로 가지 않아요
             if part or not kept[k] and (near or _again(rows[i], text)):
                 both = sum(r["pick"] and _in(_content(r["said"], True), text) == 1 for r in rows) if pick else 0      # "10월에"와 "조카와"를 한 문장에 쓴 자리가 먼저
-                seen.append((mine(p), both, told + _in(words, saids[i]), -k))
+                seen.append((both, mine(p), told + _in(words, saids[i]), -k))
         if seen:
             homes.setdefault(-max(seen)[3], []).append(i)
     for k, got in homes.items():
         two = own._when_who(*(sentence_of(saids[i]) for i in got)) if len(got) == 2 and all(rows[i]["pick"] for i in got) else None
-        swap(usable[k], [{"text": two, "from": ["memo"], "example": False}] if two else [written(i) for i in got])
+        swap(usable[k], [{"text": two if sum(dotted) * 2 >= len(dotted) else two.rstrip("."), "from": ["memo"], "example": False}] if two else [written(i) for i in got])
         left -= set(got)
     whole = [saids[i] for got in homes.values() for i in got]
     for k, p in enumerate(usable):                       # 남은 문장: 적은 답을 다르게 또 말했으면 빼고, 답에 없는 말이면 [예시]
         if k in homes or kept[k] and not any(agrees(bare(p), [s], names) for s in whole):
             continue
         if any(_again(rows[i], bare(p)) or mine(p) and _in(_content(bare(p), rows[i]["pick"]), saids[i]) >= NEAR for i in range(len(rows)) if i not in left):
+            b, at = next((b, n) for b, _ in parts() for n, q in enumerate(b["parts"]) if q is p)
+            before = base.length_short(draft, conditions, True)
             swap(p, [])
+            harmless = p.get("example") and not any(_opposite(bare(p), s, names) for s in saids if _in(_content(bare(p)), s) >= 0.5)
+            if harmless and not before and base.length_short(draft, conditions, True):      # 뜻이 다르지 않은 [예시]는 빼면 가이드 최소에 못 미칠 때 남겨요
+                b["parts"].insert(at, p)
+                own._sync(draft)
         elif mine(p):
             p.update(example(p))
     if first is not None and intro(first) and mine(first) and not fine(first):

@@ -83,6 +83,31 @@ class ShortSaid(unittest.TestCase):
         got = flat(made([*TOLD, "한 시간 있었어요"], OPEN, [("한 시간 있었어요.", "memo"), ("의자가 편했어요.", "example")], [("한 시간 있었어요.", "memo")]))
         self.assertEqual(sum("한 시간" in t for t in got), 1)
 
+    def test_fixing_an_old_draft_leaves_the_sentences_alone(self):
+        with mock.patch.object(short, "settle") as seen:
+            old = {"title": "", "blocks": [{"kind": "text", "text": "의자가 편했어요.", "parts": [{"text": "의자가 편했어요.", "from": ["memo"], "example": False}]}]}
+            with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(old)), {"input_tokens": 1, "output_tokens": 1})):
+                draft.make(PLAIN, None, fix=[{"label": "글자 수", "note": "모자라요"}], previous=old, memo="\n".join(TOLD), product="모래시계 식당", guide_text=GUIDE)
+        seen.assert_not_called()
+
+    def test_a_long_run_of_clauses_stays_small(self):
+        self.assertLess(len(short.pieces(" ".join(f"{a}{b}고" for a in "가나다라마바사아자차" for b in "거너더러"))), 100)
+
+    def test_a_draft_without_periods_gets_none(self):
+        got = flat(made([*TOLD, "화채는 못 먹었어요"], [("문 앞에 풍경이 달려 있었음", "memo"), ("의자가 나무로 되어 있음", "example")], [("화채는 먹었음", "memo")], card={"tails": [{"form": "음", "share": 1}]}))
+        self.assertIn("화채는 못 먹었음", got)
+
+    def test_a_harmless_example_stays_when_the_guide_minimum_needs_it(self):
+        want = {**PLAIN, "conditions": [cond("n", "length", min=33, count_spaces=True)]}
+        rows = own.rows_of("귤 화채가 시원했어요", False, "visit")
+        for text, stays in (("귤 화채가 정말 시원하고 새콤했어요.", True), ("귤 화채가 하나도 안 시원했어요.", False)):
+            parts = [{"text": t, "from": [by], "example": by == "example"} for t, by in (("귤 화채가 시원했어요.", "memo"), (text, "example"), ("의자가 나무로 되어 있고 등받이가 높아요.", "guide"))]
+            it = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": parts}]}
+            own._sync(it)
+            self.assertEqual(draft.length_short(it, want, True), 0)
+            short.settle(it, rows, want, None, [])
+            self.assertEqual(any(text in t for t in flat([b["parts"] for b in it["blocks"]])), stays, text)
+
     def test_a_keyword_sentence_stays_as_an_example_beside_the_answer(self):
         want = {**PLAIN, "conditions": [cond("k", "keyword_count", keywords=["귤 화채"], min=1, pick="any", scope="body")]}
         got = flat(made([*TOLD, "얼음이 많아서 시원했어요"], OPEN, [("귤 화채는 얼음이 많아서 시원하고 달았어요.", "memo")], conditions=want))

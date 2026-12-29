@@ -4067,7 +4067,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
     # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
     total = usage
-    few = few_answers(conditions, memo) and bool(memo and memo.strip())
+    few = not previous and few_answers(conditions, memo) and bool(memo and memo.strip())
     if few:
         said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
         said_names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]

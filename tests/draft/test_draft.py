@@ -2793,7 +2793,7 @@ class Quality1211(unittest.TestCase):
         self.assertEqual([b["text"] for b in blocks], ["[사진 1: 세면대]", "[사진 2: 세면대 옆 수건장]", "[사진 3: 세면대 모습 다른 각도]"])
         run = [p("돌담길") for _ in range(4)]
         draft.name_photos(run, {"conditions": []})
-        self.assertEqual([b["text"] for b in run], ["[사진 1: 돌담길]", "[사진 2: 돌담길 다른 각도]", "[사진 3: 돌담길 가까이에서]", "[사진 4: 돌담길 옆에서]"])
+        self.assertEqual([b["text"] for b in run], ["[사진 1: 돌담길]", "[사진 2: 돌담길 다른 각도]", "[사진 3: 더 넣을 사진]", "[사진 4: 더 넣을 사진]"])      # 같은 물건은 두 장까지 (2026-12-29 카티 결정)
 
     def test_memo_downside_said_in_other_words_is_still_memo(self):
         """메모의 아쉬운 줄을 다른 아쉬운 말로 옮긴 문장은 메모 문장이에요 (A2: "불편했음"을 "아쉬웠어요"로 써서 [예시]가 남았어요).

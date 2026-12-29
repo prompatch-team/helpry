@@ -1,0 +1,47 @@
+# PR과 main에서 전체 테스트를 돌려요. AI를 부르지 않고, 키와 비밀 값을 쓰지 않아요.
+# 비공개 자료 대조(tools/leak_check.py)는 원문이 있는 컴퓨터의 커밋 훅에서만 해요.
+name: 테스트
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [확장, 나머지]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: 라이브러리 깔기
+        run: python -m pip install -r apps/api/requirements.txt -r packages/extractor/requirements.txt
+      # GitHub 리눅스의 엣지는 이 파일의 소유자와 권한이 맞지 않으면 보안 격리를 켜지 못해서 바로 꺼져요
+      - name: 엣지 보안 격리 권한 맞추기
+        if: matrix.part == '확장'
+        run: |
+          ls -l /opt/microsoft/msedge/msedge-sandbox
+          sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
+          sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
+      - name: 테스트
+        run: python -m tools.ci_tests ${{ matrix.part }}

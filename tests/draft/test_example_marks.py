@@ -95,6 +95,12 @@ class Marks(unittest.TestCase):
                     with self.subTest(by=by, row=row, said=said):
                         self.assertEqual(tidied(said, by=by, guide=f"{row}\n- 위치: 은행나무길"), [(want, False)])
 
+    def test_less_than_before_is_kept_only_when_the_answer_says_it(self):
+        memo = "물통을 위에서 바로 부을 수 있어서 뚜껑을 뒤집지 않아도 돼요. 물통 안쪽에 손이 잘 안 들어가요"
+        for text, mark in (("뚜껑을 뒤집지 않아도 돼요.", False), ("뚜껑을 뒤집지 않아도 돼서 손이 덜 갔어요.", True)):
+            made = draft.tidy({"title": "", "blocks": [{"kind": "text", "parts": [{"text": "책상에 뒀어요.", "from": ["memo"]}, {"text": text, "from": ["memo"]}]}]}, {"items": []}, None, memo, "가습기")
+            self.assertEqual([p["example"] for b in made["blocks"] for p in b["parts"] if "뚜껑" in p["text"]], [mark], text)
+
     def test_a_whole_guide_row_is_never_mispaired(self):
         for row in ("운영 시간: 화~일 10:30~18:30 (월요일 휴무)", "체크인 15시 / 체크아웃 11시", "돼지갈비 3인분 + 된장찌개 (주류 별도)", "주중 1박 (2인 기준, 그릴 대여 포함)"):
             self.assertFalse(draft.mispaired(row, row), row)

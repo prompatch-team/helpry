@@ -62,6 +62,17 @@ class OpeningName(unittest.TestCase):
         for line in ("은모래 책방은 책마다 주인이 쓴 쪽지가 끼워져 있어서 읽는 재미가 있는 곳이에요.", "은모래 책방에는 책마다 주인이 쓴 쪽지가 끼워져 있어서 그걸 읽는 재미가 있었어요."):
             self.assertIn(line, self.told(line, "주말에 다녀왔어요."))
 
+    def test_greeting_then_the_first_line_then_when_then_the_rest(self):
+        """소개 줄이 이름을 지켜도 인사가 먼저이고, 언제·누구와가 장면보다 먼저예요 (2026-12-20 카티 결정)."""
+        memo = "첫 문단에 쓸 경험: 책마다 주인이 쓴 쪽지가 끼워져 있어서 그걸 읽는 재미가 있었어요. 쪽지 하나를 보고 시집을 샀어요.\n주말에 다녀왔어요\n친구와 같이 갔어요"
+        hello, first = "안녕하세요 모래예요.", "은모래 책방은 책마다 주인이 쓴 쪽지가 끼워져 있어서 읽는 재미가 있는 곳이에요."
+        rows, made = own.rows_of(memo, False), {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{"text": hello, "from": ["style"], "example": False}, *written(first, "주말에 다녀왔어요.")]}]}
+        for p in made["blocks"][0]["parts"]:
+            p["example"] = False
+        own.retell(made, rows, {}, None, ["은모래 책방"])
+        own.regroup(made, rows)
+        self.assertEqual([p["text"] for b in made["blocks"] for p in b["parts"]], [hello, first, "주말에 다녀왔어요.", "친구와 같이 갔어요.", "쪽지 하나를 보고 시집을 샀어요."])
+
     def test_an_added_or_missing_word_or_a_later_line_goes_back_to_the_answer(self):
         for line in ("은모래 책방은 책마다 주인이 쓴 쪽지가 끼워져 있어서 읽는 재미가 있는 조용한 곳이에요.", "은모래 책방은 책마다 쪽지가 끼워져 있어서 읽는 재미가 있는 곳이에요."):
             got = self.told(line, "주말에 다녀왔어요.")

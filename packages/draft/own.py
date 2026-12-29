@@ -783,7 +783,7 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visi
     def place(at) -> tuple[int, int]:
         return next(k for k, b in enumerate(draft["blocks"]) if b is at[0]), at[1]
     body = _bodies(draft)
-    said, tail = [i for i, r in enumerate(rows) if r["moment"] and spot(i)], []
+    said, tail, later = [i for i, r in enumerate(rows) if r["moment"] and spot(i)], [], None
     if said and body and opens:
         out = (base.LEFT, base.AFTER) if kind == "visit" else (80, 90)
         home = lambda i: rows[i]["at"] in out and rows[said[0]]["at"] not in out                      # 첫 문장부터 집 이야기면 그것이 첫 장면이에요
@@ -803,16 +803,18 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visi
             here = [i for i in said if i not in scene and not home(i) and spot(i)[0] is body[0]]
             scene += here if len(said) <= base.PARAGRAPH_SENTENCES else []                             # 한 문단이 될 만큼 짧은 이야기면 이미 첫 문단에 있던 문장은 그대로
         order = scene[:1] + when + scene[1:] if intro else when + scene
+        later = scene[1] if intro and when and len(scene) > 1 else None      # 소개 줄과 이 장면 사이에는 언제·누구와가 있어요. 아래에서 다시 붙이지 않아요 (2026-12-29)
         lead = []
         for i in order:
             b, n = spot(i)
             lead.append(b["parts"].pop(n))
-        body[0]["parts"][:0] = lead
+        hi = next((n for n, p in enumerate(body[0]["parts"]) if p["from"] != ["style"]), len(body[0]["parts"]))      # 인사가 첫 문단에 같이 있으면 인사 뒤에 (2026-12-29)
+        body[0]["parts"][hi:hi] = lead
         if tail:
             told = [b["parts"].pop(n) for b, n in (spot(i) for i in tail)]
             told[0]["apart"] = True
-            rest = body[0]["parts"][len(lead):]           # 첫 문단에 있던 가이드 문장이 첫 장면과 그 뒷이야기 사이에 끼지 않게 뒤로 보내요
-            body[0]["parts"] = body[0]["parts"][:len(lead)]
+            rest = body[0]["parts"][hi + len(lead):]           # 첫 문단에 있던 가이드 문장이 첫 장면과 그 뒷이야기 사이에 끼지 않게 뒤로 보내요
+            body[0]["parts"] = body[0]["parts"][:hi + len(lead)]
             top = next(k for k, b in enumerate(draft["blocks"]) if b is body[0]) + 1
             draft["blocks"][top:top] = [{"kind": "text", "text": "", "parts": told}] + ([{"kind": "text", "text": "", "parts": rest}] if rest else [])
         # 첫 장면의 나머지가 도착하고 주문한 이야기보다 앞에 남았으면 같은 것을 말한 답 뒤로, 없으면 나온 이야기 앞으로 (2026-12-24)
@@ -861,7 +863,7 @@ def regroup(draft: dict, rows: list[dict], opens: bool = True, kind: str = "visi
         return [rows[p["row"]]["at"] for p in among if "row" in p and rows[p["row"]]["at"] is not None]
     for i in range(1, len(rows)):
         here, prev, at = spot(i), spot(i - 1), rows[i]["at"]
-        if not here or not prev or i in tail or here[0] is prev[0] and here[1] == prev[1] + 1:
+        if not here or not prev or i in tail or i == later or here[0] is prev[0] and here[1] == prev[1] + 1:
             continue
         if rows[i]["line"] == rows[i - 1]["line"] and place(here) < place(prev):      # 같은 칸에 이어 적은 이야기가 거꾸로 놓였으면 적은 차례로
             passed = [p for k, b in enumerate(draft["blocks"]) if b.get("kind") == "text" for n, p in enumerate(b.get("parts") or []) if place(here) < (k, n) <= place(prev)]

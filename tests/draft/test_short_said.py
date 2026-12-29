@@ -108,6 +108,21 @@ class ShortSaid(unittest.TestCase):
             short.settle(it, rows, want, None, [])
             self.assertEqual(any(text in t for t in flat([b["parts"] for b in it["blocks"]])), stays, text)
 
+    def test_a_removed_sentence_takes_its_linking_word_along(self):
+        got = flat(made([*TOLD, "귤 화채가 시원했어요"], [("귤 화채가 시원했어요", "memo"), ("의자는 편했어요", "guide")], [("귤 화채가 정말 시원했어요", "example"), ("그래서 한 그릇을 금방 비웠어요", "example")]))
+        self.assertFalse([t for t in got if "그래서" in t], got)
+        self.assertTrue([t for t in got if "[예시] 한 그릇을 금방 비웠어요" in t], got)
+
+    def test_an_opening_line_that_says_since_when_is_not_said_twice(self):
+        rows = own.rows_of("지난달부터 써 봤어요", False, "item")
+        for text, marked in (("지난달부터 써 본 모래 텐트 얘기예요.", False), ("지난달부터 매일 밤 써 본 모래 텐트 얘기예요.", True)):
+            it = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{"text": "[예시] " + text, "from": ["example"], "example": True}]}]}
+            own._sync(it)
+            short.settle(it, rows, PLAIN, None, ["모래 텐트"])
+            got = flat([b["parts"] for b in it["blocks"]])
+            self.assertEqual(got[0].startswith("[예시]"), marked, got)
+            self.assertEqual(sum("지난달부터" in t for t in got), 2 if marked else 1, got)
+
     def test_a_keyword_sentence_stays_as_an_example_beside_the_answer(self):
         want = {**PLAIN, "conditions": [cond("k", "keyword_count", keywords=["귤 화채"], min=1, pick="any", scope="body")]}
         got = flat(made([*TOLD, "얼음이 많아서 시원했어요"], OPEN, [("귤 화채는 얼음이 많아서 시원하고 달았어요.", "memo")], conditions=want))

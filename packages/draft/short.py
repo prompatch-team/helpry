@@ -43,6 +43,7 @@ MORE_ENDS = ("더니", "니까", "니", "지만", "면", "서", "도", "지는",
 MORE_JOSA = ("도", "만", "나", "이나", "씩", "쯤", "째", "에는", "에서는", "부터", "까지", "마다", "으로는", "이라", "라", "처럼", "인", "이고", "이라서")
 USED = re.compile(r"(?:써 봤|썼|쓰기 시작했)어요[.]?$")      # 언제부터 썼는지 고른 답. "이 책상을"처럼 가이드에 있는 제품 이름씨를 넣어 써도 돼요
 WENT = re.compile(r"다녀|갔|왔|방문|썼|써 |시작|부터")       # 언제·누구와를 말한 문장
+LINKED = re.compile(r"^(?:그래서|그런데|근데|하지만|그래도|덕분에|그러다|그러니)\s+")       # 앞 문장을 받는 말
 LIGHT = re.compile(r"(?:써|썼|쓰|쓴|봤|봄|시작|갔|간|왔|온|다녀|부터|전부터|같이|함께)[가-힣]*")      # 고른 답("2주 전부터 써 봤어요")에서 내용이 아닌 말
 
 
@@ -308,8 +309,16 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         if short() > before:
             b["parts"].insert(at, example(p))
             own._sync(draft)
+        elif not new and at < len(b["parts"]) and (q := b["parts"][at]).get("example") and LINKED.search(bare(q)):      # 앞 문장이 빠졌으면 "그래서"도 빼요
+            q["text"] = base.EXAMPLE_MARK + LINKED.sub("", bare(q))
+            own._sync(draft)
 
-    left = set(range(len(rows))) - told_by(rows, [bare(p) for _, p in parts() if mine(p) and fine(p)], names, guide)
+    opened = {i for i, r in enumerate(rows) if first is not None and intro(first) and r["pick"] and _in(_content(r["said"], True), bare(first)) == 1 and not differs(bare(first), r["said"], names, "얘기 이야기 후기 기록 소개")}
+    if opened and first.get("example"):
+        first.update(text=bare(first), **{"from": ["memo"], "example": False})      # 언제부터 썼는지만 말한 소개 줄은 적은 답이에요. 같은 말을 또 넣지 않아요
+        own._sync(draft)
+
+    left = set(range(len(rows))) - told_by(rows, [bare(p) for _, p in parts() if mine(p) and fine(p)], names, guide) - opened
     opening = {id(p) for b in own._bodies(draft)[:1] for p in b["parts"]}
     usable = [p for _, p in parts() if not intro(p) and base.BLANK_MARK not in p["text"] and (mine(p) or p.get("example"))]
     kept = [mine(p) and fine(p) for p in usable]         # 맞게 쓴 문장은 그 답의 한 토막일 때만 전체로 바꿔요

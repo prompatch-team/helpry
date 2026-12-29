@@ -2114,7 +2114,7 @@ class Quality1210q(unittest.TestCase):
         spaced = {"version": "0.4", "conditions": [cond("c1", "length", min=1000, max=1400)]}
         self.assertEqual(draft.goal_chars(spaced), 1050)                                   # 공백을 세는 max는 공백 빼고 75%로 어림해요 (우리 기준)
         only_max = {"version": "0.4", "conditions": [cond("c1", "length", max=1500)]}
-        self.assertIsNone(draft.goal_chars({**only_max, "suggested_chars": 2000}))
+        self.assertEqual(draft.goal_chars({**only_max, "suggested_chars": 2000}), 1125)     # 최대만 있으면 그 안쪽으로 (2026-12-29. 전에는 목표가 없었어요)
         self.assertEqual(draft.goal_chars({**both, "suggested_chars": 2000}), 1050)
 
     def test_new_paragraphs_go_before_the_wrap_up_part_not_after_a_summary_or_map(self):

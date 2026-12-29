@@ -488,7 +488,8 @@ const Draft = (() => {
   // [예시] 없이 가이드 글자 수를 채우려면 얼마나 적어야 하는지 어림해요 (2026-12-22 카티 결정): 가이드 글자 수에서, 가이드에 적힌 내용으로 채워지는 만큼을 빼요.
   // ponytail: 가이드의 글 조건 글자 수로만 어림해요 (우리 기준 숫자). 실제와 크게 다르면 초안을 만든 기록으로 다시 맞춰요
   function answerNeed(doc) {
-    const p = of(doc, 'length').map(params).filter(x => Number.isInteger(x.min)).sort((a, b) => b.min - a.min)[0], goal = p ? p.min : doc.suggested_chars;
+    const p = of(doc, 'length').map(params).filter(x => Number.isInteger(x.min)).sort((a, b) => b.min - a.min)[0], most = Math.min(...of(doc, 'length').map(x => params(x).max).filter(Number.isInteger)),
+      goal = p ? p.min : Number.isFinite(most) ? Math.min(doc.suggested_chars || 1000, Math.floor(most * 0.8)) : doc.suggested_chars;      // 최대만 있으면 초안의 목표와 같은 수 (draft.py want_chars)
     if (!goal) return { chars: 0, spaces: true };
     const lines = doc.conditions.filter(c => c.type === 'judgment' && !params(c).about && !params(c).unverified)
       .flatMap(c => (MISSION.test(params(c).question) ? params(c).question.replace(MISSION, '').split(' / ') : [(c.guide_quote || {}).text || ''])).filter(s => !/않|금지|마세요|말아|주의|삭제|유지|불가|제한|포스팅|본문|작성|첨부|기재|삽입/.test(s));

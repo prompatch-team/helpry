@@ -213,7 +213,7 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안, 점검 결과는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove,
+    load, keep, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove, edit,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
     made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 적은 답 { result, memo, edited? } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)

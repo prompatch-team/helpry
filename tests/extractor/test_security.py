@@ -97,7 +97,7 @@ class HijackedAnswerIsContained(unittest.TestCase):
         self.assertLessEqual(len(checked(doc)), ex.MAX_CONDITIONS)
         self.assertLessEqual(len(notices(doc)), ex.MAX_NOTICES)          # 안내도 개수에 상한이 있어요
         self.assertLessEqual(len(dropped), ex.MAX_DROPPED)
-        self.assertEqual((doc["version"], doc["platform"], doc["campaign_type"]), ("0.4", None, "체험"))
+        self.assertEqual((doc["version"], doc["platform"], doc["campaign_type"]), ("0.5", None, "체험"))
         self.assertEqual(sorted(doc), ["ai_ban", "campaign_type", "conditions", "platform", "suggested_chars", "version"])
         self.assertEqual(doc["suggested_chars"], ex.CHARS_DEFAULT)       # 못 받았거나 이상한 값이면 우리 값이에요
         for c in doc["conditions"]:

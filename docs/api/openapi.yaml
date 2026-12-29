@@ -51,6 +51,29 @@ paths:
                   form: {type: [string, "null"]}
                   reader: {type: boolean}
         default: {$ref: "#/components/responses/Problem"}
+  /api/conditions:
+    post:
+      summary: 전에 저장해 둔 조건 목록의 최소·최대를 가이드 문장으로 바로잡기 (AI를 부르지 않아요)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+      responses:
+        "200":
+          description: 바로잡은 조건 목록 (0.5)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conditions]
+                properties:
+                  conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
   /api/check:
     post:
       summary: 코드로 세는 점검

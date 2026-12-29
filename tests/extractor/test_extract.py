@@ -1011,7 +1011,7 @@ class HashtagCount(unittest.TestCase):
         self.assertEqual(draft.how({"type": "hashtag", "params": {"tags": ["#녹차"], "pick": "each", "min": 5}}), draft.PICK["each"])
 
     def test_no_count_no_condition(self):
-        for line in ("- #키워드 중 1개를 선택하여 제목 및 #태그에 넣어 주세요.", "- 해시태그 10개 이하로 넣어 주세요.",
+        for line in ("- #키워드 중 1개를 선택하여 제목 및 #태그에 넣어 주세요.",
                      "- 해시태그 5개 이상 권장해요.", "- 태그는 자유롭게 넣어 주세요."):
             doc = ex.build(self.GUIDE.replace(self.LINE, line), {"campaign_type": "체험", "conditions": []})[0]
             self.assertFalse(any(c["type"] == "hashtag" for c in doc["conditions"]), line)

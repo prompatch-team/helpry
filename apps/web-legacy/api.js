@@ -57,6 +57,11 @@ const Api = (() => {
       return { doc: copy(part.doc), dropped: copy(part.dropped), form: form || hit.form || null, scenario: hit.id };
     },
 
+    // 기기에 저장해 둔 옛 조건 목록(0.4) → 최소·최대를 가이드 문장으로 바로잡은 목록 (2026-12-29). AI를 부르지 않아요. 예시 모드에서는 null이에요
+    async conditions(doc) {
+      return live ? (await post('conditions', { conditions: doc }, 15000)).conditions : null;
+    },
+
     // 조건 목록 + 점검 요청 → { result, request, doc, exact }.
     // request와 doc은 이 결과를 계산한 것이에요. exact가 false면 "미리 계산한 예시 결과"라서
     // 고친 조건·숫자·붙여 넣은 원고가 반영되지 않은 거예요 (예시 모드에서만).

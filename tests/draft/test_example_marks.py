@@ -84,6 +84,36 @@ class Marks(unittest.TestCase):
                 self.assertEqual(tidied(s), [(False, True)])
 
 
+class NothingIsLost(unittest.TestCase):
+    KEYWORD = {"conditions": [{"type": "keyword_count", "params": {"keywords": ["그늘막"], "min": 1, "pick": "any", "scope": "body"}}]}
+
+    def paragraph(self, *said):
+        return {"kind": "text", "text": " ".join(said), "parts": [{"text": s, "from": ["example"], "example": True} for s in said]}
+
+    def test_a_guide_figure_told_once_is_not_cut_for_a_repeated_keyword(self):
+        said = "그늘막을 마당에 폈어요.", "그늘막은 3~4분이면 펴져요."
+        made = draft.trim_keywords({"title": "", "blocks": [self.paragraph(*said)]}, self.KEYWORD, guide="설치 3~4분")
+        self.assertEqual([b["text"] for b in made["blocks"]], list(said))              # 한 문단에 키워드는 한 번이라 따로 떼요
+        made = draft.trim_keywords({"title": "", "blocks": [self.paragraph(*said)]}, self.KEYWORD, guide="설치가 쉬워요")
+        self.assertEqual([b["text"] for b in made["blocks"]], [said[0]])                # 가이드에 없는 숫자는 전처럼 빼요
+
+    def test_a_guide_maximum_still_wins(self):
+        capped = {"conditions": [{"type": "keyword_count", "params": {"keywords": ["그늘막"], "max": 1, "pick": "any", "scope": "body"}}]}
+        blocks = [self.paragraph("마당에 폈어요.", "그늘막은 3~4분이면 펴져요."), self.paragraph("아침이에요.", "그늘막 색이 밝아요.")]
+        text = " ".join(b["text"] for b in draft.trim_keywords({"title": "", "blocks": blocks}, capped, guide="설치 3~4분")["blocks"])
+        self.assertIn("3~4분", text)                                                    # 다른 문장부터 빼요
+        self.assertEqual(text.count("그늘막"), 1)
+
+    def test_a_line_that_only_says_i_went_stays(self):
+        memo = "지난주에 언니와 다녀왔어요. " + "물레 앞에 앉아서 컵을 만들었는데 손이 자꾸 미끄러져서 둘이 한참 웃었어요. " * 6
+        said = ["물레 앞에 앉아서 컵을 만들었어요.", "노을공방에서 도자기 수업을 해 봤어요.", "노을공방에서 유리 공예를 구경했어요."]
+        doc = {"conditions": [{"type": "keyword_count", "params": {"keywords": ["도자기 수업"], "min": 1, "pick": "any", "scope": "body"}}]}
+        made = draft.tidy({"title": "", "blocks": [{"kind": "text", "text": " ".join(said), "parts": [{"text": s, "from": ["memo"]} for s in said]}]}, doc, None, memo=memo, product="노을공방", guide="노을공방 도자기 수업")
+        text = " ".join(b["text"] for b in made["blocks"])
+        self.assertIn(said[1], text)
+        self.assertNotIn("유리 공예", text)
+
+
 class PhotoNames(unittest.TestCase):
     def test_the_same_thing_is_used_twice_at_most(self):
         got = scenes("초록 접시를 받았어요.", None, None, None, None)

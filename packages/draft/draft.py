@@ -1330,11 +1330,19 @@ def keyword_doubles(draft: dict, conditions: dict) -> list[tuple[int, list[str],
     return out
 
 
-def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False) -> dict:
+def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False, guide: str | None = None) -> dict:
     """넘친 키워드가 든 예시 문장을 뒤에서부터 하나씩 빼요 (처음 초안에서만, 블로거가 보기 전이에요).
     한 문단에 같은 키워드가 두 번 넘게 들었으면 그 문단의 뒤쪽 예시 문장을 빼요 (2026-12-11 카티 결정). allow_short가 아니면
     빼서 가이드 횟수에 모자라게 되는 문장은 빼지 않아요 (이어 쓰기 앞에서만 allow_short: 모자란 만큼 이어 쓰기가 다른 문단에 채워요).
-    메모·가이드 문장, 문단의 하나뿐인 문장, 코드가 넣은 줄과 소제목은 빼지 않아요. 더 뺄 문장이 없으면 그대로 둬요."""
+    메모·가이드 문장, 문단의 하나뿐인 문장, 코드가 넣은 줄과 소제목은 빼지 않아요. 더 뺄 문장이 없으면 그대로 둬요.
+    가이드(guide)의 숫자를 그 문장만 말하고 있으면("1~2분이면 펴져요") 빼는 대신 한 문단으로 떼요. 전체가 넘칠 때는 다른 문장부터 빼고, 가이드가 최대를 정했을 때만 빼요 (2026-12-29)."""
+    guide_figures = set(NUMBER.findall(guide or ""))
+
+    def only_fact(p: dict) -> bool:
+        mine = set(NUMBER.findall(p.get("text", ""))) & guide_figures
+        return bool(mine - {n for b in draft["blocks"] for q in b.get("parts") or [] if q is not p for n in NUMBER.findall(q.get("text", ""))})
+
+    capped = {tuple(words) for words, _, _ in keyword_tops(conditions)}
     need = {tuple(w): k for words, k, pick in keyword_items(conditions) for w in ([[x] for x in words] if apart(pick) else [words])}
     for _ in range(PLAN_TIMES_MAX * 4):
         seen = keyword_counter(draft, conditions)
@@ -1347,6 +1355,8 @@ def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False) -> d
             if hit:
                 parts.remove(hit)
                 draft["blocks"][i]["text"] = " ".join(p["text"] for p in parts)
+                if only_fact(hit):
+                    draft["blocks"].insert(i + 1, {"kind": "text", "text": hit["text"], "parts": [hit]})
                 break
         if not hit:
             break
@@ -1355,11 +1365,10 @@ def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False) -> d
         if not over:
             break
         words, hit = over[0], None
-        for b in reversed(draft["blocks"]):
-            parts = b.get("parts") or []
-            if b.get("kind") != "text" or b.get("fixed") or is_head_block(b) or len(parts) < 2:
-                continue
-            hit = next((p for p in reversed(parts) if p.get("example") and any(w in p.get("text", "") for w in words)), None)
+        spots = [b for b in reversed(draft["blocks"]) if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b) and len(b.get("parts") or []) > 1]
+        for b, facts_too in [(b, x) for x in (False, True) for b in spots if not x or any(set(words) <= set(t) for t in capped)]:
+            parts = b["parts"]
+            hit = next((p for p in reversed(parts) if p.get("example") and any(w in p.get("text", "") for w in words) and (facts_too or not only_fact(p))), None)
             if hit:
                 parts.remove(hit)
                 b["text"] = " ".join(p["text"] for p in parts)
@@ -1896,8 +1905,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 out.append({"text": sentence, "from": ["head"], "example": False})
             elif not blanked and (from_memo(sentence) if lead_in is None else lead_in):
                 out.append({"text": habit(sentence), "from": ["memo"], "example": False})       # 메모와 맞는 문장 (코드가 대조했어요)
-            elif own and intro_seen == [sentence] and not blanked and NAMES_ONLY.fullmatch(without_terms(sentence)):
-                out.append({"text": sentence, "from": ["guide"], "example": False})      # 이름과 키워드만으로 소개한 첫 줄
+            elif own and not blanked and (intro_seen == [sentence] and NAMES_ONLY.fullmatch(without_terms(sentence)) or without_terms(sentence) != sentence and WENT_ONLY.fullmatch(without_terms(sentence))):
+                out.append({"text": sentence, "from": ["guide"], "example": False})      # 이름과 키워드만으로 소개한 첫 줄, 다녀왔다고만 한 줄
             elif own:
                 continue                              # 답에도 가이드에도 없는 장면 (2026-12-22 카티 결정). 빠진 답은 tell_rest가 적은 그대로 넣어요
             else:
@@ -1935,6 +1944,7 @@ LATER = re.compile(r"(?:링크|태그|키워드|문구|가이드|정보)[^.!?]{0
 WROTE_IT = re.compile(r"제가\s*(?:직접\s*)?(?:썼|써\s*봤)(?:어요|습니다|음)?[.!~]*")
 TOLD_TO = re.compile(r"(?:모습|디자인|기능|내용|점|특징|사용감|소감)[을를]\s*(?:소개|강조|언급|작성|촬영)(?:해요|합니다|할게요)[.!~]*$")      # "전시 모습을 소개해요"
 NAMES_ONLY = re.compile(r"\s*(?:오늘\s*소개할\s*)?(?:제품|곳|가게)?\s*(?:은|는|이|가)\s*(?:이에요|예요|입니다)[.!~]*\s*")      # "노을식당은 해오름역 맛집이에요"에서 이름과 키워드를 뺀 것
+WENT_ONLY = re.compile(r"\s*(?:에서|에)?\s*(?:을|를)?\s*(?:해 ?|체험해 ?|다녀)(?:봄|옴|[봤왔](?:음|어요|습니다))[.!~]*\s*")      # "노을공방에서 도자기 수업을 해 봤어요"에서 이름과 키워드를 뺀 것 (2026-12-29)
 FOOTNOTE = re.compile(r"\*[¹²³⁴⁵⁰-⁹]+|(?<=[가-힣)])\*+(?=[가-힣\s])")          # 가이드의 각주 표시 ("유약*¹으로")
 SENTENCES = re.compile(r"(?<=[.!?~ㅋㅎㅠㅜ])\s+(?=[\"'“‘○\[]*[가-힣A-Za-z0-9○])")      # "했어요ㅋㅋ 다음 문장"도 나눠요 (2026-12-23: 두 번 나오거나 사라졌어요)
 
@@ -3964,7 +3974,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
     # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
     total = usage
-    trim_keywords(draft, conditions, allow_short=True)
+    trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
     for only_keywords in (False, True):
         # 답을 넉넉히 적었으면 아직 안 쓴 가이드 사실이 있을 때만 이어 써요. 그것도 없으면 짧은 글 그대로예요 (2026-12-22 카티 결정)
         short = not only_keywords and length_short(draft, conditions, near) and (not own or unused_facts(draft, guide_text))
@@ -3989,7 +3999,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
             draft, last_call.failed = kept, ("finish", type(why).__name__)
         last_call.hand = hand.usage
-    trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
+    trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)

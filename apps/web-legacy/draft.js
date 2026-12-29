@@ -500,7 +500,8 @@ const Draft = (() => {
   // 글자 수가 모자랄 때 (2026-12-22 카티 결정): 몇 자 모자란지와, 비었거나 짧게 적은 질문을 알려요. 지어낸 말로 채우지 않아서 짧은 글이 그대로 나와요
   function shortNote(doc, d) {
     const n = (d.progress || {}).chars_short || 0;
-    if (!n || press || !doc) return '';
+    if (!n || !doc) return '';
+    if (press) return `${n.toLocaleString()}자 모자라요. 가게나 제품을 소개하는 문장을 글에 직접 더 적어 주세요.`;      // 겪은 장면을 묻지 않는 글이에요 (2026-12-29)
     const said = t => { const line = memo.split('\n').find(x => x.startsWith(`[${t}] `)); return line ? line.length - t.length - 3 : 0; };
     const thin = [...asksOf(doc).map(a => [a.topic, a.topic]), [MOMENT, '기억에 남는 순간']].filter(([t]) => said(t) < 100).sort((a, b) => said(a[0]) - said(b[0])).slice(0, 2).map(x => `'${x[1]}'`);
     return `${n.toLocaleString()}자 모자라요. ${thin.length ? `${thin.join(', ')} 장면을` : '그때 본 것이나 한 일을'} 더 적으면 채워져요.`;

@@ -1083,6 +1083,11 @@
         && all('#draft-photos .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진' && $('draft-photos').textContent.split('사진을 보고 직접').length === 2
         && q('#draft-advice-list .draft-left > li').textContent.startsWith('키워드 반복') && all('#draft-advice-list .draft-left > li').length === 2 && q('#draft-advice-list [data-advice]').textContent.endsWith('소제목이 없어요. 2~3개로 나눠 보세요')
         && !/우리 기준|자세히|더 다듬기|고칠 것/.test($('draft-check').textContent)
+        && (() => {                                                  // 기자단은 겪은 장면 대신 소개하는 문장을 더 적으라고 알려요 (2026-12-29)
+          const was = S.doc.campaign_type; S.doc.campaign_type = '기자단'; render();
+          const said = $('draft-short').textContent; S.doc.campaign_type = was; render();
+          return said === '120자 모자라요. 가게나 제품을 소개하는 문장을 글에 직접 더 적어 주세요.' && $('draft-short').textContent !== said;
+        })()
         && $('draft-redo-go').textContent === '답 고쳐서 다시 만들기' && !q('#main textarea') && !$('main').textContent.includes('메모로 다듬기') && !$('draft-shape') && !q('#draft-out #experience'));
       {
         // 칩을 누르면 그 묶음만 보이고, 화면을 다시 그려도 고른 묶음이 남아요

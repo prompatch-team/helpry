@@ -2193,6 +2193,51 @@ class Quality1210q(unittest.TestCase):
         self.assertIn("/ 혼자 가도 편한 곳이에요.", body)                                  # 한 문장이어도 장면 문단에 붙지 않아요
         self.assertFalse(any(draft.WRAP_MARK in p for b in made["blocks"] for p in b.get("parts") or []))
 
+    def test_grown_scenes_stay_in_place_when_the_way_there_comes_early(self):
+        """숙소 글 꼴은 "가는 길"이 앞과 끝에 두 번 있어요. 앞의 것을 정리 칸으로 봐서 이어 쓴 장면이 모두 도착보다 앞에 몰렸어요 (2026-12-29)."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
+        labeled = lambda p, *said: {**block("text", *(part(s, "example") for s in said)), "part": p}
+        first = {"title": "솔숲 한옥", "blocks": [labeled("총평", "솔숲 한옥을 소개해요.", "마당이 넓어요."), labeled("가는 길", "골목을 따라 들어갔어요.", "담장이 낮았어요."),
+                                               labeled("객실", "방에 짐을 풀었어요.", "창문을 열었어요."), labeled("체크아웃", "열쇠를 돌려드렸어요.", "신발을 신었어요."),
+                                               labeled("정리", "조용히 쉬기 좋아요.", "다음에도 갈 거예요.")]}
+        more = {"paragraphs": [{"after": 2, "parts": [part("이불을 펴고 누웠어요.", "example")]}, {"after": 3, "parts": [part("대문 앞에서 사진을 찍었어요.", "example")]}]}
+        want = ["골목을 따라", "방에 짐을", "이불을 펴고", "열쇠를 돌려", "대문 앞에서", "조용히 쉬기"]
+        for layout in (["총평", "가는 길", "객실", "체크아웃", "정리", "가는 길", "마무리 · 태그"], ["총평", "가는 길", "객실", "체크아웃", "정리 표", "마무리 · 태그"]):
+            answers = iter([first, more, {"paragraphs": []}])
+            with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(next(answers))), None)):
+                made = draft.make(doc, None, reader={"who": "처음 가는 사람", "layout": [{"part": x} for x in layout]})
+            body = " / ".join(draft.unmark(b["text"]) for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
+            at = [body.index(w) for w in want]
+            self.assertEqual(at, sorted(at), body)
+
+    @staticmethod
+    def grow_text(doc, short, sentence, card=None, need=None):
+        sent = {"title": "", "blocks": [{**block("text", part(sentence, "example")), "text": sentence}]}
+        return draft.grow_request(doc, card, sent, short, need=need)["messages"][0]["content"]
+
+    def test_the_paragraphs_asked_for_add_up_to_the_missing_chars(self):
+        """이어 쓰기에 적은 문단 수 × 한 문단 3문장 × 이 초안의 문장 길이가 모자란 글자와 맞아요. 전에는 필요한 문단의 절반만 부탁했어요 (2026-12-29)."""
+        card = {"sentence_length": {"median": 9}, "paragraph": {"sentences_median": 1}}            # 카드의 문장 길이는 쓰지 않아요
+        for size in (12, 16, 22):
+            for low, short in ((600, 200), (1000, 450), (1500, 700), (2000, 1050)):
+                for kind in ("체험", "기자단"):
+                    said = self.grow_text({"version": "0.4", "campaign_type": kind, "conditions": [cond("c", "length", min=low)]}, short, "가" * size, card)
+                    self.assertIn(f"공백 빼고 {short}자쯤 늘도록", said)
+                    sentences, n = re.search(r"새 문단 하나에 (\d)~(\d)문장", said), int(re.search(r"문단은 (\d+)개쯤이야", said).group(1))
+                    each = (int(sentences.group(1)) + int(sentences.group(2))) / 2 * size
+                    self.assertGreaterEqual(n * each, short)
+                    self.assertLess((n - 1) * each, short)
+                    self.assertIn(draft.GROW_SPREAD, said)
+
+    def test_a_guide_without_a_least_length_is_grown_as_before(self):
+        """최소 글자 수가 없는 가이드(최대만 있는 것도)와 키워드만 채울 때는 부탁하는 문단 수가 전과 같아요."""
+        for conditions in ([], [cond("c", "length", max=1500)]):
+            for short, n in ((100, 1), (450, 3), (2000, 6)):
+                said = self.grow_text({"version": "0.4", "suggested_chars": 1500, "conditions": conditions}, short, "국물이 진했어요.")
+                self.assertIn(f"- 새 문단 하나에 2~4문장, 문단은 {n}개쯤이야. 소제목,", said)
+        said = self.grow_text({"version": "0.4", "conditions": [cond("c", "length", min=1000)]}, 2 * draft.GROW_KEYWORD_CHARS, "국물이 진했어요.", need=[("솔바람 국수", 2)])
+        self.assertIn("- 새 문단 하나에 2~4문장, 문단은 1개쯤이야. 소제목,", said)
+
     def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
         """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.
         메모 밖 일을 덧붙인 문장과 처음 초안(메모 없음)은 그대로 [예시]예요."""

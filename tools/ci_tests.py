@@ -10,7 +10,7 @@ import faulthandler
 import sys
 import unittest
 
-LIMIT = 300         # 초. 사진 확인 테스트가 2분쯤 걸리고 스스로 240초까지 기다려서, 그보다 넉넉하게 둬요 (우리 기준)
+LIMIT = 360         # 초. 사진 확인 테스트가 브라우저를 60초, 결과를 240초까지 기다려서, 그보다 넉넉하게 둬요 (우리 기준)
 SKIP_OK = ("criteria/measure.py가 없는 저장소예요",)      # 이 저장소에 없는 도구를 쓰는 테스트 하나
 
 

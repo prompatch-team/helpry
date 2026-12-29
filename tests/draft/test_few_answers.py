@@ -344,7 +344,8 @@ class PhotoScene(unittest.TestCase):
         got = [b["text"].split(": ", 1)[-1].rstrip("]") for b in blocks if b["kind"] == "photo"]
         self.assertEqual(got[:3], ["공방 앞", "작업대", "앞치마"])            # 맞지 않던 "가마 속"은 맞는 문단으로 가요
         self.assertEqual(got[4:6], ["초록 접시", "가마 속"])
-        self.assertTrue(all(got) and len(set(got)) == len(got), got)
+        self.assertTrue(all(got), got)
+        self.assertEqual([got[3], got[6]], ["더 넣을 사진"] * 2)                # "딸이 웃었어요"와 소개말 뒤에는 찍을 것이 없어요 (2026-12-29 카티 결정: 엉뚱한 물건으로 채우지 않아요)
         self.assertNotIn("수고", " ".join(got))                               # 가이드의 소개말에서 "○○을"은 찍을 것이 아니에요
 
     def test_the_guide_cover_photo_comes_first(self):

@@ -260,6 +260,14 @@ ROW_MONEY = re.compile(r"(?<!\d)(?<!\d[,.])\d[\d,.]*+\s*+(?:[만천]\s*+)?원") 
 TELLS_DEAL = re.compile(r"(?:후기|글|리뷰|포스팅)(?:이에요|예요|입니다)[.!~]*$")      # 협찬을 알리는 줄의 끝
 POINTS = re.compile(r"\s*(?:자세한 )?(?:수업 )?(?:위치|정보|내용|구매|신청|예약|제품|상품)[은는]? 아래 (?:지도|링크)에서 (?:확인할|볼|할) 수 있(?:어요|습니다)[.!~]*\s*")
 DENIES = re.compile(r"(?<![가-힣])(?:안|못) |없|않|불가|금지")
+# 가이드 줄을 문장으로 풀 때 붙는, 뜻을 더하지 않는 풀이말 (2026-12-29 카티 결정). 문장 끝에 있을 때만 봐줘요. 정해지지 않은 줄(문의, 별도)에는 쓰지 않아요
+# (가이드 줄에 있어야 하는 말, 문장의 끝). ponytail: 짝을 적어 둔 것만 알아요. 모르는 풀이말은 [예시]로 남아요
+SAYS_ROW = ((None, r"(?<=[가-힣]) ?(?:있음|있어요|나옴|나옵니다|나와요)"), (None, r"(?<=[해어아]) (?:줌|줘요|줍니다|드림|드려요|드립니다)"), (r"\d", r" ?(?:가능(?:함|해요|합니다)|정도임|정도예요)"),
+            (r"휴무|휴일|휴점", r" (?:쉼|쉬어요|쉽니다)"), (r"조절|변경", r" (?:바꿀|조절할|변경할) 수 (?:있음|있어요|있습니다)"), (r"선택", r" (?:고를|선택할) 수 (?:있음|있어요|있습니다)"))
+SAYS_ROW = tuple((a and re.compile(a), re.compile(rf"{b}[.!~]*$")) for a, b in SAYS_ROW)
+UNSET = re.compile(r"문의|별도|미정|예정|확인|상이|변동|협의")
+SAID_COUNT = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6}
+COUNTS_OF = re.compile(rf"(?<![가-힣])({'|'.join(SAID_COUNT)}) ?(단계|가지|개|명|대|곳|종|잔|장|번|회|층|시간)")
 BLOGGER = re.compile(r"(?<![가-힣])(?:저|제|나|내|우리|저희)(?:[는가도의를]|\s)|직접|실제로|앉아|서서")
 EXPERIENCE = re.compile(rf"[{PAST}](어요|어서|습니다|음|다\b|고요|네요|지만|는데|던|답니다)|더라고요|더라구요|더라")
 # 화장품·건강 제품의 효능을 단정하는 말 (2026-12-02 카티 결정: 예시로도 쓰지 않아요). 이 말이 든 문장은 코드가 빼요 (가이드가 정한 낱말 안은 빼고 봐요).
@@ -477,6 +485,33 @@ SPONSOR_WORDS, clear_disclosure, vague_disclosure = rules.phrases.SPONSOR_WORDS,
 # 소제목으로 보는 글: 마침표·물음표 같은 끝이 없고 30자 안인 한 줄 (우리 기준). AI가 소제목을 다음 문장들과 한 문단에 넣을 때가 있어서 따로 떼요
 HEAD_MAX = 30
 SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ네]$")      # 음슴체 끝("~임", "~됨", "~듯"), 웃음·"~네"도 문장 끝이에요
+SMALL_FREE = set("수중개번명때곳것등및이그후원분층대석잔병장총한두세네줌쉼됨함")      # 혼자 서도 뜻을 바꾸지 않는 한 글자 말. 센 말(두·세)은 COUNTS_OF로 봐요
+EDGE = re.compile(r"(?<![\d:.,])(\d[\d:.,]{0,12}) ?([가-힣A-Za-z%]{0,3}?) ?(부터|까지|이상|이하|미만|초과|이내)")
+CLOSED = re.compile(r"휴무|휴일|휴점|쉬|쉼|쉽니다")
+
+
+def bends(sentence: str, row: str) -> bool:
+    """가이드 줄의 낱말을 쓰면서 뜻을 바꾼 문장인지 (2026-12-29: "작은 욕조"를 "큰 욕조"로, "쉬어요"를 "안 쉬어요"로 바꿔도 [예시]가 빠졌어요).
+    줄에 없는 한 글자 말(큰·안·못), 줄에 없는 "만", 다른 끝(7시까지 → 7시부터), 다른 쉬는 요일, 다르게 센 수, 정해지지 않은 줄(상이·문의)을 정해진 것처럼 쓴 말이에요."""
+    alone = lambda s: set(re.findall(r"(?<![가-힣A-Za-z0-9])[가-힣](?![가-힣A-Za-z0-9])", s))
+    if alone(sentence) - alone(row) - SMALL_FREE or UNSET.search(row) and not UNSET.search(sentence):
+        return True
+    if any(len(w) > 2 and w[-1] == "만" and w[-2] != "지" and w not in row for w in re.findall(r"[가-힣A-Za-z0-9]+", sentence)):
+        return True
+    for n, unit, edge in EDGE.findall(sentence):
+        n = re.escape(n.rstrip(".,:"))
+        if not re.search(rf"(?<!\d){n} ?{re.escape(unit)} ?{edge}", row) and not (edge in ("부터", "까지") and re.search(rf"(?<!\d){n}[^\d~]{{0,3}}~" if edge == "부터" else rf"~ ?{n}(?!\d)", row)):
+            return True
+    for n, what in COUNTS_OF.findall(sentence):
+        if not re.search(rf"(?<!\d){SAID_COUNT[n]} ?{what}", row) and not any(a == n and b == what for a, b in COUNTS_OF.findall(row)):
+            return True
+    closed, days = " ".join(x for x in re.split(r"[,/()·]", row) if CLOSED.search(x)), re.findall(r"[월화수목금토일]요일|주말|평일|공휴일", sentence)
+    return bool(closed) and any((d in closed) != bool(CLOSED.search(sentence)) for d in days)
+
+
+# 마침표 없이 끝낸 말 ("어이없어", "생각났어", "할까 싶고", "나옴ㄷㄷ"). 소제목으로 보면 지어낸 문장이 [예시] 없이 나가요 (2026-12-29 카티 결정: 애매하면 [예시])
+TALK_END = re.compile(rf"(?:[{''.join(map(chr, range(0xAC00 + 20, 0xD7A4, 28)))}없같좋][어아고지]|더라|거든|잖아|싶고|[는은인한]데|지만|니까|[라해어아]서|려고|[ㄱ-ㅎ])$")
+NOUN_END_M = re.compile(r"(?:품|템|럼|램|폼|컴)$")      # ㅁ으로 끝나는 이름씨 ("화장품", "아이템"). 나머지는 own.py의 낱말을 써요
 
 
 class _Last(threading.local):
@@ -1551,7 +1586,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     guide_rows = [row for row in re.split(r"\n|(?<=[.!?])\s+", f"{guide_lines(conditions)}\n{guide or ''}") if row.strip()]
     product_heads = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", product or "")}
 
-    def same_row(words: list[str], sentence: str) -> bool:
+    def same_row(words: list[str], sentence: str, rows: list[str] | None = None, whole_said: str = "") -> bool:
         """내용 낱말과 숫자가 모두 가이드의 같은 줄에 있는지. 제품·가게 이름은 어느 줄과 함께 써도 돼요.
         없다·안 된다는 말은 그 줄과 문장이 같아야 해요 ("주차 불가" → "주차가 돼요"는 아니에요). "…이며"로 이은 줄은 이은 쪽마다도 봐요.
         ponytail: 낱말 앞 두 글자로 맞춰요. 한 줄 안의 낱말을 다르게 이은 문장("포장이 깔끔한 인테리어 소품" → "인테리어가 깔끔해요")은 못 가려요"""
@@ -1559,10 +1594,27 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         cores = [c for c in (WORD_TAIL.sub("", w) for w in words if not ROW_FREE.fullmatch(w) and not (calm_ and ROW_COMMON.fullmatch(w))) if c and not re.fullmatch(r"\d+[만천]?", c) and c[:2] not in product_heads]
         figures = lambda s: set(NUMBER.findall(ROW_MONEY.sub(lambda m: f"{won(m.group()) or m.group()}", s)))
         numbers = figures(without_terms(sentence))
-        for row in [part for whole in guide_rows for part in dict.fromkeys([whole, *ROW_PART.split(whole)])]:
+        for row in [part for whole in rows or guide_rows for part in dict.fromkeys([whole, *ROW_PART.split(whole)])]:
             heads = {same_verb(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", row)}
             if (all(same_verb(c) in heads or c in row if len(c) >= 2 else re.search(rf"(?<![가-힣]){re.escape(c)}", row) for c in cores)
-                    and numbers <= figures(row) and bool(DENIES.search(sentence)) == bool(DENIES.search(row))):
+                    and numbers <= figures(row) and not bends(whole_said or sentence, row) and bool(DENIES.search(sentence)) == bool(DENIES.search(row))):
+                return True
+        return False
+
+    def says_row(sentence: str) -> bool:
+        """뜻을 더하지 않는 풀이말을 떼면 가이드 한 줄과 같은 사실인지 ("매주 수요일 휴무" → "매주 수요일은 쉬어요"). 느낌, 겪은 일, 권유가 섞이면 아니에요.
+        풀이말을 뗀 나머지 낱말이 둘은 돼야 해요."""
+        if BLOGGER.search(sentence) or EXPERIENCE.search(sentence.strip(".!~ ")) or ADVICE.search(sentence) or any(w in sentence for w in CLAIMS):
+            return False
+        if any(own_text.same(sentence, row) and not bends(sentence, row) for row in guide_rows if len(content_words(row)) >= 2):      # 끝맺음만 카드에 맞춘 가이드 문장 ("장작불을 피워요" → "피움")
+            return True
+        for needs, tail in SAYS_ROW:
+            m = tail.search(sentence)
+            rest = m and sentence[:m.start()].strip()
+            words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", without_terms(rest or "")) if not FACT_JOIN.match(w)]
+            if not m or len(words) < 2:
+                continue
+            if any((needs is None or needs.search(row)) and same_row(words, rest, [row], sentence) for row in guide_rows):
                 return True
         return False
 
@@ -1585,7 +1637,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     def plain(sentence: str, source: list[str]) -> bool:
         """한 문장이나, 가이드의 두 줄을 이어 쓴 문장("입구에 간판이 있고 마당에 8대까지 세울 수 있어요")의 두 쪽이 모두 표시 없이 둘 말인지."""
         halves = re.split(r"(?<=있고|없고|이고),?\s+", sentence)
-        return plain_one(sentence, source) or len(halves) == 2 and all(len(content_words(x)) >= 2 and plain_one(x, source) for x in halves)
+        return plain_one(sentence, source) or says_row(sentence) or len(halves) == 2 and all(len(content_words(x)) >= 2 and plain_one(x, source) for x in halves)
 
     def plain_one(sentence: str, source: list[str]) -> bool:
         """표시 없이 둘 문장인지: 태그만 있는 줄, 말투 카드의 인사·마무리, 경험·평가·권유·모르는 숫자가 없는 가이드 안내 문장."""
@@ -1833,11 +1885,12 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 told_guide.append(sentence)
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif is_head(sentence) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
+            elif is_head(sentence) and at in (0, len(parts) - 1) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
                 # 혼자 한 문단인 짧은 안내 줄("○○부터 살펴볼게요")도 AI가 소제목 자리에 쓴 것이에요 (2026-12-11 A3: [예시] 조각이 되어 앞 문단에 붙었어요)
                 if conditions.get("campaign_type") == "기자단" and PRESS_CONS_HEAD.match(sentence.strip()) and sentence.strip() not in f"{guide_lines(conditions)} {guide or ''}":
                     sentence = "알아 둘 점"               # 소개 글이라 독자가 미리 볼 점으로 (2026-12-10 2회차 #12)
                 # 소제목은 늘 [예시] 없이 (2026-12-10 카티 결정: "아쉬운 점", "4~8인 단체석"이 [예시] 문단이 되어 바꿀 곳 번호를 받았어요)
+                # 문단 가운데 낀 말은 소제목이 아니에요 (2026-12-29)
                 out.append({"text": sentence, "from": ["head"], "example": False})
             elif not blanked and (from_memo(sentence) if lead_in is None else lead_in):
                 out.append({"text": habit(sentence), "from": ["memo"], "example": False})       # 메모와 맞는 문장 (코드가 대조했어요)
@@ -2393,7 +2446,16 @@ LEAD_IN_MAX = 20                                       # 소제목으로 보는 
 def is_head(text: str) -> bool:
     """소제목으로 보는 한 줄인지: 끝(마침표·물음표·'요'·'다' 등)이 없고, HEAD_MAX자 안이고, 이모지가 없어요."""
     bare_text = unmark(text).strip()
-    return bool(bare_text) and len(bare_text) <= HEAD_MAX and not SENTENCE_END.search(bare_text) and not EMOJI.search(bare_text)
+    return (bool(bare_text) and len(bare_text) <= HEAD_MAX and not SENTENCE_END.search(bare_text) and not EMOJI.search(bare_text)
+            and BLANK_MARK not in bare_text and not TALK_END.search(bare_text) and not ends_verbal(bare_text))
+
+
+def ends_verbal(text: str) -> bool:
+    """"보관은 서랍에 넣어 둠", "햇빛이 들어옴"처럼 ㅁ으로 끝낸 문장인지. 모르는 말은 문장으로 봐요 ("햇감자 조림", "화장품"은 이름이에요)."""
+    last = text.split()[-1]
+    if not "가" <= last[-1] <= "힣" or (ord(last[-1]) - 0xAC00) % 28 != 16:
+        return False
+    return own_text._verbal(last) or not (own_text.NOUN_M.search(last) or own_text.MORE_NOUN_M.search(last) or NOUN_END_M.search(last))
 
 
 def layout_key(part) -> str:
@@ -2855,20 +2917,29 @@ SCENE_SEEN = re.compile(SCENE_MOD + rf"(?<![가-힣])([가-힣]{{0,3}}(?:{SCENE_
 SCENE_ONE = re.compile(SCENE_MOD + r"(?<![가-힣])(빵|컵|책|병|꽃|숲)(?=[은는이을도과에]?[\s,.])")      # 한 글자로 부르는 것
 SCENE_USED = re.compile(SCENE_MOD + r"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{2,8})[을를](?=[\s,.])")
 # 앞말이 꾸미는 이름이 아니라 이어 주는 말이면 떼요 ("앉아 메뉴판", "나온 컵"). 같은 말로 두 번 나왔으면("흙빛 간판") 이름으로 봐요
-MOD_END = re.compile(r"(?:[은는이가을를에의도와과로서고며던게히니면자아어여지나데라춰쯤만씩인]|에서|부터|까지|마다|한테|이랑|하고|도록)$|^\d|^(?:한참|조금|다시|먼저|계속|모두|직접|처음|자꾸|그냥|제일|가장|저희|우리|주말|평일|오전|오후|아침|저녁|점심|잠시|대표)$")
-NOT_THING = re.compile(r"(?:이야기|얘기|생각|설명|확인|연습|질문|답변|대답|걱정|느낌|기회|결론|근거|시간|방법|이유|필요|도움|준비|주문|예약|기분|운영|마음|고개|엄지|이마|얼굴|머리|머리카락|머릿결|손끝|두피|어깨|눈물|웃음"
+MOD_END = re.compile(r"(?:[은는이가을를에의도와과로서고며던게히니면자아어여지나데라춰쯤만씩인께랑럼요다내해혀러워]|에서|부터|까지|마다|한테|이랑|하고|도록)$|^\d|^(?:한참|조금|다시|먼저|계속|모두|직접|처음|자꾸|그냥|제일|가장|저희|우리|주말|평일|오전|오후|아침|저녁|점심|잠시|대표)$")
+NOT_THING = re.compile(r"(?:이야기|자세|가장자리|얘기|생각|설명|확인|연습|질문|답변|대답|걱정|느낌|기회|결론|근거|시간|방법|이유|필요|도움|준비|주문|예약|기분|운영|마음|고개|엄지|이마|얼굴|머리|머리카락|머릿결|손끝|두피|어깨|눈물|웃음"
                        r"|친구|가족|엄마|아빠|아버지|어머니|부모님|아이|아들|동생|남편|아내|사람|분들|선생님|사장님|직원분?|손님|하루|이틀|저녁|점심|아침|오전|오후|주말|냄새|소리|바람|분위기|하나|조각|정거장|부분|정도|사진|후기"
                        r"|포인트|단계|무게|크기|성능|기종|증상|수업|공부|단원|과정|내용|효과|문제|기준|비용|가격|금액|할인|혜택|재미|취향|추위|더위|양치|펌핑|출근|퇴근|여행|방문|서비스|부담|숙제|습관|평가|탈색|물기|공기|개념|원인|상담"
                        r"|관심|반차|사용법|면접|이해|수치|편의성|상황|단점|장점|대비|손상|구체성|가지|순서|교체|차이|여부|모습|안쪽|수리|결과|무엇|날짜|구성|장소|이름|인분|방향|취약점|피드백|적립|거리|인사|수다|딴짓|[가-힣]맛|활동|영상|지도|목록|디자인|기울기"
-                       r"|[0-9]+위|[가-힣]+(?:하기|되기|보기|쓰기|읽기))$")
+                       r"|한참|요령|위치|발음|음성|억양|정보|안내|추천|체험|경험|항목|계획|고민|의견|반응|흐름|변화|계산|풀이|오기|산책|명상|낮잠|데이트|일정|동선|시간대|하룻밤|일주일|시기|계절|날씨|온도|속도|상태|방식|범위|조건|조절|조합|루틴|진도|시세|매매"
+                       r"|인원|대수|연세|일행|숙박|시술|상담|세안|케어|관리|보습|혈색|생기|피로|촉촉함|여유|편의|한눈|눈길|근처|주변|이곳|여기|어디|전체|각도|실패|신호|문의|작업|행사|독해|주차"
+                       r"|[받닫찮]|덧바|[떠어]오|(?:않은|한|는)지|[0-9]+위|[가-힣]+(?:하기|되기|보기|쓰기|읽기))$|^[0-9]+[가-힣]?$")      # 찍을 수 없는 말, 잘린 동사("안내받"), 숫자만 있는 말 (2026-12-29: 저장된 글에서 모았어요)
 SCENE_LOOSE = {"가까", "모습", "사진", "장면", "대표", "둘레", "전체", "다른", "각도", "메뉴", "이미", "구성", "처음", "받은", "먹는", "쓰는", "고르", "놓인"}
 NOT_SHOT = re.compile(r"NG|일절|금지|불가|않|\d$")      # 찍을 것이 아니라 막는 말이나 주소
 AGAIN_WAYS = ("다른 각도", "가까이에서", "옆에서")
+MORE_PHOTO = "더 넣을 사진"      # 찍을 것을 정할 수 없는 자리 (2026-12-29 카티 결정: 엉뚱한 물건으로 채우지 않아요)
 
 
 def scene_fits(scene: str, said: str) -> bool:
     """그 장면이 앞 문단의 이야기인지: 장면의 낱말(앞 두 글자) 하나라도 문단에 있으면 그래요."""
     return any(k in said for k in {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", scene)} - SCENE_LOOSE)
+
+
+def scene_told(scene: str, said: str) -> bool:
+    """다른 자리에 있던 장면을 이 문단에 줘도 되는지: 장면의 낱말 절반이 문단에 있을 때만 (2026-12-29: "나무를 골랐어요" 뒤에 "구멍 간격을 다시 표시한 나무"가 왔어요)."""
+    keys = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", scene)} - SCENE_LOOSE
+    return bool(keys) and sum(k in said for k in keys) * 2 >= len(keys)
 
 
 def scenes_in(said: str, own: str) -> list[str]:
@@ -2880,8 +2951,9 @@ def scenes_in(said: str, own: str) -> list[str]:
             if NOT_THING.search(thing) or ord(thing[-1]) in range(0xAC00, 0xD7A4) and (ord(thing[-1]) - 0xAC00) % 28 in (18, 20, 27):      # "맛있을", "없을", "내려놓을"은 물건이 아니에요
                 continue
             adnominal = bool(mod) and "가" <= mod[-1] <= "힣" and (ord(mod[-1]) - 0xAC00) % 28 in (4, 8)      # "나온", "교체할"
-            named = mod and not NOT_THING.search(mod) and (text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
-            out.append(f"{mod} {thing}" if named else thing)
+            named = mod and not NOT_THING.search(mod) and not ends_verbal(mod) and (mod[-1] not in "는을를께랑럼요다" and text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
+            if named or thing != "자리":                  # "자리를 차지하지 않아서"의 자리만으로는 무엇을 찍을지 몰라요
+                out.append(f"{mod} {thing}" if named else thing)
     return list(dict.fromkeys(out))
 
 
@@ -2894,7 +2966,7 @@ def cover_scene(conditions: dict) -> str:
 def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None) -> None:
     """사진 자리에 차례대로 번호를 붙이고, 장면이 빈 자리에 찍을 것을 적어요 (2026-12-10 카티 결정: "[사진 13]"만 있었어요).
     AI가 적은 장면도 바로 앞 문단과 맞지 않으면 비우고 다시 골라요 (2026-12-22 카티 결정). 고르는 차례: 앞 문단에 맞는 가이드의 사진 대상 → 바로 위 소제목
-    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 앞 문단에 나온 물건·자리 → 앞 장면을 다른 각도에서. 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
+    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 앞 문단에 나온 물건·자리 → 그 문단의 것을 다른 각도에서 한 번 더(같은 물건은 두 장까지) → "더 넣을 사진" (2026-12-29 카티 결정). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
     첫 사진은 가이드가 정한 대표 사진이에요. 이미 쓴 장면은 다시 쓰지 않아요.
     장면 검사는 tidy와 같아요: 30자 안, 효능·평가 말 없이, 얼굴·피부·전후 장면은 가이드가 요구했을 때만."""
     subjects = [p.get("subject").strip() for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"
@@ -2906,7 +2978,7 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
                     and (s in subjects or not PRIVATE_SCENE.search(s)))
     used: list[str] = []
     fresh = lambda s: s and ok(s) and not any(s in u or u in s for u in used)
-    scene_of = lambda b: ((PHOTO_AT.match(b["text"].strip()) or re.match("", "")).groups() or [None])[0] or ""
+    scene_of = lambda b: (((PHOTO_AT.match(b["text"].strip()) or re.match("", "")).groups() or [None])[0] or "").replace(MORE_PHOTO, "")
     # 같은 장면을 두 번 쓴 자리는 비워서 다음 후보를 받아요 (2026-12-11 A9). 가이드 사진 대상은 여러 장이어도 그대로예요.
     # 같은지는 띄어쓰기와 끝말(모습·사진 등)만 뺀 말로 봐요. 더 구체적인 장면("세면대 옆 수건장")은 되풀이가 아니에요
     same = lambda s: re.sub(r"\s", "", re.sub(r"\s*(?:모습|사진|장면|컷)$", "", s))
@@ -2943,12 +3015,14 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
         elif bare:
             seen.add(same(bare))
     empty = sum(1 for b in blocks if b["kind"] == "photo" and not scene_of(b))
+    base = lambda s: same(re.sub(rf" (?:{'|'.join(AGAIN_WAYS)})$", "", s.removeprefix(f"{COVER} - ")))
     used += [scene_of(b) for b in blocks if b["kind"] == "photo" and scene_of(b)]
     n = 0
     # 앞 문단에 찍을 것이 없으면 글 꼴의 찍을 사진(told)을 겪은 차례대로 줘요: 앞 사진 자리가 쓴 장면보다 뒤의 것만
     # (#292 완료 확인: 쓰고 난 뒤쪽 빈 자리에 "상자와 구성"이 들어가 앞 장면으로 되돌아갔어요)
     told_at = lambda sc: max((j for j, t in enumerate(told[:planned]) if sc and (same(t) in same(sc) or same(sc) in same(t))), default=-1)
     last = -1
+    placed: list[tuple[str, str]] = []                # 앞 사진 자리의 장면과 그 앞 문단
     for i, b in enumerate(blocks):
         if b["kind"] != "photo":
             continue
@@ -2958,24 +3032,28 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             last = max(last, told_at(scene.removeprefix(f"{COVER} - ")))
         if not scene:
             said = before[id(b)]
-            head = next((x["text"] for x in reversed(blocks[:i]) if x["kind"] == "text" and len(x["parts"]) == 1 and is_head(x["text"])), "")
+            head = next((x["text"] for x in reversed(blocks[:i]) if is_head_block(x)), "")
             must = [s for s in subjects if fresh(s)]
             head = "" if NOT_SCENE.search(head) else unmark(head)
             near = [s for s in must if shows_subject(said, s)]
             here = [*(found := scenes_in(said, lived[id(b)])), *(s for s in shown if s in said and s not in found)]      # "호밀빵은 …"처럼 "을/를" 없이 나온 것도
-            picks = (must if empty <= len(must) else near) + [head] + [s for s in told if scene_fits(s, said)] + here
+            picks = (must if empty <= len(must) else near) + [head] + [s for s in told if scene_told(s, said)] + here
             scene = next((s for s in picks if fresh(s)), "")
             if not scene:                             # 앞 문단에서 더 찍을 것이 없으면, 그 문단의 것을 다른 쪽에서 찍게 해요
-                bases = [re.sub(rf" (?:{'|'.join(AGAIN_WAYS)})$", "", s.removeprefix(f"{COVER} - ")) for s in [again.get(id(b), ""), *here, *reversed(used), *told]]
-                ways = lambda xs: next((s for way in AGAIN_WAYS for x in xs if x and x != COVER and len(x) <= 14 and not NOT_SHOT.search(x) and not any(shows_subject(x, s) for s in subjects) and ok(s := f"{x} {way}") and s not in used), "")
-                scene = (ways([x for x in bases if x in here or scene_fits(x, said)]) or next((s for s in [*must, *told[last + 1:planned]] if fresh(s)), "") or ways(bases)
-                         or next((s for s in told if fresh(s)), ""))
+                # 그 문단에 나온 것과, 같은 문단에 붙은 앞 사진만이에요. 다른 문단의 물건을 끌어오지 않고, 같은 물건은 두 장까지예요 (2026-12-29 카티 결정)
+                def ways(xs) -> str:
+                    whole_ = (re.sub(rf" (?:{'|'.join(AGAIN_WAYS)})$", "", x) for x in xs)
+                    return next((s for x in whole_ if x and x not in (COVER, MORE_PHOTO) and len(x) <= 14 and not NOT_SHOT.search(x) and not any(shows_subject(x, s) for s in subjects)
+                                 and sum(base(u) == same(x) for u in used) < 2 and ok(s := f"{x} {AGAIN_WAYS[0]}") and s not in used), "")
+                scene = (ways([x for x in (again.get(id(b), ""), *here) if x in here or scene_fits(x, said)]) or next((s for s in [*must, *([] if said else told[last + 1:planned])] if fresh(s)), "")
+                         or ways([again.get(id(b), ""), *(s for s, at in reversed(placed) if at == said)]) or MORE_PHOTO)
             last = max(last, told_at(scene))
             empty -= 1
             if n == 1 and scene not in subjects:
-                scene = f"{COVER} - {scene}" if scene and scene != COVER else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
-            if scene:
+                scene = f"{COVER} - {scene}" if scene and scene not in (COVER, MORE_PHOTO) else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
+            if scene != MORE_PHOTO:
                 used.append(scene)
+        placed.append((scene.removeprefix(f"{COVER} - "), before[id(b)]))
         b["text"] = f"[사진 {n}: {scene}]" if scene else f"[사진 {n}]"
     # 대상이 붙은 사진 조건은 그 대상의 자리가 조건 장수만큼 꼭 있어야 해요 (2026-12-13 카티 결정). 모자라면 다른 장면의 자리를 바꿔요:
     # 그 대상을 말한 문단 뒤의 자리가 먼저, 그다음은 뒤쪽 자리. 대표 사진 자리는 마지막에 써요
@@ -2991,7 +3069,8 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             if not free:
                 break
             near = lambda i: next((shows_subject(x["text"], s) for x in reversed(blocks[:i]) if x["kind"] == "text" and not x.get("fixed")), False)
-            _, b = max(free, key=lambda x: (x[0] != slots[0][0], near(x[0]), x[0]))
+            plain = lambda b: scene_of(b) == "" or scene_of(b).endswith(AGAIN_WAYS)      # 이름을 못 정했거나 각도만 바꾼 자리를 먼저 바꿔요
+            _, b = max(free, key=lambda x: (x[0] != slots[0][0], near(x[0]), plain(x[1]), x[0]))
             b["text"], taken[id(b)] = f"[사진 {next(k for k, x in enumerate(slots, 1) if x[1] is b)}: {s[:60]}]", s
 
 
@@ -3909,6 +3988,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
+    name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)

@@ -281,6 +281,12 @@ def told_by(rows: list[dict], texts: list[str], names: list[str], guide: str = "
     return out
 
 
+def near(row: dict, texts: list[str]) -> bool:
+    """답을 다른 말로 쓴 문장이 있는지: 넣지 못했다고 알리기 전에 한 번 더 너그럽게 봐요 (소개 줄에 든 답, 둘로 나눠 쓴 답, 맞춤법만 고친 답)."""
+    words = _content(row["said"], row["pick"])
+    return not words or _in(words, " ".join(t for t in texts if _in(words, t) > 0 and not _opposite(t, row["said"], []))) >= NEAR
+
+
 def _again(row: dict, text: str) -> bool:
     """적은 답을 한 낱말만 바꾸거나 보태서 또 말한 문장인지 ("버스를 타고 갔어요"와 "지하철을 타고 갔어요")."""
     words = _content(text, row["pick"])

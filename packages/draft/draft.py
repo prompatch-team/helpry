@@ -3905,8 +3905,9 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold") and r.get("condition_id") not in done]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
-    more = (extra_notes(draft, conditions, memo, card, product, guide_text) + memo_cons_notes(draft, conditions, memo, guide_text)
-            + memo_guide_notes(memo, guide_text) + unknown_notes(draft.get("unknown") or [])) if draft and conditions else []
+    cons = memo_cons_notes(draft, conditions, memo, guide_text) if draft and conditions else []
+    more = (extra_notes(draft, conditions, memo, card, product, guide_text) + cons
+            + memo_guide_notes(memo, guide_text) + answer_notes(draft, conditions, memo, product, guide_text, cons) + unknown_notes(draft.get("unknown") or [])) if draft and conditions else []
     return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"], **{k: f[k] for k in ("about", "words", "places") if k in f}, **where(f, draft, memo)} for f in more]
 
 
@@ -3939,6 +3940,41 @@ def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text:
         head = said if len(said) <= MEMO_HEAD else said[:MEMO_HEAD] + "…"
         out.append({"label": "메모의 아쉬운 점", "note": f'메모의 "{head}" 줄은 뺐어요. 가이드가 부정적인 내용을 막았어요' if banned
                     else f'메모의 "{head}" 줄이 초안에 없어요. 아쉬운 점 문단에 넣어 주세요'})
+    return out
+
+
+EFFECT_OUT = "효능처럼 읽힐 수 있어서 뺐어요. 써 본 느낌으로 바꿔 적으면 넣을 수 있어요."
+DENIAL_OUT = "협찬받은 글과 맞지 않는 말이라서 뺐어요."
+
+
+def answer_notes(draft: dict, conditions: dict, memo: str | None, product: str | None = None, guide_text: str | None = None, cons: list[dict] = ()) -> list[dict]:
+    """적은 답 가운데 일부러 뺀 것과 글에 넣지 못한 것 (2026-12-29 카티 결정: 말없이 사라졌어요). 적은 답을 그대로 보여 주고,
+    넣지 못한 답은 같이 적은 답이 있는 문장을 자리로 줘서 누르면 그 옆으로 가요. cons: memo_cons_notes가 이미 알린 아쉬운 점."""
+    if not (memo or "").strip() or conditions.get("campaign_type") == "기자단":
+        return []
+    texts = [unmark(p["text"]) for b in draft.get("blocks") or [] for p in b.get("parts") or [] if not p.get("example")]
+    squash = lambda s: re.sub(r"[^가-힣A-Za-z0-9]", "", s)
+    stem = lambda s: squash(s)[:-2] if len(squash(s)) > 6 else squash(s)          # 끝맺음만 바꾸거나 이어 쓴 답은 들어간 답이에요
+    shown = lambda s: any(stem(s) in squash(t) for t in texts)
+    quoted = lambda s: '"' + s.strip().rstrip(" .") + '"'
+    out, names = [], [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
+    bare = lambda s: re.sub("|".join(re.escape(n) for n in sorted(filter(None, names), key=len, reverse=True)) or "$^", " ", s)      # 키워드 "진정 크림"의 "진정"은 효능을 말한 것이 아니에요
+    for s in (s for line in memo.splitlines() for s in own_text.sentences(LEADS.sub("", line.strip()))):
+        why = DENIAL_OUT if DENIAL.search(s) else EFFECT_OUT if EFFICACY.search(bare(s)) else ""
+        if why and not shown(s):
+            out.append({"label": "뺀 답", "note": f"{quoted(s)} {why}"})
+    kind = told_kind(conditions, product, guide_text, memo)
+    rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind))
+    told = short_text.told_by(rows, texts, names, guide_text or "")
+    for n, r in enumerate(rows):
+        if n in told or shown(r["said"]) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
+            continue
+        if (at := places(draft, hit=lambda s: squash(r["said"]) in squash(s))):      # 문장으로 만들지 못해 [예시]로 둔 답
+            out.append({"label": "문장으로 못 만든 답", "note": f"{quoted(r['said'])} 이 답은 [예시]로 뒀어요. 문장으로 고쳐 주세요.", **at})
+            continue
+        beside = next((rows[k]["said"] for k in (n - 1, n + 1) if 0 <= k < len(rows) and rows[k]["line"] == r["line"] and k in told), None)
+        at = places(draft, hit=lambda s: bool(beside) and bool(short_text.told_by([{**r, "said": beside}], [s], names))) if beside else {}
+        out.append({"label": "넣지 못한 답", "note": f"{quoted(r['said'])} 이 답은 넣지 못했어요. " + ("누르면 넣기 좋은 자리로 가요." if at else "어울리는 곳에 넣어 주세요."), **at})
     return out
 
 

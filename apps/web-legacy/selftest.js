@@ -85,13 +85,13 @@
   const makeNow = async () => { await pickDraft(); await passAsk(() => S.view === 'draft' && !$('draft-busy') && !q('dialog.modal')); };
   // 뜨는 확인 창을 지나요: 확인 칸이 있으면 누르고, 창의 할 일 단추를 눌러요. seen: 창마다 불러요
   const passAsk = async (done = () => false, seen = null) => {
-    let last = null;
+    const met = new Set();                                // 위에 뜬 창을 닫고 돌아온 창은 같은 창이에요
     for (let i = 0; i < 14 && !done(); i++) {
       for (let j = 0; j < 80 && !done() && !q('dialog.modal'); j++) await new Promise(r => setTimeout(r, 25));
       const dlg = all('dialog.modal').pop();              // 질문 창 위에 확인 창이 뜨면 맨 위의 것
       if (done() || !dlg) break;
-      if (seen && dlg !== last) seen();
-      last = dlg;
+      if (seen && !met.has(dlg)) seen();
+      met.add(dlg);
       if (dlg.classList.contains('d-run')) {              // 만드는 중: 답이 오면 "초안 보기"(못 만들었으면 "닫기")를 눌러요
         await until(() => all('dialog.modal').pop() !== dlg || !!$('draft-ask-see') || !!$('draft-ask-close'));
         const end = $('draft-ask-see') || $('draft-ask-close');
@@ -761,6 +761,15 @@
       ok('소제목이 없는 초안의 바꿀 곳은 문단 다섯씩 묶고, 여는 문장은 소제목으로 보지 않음 (2026-12-19)', spots([row('모래알 공방을 소개해 드릴게요.', 'head'), ...ex]) === '1~5번째 문단|6~7번째 문단'
         && spots(ex) === '1~5번째 문단|6번째 문단' && spots([row('찾아가는 길', 'head'), ...ex]) === '찾아가는 길');
       }
+      {
+        const n = (trip, said, who, guide = '') => Draft.nudgeOf(trip, said, who, guide).map(q => q.slice(0, 5)).join('|');
+        ok('더 적어 달라는 질문: 답한 것은 빼고, 혼자 갔거나 고르지 않았으면 같이 간 사람의 말을, 부정적인 내용을 막은 가이드면 불편한 점을, 기자단이면 아무것도 묻지 않음',
+          n('visit', '', '혼자', '카페 방문') === '들어가서 |해 보거나' && n('visit', '먹색으로 받았어요', '') === '처음 봤을|해 보거나' && n('visit', '혼자 앉기 좋았어요', '나 홀로', '카페 방문') === '들어가서 |해 보거나'
+          && n('visit', '[메뉴] 라떼가 고소했어요', '친구', '카페 방문') === '들어가서 |같이 간 ' && n('visit', '입구에 화분이 많았고 친구가 또 오자고 했어요', '친구') === '해 보거나'
+          && n('product', '', '나') === '상자를 열|주로 언제|써 보니 ' && n('product', '자기 전에 침대 옆에 둬요', '') === '상자를 열|써 보니 '
+          && n('product', '', '', '- 단점이나 부정적인 표현은 자제해 주세요') === '상자를 열|주로 언제' && n('product', '', '', '단점도 숨기지 말고 솔직하게 적어 주세요') === '상자를 열|주로 언제|써 보니 '
+          && n('press', '', '') === '');
+      }
       const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
       ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문. 애매하면 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
         && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장',
@@ -770,6 +779,7 @@
       const open = async () => { S.doc.conditions = [...conds, ...doc.conditions]; await pickDraft(); };
       const press = text => all('#draft-ask .d-choice').find(b => b.textContent === text).click();
       const bigText = () => q('#draft-ask .d-load-t').textContent;
+      Draft.forget();                       // 앞 시험에서 안내를 이미 봤어요
       await open();
       const four = q('#draft-ask .d-qn').textContent === '질문 1 / 4' && $('draft-ask').getAttribute('aria-labelledby') === 'draft-ask-title';
       press('평일 오전'); press('평일 오후'); press('친구'); press('친구');           // 하나만 고르고, 다시 누르면 풀려요
@@ -784,8 +794,18 @@
       const quiet = $('draft-ask-denial').textContent === '';
       $('draft-ask-next').click();
       $('draft-ban-ok').click();
+      // 답이 200자가 안 되면 만들기 전에 한 번만 물어요 (2026-12-29 카티 결정). 창을 닫으면 질문 창에 그대로 있고, 이 캠페인에서는 다시 안 물어요
+      const light = $('draft-ask-enough').textContent;
+      okBtn().click();
+      await until(() => !!$('draft-nudge'));
+      const nudge1 = !sent && $('draft-nudge-title').textContent === '지금 답으로 만들면 대부분 예시예요' && $('draft-nudge').textContent.includes('한두 가지만 더 적으면 내 글이 돼요.')
+        && [...$('draft-nudge').querySelectorAll('.modal-row button')].map(b => b.textContent).join() === '이대로 만들기,더 적기' && !$('draft-nudge-asks');      // 메뉴와 처음 본 것은 이미 답했고, 같이 간 사람은 안 골랐어요
+      $('draft-nudge-more').click();
+      await until(() => !$('draft-nudge'));
+      const stays1 = !sent && !!$('draft-ask') && document.activeElement === $('draft-ask-more') && Draft.nudged();
       okBtn().click();
       await until(() => !!answer);
+      ok('답이 적으면 만들기 전에 한 번 알리고, "더 적기"는 적는 칸으로 돌아가며, 그 뒤에는 다시 묻지 않음. 몇 자를 적으라고 하지 않음', nudge1 && stays1 && !$('draft-nudge') && /^지금 \d+자\. 본 것과 한 일을 조금 더 적으면 \[예시\]가 줄어요\.$/.test(light), light);
       const tail = '혼자 쉬고 싶은 사람에게 추천해요\n아이와 갈 곳 찾는 사람에게 추천해요', kept0 = `평일 오후에 다녀왔어요\n[메뉴] 라떼가 고소했어요 또 시켰어요\n[첫 문단] 문을 열자 빵 냄새가 났어요\n${tail}`;
       const want = `첫 문단에 쓸 경험: 문을 열자 빵 냄새가 났어요\n평일 오후에 다녀왔어요\n라떼가 고소했어요 또 시켰어요\n${tail}`;      // 보낼 때는 이름표를 빼요 (지어낸 "메뉴가 …"가 메모의 말로 세어지지 않게)
       ok('질문 넷: 조건마다 "가이드: ○○"가 붙고, 적은 답만 경험 메모 줄로 처음 초안 요청에 실림 (비운 칸은 안 실림). 대가를 숨기는 말은 창에서 알림', four && tags && told && quiet && !!sent && sent.memo === want && !('previous' in sent));
@@ -810,7 +830,7 @@
       // "답 고쳐서 다시 만들기" (2026-12-18 카티 결정): 질문 창이 전에 적은 답으로 채워져 열려요. 예전에 메모 칸에 적어 둔 줄(이름표가 없는 줄)은
       // 마지막 쪽의 칸에 보여 줘요 (보이지 않는 채로 AI로 가지 않게). 건너뛰면 고치던 것만 되돌려요
       const firstDraft = Draft.current();
-      Draft.restore({ result: firstDraft, memo: `${kept0}\n주차가 불편했음` }, true);
+      Draft.restore({ result: firstDraft, memo: `${kept0}\n주차가 불편했음` }, true, PromPatchVault.get(S.campaign).nudged === true);      // 안내를 본 것이 캠페인에 남아요
       render();
       S.doc.conditions = [...conds, ...doc.conditions];
       $('draft-redo-go').click();
@@ -884,7 +904,11 @@
         $('draft-ban-ok').click();
         answer = sent = null;
         okBtn().click();
+        await until(() => !!$('draft-nudge'));             // 다른 캠페인으로 가면 다시 한 번 물어요. 친구와 갔고 적은 것이 없어서 셋 모두예요
+        const asks3 = [...$('draft-nudge-asks').children].map(li => li.textContent).join('|') === '처음 봤을 때 눈에 띈 것은요?|해 보거나 먹은 것 중 기억나는 것은요?|같이 간 사람이 한 말은요?';
+        $('draft-nudge-go').click();
         await until(() => !!answer);
+        ok('"이대로 만들기"를 누르면 바로 만들고, 묻는 것은 아직 답하지 않은 것뿐', asks3 && !$('draft-nudge'));
         const memo = '다녀온 때: 지난주 토요일\n친구와 같이 갔어요\n데이트 장소 찾는 사람에게 추천해요\n이런 사람에게 추천해요: 캠핑을 좋아하는 사람', first = !!sent && sent.memo === memo;
         answer.no(new Error('지어낸 실패'));
         await until(() => !!$('draft-ask-close'));
@@ -1083,6 +1107,15 @@
         && all('#draft-photos .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진' && $('draft-photos').textContent.split('사진을 보고 직접').length === 2
         && q('#draft-advice-list .draft-left > li').textContent.startsWith('키워드 반복') && all('#draft-advice-list .draft-left > li').length === 2 && q('#draft-advice-list [data-advice]').textContent.endsWith('소제목이 없어요. 2~3개로 나눠 보세요')
         && !/우리 기준|자세히|더 다듬기|고칠 것/.test($('draft-check').textContent)
+        // 모자란 키워드만 한 줄로 보여 줘요 (2026-12-29 카티 결정). 다른 고칠 것은 그대로 없어요
+        && !$('draft-words-short') && (() => {
+          const was = S.doc.conditions, d = Draft.current(), left = d.left, note = '"해변 카페"를 2번 더 넣어 주세요 (지금 1번 · 가이드 3번 이상)';
+          S.doc.conditions = [...was, { id: 'kw9', type: 'keyword_count', label: '본문에 해변 카페 3번 이상', countable: true, params: { keywords: ['해변 카페'], min: 3 }, guide_quote: { text: '', start: 0, end: 0 } }];
+          d.left = [...left, { label: '본문에 해변 카페 3번 이상', status: 'missing', group: 'fix', note }]; render();
+          const line = $('draft-words-short') && $('draft-words-short').textContent, chips = all('#draft-groups .group-chip').length;
+          d.left = left; S.doc.conditions = was; render();
+          return line === `모자란 키워드 ${note}` && chips === 3;
+        })()
         && (() => {                                                  // 기자단은 겪은 장면 대신 소개하는 문장을 더 적으라고 알려요 (2026-12-29)
           const was = S.doc.campaign_type; S.doc.campaign_type = '기자단'; render();
           const said = $('draft-short').textContent; S.doc.campaign_type = was; render();

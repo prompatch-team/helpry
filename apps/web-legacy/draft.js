@@ -63,6 +63,7 @@ const Draft = (() => {
   let banAck = false;
   let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지
   let wordsOk = false;                 // 이 캠페인에서 검색어 칸이 있는 창을 지났는지 (캠페인에 검색어와 같이 둬요)
+  let nudged = false;                  // 이 캠페인에서 답을 더 적어 달라는 안내를 봤는지 (캠페인에 같이 둬요. 2026-12-29)
   const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';
   const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 3000;               // contracts/draft-request의 memo 한도
@@ -482,6 +483,24 @@ const Draft = (() => {
     add(rest.filter(t => !out.some(x => x.topic.split(', ').some(s => s.includes(t) || t.includes(s)))));
     return out;
   }
+  // 답이 적을 때 만들기 전에 한 번 묻는 것 (2026-12-29 카티 결정): [질문, 이미 답한 것으로 보는 말]. 답한 것은 빼고 물어요 (우리 기준 낱말)
+  // ponytail: 낱말로만 봐요. 돌려 말한 답은 한 번 더 물을 수 있어요
+  const FEW_ANSWER_CHARS = 200;        // 서버(packages/draft/draft.py)와 같은 수예요. 이보다 적으면 지어낸 예시로 채워요
+  const NUDGE = {
+    visit: [['들어가서 처음 눈에 띈 것은요?', /들어가|들어서|문을?\s*열|입구|외관|간판|인테리어|분위기|첫인상|눈에\s*[띄띈들]|처음\s*[봤본보]/],
+      ['해 보거나 먹은 것 중 기억나는 것은요?', /먹(?!색|물)|마[시셨]|맛|메뉴|해\s*[봤보]|만들|체험/],
+      ['같이 간 사람이 한 말은요?', /[다자냐라]고\s*(?:했|하|말|해)|래요|대요|말했|말해/]],
+    product: [['상자를 열고 처음 본 것은요?', /상자|박스|포장|택배|뜯|구성품|첫인상|처음\s*[봤본보]/],
+      ['주로 언제 어디서 쓰나요?', /아침|점심|저녁|밤|새벽|출근|퇴근|자기\s*전|주말|평일|매일|마다|침대|책상|거실|주방|부엌|욕실|회사|사무실|학교|집에서|밖에서/],
+      ['써 보니 불편한 점은요?', /불편|아쉬|단점|번거|안\s*좋|힘들/]] };
+  // 부정적인 내용을 막은 가이드. 무늬는 서버(packages/checker/phrases.py의 NO_CONS)와 글자 그대로 같아요 (시험이 대조해요)
+  const NO_CONS = /(?:부정적|단점|아쉬운\s*점|악평)(?:(?!숨기|감추|빼지|솔직)[^.\n]){0,25}?(?:삼가|피해|피하|자제|금지|말아|마세요|말\s*것|지양|불가|페널티|패널티|빼\s*주|빼고|제외|쓰지\s*않|넣지\s*않)/;
+  // said: 칸에 적은 답, who: 같이 간 사람으로 고르거나 적은 말. 같이 간 사람을 고르지 않았거나 혼자 갔으면 그 사람의 말을 묻지 않아요
+  function nudgeOf(trip, said, who, guide) {
+    const alone = !who || /혼자|홀로/.test(`${who} ${said}`);
+    return (NUDGE[trip] || []).filter(([q, told]) => !told.test(said) && !(alone && q.startsWith('같이 간')) && !(q.includes('불편') && NO_CONS.test(guide)))
+      .map(([q]) => (q.startsWith('들어가서') && !guide.match(VISIT) && !guide.match(PLACE) ? '처음 봤을 때 눈에 띈 것은요?' : q));      // 가는 곳인지 가이드로 알 수 없으면 물건에도 맞는 말로 물어요
+  }
   const oneLine = s => s.replace(/\s+/g, ' ').trim();
   const MORE = '더 적고 싶은 이야기';
   const charsOf = (s, spaces) => Array.from(spaces ? oneLine(s) : s.replace(/\s/g, '')).length;
@@ -538,8 +557,10 @@ const Draft = (() => {
     const sub = (kids, cls = 'd-qsub') => h('p', { class: cls }, kids);
     const page = (title, line, kids, fields = null) => ({ fields, node: h('section', { class: 'd-qpage' }, title ? h('h3', { class: 'd-qt', tabindex: '-1' }, title) : null, line ? h('p', { class: 'd-qs', text: line }) : null, kids) });
     const pages = [];
+    let withWhom = () => '';
     {
       const when = lived && chips(t.when, 'draft-own-when'), who = lived && chips(t.who, 'draft-own-who');
+      if (who) withWhom = () => [...who.values(), who.typed()].join(' ').trim();
       pages.push(page(null, null, [h('div', { class: 'd-qname' }, productBox('draft-product', at, '어느 가게(제품) 글인가요?')),
         lived ? [sub(t.when[0]), when.node, sub(t.who[0]), who.node] : null]));
     }
@@ -560,9 +581,10 @@ const Draft = (() => {
     const roomy = Math.max(ANSWER_MAX, needs.chars - (asks.length + 1) * ANSWER_MAX + 200);
     const more = left || lived ? h('textarea', { id: 'draft-ask-more', class: 'd-ta d-ta-l', maxlength: String(roomy), placeholder: '질문에 없던 장면이나 아쉬웠던 점도 좋아요', spellcheck: 'false' }) : null;
     if (more) more.value = left;
+    const hints = h('p', { class: 'd-meta', id: 'draft-more-asks', hidden: true });      // "더 적기"를 누르면 물어본 것을 칸 위에 남겨 둬요
     const ban = banned(doc), [box, words] = wordsRow(at);
     const agree = h('input', { type: 'checkbox', id: ban ? 'ban-warn-ok' : 'draft-ban-ok' });
-    pages.push(page('마지막으로 확인해 주세요', null, [more ? [sub(h('label', { for: 'draft-ask-more', text: MORE })), more, lived ? enough : null] : null, h('div', { class: 'd-qwords' }, words), aiNote(doc),
+    pages.push(page('마지막으로 확인해 주세요', null, [more ? [sub(h('label', { for: 'draft-ask-more', text: MORE })), hints, more, lived ? enough : null] : null, h('div', { class: 'd-qwords' }, words), aiNote(doc),
       h('label', { class: 'd-agree', for: agree.id }, agree, h('span', { text: ban ? '알겠습니다' : BAN_OK })),
       h('p', { class: 'd-meta', id: 'ai-notice', text: `${AI_NOTICE} ${SENDS}` })]));
 
@@ -577,6 +599,18 @@ const Draft = (() => {
       h('div', { class: 'd-qfoot' }, h('div', {}, skip), foot(no, back, next, make_)));
     const lines = () => answers.flatMap(a => a());
     const whole = () => [...lines(), more ? more.value : ''].join('\n').trim();
+    const few = () => lived && sentMemo(whole()).replace(/\s/g, '').length < FEW_ANSWER_CHARS;      // 서버의 few_answers와 같은 셈이에요
+    // 답이 적으면 만들기 전에 한 번만 물어요 (2026-12-29 카티 결정). 만들기로 했으면 true. 이 캠페인에서는 다시 묻지 않아요
+    async function nudge() {
+      nudged = true;
+      const asked = nudgeOf(trip, [...lines().filter(l => l.startsWith('[')), more.value].join('\n'), withWhom(), [at.guide(), ...(doc ? doc.conditions : []).map(c => (c.guide_quote || {}).text)].join('\n'));
+      let pick = null;
+      const got = await modal({ id: 'draft-nudge', title: '지금 답으로 만들면 대부분 예시예요', lines: ['한두 가지만 더 적으면 내 글이 돼요.'], foot: false, opener: 'draft-ask-more', over: true, onOpen: f => { pick = f; },
+        body: [asked.length ? h('ul', { class: 'same-labels', id: 'draft-nudge-asks' }, asked.map(q => h('li', { text: q }))) : null,
+          h('div', { class: 'modal-row' }, button('이대로 만들기', 'quiet', () => pick('go'), { id: 'draft-nudge-go' }), button('더 적기', 'primary', () => pick('more'), { id: 'draft-nudge-more' }))] });
+      if (got === 'more' && asked.length) { hints.textContent = asked.join(' '); hints.hidden = false; }
+      return got === 'go';
+    }
     function sync() {
       const nameless = !at.product().trim(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
       next.disabled = nameless;
@@ -584,7 +618,8 @@ const Draft = (() => {
       const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
       if (denial.textContent !== say) denial.textContent = say;
       const n = [...root.querySelectorAll('textarea')].reduce((sum, el) => sum + charsOf(el.value, needs.spaces), 0);      // 고른 단추는 세지 않아요
-      const told = !needs.chars ? `지금 ${n.toLocaleString()}자` : n < needs.chars ? `지금 ${n.toLocaleString()}자, 이 가이드는 ${needs.chars.toLocaleString()}자쯤 적으면 [예시] 없이 채워져요` : `지금 ${n.toLocaleString()}자, [예시] 없이 채울 만큼 적었어요`;
+      // 몇 자를 적으라고 하지 않아요 (2026-12-29 카티 결정. 전에는 "이 가이드는 1,200자쯤 적으면"이라고 해서 부담스러웠어요)
+      const told = `지금 ${n.toLocaleString()}자. ${few() ? '본 것과 한 일을 조금 더 적으면 [예시]가 줄어요' : needs.chars && n < needs.chars ? '더 적으면 내 이야기가 더 담겨요' : '충분히 적었어요'}.`;
       if (enough.textContent !== told) enough.textContent = told;
     }
     function go(i) {
@@ -628,6 +663,7 @@ const Draft = (() => {
     }
     async function start() {
       if (began || make_.disabled) return;
+      if (few() && !nudged && !await nudge()) return;
       // 초안이 이미 있으면 새로 만들기 전에 한 번 더 물어요 (2026-12-18 카티 결정). 취소하면 질문 창으로 돌아와요
       if (made && !await modal({ id: 'draft-redo', title: '지금 초안에서 고친 내용은 사라져요', lines: ['고른 제목과 고친 글도 새 초안으로 바뀌어요.'], opener: 'draft-ask-ok', over: true,
         ok: { label: '새로 만들기', id: 'draft-redo-ok' } })) return;
@@ -825,7 +861,9 @@ const Draft = (() => {
       ? h('li', { 'data-status': same[0].r.status, 'data-rule': same[0].r.rule_id || null }, spotted(same[0].r, [h('strong', { text: same[0].r.label }), h('br'), same[0].r.note]))
       : h('li', { class: 'same-note', 'data-status': 'hold' }, same[0].r.note,
         h('ul', { class: 'same-labels' }, same.map(e => h('li', { 'data-rule': e.r.rule_id || null }, spotted(e.r, [e.r.label]))))))), more);
-    const shots = photos(d).length, photo = of('photo'), look = [...of('look'), ...(asks ? [{ r: { status: 'hold', ...asks } }] : [])], notes = of('advice');      // asks: 글 설계가 비워 둔 것 (results.js의 readerToCheck)
+    const shots = photos(d).length, photo = of('photo'), look = [...of('look'), ...(asks ? [{ r: { status: 'hold', ...asks } }] : [])], notes = of('advice');
+    // 모자란 키워드 한 줄 (2026-12-29 카티 결정): 고칠 것은 여기 두지 않지만, 키워드 횟수는 글을 옮기기 전에 알아야 해요. 초안 화면에만 보여 줘요
+    const counts = when || !tools.doc || !tools.doc() ? [] : of('fix').map(e => e.r).filter(r => tools.doc().conditions.some(c => c.type === 'keyword_count' && c.label === r.label));      // asks: 글 설계가 비워 둔 것 (results.js의 readerToCheck)
     // 검색 조언 카드. "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요). 서버 카드는 그대로예요
     const cards = (d.advice || []).filter(a => a.group === 'search');
     const tips = cards.map(a => h('li', { 'data-status': 'hold', 'data-advice': a.kind }, spotted(a, [h('strong', { text: a.label }), h('br'), a.note]),
@@ -837,10 +875,11 @@ const Draft = (() => {
       shots || photo.length ? part('photos', photo.length ? `사진에서 확인 ${photo.length}개` : `사진 ${shots}장`, shots ? h('p', { class: 'line', text: `초안에 표시한 자리 ${shots}곳에 사진을 넣어 주세요.` }) : null, photo.length ? rows(photo) : null) : null,
       look.length ? part('look', `직접 확인할 것 ${look.length}개`, rows(look)) : null,
       notes.length + cards.length ? part('advice-list', `조언 ${notes.length + cards.length}개`, rows(notes, tips)) : null].filter(Boolean);
-    const card = !groups.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
+    const card = !groups.length && !counts.length ? null : h('section', { class: 'd-card side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
       h('h2', { id: 'draft-check-title', class: 'd-h2', text: '초안 점검 결과' }),
       when ? h('p', { class: 'd-meta', id: 'draft-check-when', text: when }) : null,
-      groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))),
+      counts.length ? h('p', { class: 'd-lead', id: 'draft-words-short' }, h('strong', { text: '모자란 키워드' }), ` ${counts.map(r => r.note).join(' / ')}`) : null,
+      groups.length ? groupChips('draft', '남은 일', groups.map(([id, label]) => ({ id, label }))) : null,
       groups.map(([id, , ...kids]) => groupPanel('draft', id, kids)), said, bar);
     // 글을 고쳤으면 다시 찾아요. 그 문장이 모두 없어졌으면 "고쳤어요"고, 되돌리면 다시 눌려요
     if (card) card.recount = () => { off(); for (const x of picks) { x.box.disabled = !spots.find(x.places).length; if (x.box.disabled) x.n.textContent = '고쳤어요'; } };
@@ -848,12 +887,13 @@ const Draft = (() => {
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudged: () => nudged, nudgeOf, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
+    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; nudged = false; },
     // restore(): 캠페인에 둔 마지막 초안과 적은 답을 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     // seen: 이 캠페인에서 이름·검색어 창을 이미 지났는지
-    restore(saved, seen = false) { if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
+    // told: 답을 더 적어 달라는 안내를 이미 봤는지 (2026-12-29)
+    restore(saved, seen = false, told = false) { if (seen) nameOk = wordsOk = true; nudged = told; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
 })();

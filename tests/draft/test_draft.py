@@ -1057,6 +1057,9 @@ class DraftTags(unittest.TestCase):
         self.assertEqual([s for s in fine if draft.DENIAL.search(s)], [])
         page = (ROOT / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
         self.assertIn("const DENIAL = /" + draft.DENIAL.pattern.replace("/", "\\/") + "/;", page)
+        # 답이 적은지 보는 수와 부정적인 내용을 막은 가이드의 무늬도 화면과 같아요 (2026-12-29)
+        self.assertIn(f"const FEW_ANSWER_CHARS = {draft.FEW_ANSWER_CHARS};", page)
+        self.assertIn("const NO_CONS = /" + draft.NO_CONS.pattern + "/;", page)
         self.assertEqual(draft.without_denial("맛있었음. 협찬이 아니라 제가 결제했어요. 직원 친절"), "맛있었음. 직원 친절")
         calls = []
         answer = {"title": "x", "blocks": [{**block("text", part("국물이 진했어요.", "example"), part("이번엔 광고가 아니라 제 돈으로 먹었어요.", "memo")), "text": "국물이 진했어요."}]}

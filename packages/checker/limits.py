@@ -175,10 +175,21 @@ def choose(text: str) -> int | None:
     return _value(m["n"] or m["m"]) if m else None
 
 
+def _or_more(text: str) -> bool:
+    """"3개 이상 골라"처럼 고를 개수에 "이상"이 붙었는지. "3개를 골라"면 아니에요."""
+    m = CHOOSE.search(text)
+    return bool(m and ("최소" in m[0] or re.match(r"\s*(?:개|가지)\s*이상", text[max(m.end("n"), m.end("m")):])))
+
+
+def advised(c: dict) -> bool:
+    """권하기만 한 줄인지 ("5회 정도 권장"). 그러면 하나도 없어도 고칠 것이 아니에요."""
+    return bool(_PLEA.search((c.get("guide_quote") or {}).get("text") or ""))
+
+
 GIVEN = re.compile(r"제공|전달|보내\s?드|증정|동봉")      # 가이드 쪽이 주는 사진·영상의 수
 
 
-def label(kind: str, params: dict) -> str:
+def label(kind: str, params: dict, line: str = "") -> str:
     """조건 이름. 화면의 가이드 항목 이름으로 나와요."""
     lo, hi, unit = params.get("min"), params.get("max"), "개" if params.get("gif") else KINDS[kind]
     size = f"{lo:,}~{hi:,}{unit}" if lo and hi and lo != hi else f"{hi:,}{unit} 이하" if hi and not lo else f"{(lo or hi):,}{unit}" if hi else f"{lo:,}{unit} 이상"
@@ -190,7 +201,7 @@ def label(kind: str, params: dict) -> str:
     if kind == "photo_count":
         return ("움짤(GIF) " if params.get("gif") else "사진 ") + size + (" (동영상 포함)" if params.get("include_video") else "")
     if kind == "keyword_count":
-        how = "" if not many else {"any": " 1개를", "each": "마다", "sum": " 합쳐서"}.get(pick, f" {pick}개를" if isinstance(pick, int) else "")
+        how = "" if not many else {"any": " 1개를", "each": "마다", "sum": " 합쳐서"}.get(pick, "" if not isinstance(pick, int) else f" {pick}개 이상," if _or_more(line) else f" {pick}개를")
         return f"{'본문 키워드' if params.get('scope', 'body') == 'body' else '제목·본문 키워드'}{how} {size}"
     return {"video_count": "동영상 ", "hashtag": "해시태그 "}[kind] + size
 
@@ -217,7 +228,7 @@ def _bound(c: dict, kind: str, got: Limit, line: str = "") -> bool:
     if got.soft or not got.sure:
         p["unsure"] = "soft" if got.soft else "unclear"
     if not (p.get("tags") and kind == "hashtag"):
-        c["label"] = label(kind, p)
+        c["label"] = label(kind, p, line)
     return (p, c["label"]) != was
 
 
@@ -258,7 +269,7 @@ def fix_count(c: dict, line: str, reject: bool | None = None) -> bool:
     under = bool(re.search(r"미만\W*$", line)) and got.lo is None and got.hi is not None and c["params"].get("min") == got.hi + 1
     if under and reject:                # AI도 8장이 최소라고 했어요
         got = Limit(got.hi + 1, None, True, got.soft, True, got.said)
-        c["label"] = label(kind, {**c["params"], "min": got.lo})
+        c["label"] = label(kind, {**c["params"], "min": got.lo}, line)
     elif under and reject is None or reject and not got.turned and (got.hi is not None or re.search(r"(?:이상|초과)\W*$", line)):
         c["params"]["unsure"] = "unclear"      # 어느 쪽인지 제목까지 봐도 분명하지 않아요
         return True
@@ -277,9 +288,9 @@ def fix_pick(c: dict, line: str) -> bool:
         return False
     c["params"]["pick"] = pick
     if c["type"] == "title_keyword":
-        c["label"] = f"제목에 키워드 {n}개 이상"
+        c["label"] = f"제목에 키워드 {n}개{' 이상' if _or_more(line) else ''}"
     elif c["type"] == "keyword_count" and (c["params"].get("min") or c["params"].get("max")):
-        c["label"] = label("keyword_count", c["params"])
+        c["label"] = label("keyword_count", c["params"], line)
     return True
 
 

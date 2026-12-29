@@ -121,8 +121,50 @@ class Judge(unittest.TestCase):
         self.assertEqual([got("both", 1, 1, 0), got("both", 1, 1, 1), got("both", 9, 9, 9)], ["missing", "hold", "hold"])      # 어느 쪽으로도 모자랄 때만
         self.assertEqual([got("each", 3, 3, 2), got("each", 3, 4, 5), got("each", 3, 3, 6)], ["missing", "kept", "missing"])
         self.assertEqual([got("sum", 1, 1, 0), got("sum", 2, 2, 1), got("sum", 3, 3, 0)], ["missing", "kept", "missing"])
-        self.assertEqual([got("any", 2, 0, 0), got("any", 0, 4, 0), got("any", 6, 0, 0), got("any", 6, 4, 0)], ["missing", "kept", "missing", "hold"])
+        self.assertEqual([got("any", 2, 0, 0), got("any", 0, 4, 0), got("any", 6, 0, 0), got("any", 6, 4, 0), got("any", 6, 2, 0)], ["missing", "kept", "missing", "kept", "hold"])
         self.assertEqual([got(2, 3, 0, 0), got(2, 2, 2, 0), got(2, 3, 3, 0), got(2, 1, 1, 0), got(2, 6, 6, 0)], ["missing", "hold", "kept", "missing", "missing"])
+
+    def test_words_that_were_not_chosen_may_be_many(self):
+        """7개 중 4개를 골라 2~3번씩. 안 고른 흔한 낱말이 많아도 고칠 것이 아니에요."""
+        words = ["솔길동 카페", "달보드레 라떼", "호두 파이", "창가 자리", "디저트", "브런치", "원두"]
+        def got(pick=4, **n):
+            body = ". ".join(w for w, k in zip(words, (n.get(x, 0) for x in "abcdefg")) for _ in range(k)) or "글"
+            return check(cond("keyword_count", {"keywords": words, "pick": pick, "scope": "body", "min": 2, "max": 3}), body)
+        out = got(a=3, b=3, c=3, d=3, e=10)
+        self.assertEqual((out["status"], out["actual"]), ("kept", 3))
+        self.assertIn('"디저트" 10번', out["note"])
+        for n, status in (({"a": 3, "b": 3, "c": 3, "e": 10}, "hold"), ({"a": 3, "b": 3, "c": 3, "d": 1, "e": 10}, "hold"),      # 넘친 것을 골랐는지 몰라요
+                          ({"a": 5, "b": 5, "c": 5, "d": 5}, "missing"), ({"a": 3, "b": 3, "c": 3}, "missing"), ({"e": 10}, "missing"), ({}, "missing")):
+            self.assertEqual(got(**n)["status"], status, n)
+        self.assertNotIn("줄여", got(e=10)["note"])
+
+    def test_a_short_word_inside_a_longer_one_is_not_counted_again(self):
+        words = ["건성 수분크림", "수분크림", "세안제", "선크림"]
+        def got(*n, pick=3):
+            return check(cond("keyword_count", {"keywords": words, "pick": pick, "scope": "body", "min": 2, "max": 3}), ". ".join(w for w, k in zip(words, n) for _ in range(k)))
+        out = got(2, 2, 2, 0)                    # 글자로만 세면 "수분크림"이 4번이에요
+        self.assertEqual(out["status"], "kept")
+        self.assertIn('"수분크림" 2번', out["note"])
+        self.assertIn("빼고 셌어요", out["note"])
+        self.assertEqual([got(3, 0, 3, 0)["status"], got(3, 0, 3, 3)["status"], got(3, 0, 0, 0)["status"]], ["hold", "kept", "missing"])      # 긴 것 하나를 둘로 치지 않아요
+        title = cond("title_keyword", {"keywords": words, "pick": 2})
+        self.assertEqual([check(title, title=t)["status"] for t in ("건성 수분크림 후기", "건성 수분크림 세안제 후기")], ["hold", "kept"])
+
+    def test_zero_is_short_even_when_the_guide_says_about(self):
+        three = {"keywords": ["가나다", "라마바", "사아자"], "pick": "both", "scope": "body", "min": 2, "max": 3}
+        self.assertEqual([check(cond("keyword_count", {**three, "unsure": "soft"}), b)["status"] for b in ("글", "가나다")], ["missing", "hold"])
+        self.assertEqual(check(cond("keyword_count", {**three, "unsure": "soft"}, quote="키워드 2~3회 정도 권장"), "글")["status"], "hold")
+        self.assertEqual(check(cond("keyword_count", {**three, "unsure": "unclear"}), "글")["status"], "hold")
+        self.assertEqual(check(cond("keyword_count", three), "글")["status"], "missing")
+        note = check(cond("keyword_count", {**three, "min": 4, "max": 5}), "가나다. 가나다. 가나다. 라마바")["note"]
+        for part in ('"가나다" 3번', '"라마바" 1번', '"사아자" 0번'):
+            self.assertIn(part, note)
+
+    def test_gifs_we_cannot_see(self):
+        c = cond("photo_count", {"gif": True, "min": 1, "max": 2})
+        self.assertEqual([check(c, gif_count=n)["status"] for n in (None, 0, 1, 2, 3)], ["hold", "missing", "kept", "kept", "missing"])
+        self.assertEqual(check(c, gif_count=None, input_mode="text")["status"], "hold")
+        self.assertEqual(check(c, input_mode="text")["status"], "hold")
 
     def test_two_of_three(self):
         words = ["가나다", "라마바", "사아자"]
@@ -132,8 +174,8 @@ class Judge(unittest.TestCase):
         tags = cond("hashtag", {"tags": ["#가", "#나", "#다"], "pick": 2})
         self.assertEqual([check(tags, hashtags=h)["status"] for h in (["#가"], ["#가", "#다"])], ["missing", "kept"])
 
-    def test_unsure_is_always_hold(self):
-        for kind, p, more in (("keyword_count", {"keywords": [KW], "pick": "any", "min": 5}, {}), ("photo_count", {"min": 15}, {"photo_count": 40}), ("length", {"min": 9}, {}), ("hashtag", {"tags": [], "min": 5}, {})):
+    def test_unsure_is_hold(self):
+        for kind, p, more in (("keyword_count", {"keywords": [KW], "pick": "any", "min": 5}, {"body": KW}), ("photo_count", {"min": 15}, {"photo_count": 40}), ("length", {"min": 9}, {}), ("hashtag", {"tags": [], "min": 5}, {})):
             for unsure in ("soft", "unclear"):
                 self.assertEqual(check(cond(kind, {**p, "unsure": unsure}), **more)["status"], "hold", kind)
 
@@ -161,7 +203,12 @@ class Settle(unittest.TestCase):
 
     def test_title_and_body_is_named_so(self):
         c = cond("keyword_count", {"keywords": ["가나다", "라마바", "사아자"], "pick": "any", "scope": "title_and_body", "min": 5}, "키워드", "키워드 3개 중 2개 이상을 골라 5회 이상")
-        self.assertEqual(self.fix(c)[0]["label"], "제목·본문 키워드 2개를 5번 이상")
+        self.assertEqual(self.fix(c)[0]["label"], "제목·본문 키워드 2개 이상, 5번 이상")
+
+    def test_or_more_stays_in_the_name(self):
+        c = lambda q: cond("keyword_count", {"keywords": ["가나다", "라마바", "사아자", "차카타"], "pick": "any", "scope": "body", "min": 2}, "키워드", q)
+        for q, want in (("키워드를 3개이상 선택하여 2~3회", "본문 키워드 3개 이상, 2~3번"), ("키워드 4개 중 3개 이상 각 2~3회", "본문 키워드 3개 이상, 2~3번"), ("키워드 3개를 골라 2~3회", "본문 키워드 3개를 2~3번")):
+            self.assertEqual(self.fix(c(q))[0]["label"], want, q)
 
     def test_a_bare_under_line_stays_open_without_its_heading(self):
         """"사진 8장 미만"은 반려 기준 아래면 최소 8장, 아니면 최대 7장이에요. 저장해 둔 조건에는 제목이 없어서 직접 확인이에요."""
@@ -190,6 +237,19 @@ class Links(unittest.TestCase):
         self.assertTrue(same(base + "?no=7", base + "?utm_source=blog&no=7"))
         for a, b in (("?no=7", "?no=8"), ("?no=7", ""), ("?no=7&utm_source=a", "?no=8&utm_source=a"), ("?option=red", "?option=blue")):
             self.assertFalse(same(base + a, base + b), (a, b))
+
+    def test_the_guide_link_must_be_pasted_as_it_is(self):
+        base, tag = "https://example.com/shop?no=7", "&utm_source=blog&utm_medium=post"
+        def got(guide, *mine, **more):
+            return check(cond("link", {"min": 1, "url": guide}), links=[{"url": u, "kind": "link"} for u in mine], **more)["status"]
+        self.assertEqual([got(base + tag, base + tag), got(base + tag, base + tag + "&fbclid=x"), got(base, base + tag)], ["kept"] * 3)
+        self.assertEqual([got(base + tag, base), got(base + tag, base + "&utm_source=blog"), got(base + tag, base + "&utm_source=cafe&utm_medium=post")], ["hold"] * 3)
+        self.assertEqual([got(base + tag, base, base + tag), got(base + tag, "https://example.com/shop?no=8" + tag), got(base + tag, "https://example.org/shop?no=7"), got(base + tag)], ["kept", "missing", "missing", "missing"])
+        self.assertIn("그대로 복사해", check(cond("link", {"min": 1, "url": base + tag}), links=[{"url": base, "kind": "link"}])["note"])
+
+    def test_the_number_of_links_is_counted_as_before(self):
+        links = [{"url": f"https://example.com/shop?utm_source={x}", "kind": "link"} for x in "ab"]
+        self.assertEqual(check(cond("link", {"min": 2}), links=links)["status"], "kept")
 
 
 if __name__ == "__main__":

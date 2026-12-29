@@ -5,6 +5,7 @@
 목록을 고치면 `python -m unittest tests.checker.test_engine`으로 테스트를 다시 돌려 주세요.
 """
 import re
+from urllib.parse import unquote_plus
 
 # 대가성 표현.
 # 가이드가 문구를 정하지 않았을 때(disclosure 조건의 phrase가 null)와 원칙 점검 p1에서,
@@ -198,6 +199,12 @@ def norm_url(url: str) -> str:
 
 # 어디서 눌렀는지만 적는 값 (2026-12-29). 이 값만 더 붙은 주소는 같은 페이지예요. 상품 번호처럼 여기 없는 값이 다르면 다른 주소예요
 TRACKING = re.compile(r"(?:utm_\w+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|igsh|igshid|mc_cid|mc_eid|_ga|_gl|yclid|ttclid|n_media|n_query|n_rank|n_ad_group|n_ad|n_keyword|n_keyword_id|n_campaign_type|n_ad_group_type|napm)=[^&#]*", re.I)
+
+
+def tracked(url: str) -> frozenset:
+    """주소에 붙은 추적용 값들. 가이드 링크의 값이 내 링크에 다 있어야 그 링크를 그대로 넣은 것이에요 (2026-12-29 카티 결정)."""
+    pairs = (q.partition("=") for q in url.partition("?")[2].partition("#")[0].split("&") if TRACKING.fullmatch(q))
+    return frozenset((k.lower(), unquote_plus(v)) for k, _, v in pairs)
 
 
 def _untracked(path: str) -> str:

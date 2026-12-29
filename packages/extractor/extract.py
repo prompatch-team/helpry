@@ -797,9 +797,10 @@ def tidy_overlaps(kept: list[dict], dropped: list[dict]) -> None:
     seen: list[dict] = []
     for c in sorted((c for c in kept if c["countable"]), key=lambda c: c["type"] == "link" and not phrases.link_names(c)):
         same_url = next((s for s in seen if c["type"] == s["type"] == "link" and c["params"].get("url") and s["params"].get("url")
-                         and phrases.norm_url(c["params"]["url"]) == phrases.norm_url(s["params"]["url"])), None)
+                         and phrases.norm_url(c["params"]["url"]) == phrases.norm_url(s["params"]["url"])
+                         and ((a := phrases.tracked(c["params"]["url"])) <= (b := phrases.tracked(s["params"]["url"])) or b <= a)), None)      # 추적용 값이 서로 다르면 따로 넣을 링크예요
         if same_url:                        # 끝의 "/"나 http, 추적용 값만 다른 같은 주소 (2026-12-22)
-            same_url["params"]["url"] = max(same_url["params"]["url"], c["params"]["url"], key=lambda u: "?" in u)      # 글에 넣을 것은 업체가 추적용 값을 붙여 준 주소예요
+            same_url["params"]["url"] = max(same_url["params"]["url"], c["params"]["url"], key=lambda u: len(phrases.tracked(u)))      # 글에 넣을 것은 업체가 추적용 값을 붙여 준 주소예요
             same_url["extra_quotes"] = sorted([*same_url.get("extra_quotes", []), c["guide_quote"], *c.get("extra_quotes", [])], key=lambda q: q["start"])
             _drop(kept, dropped, c, SAME_PARAMS, "같은 주소의 링크 조건이 이미 있어요")
         elif any(c["type"] == s["type"] and c["params"] == s["params"] and not (c["type"] == "link" and phrases.other_link(c, s)) for s in seen):

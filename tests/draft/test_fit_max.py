@@ -57,6 +57,16 @@ class FitMax(unittest.TestCase):
         out, _ = made(rows, {"version": "0.5", "conditions": [cond("c1", "length", max=300, count_spaces=True)]}, memo)
         self.assertIn("자리가 금방 차서", text(out))
 
+    def test_words_that_were_not_chosen_are_left_alone(self):
+        """3개 중 2개를 골라 2~3번: 고른 둘이 맞으면 안 고른 "디저트"가 든 문장을 빼지 않아요. 긴 키워드 안의 "라떼"도 또 세지 않아요."""
+        words = ["호두 라떼", "라떼", "디저트"]
+        body = [f"{w}를 {i}번째로 떠올리며 창밖을 바라봤어요." for i, w in enumerate(["호두 라떼"] * 2 + ["라떼"] * 2 + ["디저트"] * 6, 1)]
+        rows = {"title": "다녀온 날", "blocks": [block("text", part(s, "example"), part(f"그날은 {i}시까지 천천히 쉬었어요.", "example")) for i, s in enumerate(body, 1)]}
+        doc = {"version": "0.5", "conditions": [cond("c1", "keyword_count", keywords=words, pick=2, scope="body", min=2, max=3)]}
+        self.assertEqual(text(draft.fit_max(draft.count({"title": rows["title"], "blocks": [{**b, "text": " ".join(p["text"] for p in b["parts"])} for b in rows["blocks"]]}), doc)).count("디저트"), 6)
+        out, got = made(rows, doc)
+        self.assertEqual(got["c1"]["status"], "kept", got)
+
     def test_never_below_the_bottom(self):
         doc = {"version": "0.5", "conditions": [cond("c1", "length", min=380, max=400, count_spaces=True)]}
         for n in range(8, 16):

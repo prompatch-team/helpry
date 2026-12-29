@@ -84,6 +84,9 @@ class FromTheLine(unittest.TestCase):
         lines = ["- 구매 링크를 넣어 주세요: https://example.com/shop/7", "https://example.com/shop/7?utm_source=blog"]
         got = built(lines, *(ai("link", ln, min=1, url=ln.split(": ")[-1]) for ln in lines))
         self.assertEqual([c["params"]["url"] for c in got if c["type"] == "link"], ["https://example.com/shop/7?utm_source=blog"])
+        lines = [f"- {n} 링크: https://example.com/shop/7?utm_source={v}" for n, v in (("첫째", "a"), ("둘째", "b"))]      # 값이 서로 다르면 따로 넣을 링크예요
+        got = built(lines, *(ai("link", ln, min=1, url=ln.split(": ")[-1]) for ln in lines))
+        self.assertEqual(len([c for c in got if c["type"] == "link"]), 2)
 
 
 if __name__ == "__main__":

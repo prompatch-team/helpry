@@ -1268,6 +1268,8 @@ def keyword_over(draft: dict, conditions: dict) -> list[list[str]]:
     for words, need, pick in keyword_items(conditions):
         got = [(w, seen(w)) for w in words]
         most = tops.get(tuple(words), need + 1)
+        if chosen(words, need, pick, most, seen):
+            continue
         if apart(pick):
             out += [[w] for w, g in got if g > most]
         elif sum(g for _, g in got) > most if pick == "sum" else max(g for _, g in got) > most:
@@ -1337,6 +1339,7 @@ def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
     tops, words_top = char_tops(conditions), keyword_tops(conditions)
     if not tops and not words_top:
         return draft
+    least = {tuple(words): n for words, n, _ in keyword_items(conditions)}
     must = [p["phrase"] for c in conditions.get("conditions") or [] if c.get("type") == "required_phrase" and isinstance((p := c.get("params") or {}).get("phrase"), str) and p["phrase"].strip()]
     heads = lambda text: {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text)}
     told = [heads(s) for s in re.split(r"[.!?\n]", LEADS.sub("", memo or "")) if s.strip()]
@@ -1347,7 +1350,7 @@ def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
 
     def over() -> tuple[bool, list[list[str]]]:
         d, seen = body_chars(draft, conditions), keyword_counter(draft, conditions)
-        many = [unit for words, pick, top in words_top for unit in ([words] if pick == "sum" else [[w] for w in words]) if sum(seen(w) for w in unit) > top]
+        many = [unit for words, pick, top in words_top if not chosen(words, least.get(tuple(words), 1), pick, top, seen) for unit in ([words] if pick == "sum" else [[w] for w in words]) if sum(seen(w) for w in unit) > top]
         return any(size(d, bare) > top for top, bare in tops), many
 
     for wanted in (lambda p: p.get("example"), lambda p: p.get("from") == ["guide"]):
@@ -1375,12 +1378,24 @@ def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
 
 
 def keyword_counter(draft: dict, conditions: dict):
-    """본문 키워드 셈 (점검 p3와 같은 함수: 같은 낱말만 세는 키워드, #태그, 협찬·꼭 넣을 문구 안은 빼요)."""
+    """본문 키워드 셈 (점검 p3와 같은 함수: 같은 낱말만 세는 키워드, #태그, 협찬·꼭 넣을 문구 안은 빼요).
+    몇 개 골라 넣는 키워드는 점검처럼 긴 키워드 안에 든 것도 빼요 (2026-12-29)."""
     d = rules.Draft(to_request(draft))
     conds = conditions.get("conditions") or []
     d.exact_words = rules.exact_words(conds)
     free = rules.reach(rules.repeat_free_ranges(conds, d))
-    return lambda w: len([s for s in rules.keyword_hits(d, d.text, w) if not d.in_hashtag(d.text, s) and free(s) <= s])
+    listed = [words for words, _, pick in keyword_items(conditions) if isinstance(pick, int)]
+    inner = lambda w: set().union(*(rules.nested_starts(d.text, w, words) for words in listed if w in words))
+
+    def seen(w: str) -> int:
+        nested = inner(w)
+        return len([s for s in rules.keyword_hits(d, d.text, w) if not d.in_hashtag(d.text, s) and free(s) <= s and s not in nested])
+    return seen
+
+
+def chosen(words: list[str], need: int, pick, top: int, seen) -> bool:
+    """"3개를 골라"에서 그만큼이 이미 맞는지. 맞으면 안 고른 키워드가 많아도 줄이지 않아요 (점검과 같아요)."""
+    return isinstance(pick, int) and sum(need <= seen(w) <= top for w in words) >= min(pick, len(words))
 
 
 def draft_tokens(conditions: dict) -> int:

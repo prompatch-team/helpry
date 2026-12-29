@@ -16,7 +16,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 
-from . import phrases
+from . import limits, phrases
 
 VERSION = "0.5"      # 점검 결과와 사진 확인 결과의 형식 (2026-12-13: 묶음 값 group을 더하고 근거 글자와 근거 급을 뺐어요)
 MARKS = {"[사진]": "photo", "[동영상]": "video", "[지도]": "map"}
@@ -253,11 +253,11 @@ class Draft:
 
     def _links(self) -> list[dict]:
         """요청의 links와 본문에 적힌 주소를 모아, 같은 주소는 하나로 세요."""
-        found: dict[str, dict] = {}
+        found: dict[tuple, dict] = {}
 
         def add(url: str, start):
-            key = norm_url(url)
-            if not key:
+            key = norm_url(url), phrases.tracked(url)      # 추적용 값이 다르면 따로 세요: 링크 수 판정은 전과 같고, 가이드 링크를 그대로 넣었는지도 볼 수 있어요
+            if not key[0]:
                 return
             span = None
             if isinstance(start, int) and self.text[start:start + len(url)] == url:
@@ -621,6 +621,14 @@ def result(cond: dict, status: str, note: str, spans=(), expected=None, actual=N
 
 # ── 조건별 규칙 ──────────────────────────────────────────────────────────
 
+NESTED = "긴 키워드 안에 든 짧은 키워드는 빼고 셌어요"
+
+
+def nested_starts(text: str, word: str, words) -> set[int]:
+    """더 긴 키워드 안에 있어서 word로 또 세지 않을 자리 ("건성 수분크림" 안의 "수분크림")."""
+    return {i for w in words if word != w and word in w for a in find_all(text, w) for i in range(a, a + len(w))}
+
+
 def rule_title_keyword(c, p, d):
     keywords = strs(p["keywords"])
     slots = [k for k in keywords if NAME_SLOT.search(k)]
@@ -646,6 +654,8 @@ def rule_title_keyword(c, p, d):
         status = "kept" if every else "missing" if not one else "hold"
         return result(c, status, note, spans, need, len(found), "개")
     if len(found) >= need:
+        if isinstance(pick, int) and (own := sum(any(s not in nested_starts(d.title, k, keywords) for s in keyword_hits(d, d.title, k)) for k in found)) < need:
+            return result(c, "hold", f"제목의 키워드는 {own}개예요 (가이드 {need}개 이상). {NESTED}. 직접 확인해 주세요", spans, need, own, "개")
         return result(c, "kept", f"제목에 {quoted(found)}{josa(found[-1], 'ga')} 있어요", spans, need, len(found), "개")
     if need == 1:
         note = f"제목에 키워드 하나를 넣어 주세요. 고를 키워드: {quoted(keywords)}"
@@ -953,14 +963,18 @@ def rule_map(c, p, d):
     return result(c, "kept", "지도가 글 맨 아래에 있어요", spans)
 
 
+LINK_COPY = "가이드의 링크를 그대로 복사해 넣었는지 확인해 주세요"      # 같은 페이지인데 가이드 링크의 추적용 값이 없거나 달라요
+
+
 def rule_link(c, p, d):
     need = number(p.get("min", 1))
     url = p.get("url")
     if url:
         hits = [l for l in d.links if l["url"] and norm_url(l["url"]) == norm_url(url)]
-        spans = [l["span"] for l in hits if l["span"]]
+        same = [l for l in hits if phrases.tracked(url) <= phrases.tracked(l["url"])]      # 내 링크에만 값이 더 붙은 것은 같은 주소예요
+        spans = [l["span"] for l in same or hits if l["span"]]
         if hits:
-            return result(c, "kept", "가이드가 정한 주소의 링크가 있어요", spans, 1, 1, "개")
+            return result(c, "kept" if same else "hold", "가이드가 정한 주소의 링크가 있어요" if same else LINK_COPY, spans, 1, 1, "개")
         actual, note = 0, "가이드가 정한 주소의 링크를 넣어 주세요. 지금은 그 주소가 없어요"
     else:
         actual = len(d.links)
@@ -1537,18 +1551,19 @@ def keyword_range(c: dict, p: dict, d: Draft, lo: int | None, hi: int | None) ->
     """본문 키워드 횟수의 최소·최대. 넘친 것은 확실한 자리(해시태그·협찬 문구·꼭 넣을 문구 안과 더 긴 가이드 키워드의 일부를 뺀 자리)만으로 봐요."""
     words, pick, tagged = strs(p["keywords"]), p.get("pick", "any"), p.get("scope") == "title_body_tags"
     texts, unknown = ([], d.title is None) if tagged else fields(d, p.get("scope", "body"))
-    free, spans, most, sure = reach(d.free_ranges), [], {}, {}
+    free, spans, most, sure, own, where = reach(d.free_ranges), [], {}, {}, {}, {}
     for k in words:
         if tagged:
             title, body, area = tag_scope_where(d, k)
-            spans, most[k] = spans + title + body, len(title) + len(body) + area
-            sure[k] = most[k]
+            where[k], most[k] = title + body, len(title) + len(body) + area
+            spans, sure[k], own[k] = spans + where[k], most[k], most[k]
             continue
         found = [(f, t, s, tag) for f, t in texts for s, tag in keyword_spots(d, f, t, k)]
-        longer = {(f, i) for f, t in texts for w in d.guide_words if k != w and k in w for a in find_all(t, w) for i in range(a, a + len(w))}
+        longer, listed = ({f: nested_starts(t, k, ws) for f, t in texts} for ws in (d.guide_words, words))
+        where[k] = [s for f, _, s, _ in found if s["start"] not in listed[f]]
         spans += [s for _, _, s, _ in found]
-        most[k] = len(found)
-        sure[k] = sum(not tag and (f, s["start"]) not in longer and (f == "title" or free(s["start"]) <= s["start"]) for f, _, s, tag in found)
+        most[k], own[k] = len(found), len(where[k])
+        sure[k] = sum(not tag and s["start"] not in longer[f] and (f == "title" or free(s["start"]) <= s["start"]) for f, _, s, tag in found)
     unknown = unknown or tagged and (bool(d.hidden_tags) or not d.tag_area)
     top, total, sure_total = max(most.values()), sum(most.values()), sum(sure.values())
     least, limit = lo or 1, limit_text(lo, hi, "번")
@@ -1556,6 +1571,8 @@ def keyword_range(c: dict, p: dict, d: Draft, lo: int | None, hi: int | None) ->
     fits = [k for k in words if most[k] >= least and (hi is None or most[k] <= hi)]
     over = [k for k in words if hi is not None and sure[k] > hi]
     out = lambda status, note, actual=top: result(c, status, note, spans, lo if lo is not None else hi, actual, "회")
+    if p.get("unsure") == "soft" and lo and top == 0 and not unknown and not limits.advised(c):      # "2~3회 정도"여도 하나도 없으면 고칠 것이에요
+        return out("missing", f"키워드를 넣어 주세요 (가이드 {f'{lo}~{hi}' if hi and lo != hi else lo}번 정도). {told}")
     if p.get("unsure"):
         how = f"가이드가 {f'{lo}~{hi}' if lo and hi and lo != hi else hi or lo}번 정도라고 했어요" if p["unsure"] == "soft" else f"가이드 숫자가 꼭 지킬 최소·최대인지 분명하지 않아요 (가이드 {limit})"
         return out("hold", f"{how}. {told}. 직접 확인해 주세요")
@@ -1593,20 +1610,22 @@ def keyword_range(c: dict, p: dict, d: Draft, lo: int | None, hi: int | None) ->
         same = len(fits) == len(words) and (hi is None or total <= hi)
         return out("kept" if same and not unknown else "hold", f"키워드를 가이드대로 넣었어요 (가이드 {limit}). {told}" if same and not unknown else ask)
     need = min(pick, len(words)) if isinstance(pick, int) else 1      # 골라 넣는 개수
-    used = [k for k in words if most[k]]
-    if len(fits) >= need and not unknown:
-        if not over and all(hi is None or n <= hi for n in most.values()):
-            return out("kept", f"{quoted(fits)}{josa(fits[-1], 'eul')} 가이드대로 넣었어요 (가이드 {limit}). {told}")
-        return out("hold", f"가이드보다 많이 쓴 키워드가 있어요 (가이드 {limit}). {told}. 직접 확인해 주세요")
-    if over and len(over) + len(fits) >= need:
+    # 무엇을 골랐는지는 글로만 알아요. 긴 키워드 안에 든 짧은 키워드는 고른 것으로 또 세지 않아요 (2026-12-29 카티 결정)
+    used, fits = [k for k in words if own[k]], [k for k in words if own[k] >= least and (hi is None or own[k] <= hi)]
+    told = "지금: " + ", ".join(f'"{k}" {own[k]}번' for k in words) + (f". {NESTED}" if own != most else "")
+    if len(fits) >= need and not unknown:                     # 고른 것이 채웠으면 안 고른 키워드가 많아도 괜찮아요
+        spans = [s for k in fits for s in where[k]]
+        return out("kept", f"{quoted(fits)}{josa(fits[-1], 'eul')} 가이드대로 넣었어요 (가이드 {limit}). {told}", max(own[k] for k in fits))
+    if len(used) >= need and len(over) == len(used) and not unknown:      # 쓴 키워드가 모두 넘었으면 무엇을 골랐어도 넘어요
         return out("missing", less(over))
-    if need > 1 and len(used) >= need and total >= least:     # 고른 키워드를 합친 횟수라면 지킨 것일 수 있어요
-        return out("hold", ask)
-    if unknown or any(hi is not None and n > hi for n in most.values()):
+    if need > 1 and len(used) >= need and sum(own.values()) >= least and not over:      # 고른 키워드를 합친 횟수라면 지킨 것일 수 있어요
+        return out("hold", f"키워드마다인지 합쳐서인지 가이드를 확인해 주세요 (가이드 {limit}). {told}")
+    if unknown or len(used) >= need and any(hi is not None and n > hi for n in own.values()) or sum(most[k] >= least for k in words) >= need:
         return out("hold", f"{told} (가이드 {limit}). 직접 확인해 주세요")
     if need > 1:
-        return out("missing", f"키워드를 {need}개 골라 {limit} 넣어 주세요. {told}")
-    return out("missing", f"키워드 하나를 {least - top}번 더 넣어 주세요 (지금 {top}번 · 가이드 {limit}). {told}")
+        return out("missing", f"키워드를 {need}개 골라 {limit} 넣어 주세요. {told}", max(own.values()))
+    top = max(own.values())
+    return out("missing", f"키워드 하나를 {least - top}번 더 넣어 주세요 (지금 {top}번 · 가이드 {limit}). {told}", top)
 
 
 def judge(cond: dict, d: Draft) -> dict:

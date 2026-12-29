@@ -474,7 +474,7 @@ SEQUENCE = re.compile(r"하고|한\s*(?:뒤|후|다음)|하고\s*나서|하고�
 LINK_PLACE = "[링크]"                   # 가이드가 주소 없이 링크를 넣으라고 했을 때의 자리 (2026-12-19)
 TYPED_MIN, TYPED_EXTRA = 5, 3             # 글자 그대로 든 답으로 보는 길이(띄어쓰기 빼고)와, 같이 둘 수 있는 메모 밖 낱말 수 (우리 기준)
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
-INTRO_WORDS = {"순간", "소개", "이곳", "곳이", "곳인"}      # 기억에 남는 순간을 소개 한 줄로 바꿀 때 붙는 말의 앞 두 글자. 답 밖 낱말로 세지 않아요 (우리 기준)
+INTRO_WORDS = {"순간", "소개", "이곳", "곳이", "곳인", "곳입", "곳임", "있는"}      # 기억에 남는 순간을 소개 한 줄로 바꿀 때 붙는 말의 앞 두 글자. 답 밖 낱말로 세지 않아요 (우리 기준)
 INTRO_EXTRA = 1                         # 소개 한 줄에 둘 수 있는 답 밖 낱말 수 ("올라왔어요"를 "퍼지던"으로 바꿔 쓴 것. 우리 기준)
 NEAR_PHRASE = 1                         # 꼭 넣을 문구와 거의 같은 문장: 문구의 내용 낱말에서 이만큼만 빠진 문장 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -516,7 +516,7 @@ def bends(sentence: str, row: str) -> bool:
 ROW_SPLIT = re.compile(r"(?<!\d),|,(?!\s*\d)|[;()|]|\s/\s|(?<=[고며])\s")
 ROW_LABEL = re.compile(r"\s*[^:：,]{1,20}[:：](?!\d)")                                         # "주차: ". 줄의 모든 칸에 걸리는 말이에요
 ROW_IF = re.compile(r"([가-힣]{2,}) ?(?:시(?![가-힣])|경우|때(?![가-힣]))")                         # "만차 시"
-ROW_FLAGS = tuple((k, re.compile(rx)) for k, rx in (("free", "무료"), ("paid", "유료"), ("cannot", r"불가|금지|없|않|미(?:제공|포함|운영)|제외|(?<![가-힣])(?:안|못) "), ("can", r"가능|수 있|(?<!안 )(?:돼요|됩니다|됨)")))
+ROW_FLAGS = tuple((k, re.compile(rx)) for k, rx in (("free", "무료"), ("paid", "유료"), ("cannot", r"불가|금지|없|않|미(?:제공|포함|운영)|제외|(?<![가-힣])(?:안|못) "), ("can", r"가능|수 있|(?<!안 )(?<![가-힣])(?:돼요|됩니다|됨)")))
 COUNTED_AS = re.compile(r"(\d+(?:[.,]\d+)*) ?([대명석인개장잔층평병권벌종곳회번박단쪽분시원일월년주]|[a-zA-Z%])?")      # 센 수와 단위 ("90분"을 "90명"으로 바꿔 쓰지 않게)
 CLAUSE = re.compile(r"(?<!\d),\s*|,\s*(?!\d)|(?<=[고며])\s|(?<=지만|는데|까지|부터)\s")
 
@@ -567,7 +567,7 @@ def mispaired(sentence: str, row: str) -> bool:
             last = words
         return False
 
-    return wrong(CLAUSE.split(digits(sentence)), set())
+    return wrong([c for x in row_parts(digits(sentence)) for c in CLAUSE.split(x) if c.strip()], set())
 
 
 # 마침표 없이 끝낸 말 ("어이없어", "생각났어", "할까 싶고", "나옴ㄷㄷ"). 소제목으로 보면 지어낸 문장이 [예시] 없이 나가요 (2026-12-29 카티 결정: 애매하면 [예시])
@@ -1742,7 +1742,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if is_past(sentence) or sum(1 for m in moment_words if any(same(w, m) for w in words)) * 2 <= len(moment_words):
             return None
         fresh = [w for w in words if not any(same(w, m) for m in moment_words)]
-        return (len(fresh) <= INTRO_EXTRA and not any(w in rest and w not in memo_text for w in CLAIMS) and not ADVICE.search(rest) and not ACTOR.search(sentence)
+        return (len(fresh) <= INTRO_EXTRA and not any(w[-1] in "이가" and memo_key(w) not in memo_stems for w in fresh) and not any(w in rest and w not in memo_text for w in CLAIMS) and not ADVICE.search(rest) and not ACTOR.search(sentence)
                 and all(n in known_numbers or n in memo_numbers for n in NUMBER.findall(sentence)))
 
     def flipped(sentence: str) -> bool:

@@ -48,6 +48,7 @@ PAIRS = (
 )
 # 가이드 한 줄에 정보가 여럿일 때 (그 줄, 짝이 맞는 문장들, 짝을 바꾼 문장들)
 ROWS = (
+    ("준비물 없음, 앞치마와 장갑 제공", ("준비물은 없고 앞치마와 장갑은 제공돼요.", "앞치마와 장갑은 제공됩니다."), ("앞치마와 장갑은 없어요.", "준비물은 제공돼요.")),
     ("좌석 28석, 창가 자리 6석", ("좌석은 28석이에요.", "창가 자리가 6석 있어요."), ("좌석은 6석이에요.", "창가 자리가 28석 있어요.")),
     ("포장 가능, 배달 불가", ("포장은 가능해요.", "배달은 불가해요."), ("포장은 불가해요.", "배달은 가능해요.")),
     ("영업 시간 11:00~20:30, 브레이크 타임 15:00~16:30", ("브레이크 타임은 15시부터 16시 30분까지예요.", "영업 시간은 11:00~20:30이에요."), ("브레이크 타임은 11:00~20:30이에요.", "영업 시간은 11:00~16:30이에요.")),
@@ -93,6 +94,10 @@ class Marks(unittest.TestCase):
                 for want, said in [(False, s) for s in right] + [(True, s) for s in swapped]:
                     with self.subTest(by=by, row=row, said=said):
                         self.assertEqual(tidied(said, by=by, guide=f"{row}\n- 위치: 은행나무길"), [(want, False)])
+
+    def test_a_whole_guide_row_is_never_mispaired(self):
+        for row in ("운영 시간: 화~일 10:30~18:30 (월요일 휴무)", "체크인 15시 / 체크아웃 11시", "돼지갈비 3인분 + 된장찌개 (주류 별도)", "주중 1박 (2인 기준, 그릴 대여 포함)"):
+            self.assertFalse(draft.mispaired(row, row), row)
 
     def test_an_answer_with_something_added_keeps_the_mark(self):
         memo = "\n".join(("화분에 물을 가득 주고 잤더니 아침에 잎이 펴져 있었어요.", "접으면 얇아서 책장 옆에 두고 써요.", "언니가 접시를 하나 더 고르자고 했어요.",

@@ -562,13 +562,13 @@ def ask_join(rows: list[str]) -> tuple[dict, dict | None]:
 class Hand:
     """초안을 쓰는 동안 같이 부르는 손질. 못 받으면 빈 답이고, 그때는 코드가 끝말만 맞춰요."""
 
-    def __init__(self, rows: list[dict], card: dict | None, facts: list[str] = ()):
+    def __init__(self, rows: list[dict], card: dict | None, facts: list[str] = (), say: bool = True):
         self.usage: dict[str, dict] = {}                 # 모델마다의 토큰 수 (모델마다 값이 달라요)
         self.done: dict = {}
         self.until = time.monotonic() + HAND_SECONDS     # 글쓰기가 끝난 뒤에 더 기다리는 일이 거의 없게, 부른 때부터 재요
         pool = ThreadPoolExecutor(8)
         said = [r["said"] for r in rows]
-        self.asked = [pool.submit(ask_say, said[i:i + HAND_ROWS], i, card) for i in range(0, len(said), HAND_ROWS)]
+        self.asked = [pool.submit(ask_say, said[i:i + HAND_ROWS], i, card) for i in range(0, len(said), HAND_ROWS) if say]      # 짧은 답은 이을 곳만 물어요 (2026-12-29)
         self.facts = list(facts)
         self.meet = pool.submit(ask_meet, said, self.facts) if facts and said else None
         self.join = pool.submit(ask_join, said) if len(said) > 1 else None

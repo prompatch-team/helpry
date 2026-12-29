@@ -46,7 +46,11 @@ WENT = re.compile(r"다녀|갔|왔|방문|썼|써 |시작|부터")       # 언�
 LINKED = re.compile(r"^(?:그래서|그런데|근데|하지만|그래도|덕분에|그러다|그러니)\s+")       # 앞 문장을 받는 말
 SHOWS = "얘기 이야기 후기 기록 소개"                         # 언제부터 썼는지만 말한 소개 줄에 더 써도 되는 말
 PRAISE = ("매력", "멋진", "멋있", "특별", "완벽", "근사", "일품", "돋보", "자랑", "유명", "인기", "감성", "사랑스", "아름다", "예쁜", "귀여", "재밌", "재미있", "즐거", "알찬", "든든", "최적", "제격")      # draft.CLAIMS에 없는 평가하는 말 (우리 기준)
+CAUSE = re.compile(r"(?:[아어여해워와려져봐켜커가](?<!에 가)(?<!에 와)서|라서|니까|느라|때문[가-힣]*|덕분[가-힣]*|덕에|그래서)(?![가-힣])")      # 까닭을 말하는 말. 적은 답에 없으면 지어낸 까닭이에요 ("맛있어서 또 갔어요")
+MADE_SO = re.compile(r"(?:게|도록)\s?(?:해|만들어)\s?(?:준|주는|줬|줘)|만들어\s?(?:준|주는|줬)")
+TIES = re.compile(r"(?<=[가-힣]고)\s|(?<=[은는인한된]데)\s|(?<=다가)\s|(?<=[가-힣]며)\s|,\s")      # 답 여럿을 한 문장으로 이어도 뜻이 달라지지 않는 곳
 CONS = re.compile(r"^아쉬")                               # 아쉬운 점을 적은 답
+TOPIC = re.compile(r"[가-힣]{1,10}[은는]\s")              # "감자전은 "
 LIGHT = re.compile(r"(?:써|썼|쓰|쓴|봤|봄|시작|갔|간|왔|온|다녀|부터|전부터|같이|함께)[가-힣]*")      # 고른 답("2주 전부터 써 봤어요")에서 내용이 아닌 말
 
 
@@ -150,9 +154,9 @@ def _swapped_acts(text: str, said: str) -> bool:
     return any(p and not did(p, ws) for p, ws in _acts(text))
 
 
-def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole: bool = False) -> str:
+def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole: bool = False, why: bool = False) -> str:
     """text가 said의 말만으로 같은 뜻을 말했으면 빈 글자, 아니면 까닭. names(이름과 키워드)와 extra의 낱말은 끼워 넣어도 돼요.
-    whole: said가 답을 모두 이은 글일 때. 글의 한 문장이 답을 다 말하지 않아도 돼요."""
+    whole: said가 답을 모두 이은 글일 때. 글의 한 문장이 답을 다 말하지 않아도 돼요. why: said가 까닭을 적은 답의 토막일 때. 앞 문장을 받는 "그래서"는 돼요."""
     known = _words(" ".join([*filter(None, names), extra]))
     for n in sorted(filter(None, names), key=len, reverse=True):
         if n not in said:
@@ -167,6 +171,8 @@ def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole:
         return "정도"
     if set(WHEN.findall(text)) - set(WHEN.findall(said)):
         return "때"
+    if CAUSE.search(text) and not CAUSE.search(said) and not (why and LINKED.match(text) and not CAUSE.search(LINKED.sub("", text))):
+        return "까닭"
     people = lambda s: {p for p, _ in roles(s)}
     if (crossed(text, said) or people(text) - people(said) - me or not whole and _does(said) - _does(text) - me
             or "나" in _does(text) and _does(said) - me and "나" not in people(said) or _swapped_acts(text, said)):
@@ -190,15 +196,37 @@ def pieces(said: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys([said] + [" ".join(c[i:j]) for i in range(len(c)) for j in range(i + 1, min(i + far, len(c)) + 1)]))
 
 
-def joined(text: str, saids: list[str]) -> list[str]:
-    """이어 적은 두 답을 합친 글. text가 두 답을 다 절반 넘게 말할 때만이에요 (한 답에 다른 답의 비슷한 낱말만 섞인 문장은 빼요)."""
-    half = lambda said: (words := _content(said, True)) == [] or _in(words, text) >= 0.5
-    return [f"{a} {b}" for a, b in zip(saids, saids[1:]) if half(a) and half(b)]
+def ties(text: str, saids: list[str], names: list[str] = ()) -> bool:
+    """이어 적은 답 둘이나 셋을 "-고", "-는데"로 이은 문장인지. 이은 곳에서 나눠서 토막마다 제 답과 견줘요: 사람이나 차례가 바뀌면 아니에요 (2026-12-29 카티 결정)."""
+    cut = [x for x in TIES.split(text.strip()) if x.strip()]
+    if len(cut) < 2 or not 2 <= len(saids) <= 3:
+        return False
+    whole = lambda t, said: _in(_content(said), t) >= 0.5 and not differs(t, said, names)
+
+    def fits(i: int, k: int) -> bool:                    # cut[i:]가 saids[k:]를 차례대로 말하는지
+        if k == len(saids):
+            return i == len(cut)
+        head = TOPIC.match(saids[k - 1]) if k else None      # "감자전은 바삭했고 둘이 나눠 먹었어요": 앞 토막의 "감자전은"이 이어져요
+        lead = head[0] if head and saids[k].startswith(head[0]) else ""
+        return any(whole(t if lead and t.startswith(lead) else lead + t, saids[k]) and fits(j, k + 1) for j in range(i + 1, len(cut) + 1) for t in [" ".join(cut[i:j])])
+    return fits(0, 0)
 
 
-def agrees(text: str, saids: list[str], names: list[str] = (), guide: str = "") -> bool:
-    """적은 답 하나, 그 토막, 이어 적은 답 둘 가운데 하나와 뜻이 같은 문장인지."""
-    return (any(not differs(text, c, names) for s in saids for c in pieces(s)) or any(not differs(text, c, names) for c in joined(text, saids))
+def joined(text: str, rows: list[dict], names: list[str] = ()) -> list[str]:
+    """이어 적은 답 둘이나 셋을 합친 글. text가 그 답들을 다 맞게 말할 때만이에요. 언제·누구와를 고른 답은 한 토막에 섞어 써도 돼요."""
+    half = lambda r: (words := _content(r["said"], True)) == [] or _in(words, text) >= 0.5
+    runs = [rows[i:i + n] for n in (2, 3) for i in range(len(rows) - n + 1)]
+
+    def about(a: dict, r: dict) -> bool:                 # 앞 답에서 말한 것을 넣어 쓴 문장 ("안장이 낮았음. 직원이 올려 줌." → "직원이 안장을 올려 줬어요")
+        thing = re.match(r"([가-힣A-Za-z]{2,10}?)(?:은|는|이|가|을|를|에서|에)?\s", a["said"])
+        return bool(thing) and a["line"] == r["line"] and not TIES.search(text) and _in(_content(r["said"]), text) == 1 and not differs(text, r["said"], names, thing[1])
+    return [f"{a['said']} {r['said']}" for a, r in zip(rows, rows[1:]) if about(a, r)] + [" ".join(r["said"] for r in run) for run in runs if len(run) == 2 and run[0]["pick"] and all(map(half, run)) or ties(text, [r["said"] for r in run], names)]
+
+
+def agrees(text: str, rows: list[dict], names: list[str] = (), guide: str = "") -> bool:
+    """적은 답 하나, 그 토막, 이어 적은 답 둘이나 셋 가운데 하나와 뜻이 같은 문장인지."""
+    saids = [r["said"] for r in rows]
+    return (any(not differs(text, c, names, why=bool(CAUSE.search(s))) for s in saids for c in pieces(s)) or any(not differs(text, c, names) for c in joined(text, rows, names))
             or bool(guide) and any(USED.search(s) and not differs(text, s, names, guide) for s in saids))
 
 
@@ -206,17 +234,22 @@ def agrees(text: str, saids: list[str], names: list[str] = (), guide: str = "") 
 
 NEAR = 0.6                                 # 답의 낱말이 이만큼 든 문장은 그 답을 쓴 자리로 봐요 (우리 기준. own.TOLD와 같아요)
 STATES = ("고소", "바삭", "촉촉", "담백", "달콤", "달달", "쫄깃", "쫀득", "신선", "든든", "따뜻", "시원", "친절", "깔끔", "깨끗", "조용", "아늑", "편안", "편리", "넉넉", "푸짐", "불편", "부족", "답답", "복잡", "한산", "튼튼", "단단", "폭신", "포근", "아담", "만족")
-SHORT_ENDS = {**{w: w + "했어요" for w in STATES}, "굿": "좋았어요", "최고": "최고였어요", "별로": "별로였어요"}      # 문장이 아닌 답("라떼 고소")의 끝말 (우리 기준 낱말)
+SHORT_ENDS = {**{w: w + "했어요" for w in STATES}, "굿": "좋았어요", "최고": "최고였어요", "별로": "별로였어요", "켬": "켰어요", "끔": "껐어요", "엶": "열었어요", "비쌈": "비쌌어요", "예쁨": "예뻤어요", "웃음": "웃었어요"}      # 문장이 아닌 답("라떼 고소")과 own.tell이 모르는 답의 끝말 (우리 기준 낱말)
+NOUNISH = {*STATES, "굿", "최고", "별로"}                 # 앞말에 "이/가"를 넣어 줄 수 있는 끝말
+STILL = re.compile(r"(?<![가-힣])(?:지금|아직|여전히|요즘)(?:은|도|까지)?\s")
 
 
 def sentence_of(said: str) -> str:
     """적은 답을 해요체 한 문장으로. "라떼 고소"처럼 문장이 아닌 답은 아는 말일 때만 짧은 문장으로 만들고, 확실하지 않으면 빈 글자예요 (2026-12-29 카티 결정)."""
     words = re.sub(r"[^가-힣A-Za-z0-9\s]", " ", said).split()
-    if len(words) != 2 or words[1] not in SHORT_ENDS or DENY.search(said) or words[0] in DEGREE.findall(said):
+    if len(words) < 2 or words[-1] not in SHORT_ENDS or said.rstrip().endswith("?"):
         text = own.tell(said)
         return text if re.search(r"[요다][.!~]*$|\?$", text) else ""
-    noun = words[0]
-    return (noun if len(noun) > 2 and re.search(r"[은는이가도]$", noun) else noun + own.josa(noun, "이가")) + f" {SHORT_ENDS[words[1]]}."
+    *head, last = words
+    bare = len(words) == 2 and last in NOUNISH and not DENY.search(said) and head[0] not in DEGREE.findall(said)      # "라떼 고소"
+    if bare and not re.search(r"[가-힣][은는]$|[가-힣]{2}[이가도]$", head[0]) or last in NOUNISH and re.search(r"[가-힣]기$", head[-1]):      # "닦기 불편"
+        head[-1] += own.josa(head[-1], "이가")
+    return f"{' '.join(head)} {last + '해요' if last in STATES and STILL.search(said) else SHORT_ENDS[last]}."
 
 
 def listed(rows: list[dict]) -> list[dict]:
@@ -229,7 +262,7 @@ def listed(rows: list[dict]) -> list[dict]:
 
 
 def _content(said: str, pick: bool = False) -> list[str]:
-    return [w for w in _words(re.sub(r"(직원|주인)분", r"\1", said)) if not FREE.fullmatch(w) and not (pick and LIGHT.fullmatch(w))]
+    return [w for w in _words(re.sub(r"(직원|주인)분", r"\1", said)) if not FREE.fullmatch(w) and w not in ("안", "못") and not (pick and LIGHT.fullmatch(w))]      # 안·못은 differs가 따로 봐요
 
 
 def _in(words: list[str], text: str) -> float:
@@ -240,9 +273,9 @@ def _in(words: list[str], text: str) -> float:
 
 def told_by(rows: list[dict], texts: list[str], names: list[str], guide: str = "") -> set[int]:
     """[예시]가 아닌 문장들(texts)이 이미 말한 답의 번호. 두 문장으로 나눠 쓴 답과, 두 답을 합쳐 쓴 문장도 봐요."""
-    out, saids = set(), [r["said"] for r in rows]
+    out = set()
     for i, r in enumerate(rows):
-        mine = " ".join(t for t in texts if any(not differs(t, c, names, guide if USED.search(r["said"]) else "") for c in (*pieces(r["said"]), *joined(t, saids[max(i - 1, 0):i + 2]))))
+        mine = " ".join(t for t in texts if any(not differs(t, c, names, guide if USED.search(r["said"]) else "", why=bool(CAUSE.search(r["said"]))) for c in (*pieces(r["said"]), *joined(t, rows[max(i - 2, 0):i + 3], names))))
         if mine and (own.same(mine, r["said"], names) or _in(_content(r["said"], r["pick"]), mine) == 1 and not counts(r["said"]) - counts(mine)):
             out.add(i)
     return out
@@ -263,13 +296,14 @@ def _again(row: dict, text: str) -> bool:
 def _opposite(text: str, said: str, names: list[str]) -> bool:
     """말을 보탠 것이 아니라 뜻이 다른지. "누가"는 사람이 바뀌었을 때만이에요."""
     why = differs(text, said, names)
-    return why not in ("", "보탠 말", "만") and (why != "누가" or crossed(text, said) or any(p not in said for p in {p for p, _ in roles(text)} - {p for p, _ in roles(said)}))
+    return why not in ("", "보탠 말", "만", "까닭") and (why != "누가" or crossed(text, said) or any(p not in said for p in {p for p, _ in roles(text)} - {p for p, _ in roles(said)}))
 
 
-def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide: str = "", last: bool = True) -> None:
+def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide: str = "", last: bool = True, ask=None) -> None:
     """짧은 답으로 만든 초안의 경험 문장을 적은 답(own.rows_of)과 맞춰요.
     뜻이 다르거나 말을 보탠 문장, 답이 반만 든 문장, 답이 안에만 남은 [예시]는 그 자리에서 적은 문장으로 바꾸고, 없는 답은 겪은 차례 자리에 넣어요.
-    바꾸면 키워드가 모자라는 문장은 [예시]로 두고 적은 문장을 옆에 넣어요. 문장으로 만들지 못한 답은 [예시]예요."""
+    바꾸면 키워드가 모자라는 문장은 [예시]로 두고 적은 문장을 옆에 넣어요. 문장으로 만들지 못한 답은 [예시]예요.
+    ask: 답들을 주면 이을 곳 {앞 답의 번호: "고" 또는 "는데"}을 돌려주는 함수. 이을 만한 두 문장이 붙어 있을 때만 한 번 불러요."""
     from packages.draft import draft as base
     if not rows:
         return
@@ -281,14 +315,16 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
     short = lambda: sum(n for _, n in base.keyword_gaps(draft, conditions))
     example = lambda p: {**p, "text": base.EXAMPLE_MARK + bare(p), "from": ["example"], "example": True}
     tails = (card or {}).get("tails") or []
-    polite = not tails or own.card_kind(card) or max(tails, key=lambda t: t.get("share") or 0).get("form") == "요"
+    form = max(tails, key=lambda t: t.get("share") or 0).get("form") if tails else "요"
+    # 되돌린 문장의 끝맺음. 한 말투로 쓰는 카드는 뒤에서 own.match_ends가 바꾸고, 섞인 카드는 가장 많은 끝으로 바꿔요
+    toned = lambda s: s if own.card_kind(card) or form == "요" else own.card_end(s, "음") if own._coda(form[-1]) == own.M else own.card_end(s, "니다") if form == "니다" else re.sub(r"(?<=[가-힣])어요(?=[.!]*$)", "다", s) if re.search(r"[았었였했갔왔봤뒀줬졌렸켰]어요[.!]*$", s) else s
     first = next((p for _, p in parts()), None)
 
     def intro(p: dict) -> bool:                          # 첫 소개 줄은 여러 답과 이름을 한 줄에 담아요
         return p is first and any(n and n in p["text"] for n in names)
 
     def fine(p: dict) -> bool:
-        if agrees(bare(p), saids, names, guide):
+        if agrees(bare(p), rows, names, guide):
             return True
         turned = any(DENY.search(s) and not DENY.search(bare(p)) and _in(_content(DENY.sub(" ", s)), bare(p)) >= NEAR for s in saids)
         if not intro(p) or turned:
@@ -296,13 +332,15 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         shows = re.search(r"(?:이에요|예요|입니다|임|소개[가-힣]*)[.!]?[^가-힣]*$", p["text"])      # 가게나 제품을 소개하는 끝맺음
         told = " ".join(saids)
         praise = any(any(x in w for x in (*base.CLAIMS, *PRAISE)) and differs(w, told, names, guide, whole=True) for w in _words(bare(p)))      # 답에도 가이드에도 없는 평가("매력인")가 든 소개 줄은 [예시]예요 (2026-12-29 카티 결정)
-        return not praise and differs(bare(p), told, names, guide, whole=True) in ("", *(["보탠 말"] if shows else []))      # 소개 줄이 답의 말로 됐는지는 draft.tidy가 먼저 봤어요 (2026-12-20 카티 결정)
+        cut = any(own._coda(w[-1]) == own.M and w in bare(p).split()[:-1] for s in saids for w in s.rstrip(" .!~").split()[-1:])      # 메모 토막이 가운데 낀 소개 줄 ("물 채움 가습기는 …")
+        made_so = MADE_SO.search(bare(p)) and not MADE_SO.search(told)      # 적지 않은 까닭 ("허리가 덜 아프게 해 준 책상")
+        return not (praise or cut or made_so) and differs(bare(p), told, names, guide, whole=True) in ("", *(["보탠 말"] if shows else []))      # 소개 줄이 답의 말로 됐는지는 draft.tidy가 먼저 봤어요 (2026-12-20 카티 결정)
 
     dotted = [bool(re.search(r"[.!?~]\W*$", p["text"])) for _, p in parts()]
 
     def written(i: int) -> dict:
         text = sentence_of(saids[i])
-        said = text if polite else base.ended(saids[i])
+        said = toned(text) if text else ""
         if sum(dotted) * 2 < len(dotted):                # 마침표를 쓰지 않는 글이면 되돌린 문장에도 찍지 않아요
             said = said.rstrip(".")
         part = {"text": said, "from": ["memo"], "example": False}
@@ -333,6 +371,17 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
             b["parts"][at:at] = held
             own._sync(draft)
 
+    flat = lambda s: s.strip().rstrip(" .!~")
+    for b in own._bodies(draft):                         # 적은 메모가 그대로 남은 문장("자전거 타러 감. 바람 시원.")은 하나씩 나눠서 문장으로 바꿔요
+        for p in [p for p in b["parts"] if mine(p)]:
+            told = [next((i for i, s in enumerate(saids) if flat(s) == flat(x)), None) for x in base.SENTENCES.split(bare(p).strip())]
+            if None not in told:
+                at = next(n for n, q in enumerate(b["parts"]) if q is p)
+                b["parts"][at:at + 1] = [written(i) for i in told]
+    for _, p in parts():                                 # 적은 답만 맞게 이어 쓴 [예시]는 적은 답이에요
+        if p.get("example") and base.BLANK_MARK not in p["text"] and not intro(p) and joined(bare(p), rows, names) and told_by(rows, [bare(p)], names):
+            p.update(text=bare(p), **{"from": ["memo"], "example": False})
+    own._sync(draft)
     if first is not None and intro(first) and mine(first) and not fine(first):      # 꾸미는 말 하나만 빼면 되는 소개 줄("멋진 찻집이에요")은 그 말만 빼요
         words = bare(first).split()
         for n, w in enumerate(words):
@@ -356,7 +405,7 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         for k, p in enumerate(usable):
             text = bare(p)
             words, told = _content(text, pick), _in(want, text)
-            part = len(words) > (not pick) and agrees(text, [saids[i]], names)
+            part = len(words) > (not pick) and agrees(text, [rows[i]], names)
             near = told == 1 and WENT.search(text) and (mine(p) or id(p) in opening) if pick else told >= NEAR      # 언제·누구와는 첫 문단에. 뒤 문단의 [예시] 자리로 가지 않아요
             if part or not kept[k] and (near or _again(rows[i], text)):
                 both = sum(r["pick"] and _in(_content(r["said"], True), text) == 1 for r in rows) if pick else 0      # "10월에"와 "조카와"를 한 문장에 쓴 자리가 먼저
@@ -367,9 +416,9 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         two = own._when_who(*(sentence_of(saids[i]) for i in got)) if len(got) == 2 and all(rows[i]["pick"] for i in got) else None
         swap(usable[k], [{"text": two if sum(dotted) * 2 >= len(dotted) else two.rstrip("."), "from": ["memo"], "example": False}] if two else [written(i) for i in got])
         left -= set(got)
-    whole = [saids[i] for got in homes.values() for i in got]
+    whole = [rows[i] for got in homes.values() for i in got]
     for k, p in enumerate(usable):                       # 남은 문장: 적은 답을 다르게 또 말했으면 빼고, 답에 없는 말이면 [예시]
-        if k in homes or kept[k] and not any(agrees(bare(p), [s], names) for s in whole):
+        if k in homes or kept[k] and not any(agrees(bare(p), [r], names) for r in whole):
             continue
         again = next((i for i in range(len(rows)) if i not in left and (_again(rows[i], bare(p)) or mine(p) and _in(_content(bare(p), rows[i]["pick"]), saids[i]) >= NEAR)), None)
         if again is not None:
@@ -395,9 +444,57 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
             swap(p, [], r["said"])
     if last:
         _cons_last(draft, rows, names)
+        _link(draft, rows, conditions, card, names, ask)
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     base.drop_empty_heads(draft)
     own._sync(draft)
+
+
+LINK_MAX = 1.5                              # 이은 문장은 말투 카드 문장 길이의 이만큼까지. 카드가 아주 짧아도 보통 문장 길이(draft.SENTENCE_CHARS)까지는 이어요 (우리 기준)
+
+
+def _most(card: dict | None) -> int:
+    from packages.draft import draft as base
+    size = ((card or {}).get("sentence_length") or {}).get("median")
+    return min(own.JOIN_MAX, max(base.SENTENCE_CHARS, round(size * LINK_MAX))) if size else own.JOIN_MAX
+
+
+def _tie(said: str, after: str, how: str | None, most: int) -> str | None:
+    """적은 답과 바로 뒤 문장을 이은 글. 이을 수 없으면 None. how: "고"나 "는데". None이면 같은 말로 시작하는 문장만 "-고"로 이어요."""
+    a = sentence_of(said)
+    topic = TOPIC.match(a)
+    alike = bool(topic and after.startswith(topic[0]))
+    if not a or not (alike or how):
+        return None
+    after, how = after[len(topic[0]):] if alike else after, how or "고"
+    a, was = re.subn(r"(?:이에요|예요)(?=[.!]*$)", {"고": "이고", "는데": "인데"}[how], a)
+    text = (None if LINKED.match(after) else f"{a.rstrip(' .!')} {after}") if was else own._linked(a, after, how)
+    return text if text and len(text) <= most else None
+
+
+def _link(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], ask) -> None:
+    """뚝뚝 끊기는 답 둘을 한 문장으로 이어요 ("카페에 갔는데 고양이가 있었어요"). 어디를 이을지는 AI가 고르고 잇는 것은 코드예요 (긴 답의 own.join_pairs와 같아요).
+    같은 말로 시작하는 두 답은 AI 없이 "-고"로 이어요 ("감자전은 바삭했고 둘이 나눠 먹었어요"). 셋은 잇지 않고, 이은 문장이 잇달아 나오지도 않게 해요."""
+    from packages.draft import draft as base
+    how, most = None if ask else {}, _most(card)
+    lacks = lambda: (sum(n for _, n in base.keyword_gaps(draft, conditions)), base.length_short(draft, conditions, True))
+    for b in own._bodies(draft):
+        i, just = 0, False
+        while i + 1 < len(b["parts"]):
+            p, q = b["parts"][i:i + 2]
+            n = next((k for k, r in enumerate(rows[:-1]) if rows[k + 1]["line"] == r["line"] and all(x["from"] == ["memo"] and not x.get("example") and own.same(x["text"], y["said"], names) for x, y in ((p, r), (q, rows[k + 1])))), None)
+            if how is None and n is not None and not just and _tie(rows[n]["said"], q["text"], "고", most):
+                how = ask(rows)
+            text = _tie(rows[n]["said"], q["text"], (how or {}).get(n), most) if n is not None and not just else None
+            if text:
+                before = lacks()
+                b["parts"][i:i + 2] = [{**p, "text": text}]
+                own._sync(draft)
+                if any(x > y for x, y in zip(lacks(), before)):
+                    b["parts"][i:i + 1] = [p, q]
+                    own._sync(draft)
+                    text = None
+            i, just = i + 1, bool(text)
 
 
 def _cons_last(draft: dict, rows: list[dict], names: list[str]) -> None:

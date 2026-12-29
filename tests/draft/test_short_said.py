@@ -21,6 +21,12 @@ TWISTED = (  # (적은 답, 뜻이 달라진 문장)
 )
 SAME = (("한 시간 있었어요", "1시간 정도 있었어요."), ("커피는 못 마셨어요", "커피는 마시지 못했어요."), ("친구가 밥을 사 줬어요", "친구가 사 준 밥이에요."), ("이모와 갔어요", "이모랑 같이 다녀왔어요."), ("직원 친절", "직원분이 친절했어요."), ("지난달부터 써 봤어요", "지난달부터 써 봄."),
         ("이틀 써 봤어요", "2일 동안 써 봤어요."), ("국물이 식어 있었어요", "국물은 식어 있었어요."), ("동생한테 하나 선물했어요", "동생에게 하나 선물했어요."), ("도토리묵이 제일 맛있었어요", "제일 맛있었던 건 도토리묵이에요."))
+JOINED = (("카페에 갔어요. 고양이가 있었어요", "카페에 갔는데 고양이가 있었어요."), ("카페에 감. 고양이가 있었음. 라떼 맛있었음", "카페에 갔는데 고양이가 있었고 라떼가 맛있었어요."), ("동생이 가져감. 다시 찾아옴", "동생이 가져갔다가 다시 찾아왔어요."),
+          ("컵을 올려 둠. 안 흔들렸음", "컵을 올려 두었는데 흔들리지 않았어요."), ("감자전은 바삭했음. 감자전은 둘이 나눠 먹음", "감자전은 바삭했고 둘이 나눠 먹었어요."), ("안장이 낮았음. 직원이 올려 줌", "직원이 안장을 올려 줬어요."))
+JOINED_WRONG = (  # (적은 답들, 이으면서 뜻이 달라진 문장): 까닭, 사람, 차례, 수, 안·못, 보탠 말, 뒤섞임
+    ("맛있었음. 또 갔음", "맛있어서 또 갔어요."), ("안장이 낮았음. 직원이 올려 줌", "안장이 낮아서 직원이 올려 줬어요."), ("제가 라떼 마심. 언니가 케이크 먹음", "언니가 라떼를 마셨고 제가 케이크를 먹었어요."),
+    ("카페에 감. 라떼 마심", "라떼를 마시고 카페에 갔어요."), ("라떼 두 잔 마심. 쿠키 세 개 먹음", "라떼를 세 잔 마시고 쿠키를 두 개 먹었어요."), ("물 채움. 자기 전에 켬. 아침까지 안 꺼짐", "물을 채우고 자기 전에 켰는데 아침까지 꺼졌어요."),
+    ("소파에 둠. 허리에 받침", "소파에 두고 허리에 받쳤는데 편했어요."), ("감자전은 바삭했음. 김치는 매웠음", "김치는 바삭했고 감자전은 매웠어요."))
 squeeze = lambda s: re.sub(r"[\s.!]", "", s)
 
 
@@ -65,10 +71,48 @@ class ShortSaid(unittest.TestCase):
         self.assertEqual(got[-2:], ["화채를 시켰어요.", "얼음이 많았어요."])
 
     def test_an_answer_that_is_no_sentence(self):
-        self.assertEqual([short.sentence_of(s) for s in ("라떼 고소", "분위기 굿", "양 넉넉", "화채 얼음", "라떼 안 고소")], ["라떼가 고소했어요.", "분위기가 좋았어요.", "양이 넉넉했어요.", "", ""])
+        self.assertEqual([short.sentence_of(s) for s in ("라떼 고소", "분위기 굿", "양 넉넉", "화채 얼음", "라떼 안 고소")], ["라떼가 고소했어요.", "분위기가 좋았어요.", "양이 넉넉했어요.", "", "라떼 안 고소했어요."])
         self.assertIn("라떼가 고소했어요.", flat(made([*TOLD, "라떼 고소"], OPEN, [("라떼가 진하고 고소해서 두 잔 마셨어요.", "memo")])))
         self.assertIn("라떼가 고소했어요.", flat(made([*TOLD, "라떼 고소"], OPEN, [("라떼가 고소했어요.", "memo")])))
         self.assertIn("[예시] 화채 얼음", " ".join(flat(made([*TOLD, "화채 얼음"], OPEN))))         # 확실하지 않으면 [예시]
+
+    def test_a_sentence_that_joins_answers_stays_when_each_is_right(self):
+        rows = lambda told: own.rows_of(told, False)
+        for told, text in JOINED:
+            self.assertTrue(short.agrees(text, rows(told)), text)
+            self.assertIn(text, flat(made([*TOLD, told], OPEN, [(text, "memo")])))
+            self.assertIn(text, flat(made([*TOLD, told], OPEN, [(text, "example")])))         # 적은 답만 이은 [예시]는 적은 답이에요
+        for told, text in JOINED_WRONG:
+            self.assertFalse(short.agrees(text, rows(told)), text)
+            self.assertNotIn(text, flat(made([*TOLD, told], OPEN, [(text, "memo")])))
+
+    def test_answers_written_as_notes_become_sentences(self):
+        for said, text in (("카페에 감", "카페에 갔어요."), ("자기 전에 켬", "자기 전에 켰어요."), ("물통 안은 닦기 불편", "물통 안은 닦기가 불편했어요."), ("아직 튼튼", "아직 튼튼해요."), ("맛은 별로", "맛은 별로였어요.")):
+            self.assertEqual(short.sentence_of(said), text)
+        told = [*TOLD[:1], "카페에 감. 라떼 고소"]
+        mixed = {"tails": [{"form": "음", "share": 0.6}, {"form": "요", "share": 0.4}], "sentence_length": {"median": 3}}
+        self.assertEqual(flat(made(told, [("카페에 감. 라떼 고소.", "memo")]))[:2], ["카페에 갔어요.", "라떼가 고소했어요."])
+        self.assertEqual(flat(made(told, [("카페에 감. 라떼 고소.", "memo")], card=mixed))[:2], ["카페에 갔음.", "라떼가 고소했음."])      # 섞인 카드는 가장 많은 끝으로
+
+    def test_an_intro_with_a_note_stuck_in_or_a_made_up_reason_is_an_example(self):
+        for told, line in (("물 채움. 아침까지 안 꺼짐", "물 채움 모래시계 식당은 아침까지 안 꺼졌어요."), ("허리가 덜 아팠음", "허리가 덜 아프게 해 준 모래시계 식당을 소개해요.")):
+            self.assertIn("[예시] " + line, flat(made([*TOLD, told], [(line, "memo")], OPEN)))
+
+    def test_two_choppy_answers_are_joined(self):
+        told, ai = [*TOLD, "카페에 갔어요. 고양이가 있었어요. 감자전은 바삭했어요. 감자전은 둘이 나눠 먹었어요"], [("카페에 갔어요.", "memo"), ("고양이가 있었어요.", "memo"), ("감자전은 바삭했어요.", "memo"), ("감자전은 둘이 나눠 먹었어요.", "memo")]
+        card = lambda n: {"tails": [{"form": "요", "share": 1}], "sentence_length": {"median": n}}
+        with mock.patch.object(draft, "where_to_join", lambda rows: {n: "는데" for n, r in enumerate(rows) if r["said"] == "카페에 갔어요."}) as _:
+            got = flat(made(told, OPEN, ai))
+            self.assertIn("카페에 갔는데 고양이가 있었어요.", got)
+            self.assertIn("감자전은 바삭했어요.", got)                                         # 이은 문장이 잇달아 나오지 않아요
+            self.assertIn("감자전은 바삭했고 둘이 나눠 먹었어요.", flat(made(told, OPEN, ai[2:], ai[:1], ai[1:2])))      # 같은 말로 시작하면 AI가 고르지 않아도
+        with mock.patch.object(draft, "where_to_join", side_effect=ValueError):
+            self.assertIn("고양이가 있었어요.", flat(made(told, OPEN, ai)))
+        long = [*TOLD, "골목 끝에 있는 작은 카페에 갔어요. 창가 자리에 고양이가 앉아 있었어요"]
+        with mock.patch.object(draft, "where_to_join", lambda rows: {n: "는데" for n in range(len(rows))}):
+            two = [("골목 끝에 있는 작은 카페에 갔어요.", "memo"), ("창가 자리에 고양이가 앉아 있었어요.", "memo")]
+            self.assertIn(two[0][0], flat(made(long, OPEN, two, card=card(9))))                 # 짧게 쓰는 카드면 길게 잇지 않아요
+            self.assertIn("골목 끝에 있는 작은 카페에 갔는데 창가 자리에 고양이가 앉아 있었어요.", flat(made(long, OPEN, two, card=card(30))))
 
     def test_a_list_of_short_answers(self):
         self.assertEqual(flat(made(["라떼 고소했음, 직원 친절, 주차는 불편"], [("직원분이 친절했어요.", "memo"), ("의자가 나무로 되어 있어요.", "example")])),

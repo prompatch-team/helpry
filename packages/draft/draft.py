@@ -4098,7 +4098,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             draft, last_call.failed = kept, ("finish", type(why).__name__)
         last_call.hand = hand.usage
     if few:
-        keep_said(draft, said_rows, conditions, card, said_names, guide_text)      # 이어 쓴 문단의 문장도
+        keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join)      # 이어 쓴 문단의 문장도
     own_text.match_ends(draft, card, guide_wording(conditions))      # 끝맺음을 말투 카드에 맞춰요 (2026-12-29 카티 결정). 글자 수가 달라져서 최대를 보기 전에 해요
     count(draft)
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
@@ -4111,11 +4111,19 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     return drop_wrap(draft)
 
 
-def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide_text: str | None, last: bool = True) -> None:
+def where_to_join(rows: list[dict]) -> dict[int, str]:
+    """짧은 답에서 이으면 자연스러운 곳을 AI에 물어요 (own.join_pairs가 긴 답에 쓰는 것과 같은 질문. 2026-12-29 카티 결정). 못 받으면 잇지 않아요."""
+    hand = own_text.Hand(rows, None, say=False)
+    got = hand.joined()[0]
+    last_call.hand = hand.usage
+    return got
+
+
+def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide_text: str | None, last: bool = True, ask=None) -> None:
     """짧은 답의 경험 문장을 적은 답과 맞춰요 (2026-12-29 카티 결정). 맞추다 잘못되면 맞추기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
-        short_text.settle(draft, rows, conditions, card, names, guide_text or "", last)
+        short_text.settle(draft, rows, conditions, card, names, guide_text or "", last, ask)
         count(draft)
     except Exception as why:
         draft.clear()

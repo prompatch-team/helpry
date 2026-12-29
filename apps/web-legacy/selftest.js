@@ -593,6 +593,28 @@
       Draft.forget();
       render();
     }
+    // 최대를 읽지 못하던 때 저장한 캠페인 (2026-12-29): 열면 조건 이름과 숫자를 바로잡고, 그 항목의 지난 결과는 다시 점검하라고 해요
+    {
+      const realConditions = Api.conditions, was = clone(VAULT.get('cselftest1')), quote = { text: '사진은 20장 이하', start: 0, end: 9 };
+      const row = (id, params, label) => ({ id, type: 'photo_count', label, countable: true, params, guide_quote: quote });
+      const old = { ...was.doc, version: '0.4', conditions: [row('c1', { min: 20 }, '사진 20장 이상')] };
+      const now = { ...old, version: '0.5', conditions: [row('c1', { max: 20 }, '사진 20장 이하')] };
+      await VAULT.edit('cselftest1', { doc: old, made: null, check: { mine: null, result: { version: '0.4', results: [{ condition_id: 'c1', label: '사진 20장 이상', status: 'missing', group: 'fix', note: '옛 숫자로 본 결과', draft_spans: [] }], principles: [], tips: [] } } });
+      Api.conditions = async () => now;
+      openSaved(VAULT.get('cselftest1'), false);
+      const fixed = await until(() => S.original && S.original.version === '0.5');
+      const kept = VAULT.get('cselftest1'), first = kept.check.result.results[0];
+      ok('0.4로 저장한 캠페인을 열면 "이상"으로 잘못 읽은 최대를 바로잡고, 지난 결과는 직접 확인으로 바꿈', fixed && kept.doc.conditions[0].label === '사진 20장 이하' && first.status === 'hold' && first.label === '사진 20장 이하');
+      await VAULT.edit('cselftest1', { doc: old });
+      Api.conditions = async () => { throw new Error('지어낸 실패'); };
+      openSaved(VAULT.get('cselftest1'), false);
+      await settle();
+      ok('바로잡기에 실패해도 저장한 캠페인은 그대로 열림', S.campaign === 'cselftest1' && S.original.version === '0.4');
+      Api.conditions = realConditions;
+      await VAULT.edit('cselftest1', was);
+      openSaved(VAULT.get('cselftest1'), false);
+      await settle();
+    }
     // "검색어 바꾸기" (2026-12-15 결정): 이름과 검색어는 캠페인마다 처음 한 번만 물어요. 그 뒤에는 "초안 만들기" 옆의 링크로 바꿔요
     {
       const first = !$('words-change');

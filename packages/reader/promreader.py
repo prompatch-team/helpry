@@ -248,7 +248,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     need = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
     # 초안의 사진 자리와 같은 함수예요. 가이드에 전체 장수가 없으면 대상 사진에 대표 사진 한 장을 더한 수보다는 많게 (대상 장수는 전체 장수가 아니에요)
     photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
-    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
+    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS
+    total = max(guide_chars or 0, draft.capped(conditions, total))      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
     _, _, story, criteria = slots_of(ind["kind"], ind["meet"])
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
     picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]

@@ -289,6 +289,24 @@ function openSaved(c, toDraft) {
   if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');
   else if (toDraft && res) show('result', 'summary');
   else show('input', WEBUI ? 'guide' : 'choose-check');
+  if (doc && doc.version === '0.4') renewSaved(c.id, doc);
+}
+// 최대를 읽지 못하던 때 저장한 조건 목록 (2026-12-29): 가이드를 다시 읽지 않고 서버의 코드로만 바로잡아요. 못 받으면 그대로 둬요 (점검·초안 때 서버가 다시 바로잡아요)
+async function renewSaved(id, was) {
+  let now;
+  try { now = await Api.conditions(was); } catch { return; }
+  const kept = now && VAULT.get(id);
+  if (!kept || JSON.stringify(kept.doc) !== JSON.stringify(was)) return;      // 그새 지웠거나 다시 분석했어요
+  const moved = new Map(now.conditions.filter((c, i) => JSON.stringify(c) !== JSON.stringify(was.conditions[i])).map(c => [c.id, c.label]));
+  // 지난 점검 결과에서 숫자가 바뀐 항목은 옛 숫자로 본 것이라 다시 점검하라고 해요
+  const refit = result => ({ ...result, results: result.results.map(r => (moved.has(r.condition_id)
+    ? { ...r, label: moved.get(r.condition_id), status: 'hold', group: 'look', note: '가이드의 숫자를 다시 읽었어요. 다시 점검해 주세요', draft_spans: [] } : r)) });
+  const checked = moved.size && kept.check && kept.check.result && Array.isArray(kept.check.result.results);
+  await VAULT.edit(id, { doc: now, ...(checked ? { check: { ...kept.check, result: refit(kept.check.result) } } : {}) });
+  if (S.campaign !== id || !S.original || S.original.version !== '0.4') return;
+  Object.assign(S, { original: clone(now), doc: withEdits(now) });
+  if (S.res && moved.size) S.res = { ...S.res, doc: S.doc, result: refit(S.res.result) };
+  if (moved.size) render();
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
@@ -839,7 +857,8 @@ function liveLine(r) {
   const len = r.results.find(x => cond(x.condition_id).type === 'length' && Number.isFinite(x.actual));
   const range = (c, x, unit) => {
     const p = c.params || {};
-    return p.min != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이상)` : p.max != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이하)` : '';
+    const said = [p.min != null && `${p.min.toLocaleString()}${unit} 이상`, p.max != null && `${p.max.toLocaleString()}${unit} 이하`].filter(Boolean);
+    return !said.length ? '' : p.unsure ? ' (가이드 확인)' : ` (가이드 ${said.join(', ')})`;
   };
   return [
     ['fix', `고칠 것 ${fixSpots(all.filter(x => x.status === 'missing'))}개`],

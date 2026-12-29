@@ -193,7 +193,20 @@ def norm_url(url: str) -> str:
         host = host.encode("ascii").decode("idna") if "xn--" in host.lower() else host
     except UnicodeError:
         pass
-    return host.lower() + slash + path
+    return host.lower() + slash + _untracked(path)
+
+
+# 어디서 눌렀는지만 적는 값 (2026-12-29). 이 값만 더 붙은 주소는 같은 페이지예요. 상품 번호처럼 여기 없는 값이 다르면 다른 주소예요
+TRACKING = re.compile(r"(?:utm_\w+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|igsh|igshid|mc_cid|mc_eid|_ga|_gl|yclid|ttclid|n_media|n_query|n_rank|n_ad_group|n_ad|n_keyword|n_keyword_id|n_campaign_type|n_ad_group_type|napm)=[^&#]*", re.I)
+
+
+def _untracked(path: str) -> str:
+    head, mark, query = path.partition("?")
+    if not mark:
+        return path
+    query, sharp, tail = query.partition("#")
+    kept = "&".join(q for q in query.split("&") if q and not TRACKING.fullmatch(q))
+    return (f"{head}?{kept}" if kept else head.rstrip("/")) + sharp + tail
 
 
 # 링크 조건이 말한 링크의 이름 (2026-12-22): "구매 링크"와 "유튜브 링크"는 따로 넣을 두 개예요. 조건 뽑기와 점검이 같이 써요.

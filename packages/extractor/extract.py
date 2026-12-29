@@ -21,12 +21,12 @@ import re
 import threading
 from pathlib import Path
 
-from packages.checker import phrases
+from packages.checker import limits, phrases
 
 from . import client
 from .prompt import OUTPUT_SCHEMA, TYPES, system_prompt
 
-VERSION = "0.4"
+VERSION = "0.5"
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = Path(__file__).resolve().parent / "cache"
 PRIVATE_CACHE_DIR = CACHE_DIR / "private"     # 실제 가이드(private 샘플)의 AI 결과는 여기에 따로 둬요
@@ -524,8 +524,9 @@ def make_condition(guide: str, rc: dict) -> dict:
         # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 점검 요청의 움짤 수(gif_count)로 봐요
         kind, params = "photo_count", {"min": params.get("min", 1), "gif": True, **({"include_video": True} if either else {})}
     if kind == "hashtag":
-        if tag_count(quote):
-            params["min"] = tag_count(quote)
+        said = limits.read(quote).get("hashtag")             # "5~10개", "최대 10개": 최대는 apply_limits가 옮겨요 (2026-12-29)
+        if tag_count(quote) or said and said.hi:
+            params["min"] = tag_count(quote) or said.lo or 1
         elif not params["tags"]:
             raise Drop(SCHEMA_INVALID, "태그가 비어 있어요")
     for key, default in (("keywords", "any"), ("tags", "each")):
@@ -797,7 +798,8 @@ def tidy_overlaps(kept: list[dict], dropped: list[dict]) -> None:
     for c in sorted((c for c in kept if c["countable"]), key=lambda c: c["type"] == "link" and not phrases.link_names(c)):
         same_url = next((s for s in seen if c["type"] == s["type"] == "link" and c["params"].get("url") and s["params"].get("url")
                          and phrases.norm_url(c["params"]["url"]) == phrases.norm_url(s["params"]["url"])), None)
-        if same_url:                        # 끝의 "/"나 http만 다른 같은 주소 (2026-12-22)
+        if same_url:                        # 끝의 "/"나 http, 추적용 값만 다른 같은 주소 (2026-12-22)
+            same_url["params"]["url"] = max(same_url["params"]["url"], c["params"]["url"], key=lambda u: "?" in u)      # 글에 넣을 것은 업체가 추적용 값을 붙여 준 주소예요
             same_url["extra_quotes"] = sorted([*same_url.get("extra_quotes", []), c["guide_quote"], *c.get("extra_quotes", [])], key=lambda q: q["start"])
             _drop(kept, dropped, c, SAME_PARAMS, "같은 주소의 링크 조건이 이미 있어요")
         elif any(c["type"] == s["type"] and c["params"] == s["params"] and not (c["type"] == "link" and phrases.other_link(c, s)) for s in seen):
@@ -2488,7 +2490,8 @@ PHOTO_RANGE = re.compile(r"(?<!\d)(?P<lo>\d++)\s*+(?:장\s*+)?[~∼〜\-]\s*+(?P
 def apply_photo_range(guide: str, kept: list[dict]) -> None:
     for start, end, text in _guide_lines(guide):
         m = PHOTO_RANGE.search(text)
-        if not m or int(m["hi"]) < int(m["lo"]):
+        said = limits.read(text).get("photo_count")
+        if not m or int(m["hi"]) < int(m["lo"]) or not said or not said.sure or said.soft:      # "메뉴 사진 2~3장", "사진 1~2장 사이에 글"은 글 전체의 장수가 아니에요 (2026-12-29)
             continue
         lo, hi = int(m["lo"]), int(m["hi"])
         for c in kept:
@@ -2502,6 +2505,105 @@ def apply_photo_range(guide: str, kept: list[dict]) -> None:
                     c.setdefault("extra_quotes", []).append({"text": text, "start": start, "end": end})
                     c["extra_quotes"].sort(key=lambda q: q["start"])
         return                                   # 가이드의 첫 범위 하나만 써요
+
+
+# ── 최소·최대 (2026-12-29 카티 결정) ──
+# AI는 최소만 답해서 "3~5회"의 위쪽 숫자가 사라지고, "20장 이하"는 글로 볼 조건으로 왔어요. 인용한 가이드 줄을 코드가 다시 읽어요 (packages/checker/limits.py).
+
+def _said(lines: list, c: dict) -> str:
+    """조건이 인용한 가이드 줄 전체 (AI가 줄의 앞부분만 인용하기도 해요: "사진 15장 이상 (최대 50장)")."""
+    spans = [c["guide_quote"], *c.get("extra_quotes", [])]
+    return "\n".join(text for s, e, text in lines if any(s < q["end"] and q["start"] < e for q in spans))
+
+
+def apply_limits(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    """수 조건의 최소·최대를 가이드 줄로 바로잡고, 글로 볼 조건으로 온 줄이 수를 분명히 말하면 수 조건으로 바꿔요."""
+    lines = _guide_lines(guide)
+    rejected = reject_lines(lines)
+    reject = lambda c: any(s < q["end"] and q["start"] < e for s, e in rejected for q in [c["guide_quote"], *c.get("extra_quotes", [])])
+    for c in kept:
+        limits.fix_count(c, _said(lines, c), reject(c))
+        limits.fix_pick(c, _said(lines, c))
+    known = keyword_list(kept)
+    for c in [c for c in kept if c["type"] == "judgment" and c.get("source") != "rule" and not c["params"].get("banner") and not reject(c)]:
+        line = _said(lines, c)
+        if not line or "\n" in line or len(line) > MAX_QUOTE:
+            continue
+        here = lambda kind: [k for k in kept if k is not c and k["type"] == kind and k["countable"] and line in _said(lines, k).split("\n")]
+        made = limits.from_judgment(line, known, body_rule)
+        for new, _ in made:
+            if not here(new["type"]):
+                kept.append({"id": "", **new, "guide_quote": dict(c["guide_quote"])})
+        asked = c["params"].get("question") or ""
+        told = limits.read(asked)
+        for k in kept:
+            if k["countable"] and limits.kind_of(k) in limits.KINDS and line in _said(lines, k).split("\n"):
+                told = {**limits.read(asked, k["type"]), **told}
+        same = lambda kind, got: any(got.lo in (None, k["params"].get("min")) and got.hi in (None, k["params"].get("max")) for k in here(kind))
+        bare = asked = asked.replace(line, " ").replace(c["guide_quote"]["text"], " ")
+        for word in known:
+            bare = bare.replace(word, " ")
+        only = told and all(not limits.rest(bare, limits.read(bare, kind).get(kind, got)) and same(kind, got) for kind, got in told.items())      # 그 수만 묻는 글 조건이고, 그 수는 이미 세요
+        plain = line
+        for word in known:
+            plain = plain.replace(word, " ")
+        whole = limits.read(line, next(iter(told), None))
+        left = [re.sub(r"^[자장개번회편]+$", "", limits.rest(plain, limits.read(plain, kind).get(kind, limits.Limit()))) for kind in told if kind in whole]      # 단위만 남은 것은 최소 쪽 숫자예요
+        others = [k for k in kept if k is not c and _said(lines, k) == line]
+        if made and all(not limits.rest(line, got) for _, got in made) or only and (left and not any(left) or len(others) > max(1, len(made))):
+            _drop(kept, dropped, c, DUPLICATE, "같은 줄의 수 조건으로 바꿨어요")
+    seen: dict[tuple, dict] = {}
+    for c in [c for c in kept if "max" in c["params"] and c["countable"]]:      # 같은 최소·최대를 두 줄이 말하면 조건은 하나예요
+        key = (c["type"], c["params"].get("min"), c["params"]["max"], bool(c["params"].get("gif")), tuple(sorted(c["params"].get("keywords") or [])), tuple(sorted(c["params"].get("tags") or [])))
+        if key not in seen:
+            seen[key] = c
+            continue
+        if c["guide_quote"] != seen[key]["guide_quote"]:
+            seen[key].setdefault("extra_quotes", []).append(c["guide_quote"])
+            seen[key]["extra_quotes"].sort(key=lambda q: q["start"])
+        kept[:] = [k for k in kept if k is not c]
+        dropped.append({"code": DUPLICATE, "reason": "같은 수 조건이 이미 있어요", "type": c["type"], "label": c["label"], "quote": c["guide_quote"]["text"]})
+
+
+def reject_lines(lines: list) -> list[tuple[int, int]]:
+    """"반려 기준" 같은 제목 아래의 줄들. 그 줄의 "사진 8장 미만"은 하지 말라는 말이라 방향이 거꾸로예요."""
+    out, on, items, last = [], False, False, None
+    for start, end, text in lines:
+        item = bool(_lead(text)[0])
+        if on and (items and not item or out and last and start - last > 2):      # 목록이 끝나거나 빈 줄이 나오면 그 구역도 끝이에요
+            on = False
+        last = end
+        if text[0] in "[【<■●▶◆" or _is_head(text) and _lead(text)[0].strip() not in ITEM_MARKS or len(text) <= HEAD_MAX and limits.REJECT_HEAD.search(text) and not re.search(r"\d", _lead(text)[1]):
+            on, items = bool(limits.REJECT_HEAD.search(text)) and not re.search(r"\d", _lead(text)[1]), False
+        elif on:
+            out.append((start, end))
+            items = items or item
+    return out
+
+
+LIMIT_HEAD = re.compile(r"미션|조건|기준|가이드|필수")      # "15~20장"처럼 수만 적힌 줄은 이런 칸 안에서만 읽어요
+LIMIT_NOT = re.compile(r"예시|[(\[]\s*선택|선택\s*(?:사항|미션|[)\]:：])|(?:^|[(\s])예\s*[:：)]|(?<![a-z])ex\s*[.:)]", re.I)
+
+
+def add_limit_lines(guide: str, kept: list[dict], dropped: list[dict], blocks: list[tuple[int, int]]) -> None:
+    """AI가 빠뜨린 줄 가운데 최대나 범위를 분명히 말한 줄("20장 이하", "동영상은 3개 미만"). 선택·권장·예시와 다른 SNS의 줄은 빼요."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    taken = taken_lines(guide, kept, dropped, blocks)
+    other, rejected = False, set(reject_lines(lines))
+    for i, ln in enumerate(lines):
+        text = ln[2]
+        if (ln[0], ln[1]) in rejected:
+            continue
+        if text[0] in "[【<■●▶◆" or _is_head(text):
+            other = bool(OTHER_POST.search(text)) and not BLOG_WORD.search(text)
+        if other or len(text) > MAX_QUOTE or OTHER_POST.search(text) or OPTIONAL.search(text) or LIMIT_NOT.search(text) or taken(*ln) or _not_blog(lines, spans, ln[0]):
+            continue
+        for new, _ in limits.from_judgment(text, keyword_list(kept), body_rule):
+            bare = not limits.NOUN.search(text) and not re.search(r"글|본문|원고|글자\s*(?:수|[:：])", re.sub(r"글자(?!\s*(?:수|[:：]))", "", text))
+            if bare and not any(LIMIT_HEAD.search(up[2]) and len(up[2]) <= HEAD_MAX for up in lines[max(0, i - RP_MISSION_LINES):i]):
+                continue
+            kept.append({"id": "", **new, "source": "rule", "guide_quote": {"text": guide[ln[0]:ln[1]], "start": ln[0], "end": ln[1]}})
 
 
 def apply_fixed(guide: str, kept: list[dict], dropped: list[dict], form: str | None = None) -> list[tuple[int, int]]:
@@ -3085,6 +3187,9 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     add_contact(guide, kept)                 # 연락처를 소개해 달라는 줄을 AI가 놓쳤거나 같은 줄 규칙으로 버렸으면 항목으로 (2026-12-11)
     tidy_banners(kept)
     tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
+    if read:
+        add_limit_lines(guide, kept, dropped, blocks)       # 최대나 범위를 말한 줄을 AI가 빠뜨렸으면 그대로 채워요
+    apply_limits(guide, kept, dropped)       # 위에서 코드가 새로 만든 조건도 같은 기준으로
     if read and shape != "gangnam":          # 이 형식의 "가이드라인" 칸은 원고 밖으로 옮긴 줄이에요
         add_left_lines(guide, kept, dropped, blocks)         # 맨 끝에: 그래도 아무 조건에도 안 잡힌 요구 줄은 "직접 확인할 가이드 항목"으로
     name_by_guide(guide, kept)

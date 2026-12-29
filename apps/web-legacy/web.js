@@ -143,12 +143,15 @@ const PromPatchWeb = (() => {
     const p = c.params || {}, n = v => Number(v).toLocaleString();
     const some = p.pick === 'any' ? 1 : Number.isInteger(p.pick) ? p.pick : 0;
     const words = list => (list || []).join(', ') + (some && list.length > some ? ` 중 ${some}개` : '');
-    const size = unit => (p.min != null ? `${n(p.min)}${unit} 이상` : p.max != null ? `${n(p.max)}${unit} 이하` : '');
+    const both = p.min != null && p.max != null, about = p.unsure === 'soft' ? ' 정도' : '';
+    const size = unit => p.min == null && p.max == null ? '' : (both ? `${p.min === p.max ? '' : `${n(p.min)}~`}${n(p.max)}${unit}${about}` : p.min != null ? `${n(p.min)}${unit}${about || ' 이상'}` : p.max != null ? `${n(p.max)}${unit}${about || ' 이하'}` : '') + (p.unsure === 'unclear' ? ' (직접 확인)' : '');
     const place = { top: '글 맨 위', bottom: '글 맨 아래' }[p.position];
     if (p.unverified) return c.label;
     if (c.type === 'title_keyword' && (p.keywords || []).length) return words(p.keywords);
     if (c.type === 'keyword_count' && (p.keywords || []).length && size('회')) return `${words(p.keywords)} ${size('회')}`;
     if (c.type === 'length' && size('자')) return `${p.count_spaces === false ? '공백 제외 ' : ''}${size('자')}`;
+    if (c.type === 'photo_count' && p.subject && p.max != null) return `${p.subject} ${p.min > 1 && p.min !== p.max ? `${n(p.min)}~${n(p.max)}장` : `${n(p.max)}장 이하`}`;
+    if (c.type === 'photo_count' && p.gif) return c.label;
     if (c.type === 'photo_count' && p.subject) return p.min > 1 ? `${p.subject} ${size('장')}` : p.subject;
     if (c.type === 'photo_count' && size('장')) return size('장');
     if (['required_phrase', 'disclosure'].includes(c.type) && p.phrase) return `${place ? `${place}, ` : ''}"${p.phrase}"`;

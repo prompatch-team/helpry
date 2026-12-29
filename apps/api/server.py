@@ -5,6 +5,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 
 주소
 - POST /api/extract   {"guide": "..."}                        → {"conditions": 조건 목록, "dropped": 버린 목록}
+- POST /api/conditions {"conditions": 전에 저장해 둔 조건 목록} → {"conditions": 최소·최대를 바로잡은 조건 목록} (AI 안 부름)
 - POST /api/check     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정적 분석만, AI 안 부름)
 - POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI가 본 까닭을 붙임. 상태는 늘 직접 확인할 것)
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
@@ -39,7 +40,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
-from packages.checker import engine, photo_rules as photos
+from packages.checker import engine, limits, photo_rules as photos
 from apps.api import recorded
 from .events import log_event, ms
 
@@ -520,6 +521,25 @@ def shown_form(form: str | None, guide: str) -> str | None:
     return form or ai_extract.detect_form(guide)
 
 
+@app.post("/api/conditions")
+@quiet
+async def api_conditions(request: Request):
+    """기기에 저장해 둔 옛 조건 목록(0.4)의 최소·최대를 인용한 가이드 문장으로 바로잡아 돌려줘요 (2026-12-29).
+
+    점검·초안 주소는 스스로 바로잡아서 판정은 이 주소를 부르지 않아도 맞아요. 화면에 보이는 조건 이름을 고치는 데 써요.
+    AI를 부르지 않고, 받은 것을 저장하거나 기록하지 않아요. 점검과 같은 한도를 써요."""
+    data = await body(request)
+    if not allow("check", request):
+        log_event("limited", route="conditions")
+        raise Problem(429, BUSY)
+    conditions = data.get("conditions")
+    require_shape("conditions", conditions)
+    require_small(conditions)
+    out = await _in_thread(lambda: limits.settle(conditions))
+    require_shape("conditions", out)
+    return {"conditions": out}
+
+
 @app.post("/api/check")
 @quiet
 async def api_check(request: Request):
@@ -532,6 +552,7 @@ async def api_check(request: Request):
     require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
+    conditions = limits.settle(conditions)
 
     def work() -> dict:
         require_one_post(req)
@@ -557,6 +578,7 @@ async def api_judge(request: Request):
     require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
+    conditions = limits.settle(conditions)
 
     def before() -> tuple[dict, bool]:
         """(코드로 센 결과, AI에게 물을지)."""
@@ -658,6 +680,7 @@ async def api_draft(request: Request):
         raise Problem(422, BROKEN)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
     require_small(conditions)
+    conditions = limits.settle(conditions)
     previous = req.get("previous") or {}
     sent = (len(previous.get("title") or "") + sum(len(p.get("text") or "") for b in previous.get("blocks") or [] for p in b.get("parts") or [])
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
@@ -725,6 +748,7 @@ async def api_title_check(request: Request):
     require_shape("conditions", conditions)
     require_shape("title-check-request", req)
     require_small(conditions)
+    conditions = limits.settle(conditions)
 
     def work() -> dict:
         ctx = ai_reader.Ctx(conditions, req)
@@ -752,6 +776,7 @@ async def api_reader(request: Request):
     require_shape("reader-request", req)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 초안과 같은 길이로 (api_draft)
     require_small(conditions)
+    conditions = limits.settle(conditions)
     guide_text = req["guide_text"]
     if len(guide_text) > AI_MAX_GUIDE:
         raise Problem(413, f"가이드가 너무 길어요. {AI_MAX_GUIDE:,}자까지 돼요.")
@@ -821,6 +846,7 @@ async def api_photos(request: Request):
         require_shape("check-request", req)
         require_lengths(req)
         require_small(conditions)
+        conditions = limits.settle(conditions)
     if recorded.active(AI_READY):
         raise photo_refused(stage, count, "RECORDED", 503)          # 저장된 응답 모드에는 사진 확인이 없어요
     asked = ai_photos.subjects(conditions) if stage == "show" else []

@@ -628,7 +628,7 @@ def rule_title_keyword(c, p, d):
     if not keywords:
         return result(c, "hold", SLOT_NOTE.format(slot=slots[0]))
     pick = p.get("pick", "any")
-    need = len(keywords) if pick in ("each", "both") else 1
+    need = len(keywords) if pick in ("each", "both") else min(pick, len(keywords)) if isinstance(pick, int) else 1      # 정수: "3개 중 2개 이상" (2026-12-29)
     if d.title is None:
         return result(c, "hold", TITLE_UNKNOWN, expected=need, unit="개")
     spans, found = [], []
@@ -649,6 +649,8 @@ def rule_title_keyword(c, p, d):
         return result(c, "kept", f"제목에 {quoted(found)}{josa(found[-1], 'ga')} 있어요", spans, need, len(found), "개")
     if need == 1:
         note = f"제목에 키워드 하나를 넣어 주세요. 고를 키워드: {quoted(keywords)}"
+    elif need < len(keywords):
+        note = f"제목에 키워드를 {need - len(found)}개 더 넣어 주세요 {now(len(found), need, '개')}. 고를 키워드: {quoted(k for k in keywords if k not in found)}"
     else:
         note = f"제목에 {quoted(k for k in keywords if k not in found)}도 넣어 주세요"
     stuck = next((a for k in keywords if k not in found for a in [attached(d, d.title, k)] if a), None)
@@ -919,16 +921,9 @@ def count_rule(key: str, name: str, unit: str):
                 return result(c, "hold", "동영상 수를 확인할 수 없어요",
                               (), need, None, unit)
             actual += video
-        top = p.get("max")
-        top = top if isinstance(top, int) and not isinstance(top, bool) and top >= need else None
-        if top is not None and actual > top:
-            return result(c, "missing", f"{name}이 {actual - top}{unit} 많아요 {now(actual, top, unit, '이하')}",
-                          (), need, actual, unit)
-        limit = f", {top}{unit} 이하" if top is not None else ""
         if actual >= need:
-            return result(c, "kept", f"{name} {actual}{unit}{ieyo(unit)} (가이드 {need}{unit} 이상{limit})", (), need, actual, unit)
-        return result(c, "missing", f"{name}을 {need - actual}{unit} 더 넣어 주세요 (지금 {actual}{unit} · 가이드 {need}{unit} 이상{limit})",
-                      (), need, actual, unit)
+            return result(c, "kept", f"{name} {actual}{unit}{ieyo(unit)} (가이드 {need}{unit} 이상)", (), need, actual, unit)
+        return result(c, "missing", f"{name}을 {need - actual}{unit} 더 넣어 주세요 {now(actual, need, unit)}", (), need, actual, unit)
     return rule
 
 
@@ -1023,16 +1018,21 @@ def rule_hashtag(c, p, d):
     if out["status"] != "kept" or not tags_go_last(c):
         return out
     low, tags = last_tags(d), {"#" + t.lstrip("#").lower() for t in p.get("tags") or []}
-    need = (len(tags) if p.get("pick", "each") == "each" else 1) if tags else 0
+    need = tags_needed(p, tags)
     if len(low & tags) < need or len(low) < number(p.get("min") or 0):
         out.update(status="hold", note=TAG_PLACE)
     return out
 
 
+def tags_needed(p: dict, tags) -> int:
+    pick = p.get("pick", "each")
+    return 0 if not tags else len(tags) if pick == "each" else min(pick, len(tags)) if isinstance(pick, int) else 1
+
+
 def count_tags(c, p, d):
     least = p.get("min")             # "해시태그 5개 이상": 태그 목록 없이 개수만 정하기도 해요 (#83)
     tags = [t if t.startswith("#") else "#" + t for t in strs(p.get("tags") or [], allow_empty=least is not None)]
-    need = (len(tags) if p.get("pick", "each") == "each" else 1) if tags else 0
+    need = tags_needed(p, tags)
     have = {(h if h.startswith("#") else "#" + h).lower() for h in d.req.get("hashtags") or []}
     found = [t for t in tags if t.lower() in have]
     spans = []
@@ -1047,6 +1047,8 @@ def count_tags(c, p, d):
         return result(c, "kept", f"{', '.join(found)} 태그가 있어요", spans, need, len(found), "개")
     if need == 1:
         note = f"태그 하나를 넣어 주세요. 고를 태그: {', '.join(tags)}"
+    elif need < len(tags):
+        note = f"태그를 {need - len(found)}개 더 넣어 주세요. 고를 태그: {', '.join(t for t in tags if t not in found)}"
     else:
         note = f"{', '.join(t for t in tags if t not in found)} 태그를 넣어 주세요"
     return result(c, "missing", note, spans, need, len(found), "개")
@@ -1429,6 +1431,7 @@ def rule_banner(c, d):
 # 기준 숫자(min)가 꼭 있어야 판정할 수 있는 조건. 없으면 1 같은 값을 지어내지 않고 판단 보류예요
 # (감자님이 처음 만든 점검에서 가져온 규칙)
 NEEDS_MIN = {"keyword_count": "회", "length": "자", "photo_count": "장", "video_count": "개"}
+LIMITED = {*NEEDS_MIN, "hashtag"}          # 최대도 있을 수 있는 조건
 NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드를 확인해 주세요"
 UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 자"}
 
@@ -1469,6 +1472,143 @@ def unverified(cond: dict) -> dict:
     return result(cond, "hold", "가이드를 다시 읽고 내 글을 확인해 주세요")
 
 
+# ── 최소·최대 (2026-12-29 카티 결정) ──
+# 최대를 넘은 것도 "고칠 것"이고 몇 개 줄이면 되는지 적어요. 틀린 "고칠 것"이 더 나빠서, 어떻게 세어도 넘을 때만이에요. 나머지는 직접 확인할 것.
+# 최소만 있는 조건은 이 길로 오지 않아요 (위의 규칙 그대로).
+
+def whole(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def limit_text(lo: int | None, hi: int | None, unit: str) -> str:
+    return ", ".join(f"{n:,}{unit} {word}" for n, word in ((lo, "이상"), (hi, "이하")) if n is not None)
+
+
+def rule_range(c: dict, p: dict, d: Draft, rule) -> dict:
+    """최대가 있거나(max), 키워드를 몇 개 골라 넣거나(pick 정수), 가이드 숫자가 애매한(unsure) 수 조건."""
+    lo, hi, kind = whole(p.get("min")), whole(p.get("max")), c["type"]
+    if kind == "keyword_count" and p.get("keywords"):
+        return keyword_range(c, p, d, lo, hi)
+    out = rule(c, {**p, "min": lo or 0}, d)
+    actual, unit = out["actual"], out["unit"]
+    out["expected"] = lo if lo is not None else hi            # 옛 화면은 최대만 있으면 이 숫자를 "이하"로 그려요
+    if p.get("unsure"):
+        if actual is None:
+            return out
+        about = f"{lo:,}~{hi:,}" if lo and hi and lo != hi else f"{hi or lo:,}"
+        how = f"가이드가 {about}{unit} 정도라고 했어요" if p["unsure"] == "soft" else f"가이드 숫자가 꼭 지킬 최소·최대인지 분명하지 않아요 (가이드 {limit_text(lo, hi, unit)})"
+        out.update(status="hold", note=f"{how}. 지금 {actual:,}{unit}{ieyo(unit)}. 직접 확인해 주세요")
+        return out
+    if hi is None:
+        return out
+    name = {"length": "글자 수", "photo_count": "움짤(GIF)" if p.get("gif") else "사진", "video_count": "동영상", "hashtag": "태그"}[kind]
+    if kind == "hashtag":                        # 꼭 넣을 태그가 빠졌으면 그 결과가 먼저예요. 넘친 것은 태그 수로만 봐요
+        total = len({h.lstrip("#").lower() for h in d.req.get("hashtags") or [] if isinstance(h, str)} | {t.replace(" ", "").lower() for t in d.tag_area})
+        if total > hi:
+            out.update(status="missing", actual=total, note=f"태그가 {total - hi}개 많아요 {now(total, hi, '개', '이하')}")
+        elif out["status"] == "kept" and (d.hidden_tags or not d.tag_area):
+            out.update(status="hold", note=f"지금 센 태그는 {total}개예요 (가이드 {limit_text(lo, hi, '개')}). {TAG_AREA_ASK}")
+    elif out["status"] == "hold" or actual is None:
+        return out
+    elif actual > hi:
+        least = d.chars if kind == "length" and p.get("count_spaces") is None else actual      # 가이드가 띄어쓰기를 말하지 않았으면 빼고도 넘을 때만
+        if least > hi:
+            out.update(status="missing", note=f"{name}{'가' if kind == 'length' else '이'} {least - hi:,}{unit} 많아요 {now(least, hi, unit, '이하')}")
+            out["actual"] = least
+            if least != actual or p.get("count_spaces") is False:
+                out["note"] += ". 띄어쓰기를 뺀 글자 수예요"
+        else:
+            out.update(status="hold", note=f"띄어쓰기를 넣으면 {actual:,}자, 빼면 {least:,}자예요 (가이드 {hi:,}자 이하). 어느 쪽으로 세는지 가이드를 확인해 주세요")
+        return out
+    elif p.get("gif") and p.get("include_video") and None in (whole(d.req.get("gif_count")), whole(d.req.get("video_count"))):
+        out.update(status="hold", note=GIF_HOLD)
+    if out["status"] == "missing" and lo is None and actual is not None and actual <= hi and kind != "hashtag":      # 최소가 없으면 모자랄 수 없어요
+        out["status"] = "kept"
+    if lo is None and out["status"] == "kept":
+        out["note"] = f"{name} {actual:,}{unit}{ieyo(unit)} (가이드 {limit_text(lo, hi, unit)})"
+        if actual == 0:
+            out.update(status="hold", note=f"{name}이 없어요 (가이드 {limit_text(lo, hi, unit)}). 넣지 않아도 되는지 가이드를 확인해 주세요")
+    elif lo is not None and actual is not None and actual <= hi:
+        out["note"] = out["note"].replace(f"{lo:,}{unit} 이상)", f"{limit_text(lo, hi, unit)})")
+    return out
+
+
+def keyword_range(c: dict, p: dict, d: Draft, lo: int | None, hi: int | None) -> dict:
+    """본문 키워드 횟수의 최소·최대. 넘친 것은 확실한 자리(해시태그·협찬 문구·꼭 넣을 문구 안과 더 긴 가이드 키워드의 일부를 뺀 자리)만으로 봐요."""
+    words, pick, tagged = strs(p["keywords"]), p.get("pick", "any"), p.get("scope") == "title_body_tags"
+    texts, unknown = ([], d.title is None) if tagged else fields(d, p.get("scope", "body"))
+    free, spans, most, sure = reach(d.free_ranges), [], {}, {}
+    for k in words:
+        if tagged:
+            title, body, area = tag_scope_where(d, k)
+            spans, most[k] = spans + title + body, len(title) + len(body) + area
+            sure[k] = most[k]
+            continue
+        found = [(f, t, s, tag) for f, t in texts for s, tag in keyword_spots(d, f, t, k)]
+        longer = {(f, i) for f, t in texts for w in d.guide_words if k != w and k in w for a in find_all(t, w) for i in range(a, a + len(w))}
+        spans += [s for _, _, s, _ in found]
+        most[k] = len(found)
+        sure[k] = sum(not tag and (f, s["start"]) not in longer and (f == "title" or free(s["start"]) <= s["start"]) for f, _, s, tag in found)
+    unknown = unknown or tagged and (bool(d.hidden_tags) or not d.tag_area)
+    top, total, sure_total = max(most.values()), sum(most.values()), sum(sure.values())
+    least, limit = lo or 1, limit_text(lo, hi, "번")
+    told = "지금: " + ", ".join(f'"{k}" {most[k]}번' for k in words)
+    fits = [k for k in words if most[k] >= least and (hi is None or most[k] <= hi)]
+    over = [k for k in words if hi is not None and sure[k] > hi]
+    out = lambda status, note, actual=top: result(c, status, note, spans, lo if lo is not None else hi, actual, "회")
+    if p.get("unsure"):
+        how = f"가이드가 {f'{lo}~{hi}' if lo and hi and lo != hi else hi or lo}번 정도라고 했어요" if p["unsure"] == "soft" else f"가이드 숫자가 꼭 지킬 최소·최대인지 분명하지 않아요 (가이드 {limit})"
+        return out("hold", f"{how}. {told}. 직접 확인해 주세요")
+    if hi is not None and lo is None and top == 0:
+        return out("hold", f"키워드가 없어요 (가이드 {limit}). 넣지 않아도 되는지 가이드를 확인해 주세요")
+    less = lambda ks: "줄여 주세요: " + ", ".join(f'"{k}" {sure[k] - hi}번' for k in ks) + f" (가이드 {limit}). {told}"
+    ask = f"키워드마다인지 합쳐서인지 가이드를 확인해 주세요 (가이드 {limit}). {told}"
+    if len(words) == 1:
+        k = words[0]
+        if over:
+            return out("missing", f'"{k}"{josa(k, "eul")} {sure[k] - hi}번 줄여 주세요 {now(sure[k], hi, "번", "이하")}', sure[k])
+        if top < least:
+            return out("hold", f"본문만으로는 모자라요. {TITLE_UNKNOWN}" if unknown and not tagged else f"{told}. {TAG_AREA_ASK}") if unknown else \
+                out("missing", f'"{k}"{josa(k, "eul")} {least - top}번 더 넣어 주세요 (지금 {top}번 · 가이드 {limit})')
+        if fits and not unknown:
+            return out("kept", f'"{k}"{josa(k, "ga")} {top}번 있어요 (가이드 {limit})')
+        return out("hold", f"{told} (가이드 {limit}). {TAG_AREA_ASK if tagged and unknown else TITLE_UNKNOWN if unknown else '태그나 협찬 문구 안의 것도 세는지 가이드를 확인해 주세요'}")
+    if pick == "sum":
+        if hi is not None and sure_total > hi:
+            return out("missing", f"키워드를 합쳐 {sure_total - hi}번 줄여 주세요 {now(sure_total, hi, '번', '이하')}. {told}", sure_total)
+        if total < least:
+            return out("hold" if unknown else "missing", f"키워드를 합쳐 {least - total}번 더 넣어 주세요 (지금 {total}번 · 가이드 {limit}). {told}", total)
+        return out("hold" if unknown or hi is not None and total > hi else "kept", f"키워드를 합계 {total}번 넣었어요 (가이드 합계 {limit}). {told}", total)
+    if pick == "each":
+        short = [k for k in words if most[k] < least] if lo is not None else []
+        if over:
+            return out("missing", less(over))
+        if short:
+            return out("hold" if unknown else "missing", "더 넣어 주세요: " + ", ".join(f'"{k}" {least - most[k]}번' for k in short) + f" (가이드 각 {limit}). {told}", min(most.values()))
+        clear = not unknown and all(hi is None or n <= hi for n in most.values())
+        return out("kept" if clear else "hold", f"키워드마다 가이드대로 넣었어요 (가이드 각 {limit}). {told}" if clear else f"{told} (가이드 각 {limit}). 직접 확인해 주세요")
+    if pick == "both":                                        # 키워드마다인지, 하나만인지, 합쳐서인지 가이드가 말하지 않았어요
+        if total < least and not unknown:
+            return out("missing", f"키워드를 {least - total}번 더 넣어 주세요 (지금 {total}번 · 가이드 {limit}). {told}", total)
+        same = len(fits) == len(words) and (hi is None or total <= hi)
+        return out("kept" if same and not unknown else "hold", f"키워드를 가이드대로 넣었어요 (가이드 {limit}). {told}" if same and not unknown else ask)
+    need = min(pick, len(words)) if isinstance(pick, int) else 1      # 골라 넣는 개수
+    used = [k for k in words if most[k]]
+    if len(fits) >= need and not unknown:
+        if not over and all(hi is None or n <= hi for n in most.values()):
+            return out("kept", f"{quoted(fits)}{josa(fits[-1], 'eul')} 가이드대로 넣었어요 (가이드 {limit}). {told}")
+        return out("hold", f"가이드보다 많이 쓴 키워드가 있어요 (가이드 {limit}). {told}. 직접 확인해 주세요")
+    if over and len(over) + len(fits) >= need:
+        return out("missing", less(over))
+    if need > 1 and len(used) >= need and total >= least:     # 고른 키워드를 합친 횟수라면 지킨 것일 수 있어요
+        return out("hold", ask)
+    if unknown or any(hi is not None and n > hi for n in most.values()):
+        return out("hold", f"{told} (가이드 {limit}). 직접 확인해 주세요")
+    if need > 1:
+        return out("missing", f"키워드를 {need}개 골라 {limit} 넣어 주세요. {told}")
+    return out("missing", f"키워드 하나를 {least - top}번 더 넣어 주세요 (지금 {top}번 · 가이드 {limit}). {told}")
+
+
 def judge(cond: dict, d: Draft) -> dict:
     kind = cond.get("type")
     params = cond.get("params") or {}
@@ -1486,10 +1626,11 @@ def judge(cond: dict, d: Draft) -> dict:
     rule = RULES.get(kind)
     if rule is None:
         return result(cond, "hold", HOLD_DEFAULT)
-    if kind in NEEDS_MIN and params.get("min") is None:
+    ranged = kind in LIMITED and (whole(params.get("max")) is not None or bool(params.get("unsure")) or kind == "keyword_count" and isinstance(params.get("pick"), int))
+    if kind in NEEDS_MIN and params.get("min") is None and whole(params.get("max")) is None:
         return result(cond, "hold", NO_MIN, unit=NEEDS_MIN[kind])
     try:
-        out = rule(cond, params, d)
+        out = rule_range(cond, params, d, rule) if ranged else rule(cond, params, d)
         if params.get("needs_review") is True:      # 가이드 문장에 그 숫자가 없어요. 화면에서 숫자를 고치지 않아서 (2026-12-13) 지킴·빠짐으로 정하지 않아요
             have = f" (지금 {out['actual']:,}{out.get('unit') or ''})" if isinstance(out.get("actual"), int) else ""
             return result(cond, "hold", f"가이드에서 {UNIT_WORD.get(out.get('unit'), '숫자가 몇')}인지 못 찾았어요. 가이드를 확인해 주세요{have}")
@@ -2222,6 +2363,8 @@ def short_keywords(c: dict, r: dict, d: Draft) -> tuple[list[tuple[str, int]], l
     else:
         texts, _ = fields(d, p.get("scope", "body"))
         counts = {k: sum(len(find_all(t, k)) for _, t in texts) for k in keywords}
+    if whole(p.get("min")) is None or r["draft_spans"] and whole(p.get("max")) is not None and max(counts.values()) > p["max"]:      # 많아서 고칠 것이면 더 넣을 자리를 권하지 않아요
+        return [], []
     if p.get("pick") == "sum":          # 합계 기준: 어느 키워드를 넣어도 돼요. 많이 쓴 것부터
         lack = p["min"] - sum(counts.values())
         return [(k, lack) for k in sorted(keywords, key=lambda k: -counts[k])], texts
@@ -2374,6 +2517,8 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     # 본문에서 가이드가 정한 협찬 문구가 있는 자리 (키워드 횟수 결과에 "협찬 문구 안 N번 포함"을 붙일 때 써요)
     d.disclosure_ranges = [r for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
                            if isinstance(ph, str) and ph.strip() for r in phrase_spans(d.text, ph)]
+    d.guide_words = list(dict.fromkeys(k for kind in ("title_keyword", "keyword_count") for c in countable(conds, kind) for k in c["params"].get("keywords") or [] if isinstance(k, str) and k))
+    d.free_ranges = repeat_free_ranges(conds, d) if any(whole(c["params"].get("max")) is not None for c in countable(conds, "keyword_count")) else []
     results = [judge(c, d) for c in conds]
     principles = [p for p in (p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)) if p]      # 해당 없는 원칙(None)은 빼요
     if conditions.get("campaign_type") == "기자단":

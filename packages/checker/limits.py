@@ -37,12 +37,12 @@ _EACH = re.compile(r"(?:하나|한\s?개|개|키워드|검색어|단어)\s?(?:�
 
 _SOFT = r"(?:정도|내외|안팎|가량|쯤|전후|남짓)"
 _PLEA = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|가능하시면|좋겠|좋아요|좋습니다|예시|예\)|예:|ex\)|선택\s?사항|자유|[가-힣]지\s?않(?:아|으셔)도|강제")
-WORD = re.compile(rf"\s*(?:{_SOFT}\s*)?(?:(?:을|를|은|는)\s*)?(?P<w>이상|이하|이내|미만|초과|까지|안쪽|안으로|안에서|밑으로|아래로|만(?=\s|$|[.,)])|만(?=\s?(?:넣|써|쓰|달|올|첨부|작성|적))|넘)")
+WORD = re.compile(rf"\s*+(?:{_SOFT}\s*+)?(?:(?:을|를|은|는)\s*+)?(?P<w>이상|이하|이내|미만|초과|까지|안쪽|안으로|안에서|밑으로|아래로|만(?=\s|$|[.,)])|만(?=\s?(?:넣|써|쓰|달|올|첨부|작성|적))|넘)")
 CLAUSE = re.compile(r"[,，.!?;/|·•()\[\]（）→\n]|(?<=[가-힣])고\s|(?<=[가-힣])며\s|면서\s|\s-\s")
 _BAD = r"(?:반려(?!동물|견|묘|식물)|재작성|수정|다시|미지급|지급|불이익|제재|[패페]널티|누락|저품질|스팸|취소|환수|불가|인정|검수|보완)"
 _TOK = (r"(?:반복|사용|언급|삽입|첨부|등록|업로드|노출|기재|작성|포함|나열|도배|제출|과도하게|너무|절대|신|쓸|연속(?:으로)?|연달아|무리하게|같은|넣|올리|올려|쓰|써|적|달|들어가|되|된|하|한|할|일|인|이|의|로|으로|은|는|을|를|게|기|으시면|으면|시면|었을|았을|시|면|경우|때|글|원고|포스팅|리뷰|게시물|에는|에|어서|여|서)")
-STOP = re.compile(rf"\s*(?:{_TOK}\s*)*(?:금지|불가|(?<![A-Za-z])[Xx](?![A-Za-z])|삼가|지양|자제|안\s?(?:됩|돼|되)|수\s?없|(?:[가-힣]{{1,2}})?지\s?(?:말|마|않)|말아|마세요|말\s?것|피해)")
-PENALTY = re.compile(rf"\s*(?:{_TOK}\s*)*{_BAD}")
+STOP = re.compile(rf"\s*+(?:(?>{_TOK})\s*+)*(?:금지|불가|(?<![A-Za-z])[Xx](?![A-Za-z])|삼가|지양|자제|안\s?(?:됩|돼|되)|수\s?없|(?:[가-힣]{{1,2}})?지\s?(?:말|마|않)|말아|마세요|말\s?것|피해)")
+PENALTY = re.compile(rf"\s*+(?:(?>{_TOK})\s*+)*{_BAD}")
 UNLESS = re.compile(r"(?:않|(?<![가-힣])안\s|못|미달|미충족|미첨부|미작성|미준수|부족|없|아니|아닌|안\s?되)[^,.\n]{0,8}?(?:면|시|경우|때)")
 TROUBLE = re.compile(rf"금지|삼가|지양|자제|않|말아|마세요|{_BAD}")
 
@@ -109,7 +109,7 @@ def read(text: str, trust: str | None = None) -> dict[str, Limit]:
         nouns = [k.lastgroup for k in NOUN.finditer(QUOTED.sub(" ", before))]
         left = re.sub(r"[^가-힣A-Za-z]", "", FILLER.sub("", QUOTED.sub(" ", before)))
         noun = nouns[-1] if nouns else None
-        behind = NOUN.match(re.sub(rf"^\s*(?:{_SOFT}\s*)?(?:이상|이하|이내|미만)?(?:의|으로|까지)?\s*", "", after))
+        behind = NOUN.match(re.sub(rf"^\s*+(?:{_SOFT}\s*+)?(?:이상|이하|이내|미만)?(?:의|으로|까지)?\s*+", "", after))
         kind = None
         if unit and (unit != "each" or noun or behind or last_unit == "each") and "other" not in nouns[-1:]:
             same = not left and noun is None and last_unit == unit
@@ -124,7 +124,7 @@ def read(text: str, trust: str | None = None) -> dict[str, Limit]:
         clear = not left if trust != kind or kind in ("photo_count", "video_count", "gif") else True
         if kind == "photo_count" and re.match(r"\s*(?:사이(?:에(?!서)|마다|사이)|간격|마다|당)" if lo is not None else r"\s*(?:사이|간격|마다|당)", after) or lo is not None and (m["u1"] and _CLASS.get(m["u1"]) != unit or lo > n):
             kind = None
-        soft = bool(re.search(r"(?<![가-힣])(?:약|대략)\s*$", before) or re.match(rf"\s*(?:이상|이하|이내)?\s*{_SOFT}", after))
+        soft = bool(re.search(r"(?<![가-힣])(?:약|대략)\s*$", before) or re.match(rf"\s*+(?:이상|이하|이내)?\s*+{_SOFT}", after))
         way = _direction(before, after, n)
         last_end, last_kind, last_unit, last_noun = m.end() + (way[4] if way else 0), kind, unit, noun
         if not kind or not 0 < n <= MOST:
@@ -191,7 +191,7 @@ def label(kind: str, params: dict) -> str:
         return ("움짤(GIF) " if params.get("gif") else "사진 ") + size + (" (동영상 포함)" if params.get("include_video") else "")
     if kind == "keyword_count":
         how = "" if not many else {"any": " 1개를", "each": "마다", "sum": " 합쳐서"}.get(pick, f" {pick}개를" if isinstance(pick, int) else "")
-        return f"본문 키워드{how} {size}"
+        return f"{'본문 키워드' if params.get('scope', 'body') == 'body' else '제목·본문 키워드'}{how} {size}"
     return {"video_count": "동영상 ", "hashtag": "해시태그 "}[kind] + size
 
 

@@ -66,6 +66,9 @@ class Read(unittest.TestCase):
         for text in ("1" * 50_000, "사진 " * 20_000, "20장 이하 " * 5_000, " " * 50_000 + "이상", "사진 5장 이상" + "반복" * 20_000, "3~" * 20_000, "5개 중 " * 10_000):
             limits.read(text)
             limits.choose(text)
+        for text in ("사진 5장 " + " " * 50_000, "사진 5장 이상 " + "시면" * 5_000, "사진 5장 이하 " + "에는 " * 5_000, "사진 5장 " + "가 포함해 " * 5_000, "키워드 5번 넘" + "게 쓰" * 5_000):      # 저장해 둔 조건은 화면이 보낸 글이에요
+            for kind, params in (("photo_count", {"min": 3}), ("judgment", {"question": "x"})):
+                limits.settle({"version": "0.4", "conditions": [{**cond(kind, params, quote=text), "countable": kind != "judgment"}]})
         self.assertLess(time.perf_counter() - t, 5)
 
 
@@ -155,6 +158,10 @@ class Settle(unittest.TestCase):
         self.assertEqual((c["params"].get("min"), c["params"]["max"], c["label"]), (None, 5, "본문 키워드 5번 이하"))
         words = {"keywords": ["가나다", "라마바", "사아자"], "pick": "any"}
         self.assertEqual(self.fix(cond("title_keyword", words, "제목 키워드", "키워드 3개 중 2개 이상을 제목에"))[0]["params"]["pick"], 2)
+
+    def test_title_and_body_is_named_so(self):
+        c = cond("keyword_count", {"keywords": ["가나다", "라마바", "사아자"], "pick": "any", "scope": "title_and_body", "min": 5}, "키워드", "키워드 3개 중 2개 이상을 골라 5회 이상")
+        self.assertEqual(self.fix(c)[0]["label"], "제목·본문 키워드 2개를 5번 이상")
 
     def test_a_bare_under_line_stays_open_without_its_heading(self):
         """"사진 8장 미만"은 반려 기준 아래면 최소 8장, 아니면 최대 7장이에요. 저장해 둔 조건에는 제목이 없어서 직접 확인이에요."""

@@ -46,6 +46,21 @@ PAIRS = (
     ("입장은 만 5세 이상 할 수 있어요.", "입장은 만 5세 이상 못 할 수 있어요."),
     ("만 5세 이상 입장 가능해요.", "만 5세 이하 입장 가능해요."),
 )
+# 가이드 한 줄에 정보가 여럿일 때 (그 줄, 짝이 맞는 문장들, 짝을 바꾼 문장들)
+ROWS = (
+    ("좌석 28석, 창가 자리 6석", ("좌석은 28석이에요.", "창가 자리가 6석 있어요."), ("좌석은 6석이에요.", "창가 자리가 28석 있어요.")),
+    ("포장 가능, 배달 불가", ("포장은 가능해요.", "배달은 불가해요."), ("포장은 불가해요.", "배달은 가능해요.")),
+    ("영업 시간 11:00~20:30, 브레이크 타임 15:00~16:30", ("브레이크 타임은 15시부터 16시 30분까지예요.", "영업 시간은 11:00~20:30이에요."), ("브레이크 타임은 11:00~20:30이에요.", "영업 시간은 11:00~16:30이에요.")),
+    ("들깨 국수, 매운 국수 3단계 조절", ("매운 국수는 3단계로 조절할 수 있어요.", "매운 국수는 세 단계로 조절할 수 있어요."), ("들깨 국수는 3단계로 조절할 수 있어요.", "들깨 국수는 세 단계로 조절할 수 있어요.")),
+    ("건물 뒤 5대, 만차 시 옆 유료 주차장 이용", ("건물 뒤에 5대 가능해요.", "만차 시 옆 유료 주차장을 이용해요."), ("주차는 유료예요.", "옆 주차장에 5대 가능해요.")),
+    ("좌석 24석, 아기 의자 2개", ("좌석은 24석에 아기 의자도 2개 있어요.", "아기 의자는 2개예요."), ("좌석은 2석에 아기 의자도 24개 있어요.", "아기 의자는 24개예요.")),
+    ("성인 12,000원, 어린이 8,000원", ("어린이는 8,000원이에요.", "성인은 12,000원이에요."), ("어린이는 12,000원이에요.", "성인은 8,000원이에요.")),
+    ("음료 1잔 무료, 디저트 유료", ("음료 1잔은 무료예요.", "디저트는 유료예요."), ("디저트는 무료예요.", "음료는 유료예요.")),
+    ("수건 2장 제공, 칫솔 미제공", ("수건을 2장 제공해요.", "수건은 2장 제공돼요."), ("칫솔을 2장 제공해요.", "칫솔은 제공돼요.")),
+    ("체험 시간 90분, 정원 6명", ("체험 시간은 90분이에요.", "정원은 6명이에요."), ("체험 시간은 6분이에요.", "정원은 90명이에요.")),
+    ("주차: 앞마당 3대, 뒷마당 7대", ("뒷마당에 7대 주차할 수 있어요.", "앞마당에 3대 주차할 수 있어요."), ("뒷마당에 3대 주차할 수 있어요.", "앞마당에 7대 주차할 수 있어요.")),
+    ("3만 원 이상 구매 시 배송 무료", ("3만 원 이상 구매 시 배송은 무료예요.",), ("배송은 무료예요.",)),
+)
 
 
 def tidied(*said, by="example", guide=GUIDE):
@@ -71,15 +86,39 @@ class Marks(unittest.TestCase):
                     self.assertEqual(tidied(fact, by=by), [(False, False)])
                     self.assertEqual(tidied(made_up, by=by), [(True, False)])
 
+    def test_a_number_or_a_yes_no_goes_with_its_own_word(self):
+        for row, right, swapped in ROWS:
+            self.assertEqual(len(right), len(swapped))
+            for by in ("example", "guide"):
+                for want, said in [(False, s) for s in right] + [(True, s) for s in swapped]:
+                    with self.subTest(by=by, row=row, said=said):
+                        self.assertEqual(tidied(said, by=by, guide=f"{row}\n- 위치: 은행나무길"), [(want, False)])
+
+    def test_an_answer_with_something_added_keeps_the_mark(self):
+        memo = "\n".join(("화분에 물을 가득 주고 잤더니 아침에 잎이 펴져 있었어요.", "접으면 얇아서 책장 옆에 두고 써요.", "언니가 접시를 하나 더 고르자고 했어요.",
+                          "따뜻한 국물을 숟가락으로 계속 떠먹었어요.", "문을 열면 왼쪽 벽이 전부 그림책이에요.", "동생이 그 앞에서 이십 분 넘게 서 있었어요."))
+        marked = lambda s: draft.tidy({"title": "", "blocks": [{"kind": "text", "text": s, "parts": [{"text": s, "from": ["memo"]}]}]}, {"conditions": []}, None, memo=memo, guide=GUIDE)["blocks"][0]["parts"][0]["example"]
+        for right, added in (("화분에 물을 가득 주고 잤어요.", "화분에 물을 가득 주고 창틀에 두었어요."), ("접으면 얇아서 책장 옆에 둬요.", "얇은 편이라 책장에 두기에도 좋았어요."),
+                             ("언니가 접시를 하나 더 고르자고 했어요.", "언니도 국물부터 떠먹었어요."), ("문을 열면 왼쪽 벽이 전부 그림책이었고 동생이 그 앞에서 이십 분 넘게 서 있었어요.", "언니는 국물을 숟가락으로 떠먹었고 저는 그림책을 봤어요.")):
+            with self.subTest(right=right, added=added):
+                self.assertFalse(marked(right))
+                self.assertTrue(marked(added))
+
     def test_a_made_up_sentence_without_a_period_is_not_a_heading(self):
         """소제목에는 [예시]를 붙이지 않아서, 문장을 소제목으로 잘못 보면 지어낸 말이 표시 없이 나가요."""
         for s in ("보관은 옷장 서랍에 넣어 둠", "햇빛이 창으로 들어옴", "처음엔 좀 어이없어", "또 갈까 싶고", "수건은 ○○", "생각보다 가벼웠음ㅎㅎ", "두 번이면 다 펴짐", "담이 낮아 아늑한 느낌이 듦", "밝기는 버튼 하나로 바꿈"):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(True, False)])
+        for s in ("한 그릇 뚝딱", "처음엔 반신반의", "서랍에 넣어 둔 상태", "매일 아침 켜는 중"):
+            with self.subTest(s):
+                self.assertEqual(tidied(s), [(True, False)])
+                self.assertEqual(tidied("국물이 진했어요.", s)[-1], (True, False))
+        for s in ("벌써 세 번째 방문", "의외로 조용한 자리"):                               # 다른 문장과 한 문단일 때만 가려요
+            self.assertEqual(tidied("국물이 진했어요.", s)[-1], (True, False), s)
         self.assertEqual(tidied("물을 채워 봤어요.", "책상 옆 자리", "금방 켜졌어요."), [(True, False)] * 3)      # 문단 가운데 낀 말
 
     def test_a_real_heading_stays_a_heading(self):
-        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "느린 삶", "어릴 적 꿈", "가격과 구성"):
+        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "느린 삶", "어릴 적 꿈", "가격과 구성", "주차와 위치", "제품 상태", "영업 중", "아침 메뉴"):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(False, True)])
 

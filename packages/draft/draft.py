@@ -469,6 +469,7 @@ SUBJECT_ENDS = set("이가은는을를")     # 메모 대조: 메모에 없는 �
 FEELING = {"기분", "마음"}              # 그 규칙에서 빼는 느낌 말 ("침구가 깨끗해서 기분이 좋았어요"는 메모 "침구 깨끗했음"을 옮긴 문장)
 FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
 PEOPLE = {"저희", "우리", "제가", "저는", "남편", "아내", "친구", "아이", "가족", "엄마", "아빠", "동생", "언니", "오빠", "누나", "형이"}      # 사람을 가리키는 말은 새 주어로 세지 않아요 (from_memo. 우리 기준)
+NEW_PLACE = re.compile(r"(?<!때문)(?<!덕분)(?<!실제)(?<!절대)(?<!기)(?:에|에서|에는|에도|에다|로|부터)$")      # 자리나 대상을 말하는 조사
 SEQUENCE = re.compile(r"하고|한\s*(?:뒤|후|다음)|하고\s*나서|하고서|(?:^|\s)(?:뒤|후|다음)에?(?:\s|$)")      # 메모 줄에서 차례를 말하는 이음 (flipped. 우리 기준)
 LINK_PLACE = "[링크]"                   # 가이드가 주소 없이 링크를 넣으라고 했을 때의 자리 (2026-12-19)
 TYPED_MIN, TYPED_EXTRA = 5, 3             # 글자 그대로 든 답으로 보는 길이(띄어쓰기 빼고)와, 같이 둘 수 있는 메모 밖 낱말 수 (우리 기준)
@@ -508,11 +509,72 @@ def bends(sentence: str, row: str) -> bool:
         if not re.search(rf"(?<!\d){SAID_COUNT[n]} ?{what}", row) and not any(a == n and b == what for a, b in COUNTS_OF.findall(row)):
             return True
     closed, days = " ".join(x for x in re.split(r"[,/()·]", row) if CLOSED.search(x)), re.findall(r"[월화수목금토일]요일|주말|평일|공휴일", sentence)
-    return bool(closed) and any((d in closed) != bool(CLOSED.search(sentence)) for d in days)
+    return bool(closed) and any((d in closed) != bool(CLOSED.search(sentence)) for d in days) or mispaired(sentence, row)
+
+
+# 가이드 한 줄에 정보가 여럿일 때 칸으로 나누는 곳. "60, 65, 70cm"와 "1,000원"처럼 숫자끼리 이은 쉼표는 나누지 않아요 (2026-12-29 카티 결정)
+ROW_SPLIT = re.compile(r"(?<!\d),|,(?!\s*\d)|[;()|]|\s/\s|(?<=[고며])\s")
+ROW_LABEL = re.compile(r"\s*[^:：,]{1,20}[:：](?!\d)")                                         # "주차: ". 줄의 모든 칸에 걸리는 말이에요
+ROW_IF = re.compile(r"([가-힣]{2,}) ?(?:시(?![가-힣])|경우|때(?![가-힣]))")                         # "만차 시"
+ROW_FLAGS = tuple((k, re.compile(rx)) for k, rx in (("free", "무료"), ("paid", "유료"), ("cannot", r"불가|금지|없|않|미(?:제공|포함|운영)|제외|(?<![가-힣])(?:안|못) "), ("can", r"가능|수 있|(?<!안 )(?:돼요|됩니다|됨)")))
+COUNTED_AS = re.compile(r"(\d+(?:[.,]\d+)*) ?([대명석인개장잔층평병권벌종곳회번박단쪽분시원일월년주]|[a-zA-Z%])?")      # 센 수와 단위 ("90분"을 "90명"으로 바꿔 쓰지 않게)
+CLAUSE = re.compile(r"(?<!\d),\s*|,\s*(?!\d)|(?<=[고며])\s|(?<=지만|는데|까지|부터)\s")
+
+
+def row_parts(row: str) -> list[str]:
+    """가이드 한 줄의 칸들. 이름표("주차:")는 칸마다 붙이고, 숫자뿐인 칸("(60, 65, 70cm)")은 앞 칸에 붙여요."""
+    label = ROW_LABEL.match(row)
+    head, body = (label.group(), row[label.end():]) if label else ("", row)
+    out: list[str] = []
+    for x in ROW_SPLIT.split(re.sub(r"(\d[^,/·]{0,20})[/·](?!\d)", r"\1, ", body)):
+        said = out and (NUMBER.search(out[-1]) or any(rx.search(out[-1]) for _, rx in ROW_FLAGS))      # "여는 시간(매일 11시~21시)"의 괄호는 앞말을 풀어 쓴 것이에요
+        if out and (not re.search(r"[가-힣]", re.sub(r"\d[\d.,:~ -]*[가-힣A-Za-z%]{0,3}", "", x)) or not said and f"({x}" in body):
+            out[-1] += " " + x
+        elif x.strip():
+            out.append(x)
+    return [f"{head} {x}".strip() for x in out]
+
+
+def mispaired(sentence: str, row: str) -> bool:
+    """숫자나 "가능·불가·유료·무료"를 그 줄의 다른 칸에 있는 말에 붙인 문장인지 ("좌석 28석, 창가 자리 6석" → "좌석은 6석이에요").
+    숫자가 든 칸에 그 숫자와 같이 쓴 말이 모두 있어야 해요. "만차 시" 같은 조건을 빼고 쓴 것도 짝이 아니에요. 확실하지 않으면 [예시]를 둬요 (2026-12-29 카티 결정)."""
+    digits = lambda s: ROW_MONEY.sub(lambda m: f"{won(m.group()) or m.group()}", COUNTS_OF.sub(lambda m: f"{SAID_COUNT[m[1]]}{m[2]}", s))
+    counted = lambda s: {(n, unit) for n, unit in COUNTED_AS.findall(s)}
+    same_count = lambda n, unit, part: any(a == n and (not unit or not b or b == unit) for a, b in counted(part))
+    core = lambda w: WORD_TAIL.sub("", re.sub(r"(?:이에요|예요|임)$", "", w))
+    has = lambda w, s: re.search(rf"(?<![가-힣]){re.escape(w)}", s) if len(w) < 2 else w in s or same_verb(w) in {same_verb(x) for x in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)}
+    parts = [digits(x) for x in row_parts(row)]
+    whole = " ".join(parts)
+
+    def wrong(clauses: list[str], last: set) -> bool:
+        for clause in clauses:
+            bare = re.sub("|".join(rx.pattern for _, rx in ROW_FLAGS), " ", clause)
+            words = {c for w in re.findall(r"(?<!\d)(?<![가-힣])[가-힣A-Za-z]+", bare) if (c := core(w)) and not ROW_FREE.fullmatch(w) and has(c, whole)} or last
+            numbers, flags = {(n, unit) for n, unit in counted(clause) if n in NUMBER.findall(whole)}, {k for k, rx in ROW_FLAGS if rx.search(clause)}
+            if "cannot" in flags:
+                flags.discard("can")
+
+            def fits(part: str) -> bool:
+                on = {k for k, rx in ROW_FLAGS if rx.search(part)}
+                return (all(same_count(*n, part) for n in numbers) and all(has(w, part) for w in words) and all(w in sentence for w in ROW_IF.findall(part)) and ("cannot" in on) == ("cannot" in flags)
+                        and flags - {"can"} <= on and ("can" not in flags or bool(numbers) or "can" in on or not any(rx.search(whole) for k, rx in ROW_FLAGS if k in ("can", "cannot"))))
+
+            if (numbers or flags or words and dict(ROW_FLAGS)["cannot"].search(whole)) and not any(map(fits, parts)):
+                # "좌석은 28석에 아기 의자도 3개"처럼 이음말 없이 숫자가 둘이면 숫자마다 봐요
+                pieces = [x for x in re.split(r"(?<=\d[가-힣]에) |(?<=\d[가-힣]) (?=[가-힣][^\d]*\d)", clause) if x.strip()]
+                if len(pieces) < 2 or not all(map(NUMBER.search, pieces)) or wrong(pieces, last):
+                    return True
+            last = words
+        return False
+
+    return wrong(CLAUSE.split(digits(sentence)), set())
 
 
 # 마침표 없이 끝낸 말 ("어이없어", "생각났어", "할까 싶고", "나옴ㄷㄷ"). 소제목으로 보면 지어낸 문장이 [예시] 없이 나가요 (2026-12-29 카티 결정: 애매하면 [예시])
 TALK_END = re.compile(rf"(?:[{''.join(map(chr, range(0xAC00 + 20, 0xD7A4, 28)))}없같좋][어아고지]|더라|거든|잖아|싶고|[는은인한]데|지만|니까|[라해어아]서|려고|[ㄱ-ㅎ])$")
+# 이름씨로 끝나지만 겪은 일을 말하는 조각 ("한 그릇 뚝딱", "처음엔 반신반의", "넣어 둔 상태", "켜는 중"). "제품 상태"와 "영업 중"은 소제목일 수 있어서 그대로예요 (2026-12-29)
+NOUN_SAID = re.compile(rf"^(?:처음|나중|요즘|평소|평일|주말|아침|점심|저녁|밤|낮|겨울|여름)엔\s|(?:뚝딱|반신반의|대만족|대성공|순삭|안성맞춤)$|(?<=[가-힣])는 중$|[{''.join(map(chr, range(0xAC00 + 4, 0xD7A4, 28)))}던] 상태$")
+SAID_HOW = re.compile(r"(?:^|\s)(?:벌써|이미|아직|드디어|결국|역시|은근|의외로|생각보다|확실히|정말|진짜|너무|아주|완전|금방|한참)\s")      # 문장에 붙는 말. 다른 문장과 한 문단일 때만 봐요
 NOUN_END_M = re.compile(r"(?:품|템|럼|램|폼|컴)$")      # ㅁ으로 끝나는 이름씨 ("화장품", "아이템"). 나머지는 own.py의 낱말을 써요
 
 
@@ -1605,7 +1667,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         cores = [c for c in (WORD_TAIL.sub("", w) for w in words if not ROW_FREE.fullmatch(w) and not (calm_ and ROW_COMMON.fullmatch(w))) if c and not re.fullmatch(r"\d+[만천]?", c) and c[:2] not in product_heads]
         figures = lambda s: set(NUMBER.findall(ROW_MONEY.sub(lambda m: f"{won(m.group()) or m.group()}", s)))
         numbers = figures(without_terms(sentence))
-        for row in [part for whole in rows or guide_rows for part in dict.fromkeys([whole, *ROW_PART.split(whole)])]:
+        for row in [part for whole in rows or guide_rows for part in dict.fromkeys([whole, *ROW_PART.split(whole), *row_parts(whole)])]:
             heads = {same_verb(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", row)}
             if (all(same_verb(c) in heads or c in row if len(c) >= 2 else re.search(rf"(?<![가-힣]){re.escape(c)}", row) for c in cores)
                     and numbers <= figures(row) and not bends(whole_said or sentence, row) and bool(DENIES.search(sentence)) == bool(DENIES.search(row))):
@@ -1746,21 +1808,27 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 차례: 메모 줄에서 "하고·한 뒤·후·다음·나서"로 이은 두 일이 문장에서는 거꾸로 나와요 ("호숫가 산책하고 체크아웃" → "체크아웃하고 호숫가를 산책했어요")
         # 뜻: 메모에 없는 것을 주어·목적어로 세웠어요 ("상자 열면 쿠키가 나옴" → "상자를 열면 오르골이 되는"). 아래 규칙들보다 먼저 봐요
         # 다른 사람이 한 일로 바꿔 쓴 것도요 (2026-12-19: 메모는 "동생과 갔어요"인데 "동생도 한 그릇 비웠어요"가 표시를 잃었어요)
-        if any(not re.search(rf"{m.group(1)}(?:들)?(?:이|가|은|는|도)(?![가-힣])", memo_text) for m in ACTOR.finditer(sentence)):
-            return False
-        new_subject = any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING | PEOPLE for w in words)
+        # 그 사람 이야기를 적은 문장에 나머지 말도 반은 있어야 해요. 여러 답의 낱말을 모으면 하지 않은 일이 돼요 ("선배가 하나 더 시키자고 했어요"와 "국물을 떠먹었어요" → "선배도 국물부터 떠먹어 봄". 2026-12-29)
+        content = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
+        for m in ACTOR.finditer(sentence):
+            by_them = [content(line) for line in raw_lines if re.search(rf"{m.group(1)}(?:들)?(?:이|가|은|는|도)(?![가-힣])", line)]
+            did = content(CLAUSE.split(sentence[m.end():])[0])      # 그 사람이 한 일까지만 ("왼쪽 벽이 전부 여행 책이었고 친구가 그 앞에서 …"의 앞은 다른 답이에요)
+            if not any(len(did & line) * 2 >= len(did) for line in by_them):
+                return False
+        # 답에 없는 자리를 보탠 것도요 ("물을 가득 채우고 잤더니"에 "머리맡에 두었음"을 보탠 것. 2026-12-29)
+        new_subject = any(len(w) >= 3 and (w[-1] in SUBJECT_ENDS or NEW_PLACE.search(w)) and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING | PEOPLE for w in words)
         if new_subject or flipped(sentence):
             return False
         covers, whole = max(((len(line & mine), len(line & mine) == len(line)) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=(0, False))
         new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text
                          and not (down_line and any(d in word for d in MEMO_DOWN)))
+        extra = [w for w in words if w[:2] not in MEMO_STOP | FEELING | FILLER and memo_key(w) not in memo_stems]
         if covers >= MEMO_LINE_HITS and stem_hits * 2 >= len(stems) and new_claims <= 1:
             return True
         # 짧은 메모 줄 (2026-12-11 품질 7회차: 두세 낱말 메모 줄("타르트 바삭했음")을 옮긴 문장에 [예시]가 남았어요. 낱말 셋 규칙에 못 닿아요):
         # 그 줄의 낱말 둘 이상이 들고, 메모 밖 낱말이 하나까지(그 줄을 다 담았으면 둘까지)면 메모의 말이에요. 느낌 말(마음·기분)은 세지 않아요.
         # 메모 밖 것을 주어·목적어로 세운 문장은 아니에요 (아래 규칙과 같아요)
-        extra = [w for w in words if w[:2] not in MEMO_STOP | FEELING | FILLER and memo_key(w) not in memo_stems]
-        if covers >= 2 and len(extra) <= 1 + whole and new_claims <= 1 and not new_subject:
+        if covers >= 2 and len(extra) <= 1 + whole and new_claims <= whole and not new_subject:      # 그 줄을 다 담지 않았으면 느낌 말도 보태지 않아요 ("거실에 두기에도 좋았음")
             return True
         # 고친 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
         # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
@@ -1896,7 +1964,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 told_guide.append(sentence)
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif is_head(sentence) and at in (0, len(parts) - 1) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
+            elif is_head(sentence) and at in (0, len(parts) - 1) and not (len(parts) > 1 and (SAID_HOW.search(sentence) or OFTEN.search(sentence))) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
                 # 혼자 한 문단인 짧은 안내 줄("○○부터 살펴볼게요")도 AI가 소제목 자리에 쓴 것이에요 (2026-12-11 A3: [예시] 조각이 되어 앞 문단에 붙었어요)
                 if conditions.get("campaign_type") == "기자단" and PRESS_CONS_HEAD.match(sentence.strip()) and sentence.strip() not in f"{guide_lines(conditions)} {guide or ''}":
                     sentence = "알아 둘 점"               # 소개 글이라 독자가 미리 볼 점으로 (2026-12-10 2회차 #12)
@@ -2466,7 +2534,7 @@ def is_head(text: str) -> bool:
     """소제목으로 보는 한 줄인지: 끝(마침표·물음표·'요'·'다' 등)이 없고, HEAD_MAX자 안이고, 이모지가 없어요."""
     bare_text = unmark(text).strip()
     return (bool(bare_text) and len(bare_text) <= HEAD_MAX and not SENTENCE_END.search(bare_text) and not EMOJI.search(bare_text)
-            and BLANK_MARK not in bare_text and not TALK_END.search(bare_text) and not ends_verbal(bare_text))
+            and BLANK_MARK not in bare_text and not TALK_END.search(bare_text) and not NOUN_SAID.search(bare_text) and not ends_verbal(bare_text))
 
 
 def ends_verbal(text: str) -> bool:
@@ -4027,6 +4095,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
+    own_text.match_ends(draft, card, guide_wording(conditions))      # 끝맺음을 말투 카드에 맞춰요 (2026-12-29 카티 결정)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)

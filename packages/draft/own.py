@@ -659,6 +659,19 @@ def _named(text: str, row: str, say: str, names: list[str]) -> str:
     return ""
 
 
+def _opening(text: str, said: str, names: list[str]) -> str:
+    """첫 소개 줄에 AI가 넣은 가게·제품 이름과 키워드를 살린 문장. 적은 답을 다 말하고, 이름 말고 보탠 말이 없을 때만이에요 (2026-12-29 카티 결정: 12/24의 "앞에 붙은 이름은 살리지 않기"를 첫 소개 줄에서만 풀어요)."""
+    from packages.draft import draft as base
+    here = sorted({n for n in names if n and n in text}, key=len, reverse=True)
+    if not here or base.ASIDE.match(said) or re.search(r"[ㅋㅎㅠㅜ?]", text) or any(f"{a} {b}" in text for a in here for b in here):      # 이름 둘을 나란히 붙인 줄은 어색해요
+        return ""
+    if same(text, said, names):
+        return aired(text, said)
+    bare = re.sub("|".join(map(re.escape, here)), " ", text)
+    told = re.sub(r"(?<![가-힣])(?:그걸|그게|이걸|이게|거기서|여기서)\s", "", said)
+    return text if re.search(r"(?:이에요|예요|입니다|임)[.!]?$", text) and base.says_all(text, told) and not _content(bare, names) - _content(said, names) - {"이", "있느", "곳", "곳이"} else ""
+
+
 def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | None, names: list[str]) -> None:
     """초안의 경험 문장을 하나씩 봐서, 그 자리에 온 답으로 바꿔요. 답 하나는 한 번만 두고, 어느 답도 아닌 문장은 빼고, 빠진 답은 같이 적은 문장 옆에 넣어요."""
     from packages.draft import draft as base
@@ -694,6 +707,9 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
         for i, r in enumerate(rows):
             if "text" not in r and any(n in p["text"] for n in names) and _share(r["said"], p["text"]) >= TOLD and (kept := _named(p["text"], r["said"], r["say"], names)):
                 r["text"] = kept
+    first = home.get(0) or [None]
+    if len(first) == 1 and first[0] is not None and rows[first[0]]["moment"] and not spots[0][1].get("example") and (kept := _opening(spots[0][1]["text"], rows[first[0]]["said"], names)):
+        rows[first[0]]["text"] = kept
     part = lambda i: {"text": rows[i].get("text") or rows[i]["say"], "from": ["memo"], "example": False, "row": i}
     told = {i for v in home.values() for i in v}
     for k, (b, p) in enumerate(spots):
@@ -1390,6 +1406,59 @@ def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict]
 def _ends(text: str) -> str:
     """문장부호를 뗀 마지막 글자."""
     return re.sub(r"[^가-힣]+$", "", text)[-1:]
+
+
+# 카드 말투로 끝맺음만 바꾸는 표 (2026-12-29 카티 결정). (해요체·합니다체 끝, 합니다체, 음슴체). 여기 없는 끝("추워요", "놀아요")은 적은 그대로 둬요
+CARD_ENDS = ((r"(?<=[\s을는은])거예요", "겁니다", "거임"), (r"아니에요", "아닙니다", "아님"), (r"(?<=[가-힣])(?:이에요|예요|입니다)", "입니다", "임"),
+             (r"해요|합니다", "합니다", "함"), (r"돼요|됩니다", "됩니다", "됨"))
+# 줄기를 하나로 되돌릴 수 있는 끝말만. "추워요"(춥다)와 "피워요"(피우다)처럼 갈리는 말은 낱말로 적어요
+CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐셔켜펴써커싸뀌쉬]|(?<!하)여)요$")
+STEM_OF = dict(zip("와봐줘둬춰꿔눠워려여져겨껴쳐셔써커", "오보주두추꾸누우리이지기끼치시쓰크"))
+CARD_STEM = re.compile(r"([가-힣])(?:[아어]요|습니다)$")      # "좋아요", "먹었어요", "있습니다". 받침이 있는 말만
+END_MARKS = re.compile(r"[^가-힣A-Za-z0-9?\"'”’」)\]]*$")
+
+
+def card_kind(card: dict | None) -> str:
+    """카드의 말투: "니다", "음", 아니면 빈 글자. 한 말투가 열에 일곱이 안 되면 섞인 카드라 바꾸지 않아요 (우리 기준)."""
+    share = {"니다": 0.0, "음": 0.0}
+    for t in (card or {}).get("tails") or []:
+        form = str(t.get("form") or "")
+        kind = "음" if form and _coda(form[-1]) == M else "니다" if form == "다" else ""
+        if kind:
+            share[kind] += t.get("share") or 0
+    if share["니다"] and sum(e.get("share") or 0 for e in card.get("endings") or [] if str(e.get("form")).endswith("니다")) < 0.5:      # "했다"로 끝내는 카드예요
+        return ""
+    total = sum(t.get("share") or 0 for t in (card or {}).get("tails") or [])
+    return next((k for k, v in share.items() if total and v >= 0.7 * total and v >= 0.5), "")
+
+
+def card_end(text: str, kind: str) -> str:
+    """문장의 끝맺음만 카드 말투로. 안·못, 숫자, 앞말은 건드리지 않고, 묻는 말과, 끝이 표에 없는 문장("만든 거래요", "추워요")은 그대로예요."""
+    tail = END_MARKS.search(text).group()
+    body = text[:len(text) - len(tail)]
+    if not kind or "?" in tail:
+        return text
+    at = 1 if kind == "니다" else 2
+    for row in CARD_ENDS:
+        if m := re.search(rf"(?:{row[0]})$", body):
+            return body[:m.start()] + row[at] + tail
+    body = re.sub(r"(?<=[뀌쉬])어요$", "요", body)
+    if m := CARD_VERB.search(body):
+        stem = STEM_OF.get(body[-2], body[-2])
+        return body[:-2] + _make(*_split(stem)[:2], B if kind == "니다" else M) + ("니다" if kind == "니다" else "") + tail
+    if (m := CARD_STEM.search(body)) and _coda(m.group(1)) not in (0, 8):      # ㄹ 받침("길어요", "들어요")은 줄기가 바뀔 수 있어서 그대로
+        return body[:m.end(1)] + ("습니다" if at == 1 else "음") + tail
+    return text
+
+
+def match_ends(draft: dict, card: dict | None, fixed: list[str]) -> None:
+    """글의 문장 끝을 카드 말투로 맞춰요. 인사와 마무리, 코드가 넣은 줄, 가이드가 그대로 넣으라는 문구(fixed)는 그대로예요."""
+    if not (kind := card_kind(card)):
+        return
+    for p in (p for b in _bodies(draft) for p in b["parts"]):
+        if p["from"] != ["style"] and not any(p["text"].rstrip(" .!").endswith(w.rstrip(" .!")) for w in fixed if w.rstrip(" .!")):
+            p["text"] = card_end(p["text"], kind)
+    _sync(draft)
 
 
 def marks(draft: dict, rows: list[dict], card: dict | None) -> None:

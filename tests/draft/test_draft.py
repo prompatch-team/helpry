@@ -2530,7 +2530,7 @@ class Quality1210q(unittest.TestCase):
         many = {"title": "x", "blocks": [
             block("text", part("달빛역 국밥을 먹었어요.", "memo"), part("달빛역 국밥 국물이 진했어요.", "example")),
             t("달빛역 국밥 면이 얇았어요.", "달빛역 국밥 반찬이 많았어요.", "달빛역 국밥 또 갈래요.", "달빛역 국밥 최고예요."), t("달빛역 국밥 하나뿐")]}
-        made = draft.tidy(many, doc, None, "달빛역 국밥을 먹었음")
+        made = draft.tidy(many, doc, None, "달빛역 국밥을 먹었음\n달빛역 국밥 최고였음")
         draft.trim_keywords(made, doc)
         texts = [draft.unmark(p["text"]) for b in made["blocks"] for p in b["parts"]]
         self.assertEqual(sum(x.count("달빛역 국밥") for x in texts), 4)                  # 가이드 3번 + 1번까지

@@ -209,6 +209,53 @@ class ShortSaid(unittest.TestCase):
         self.assertEqual(draft.last_call.failed, ("short", "ValueError"))
 
 
+class AnswerNotes(unittest.TestCase):
+    """넣지 못한 답과 뺀 답을 "직접 확인할 것"에 (2026-12-29 카티 결정)."""
+
+    def notes(self, answers, parts, **more):
+        it = {"blocks": [{"kind": "text", "text": "", "parts": [{"text": t, "from": [by], "example": by == "example"} for t, by in parts]}]}
+        return [(n["label"], n["note"], [p["text"] for p in n.get("places", [])]) for n in draft.answer_notes(it, {**PLAIN, **more}, "\n".join(answers), "모래시계 식당", GUIDE)]
+
+    def test_what_was_left_out_on_purpose_and_why(self):
+        got = self.notes([*TOLD, "피부가 진정됐어요. 내돈내산이에요"], [("문 앞에 풍경이 달려 있었어요.", "memo"), ("지난주에 다녀왔어요.", "memo")])
+        self.assertEqual([g[:2] for g in got], [("뺀 답", f'"피부가 진정됐어요" {draft.EFFECT_OUT}'), ("뺀 답", f'"내돈내산이에요" {draft.DENIAL_OUT}')])
+
+    def test_an_answer_that_is_not_there_shows_where_to_put_it(self):
+        parts = [("문 앞에 풍경이 달려 있었어요.", "memo"), ("지난주에 다녀왔어요.", "memo")]
+        self.assertEqual(self.notes([TOLD[0], TOLD[1] + ". 화채가 시원했어요"], parts), [("넣지 못한 답", '"화채가 시원했어요" 이 답은 넣지 못했어요. 누르면 넣기 좋은 자리로 가요.', ["문 앞에 풍경이 달려 있었어요."])])
+        self.assertEqual(self.notes([*TOLD, "화채가 시원했어요"], parts)[0][1:], ('"화채가 시원했어요" 이 답은 넣지 못했어요. 어울리는 곳에 넣어 주세요.', []))
+        self.assertEqual(self.notes([*TOLD, "화채 얼음"], [*parts, ("화채 얼음.", "example")]), [("문장으로 못 만든 답", '"화채 얼음" 이 답은 [예시]로 뒀어요. 문장으로 고쳐 주세요.', ["화채 얼음."])])
+
+    def test_nothing_is_said_about_an_answer_that_is_there(self):
+        for told, text in (("화채가 시원했어요. 두 그릇 먹었어요", "화채가 시원했는데 두 그릇 먹었어요."), ("저는 귤을 고르고 언니는 감을 골랐어요. 둘이 나눠 먹었어요", "저는 귤을 고르고 언니는 감을 골랐는데 둘이 나눠 먹었습니다."), ("문이 재밌었어요", "문이 재미있었어요.")):
+            self.assertEqual(self.notes([*TOLD, told], [("문 앞에 풍경이 달려 있었어요.", "memo"), ("지난주에 다녀왔어요.", "memo"), (text, "memo")]), [], told)
+        self.assertEqual(self.notes([*TOLD], [("지난주에 갔던 모래시계 식당은 문 앞에 풍경이 달려 있었어요.", "memo")]), [])      # 소개 줄에 든 답
+        self.assertEqual(self.notes([*TOLD], [], campaign_type="기자단"), [])
+
+    def test_a_guide_keyword_with_an_effect_word_is_not_an_effect(self):
+        doc = {"conditions": [{"id": "c1", "type": "keyword_count", "countable": True, "params": {"keywords": ["진정 크림"], "min": 1}}]}
+        parts = [("진정 크림을 밤마다 듬뿍 발랐습니다.", "memo")]
+        self.assertEqual(self.notes(["진정 크림을 밤마다 발랐어요"], parts, **doc), [])
+        self.assertEqual([n[0] for n in self.notes(["진정 크림을 발랐더니 여드름이 가라앉았어요"], parts, **doc)], ["뺀 답"])
+
+    def test_they_are_things_to_look_at_and_fit_the_result_shape(self):
+        import json
+        from pathlib import Path
+        it = {"title": "", "blocks": [{"kind": "text", "text": "문 앞에 풍경이 달려 있었어요.", "parts": [{"text": "문 앞에 풍경이 달려 있었어요.", "from": ["memo"], "example": False}]}]}
+        got = draft.left({"results": [], "principles": []}, it, PLAIN, "문 앞에 풍경이 달려 있었어요. 화채가 시원했어요\n내돈내산이에요", guide_text=GUIDE)
+        mine = [g for g in got if g["label"] in ("뺀 답", "넣지 못한 답")]
+        self.assertEqual([(g["label"], g["group"], g["status"], bool(g.get("places"))) for g in mine], [("뺀 답", "look", "hold", False), ("넣지 못한 답", "look", "hold", True)])
+        shape = json.loads((Path(draft.__file__).parents[1] / "contracts" / "draft-result.schema.json").read_text(encoding="utf-8"))["properties"]["left"]["items"]
+        for g in mine:
+            self.assertLessEqual(set(g), set(shape["properties"]))
+            self.assertLessEqual(set(shape.get("required") or []), set(g))
+
+    def test_a_con_is_told_once(self):
+        it = {"title": "", "blocks": [{"kind": "text", "text": "지난주에 다녀왔어요.", "parts": [{"text": "지난주에 다녀왔어요.", "from": ["memo"]}]}]}
+        got = draft.left({"results": [], "principles": []}, it, PLAIN, "지난주에 다녀왔어요\n아쉬운 건 문이 좁은 점이에요", guide_text=GUIDE)
+        self.assertEqual([g["label"] for g in got if "문이 좁은" in g["note"]], ["메모의 아쉬운 점"])
+
+
 class WhoToWhom(unittest.TestCase):
     PAIRS = (("사장님이 귤을 주시던 모래시계 식당이에요.", "사장님께 귤을 드렸어요"), ("친구가 추천한 모래시계 식당이에요.", "친구에게 추천했어요"), ("언니에게 선물한 모래시계예요.", "언니가 선물했어요"))
 

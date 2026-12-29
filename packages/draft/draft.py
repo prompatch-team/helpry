@@ -2153,6 +2153,11 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
     body = [b for b in blocks if usable(b)]
     if len(body) < 3:
         return
+    parts = body[-1]["parts"]
+    bye = next(i for i in range(len(parts), -1, -1) if not i or parts[i - 1]["from"] != ["style"])      # 마무리 인사가 다른 문장과 한 문단이면 먼저 떼어서 맨 뒤에 둬요 (2026-12-29)
+    if parts[bye:]:
+        blocks.insert(next(i for i, b in enumerate(blocks) if b is body[-1]) + 1, {"kind": "text", "text": " ".join(p["text"] for p in parts[bye:]), "parts": parts[bye:]})
+        del parts[bye:]
     mine = lambda p: p["from"] == ["memo"] and not p.get("example")
     def source(p: dict) -> int | None:
         want = content_words(p["text"])
@@ -2276,7 +2281,10 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
             away += [p for p in seq[max(end, 0):] if mine(p) and stage(p) == LEFT and p not in away]
             pull(away)
             away = sorted(away, key=lambda p: (line(p) in home, src[id(p)]))
-            last = max(i for i, b in enumerate(blocks) if usable(b) and any(mine(p) and stage(p) != LEFT for p in b["parts"])) + 1
+            shown = [i for i, b in enumerate(blocks) if usable(b) and any(mine(p) and stage(p) != LEFT for p in b["parts"])]
+            while len(shown) > 1 and all(mine(p) and not inside(p) for p in blocks[shown[-1]]["parts"]):      # 아쉬운 점과 다음 계획만 있는 문단보다는 먼저예요 (2026-12-29)
+                shown.pop()
+            last = shown[-1] + 1
             while last < len(blocks) and blocks[last]["kind"] == "photo":
                 last += 1
             blocks.insert(last, {"kind": "text", "text": "", "parts": away})
@@ -2293,12 +2301,7 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
                 beside([p], home)
 
     if advice:
-        end = max(i for i, b in enumerate(blocks) if usable(b))
-        parts = blocks[end]["parts"]
-        bye = next(i for i in range(len(parts), -1, -1) if not i or parts[i - 1]["from"] != ["style"])      # 마무리 인사가 다른 문장과 한 문단이면 떼어서 추천하는 말 뒤에 둬요 (2026-12-29)
-        if parts[bye:]:
-            blocks.insert(end + 1, {"kind": "text", "text": " ".join(p["text"] for p in parts[bye:]), "parts": parts[bye:]})
-        blocks[end]["parts"] = parts[:bye] + advice
+        next(b for b in reversed(blocks) if usable(b))["parts"] += advice
     for b in blocks:
         if usable(b):
             b["text"] = " ".join(p["text"] for p in b["parts"])

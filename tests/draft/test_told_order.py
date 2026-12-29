@@ -45,10 +45,10 @@ class SaidOnce(unittest.TestCase):
 
 
 class ToldInOrder(unittest.TestCase):
-    def lines(self, memo, *blocks, kind="visit"):
+    def lines(self, memo, *blocks, kind="visit", names=()):
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks]}
         rows = own.rows_of(memo, False, kind)
-        own.finish(made, rows, Hand(), None, [], NONE, None, True, kind)
+        own.finish(made, rows, Hand(), None, list(names), NONE, None, True, kind)
         got = [p["text"] for b in made["blocks"] for p in b["parts"]]
         for r in rows:
             self.assertEqual(sum(own._share(r["said"], t) >= 0.85 for t in got), 1, (r["said"], got))      # 적은 답은 한 번씩 모두 있어요
@@ -60,9 +60,10 @@ class ToldInOrder(unittest.TestCase):
 
     def test_an_answer_written_as_two_sentences_keeps_its_place(self):
         memo = "유리컵은 하늘색으로 정했어요.\n동생은 손잡이를 거꾸로 붙여서 다시 떼었는데 선생님이 웃으면서 도와주셨어요.\n식는 동안 귤차를 마셨어요.\n창밖에 염소가 지나갔어요."
-        got = self.lines(memo, written("유리컵은 하늘색으로 정했어요."), written("동생은 손잡이를 거꾸로 붙여서 다시 떼었어요.", "선생님이 웃으면서 도와주셨어요."),
-                         written("식는 동안 귤차를 마셨어요."), written("창밖에 염소가 지나갔어요."))
-        self.order(got, "하늘색", "손잡이를 거꾸로", "귤차", "염소")
+        for lead in ("", "구름마루 유리 공방 체험에서 "):                    # AI가 답 앞에 끼워 넣은 키워드는 빼고 견줘요
+            got = self.lines(memo, written("유리컵은 하늘색으로 정했어요."), written(lead + "동생은 손잡이를 거꾸로 붙여서 다시 떼었어요.", "선생님이 웃으면서 도와주셨어요."),
+                             written("식는 동안 귤차를 마셨어요."), written("창밖에 염소가 지나갔어요."), names=["구름마루 유리 공방"])
+            self.order(got, "하늘색", "손잡이를 거꾸로", "귤차", "염소")
 
     def test_stories_on_the_way_out_come_before_the_way_home(self):
         memo = "책은 창가에서 읽었어요.\n나올 때 엽서를 한 장씩 받았어요. 입구 옆에는 약도가 있어서 떡집도 알아 왔어요. 거기서 꿀떡을 사서 나눠 먹었어요.\n집에 오는 기차에서 책을 반쯤 읽었어요. 동생은 엽서를 보다가 잠들었어요."
@@ -96,6 +97,17 @@ class ToldInOrder(unittest.TestCase):
         got = [p["text"] for b in made["blocks"] for p in b["parts"]]
         self.assertEqual(got[-2:], ["조용히 책 읽고 싶은 사람에게 추천해요.", bye])
         self.assertEqual(made["blocks"][-1]["text"], bye)
+
+    def test_the_way_out_comes_before_the_closing_words(self):
+        bye = "다음 기록에서 만나요."
+        memo = "창가에서 책을 읽었어요.\n귤차가 달았어요.\n나올 때 엽서를 한 장씩 받았어요.\n아쉬운 건 계단이 좁은 점이에요.\n다음에는 혼자 와 보려고 해요.\n조용히 책 읽고 싶은 사람에게 추천해요"
+        made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": b} for b in copy.deepcopy([
+            written("창가에서 책을 읽었어요."), written("나올 때 엽서를 한 장씩 받았어요.", "귤차가 달았어요."),
+            [*written("아쉬운 건 계단이 좁은 점이에요.", "다음에는 혼자 와 보려고 해요."), {"text": bye, "from": ["style"], "example": False}]])]}
+        draft.place_told(made, memo, NONE, "visit")
+        got = [p["text"] for b in made["blocks"] for p in b["parts"]]
+        self.order(got, "귤차", "엽서", "아쉬운", "다음에는", "추천", bye)
+        self.assertEqual(len(got), 7)
 
 
 class GrownOnce(unittest.TestCase):

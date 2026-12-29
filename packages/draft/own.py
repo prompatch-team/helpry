@@ -685,7 +685,8 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
         if best[0] >= need:
             home.setdefault(-best[2], []).append(i)
         elif not r["pick"]:                              # 답 하나를 AI가 이어진 두 문장으로 나눠 썼으면 그 자리예요 (2026-12-29: 못 찾은 답이 글 끝에 붙었어요)
-            split = lambda k: spots[k][0] is spots[k + 1][0] and all(_share(spots[n][1]["text"], r["said"]) >= TOLD for n in (k, k + 1)) and _share(r["said"], f'{spots[k][1]["text"]} {spots[k + 1][1]["text"]}')
+            bare = lambda n: re.sub("|".join(map(re.escape, sorted(filter(None, names), key=len, reverse=True))) or "$^", "", spots[n][1]["text"])      # 끼워 넣은 키워드는 빼고 견줘요
+            split = lambda k: spots[k][0] is spots[k + 1][0] and all(_share(bare(n), r["said"]) >= TOLD for n in (k, k + 1)) and _share(r["said"], f"{bare(k)} {bare(k + 1)}")
             two = max(range(len(spots) - 1), key=split, default=None)
             if two is not None and split(two) >= need:
                 home.setdefault(two, []).append(i)

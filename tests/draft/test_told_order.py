@@ -60,7 +60,7 @@ class ToldInOrder(unittest.TestCase):
 
     def test_an_answer_written_as_two_sentences_keeps_its_place(self):
         memo = "유리컵은 하늘색으로 정했어요.\n동생은 손잡이를 거꾸로 붙여서 다시 떼었는데 선생님이 웃으면서 도와주셨어요.\n식는 동안 귤차를 마셨어요.\n창밖에 염소가 지나갔어요."
-        for lead in ("", "구름마루 유리 공방 체험에서 "):                    # AI가 답 앞에 끼워 넣은 키워드는 빼고 견줘요
+        for lead in ("", "구름마루 유리 공방 주말 체험에서 "):                    # AI가 답 앞에 끼워 넣은 키워드는 빼고 견줘요
             got = self.lines(memo, written("유리컵은 하늘색으로 정했어요."), written(lead + "동생은 손잡이를 거꾸로 붙여서 다시 떼었어요.", "선생님이 웃으면서 도와주셨어요."),
                              written("식는 동안 귤차를 마셨어요."), written("창밖에 염소가 지나갔어요."), names=["구름마루 유리 공방"])
             self.order(got, "하늘색", "손잡이를 거꾸로", "귤차", "염소")
@@ -77,15 +77,6 @@ class ToldInOrder(unittest.TestCase):
                          written("다음 날 귤잼을 만들어서 한 병 가져다주셨어요."))
         at = next(i for i, t in enumerate(got) if "아랫집" in t)
         self.assertIn("귤잼", got[at + 1], got)
-
-    def test_a_story_of_several_days_is_told_as_written(self):
-        memo = "첫날에는 귤을 그냥 까서 먹었어요.\n다음 날에는 귤잼을 만들었어요. 빵에 발라서 아침으로 먹었어요.\n남은 귤은 베란다에 뒀어요."
-        for guide in ("햇살 귤 한 상자 체험단", "은모래 카페 방문 체험단"):
-            self.assertEqual(draft.told_kind(NONE, None, guide, memo), "goods", guide)                    # "다음 날"이 가게에서 나온 뒤의 일이 아니에요
-        self.assertEqual(draft.told_kind(NONE, None, "은모래 카페 방문 체험단", "다음 날에는 귤잼을 먹었어요."), "visit")
-        self.assertEqual(draft.told_kind(NONE, None, "솔숲 한옥 숙소 방문 체험단. 객실에서 하룻밤", memo), "stay")
-        got = self.lines(memo, written("첫날에는 귤을 그냥 까서 먹었어요."), written("다음 날에는 귤잼을 만들었어요.", "빵에 발라서 아침으로 먹었어요."), written("남은 귤은 베란다에 뒀어요."), kind="goods")
-        self.order(got, "첫날", "귤잼", "발라서", "베란다")
 
     def test_the_greeting_stays_after_the_recommendation(self):
         bye = "다음 기록에서 만나요."

@@ -679,8 +679,7 @@ def told_kind(conditions: dict | None, product: str | None, guide_text: str | No
     from packages.reader import promreader
     got = promreader.industry(guide_text or "", product or "", guide_wording(conditions), None)
     sent = got["kind"] == "기타" and re.search(r"제품명 ?[:：]", guide_text or "")      # 어디서 만나는지 적지 않은 제품 가이드
-    days = re.search(r"(?m)^첫날에?는?\s", memo or "") and got["kind"] != "숙박·여행"      # "첫날에는 …", "다음 날에는 …"은 며칠 두고 쓴 이야기예요. 나온 뒤의 일로 보면 글 끝으로 가요 (2026-12-29)
-    return "goods" if got["meet"] != "visit" or sent or days or USED.search(memo or "") else "stay" if got["kind"] == "숙박·여행" else "visit"
+    return "goods" if got["meet"] != "visit" or sent or USED.search(memo or "") else "stay" if got["kind"] == "숙박·여행" else "visit"
 
 
 def tone_pattern(phrase: str) -> re.Pattern:

@@ -493,14 +493,16 @@ CLOSED = re.compile(r"휴무|휴일|휴점|쉬|쉼|쉽니다")
 def bends(sentence: str, row: str) -> bool:
     """가이드 줄의 낱말을 쓰면서 뜻을 바꾼 문장인지 (2026-12-29: "작은 욕조"를 "큰 욕조"로, "쉬어요"를 "안 쉬어요"로 바꿔도 [예시]가 빠졌어요).
     줄에 없는 한 글자 말(큰·안·못), 줄에 없는 "만", 다른 끝(7시까지 → 7시부터), 다른 쉬는 요일, 다르게 센 수, 정해지지 않은 줄(상이·문의)을 정해진 것처럼 쓴 말이에요."""
-    alone = lambda s: set(re.findall(r"(?<![가-힣A-Za-z0-9])[가-힣](?![가-힣A-Za-z0-9])", s))
+    alone = lambda s: set(re.findall(r"(?<![가-힣A-Za-z0-9])[가-힣](?![가-힣A-Za-z0-9]| 수 )", s))      # "쓸 수 있어요"의 "쓸"은 봐줘요
+    clock = lambda s: re.sub(r"(\d{1,2})시(?!간)(?: ?(\d{1,2})분)?", lambda m: f"{m[1]}:{m[2] or '00'}", s)      # "20시 30분까지"와 "~20:30"
     if alone(sentence) - alone(row) - SMALL_FREE or UNSET.search(row) and not UNSET.search(sentence):
         return True
     if any(len(w) > 2 and w[-1] == "만" and w[-2] != "지" and w not in row for w in re.findall(r"[가-힣A-Za-z0-9]+", sentence)):
         return True
-    for n, unit, edge in EDGE.findall(sentence):
+    row_at = clock(row)
+    for n, unit, edge in EDGE.findall(clock(sentence)):
         n = re.escape(n.rstrip(".,:"))
-        if not re.search(rf"(?<!\d){n} ?{re.escape(unit)} ?{edge}", row) and not (edge in ("부터", "까지") and re.search(rf"(?<!\d){n}[^\d~]{{0,3}}~" if edge == "부터" else rf"~ ?{n}(?!\d)", row)):
+        if not re.search(rf"(?<!\d){n} ?{re.escape(unit)} ?{edge}", row_at) and not (edge in ("부터", "까지") and re.search(rf"(?<!\d){n}[^\d~]{{0,3}}~" if edge == "부터" else rf"~ ?{n}(?!\d)", row_at)):
             return True
     for n, what in COUNTS_OF.findall(sentence):
         if not re.search(rf"(?<!\d){SAID_COUNT[n]} ?{what}", row) and not any(a == n and b == what for a, b in COUNTS_OF.findall(row)):
@@ -2453,9 +2455,11 @@ def is_head(text: str) -> bool:
 def ends_verbal(text: str) -> bool:
     """"보관은 서랍에 넣어 둠", "햇빛이 들어옴"처럼 ㅁ으로 끝낸 문장인지. 모르는 말은 문장으로 봐요 ("햇감자 조림", "화장품"은 이름이에요)."""
     last = text.split()[-1]
-    if not "가" <= last[-1] <= "힣" or (ord(last[-1]) - 0xAC00) % 28 != 16:
+    if not "가" <= last[-1] <= "힣" or (ord(last[-1]) - 0xAC00) % 28 not in (10, 16):      # ㄻ("느낌이 듦"), ㅁ
         return False
-    return own_text._verbal(last) or not (own_text.NOUN_M.search(last) or own_text.MORE_NOUN_M.search(last) or NOUN_END_M.search(last))
+    if last.endswith(("바꿈", "듦", "돎")):          # own.py가 이름("꿈")으로 보거나 모르는 말
+        return True
+    return last not in ("삶", "앎") and own_text._verbal(last) or not (last in ("삶", "앎") or own_text.NOUN_M.search(last) or own_text.MORE_NOUN_M.search(last) or NOUN_END_M.search(last))
 
 
 def layout_key(part) -> str:
@@ -2925,7 +2929,7 @@ NOT_THING = re.compile(r"(?:이야기|자세|가장자리|얘기|생각|설명|�
                        r"|한참|요령|위치|발음|음성|억양|정보|안내|추천|체험|경험|항목|계획|고민|의견|반응|흐름|변화|계산|풀이|오기|산책|명상|낮잠|데이트|일정|동선|시간대|하룻밤|일주일|시기|계절|날씨|온도|속도|상태|방식|범위|조건|조절|조합|루틴|진도|시세|매매"
                        r"|인원|대수|연세|일행|숙박|시술|상담|세안|케어|관리|보습|혈색|생기|피로|촉촉함|여유|편의|한눈|눈길|근처|주변|이곳|여기|어디|전체|각도|실패|신호|문의|작업|행사|독해|주차"
                        r"|[받닫찮]|덧바|[떠어]오|(?:않은|한|는)지|[0-9]+위|[가-힣]+(?:하기|되기|보기|쓰기|읽기))$|^[0-9]+[가-힣]?$")      # 찍을 수 없는 말, 잘린 동사("안내받"), 숫자만 있는 말 (2026-12-29: 저장된 글에서 모았어요)
-SCENE_LOOSE = {"가까", "모습", "사진", "장면", "대표", "둘레", "전체", "다른", "각도", "메뉴", "이미", "구성", "처음", "받은", "먹는", "쓰는", "고르", "놓인"}
+SCENE_LOOSE = {"클로", "확대", "가까", "모습", "사진", "장면", "대표", "둘레", "전체", "다른", "각도", "메뉴", "이미", "구성", "처음", "받은", "먹는", "쓰는", "고르", "놓인"}
 NOT_SHOT = re.compile(r"NG|일절|금지|불가|않|\d$")      # 찍을 것이 아니라 막는 말이나 주소
 AGAIN_WAYS = ("다른 각도", "가까이에서", "옆에서")
 MORE_PHOTO = "더 넣을 사진"      # 찍을 것을 정할 수 없는 자리 (2026-12-29 카티 결정: 엉뚱한 물건으로 채우지 않아요)
@@ -2951,7 +2955,7 @@ def scenes_in(said: str, own: str) -> list[str]:
             if NOT_THING.search(thing) or ord(thing[-1]) in range(0xAC00, 0xD7A4) and (ord(thing[-1]) - 0xAC00) % 28 in (18, 20, 27):      # "맛있을", "없을", "내려놓을"은 물건이 아니에요
                 continue
             adnominal = bool(mod) and "가" <= mod[-1] <= "힣" and (ord(mod[-1]) - 0xAC00) % 28 in (4, 8)      # "나온", "교체할"
-            named = mod and not NOT_THING.search(mod) and not ends_verbal(mod) and (mod[-1] not in "는을를께랑럼요다" and text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
+            named = mod and not NOT_THING.search(mod) and not ends_verbal(mod) and (mod[-1] not in "는은을를께랑럼요다" and not NOT_THING.search(mod[:-1]) and text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
             if named or thing != "자리":                  # "자리를 차지하지 않아서"의 자리만으로는 무엇을 찍을지 몰라요
                 out.append(f"{mod} {thing}" if named else thing)
     return list(dict.fromkeys(out))

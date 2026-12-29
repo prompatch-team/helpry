@@ -42,6 +42,8 @@ PAIRS = (
     ("좌석은 24석이고 아기 의자도 2개 있어요.", "좌석은 24석이고 아기 의자도 4개 있어요."),
     ("음료는 1회 리필해 줘요.", "음료는 무료로 리필해 줘요."),
     ("토요일은 10:00부터 18:00까지예요.", "단체 예약이 가능해요."),
+    ("영업은 10시부터 19시까지예요.", "영업은 19시부터예요."),
+    ("입장은 만 5세 이상 할 수 있어요.", "입장은 만 5세 이상 못 할 수 있어요."),
     ("만 5세 이상 입장 가능해요.", "만 5세 이하 입장 가능해요."),
 )
 
@@ -71,13 +73,13 @@ class Marks(unittest.TestCase):
 
     def test_a_made_up_sentence_without_a_period_is_not_a_heading(self):
         """소제목에는 [예시]를 붙이지 않아서, 문장을 소제목으로 잘못 보면 지어낸 말이 표시 없이 나가요."""
-        for s in ("보관은 옷장 서랍에 넣어 둠", "햇빛이 창으로 들어옴", "처음엔 좀 어이없어", "또 갈까 싶고", "수건은 ○○", "생각보다 가벼웠음ㅎㅎ", "두 번이면 다 펴짐"):
+        for s in ("보관은 옷장 서랍에 넣어 둠", "햇빛이 창으로 들어옴", "처음엔 좀 어이없어", "또 갈까 싶고", "수건은 ○○", "생각보다 가벼웠음ㅎㅎ", "두 번이면 다 펴짐", "담이 낮아 아늑한 느낌이 듦", "밝기는 버튼 하나로 바꿈"):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(True, False)])
         self.assertEqual(tidied("물을 채워 봤어요.", "책상 옆 자리", "금방 켜졌어요."), [(True, False)] * 3)      # 문단 가운데 낀 말
 
     def test_a_real_heading_stays_a_heading(self):
-        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "가격과 구성"):
+        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "느린 삶", "어릴 적 꿈", "가격과 구성"):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(False, True)])
 
@@ -97,10 +99,10 @@ class PhotoNames(unittest.TestCase):
             self.assertNotIn(bad, " ".join(got))
 
     def test_words_that_cannot_be_shot_are_not_names(self):
-        said = "한참을 걸었어요. 요령을 익혔어요. 위치를 옮겼어요. 비누를 덧바를 때도 좋아요. 언니랑 창가에 앉았어요. 수프는 단호박 수프예요."
+        said = "한참을 걸었어요. 요령을 익혔어요. 위치를 옮겼어요. 비누를 덧바를 때도 좋아요. 언니랑 창가에 앉았어요. 수프는 단호박 수프예요. 동생은 머그잔을 골랐어요. 동생은 머그잔을 닦았어요."
         names = draft.scenes_in(said, said)
         self.assertIn("창가", names)
-        for bad in ("한참", "요령", "위치", "덧바", "언니랑 창가", "수프는 단호박"):
+        for bad in ("한참", "요령", "위치", "덧바", "언니랑 창가", "수프는 단호박", "동생은 머그잔"):
             self.assertNotIn(bad, names)
 
     def test_asked_photos_keep_their_count(self):

@@ -16,6 +16,7 @@ import base64
 import collections
 import hashlib
 import http.server
+import io
 import json
 import os
 import re
@@ -27,6 +28,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -368,6 +370,9 @@ HARNESS = r"""
 """
 
 
+START_WAIT = 60      # 초. 브라우저와 확장이 뜰 때까지 기다리는 시간 (GitHub의 엣지는 처음 켜지는 데 15~23초쯤 걸려요)
+
+
 def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, arrived: threading.Event, wait: float = 120) -> str:
     """시험 브라우저에 확장을 불러와 확장 화면(page)을 열고, 시험 화면이 결과를 보낼 때까지(arrived) 진짜 시간으로 기다린 뒤 닫아요.
     브라우저가 남긴 글을 돌려줘요.
@@ -380,8 +385,8 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
         proc = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", f"--load-extension={ext}",
                                  "--remote-debugging-port=0", "about:blank"], stdout=out, stderr=subprocess.STDOUT)
         try:
-            ask = lambda path, method="GET": json.loads(urllib.request.urlopen(urllib.request.Request(base + path, method=method), timeout=5).read())
-            port_file, until = profile / "DevToolsActivePort", time.time() + 30
+            ask = lambda path, method="GET", timeout=5: json.loads(urllib.request.urlopen(urllib.request.Request(base + path, method=method), timeout=timeout).read())
+            port_file, until = profile / "DevToolsActivePort", time.time() + START_WAIT
 
             def port() -> str:
                 """브라우저가 적어 둔 디버그 포트. 아직 없거나 브라우저가 쓰는 중이라 못 읽으면(윈도우의 파일 잠김) 빈 글자예요."""
@@ -392,9 +397,16 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
             while not port() and time.time() < until:
                 time.sleep(0.05)
             base = f"http://127.0.0.1:{port()}"
-            while time.time() < until and not any(t.get("url", "").startswith(f"chrome-extension://{ext_id}/") for t in ask("/json/list")):
+
+            def loaded() -> bool:
+                """확장이 떴는지. 브라우저가 켜지는 중이라 답이 늦으면 아직 안 뜬 것으로 보고 다시 물어요."""
+                try:
+                    return any(t.get("url", "").startswith(f"chrome-extension://{ext_id}/") for t in ask("/json/list"))
+                except OSError:
+                    return False
+            while time.time() < until and not loaded():
                 time.sleep(0.05)
-            ask(f"/json/new?chrome-extension://{ext_id}/{page}", "PUT")
+            ask(f"/json/new?chrome-extension://{ext_id}/{page}", "PUT", 30)       # 두 번 열리지 않게 한 번만 부르고 넉넉히 기다려요
             arrived.wait(timeout=wait)
         finally:
             close(proc)
@@ -445,6 +457,37 @@ def page_result(browser: str, page: str, wait: float = 60) -> tuple[dict | None,
                 close(proc)
                 live.shutdown()
         return box.get("got"), log.read_text(encoding="utf-8", errors="replace")
+
+
+class SlowBrowser(unittest.TestCase):
+    """브라우저가 늦게 켜지면 기다리고, 끝까지 안 켜지면 실패해요 (브라우저 없이 답만 흉내 내요)."""
+
+    def open_page(self, answers):
+        """answers: 확장이 떴는지 물을 때마다 차례로 올 답. 마지막 답은 되풀이해요. 화면을 연 횟수를 돌려줘요."""
+        opened = []
+
+        def urlopen(request, timeout):
+            if request.get_method() == "PUT":
+                opened.append(request.full_url)
+            got = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(got, Exception):
+                raise got
+            return io.BytesIO(json.dumps(got).encode())
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(subprocess, "Popen"), mock.patch(f"{__name__}.close"), \
+                mock.patch(f"{__name__}.START_WAIT", 0.5), mock.patch.object(urllib.request, "urlopen", urlopen):
+            profile = Path(tmp) / "profile"
+            profile.mkdir()
+            (profile / "DevToolsActivePort").write_text("1234\n/devtools")
+            run_until("브라우저", profile, Path(tmp), "abc", "panel.html", threading.Event(), wait=0)
+        return opened
+
+    def test_waits_for_a_late_answer_and_opens_the_page_once(self):
+        got = self.open_page([TimeoutError("timed out"), urllib.error.URLError("refused"), [], [{"url": "chrome-extension://abc/background.js"}]])
+        self.assertEqual(got, ["http://127.0.0.1:1234/json/new?chrome-extension://abc/panel.html"])
+
+    def test_fails_when_the_browser_never_answers(self):
+        with self.assertRaises(TimeoutError):
+            self.open_page([TimeoutError("timed out")])
 
 
 # 점검 결과 요약 한 줄 (2026-12-16 새 시안. 숫자는 그 아래에 따로 있어요)

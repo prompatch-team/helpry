@@ -106,6 +106,13 @@ class Fill(unittest.TestCase):
         self.assertIn(again[0], fills[1][fills[1].index("<dropped>"):fills[1].index("</dropped>")])
         self.assertIn("커피는 못 마셨어요", fills[0][fills[0].index("<not_done>"):fills[0].index("</not_done>")])
 
+    def test_the_same_thing_told_with_the_same_ending_goes_and_so_does_a_repeated_fact(self):
+        row = lambda t, by: {"kind": "text", "text": t, "parts": [{"text": t, "from": [by], "example": by == "example"}]}
+        now = [row("켜자마자 물안개가 바로 올라왔어요.", "example"), row("상판 모서리는 둥글게 마감돼 있어요.", "guide")]
+        new = [row("누우면 물안개가 은은하게 올라왔어요.", "example"), row("모서리를 둥글게 마감했어요.", "guide"), row("무게는 3kg이에요.", "guide")]
+        self.assertEqual(draft.sift(new, now, None, "", doc()), ["누우면 물안개가 은은하게 올라왔어요.", "모서리를 둥글게 마감했어요."])
+        self.assertEqual(new[2]["parts"][0]["from"], ["guide"])
+
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)
         c = doc(size(plain, doc()) + 30, size(plain, doc()) + 60)

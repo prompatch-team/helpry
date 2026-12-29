@@ -4418,12 +4418,14 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
         there = any(p["from"] != ["memo"] and short_text.touches(p["text"], things) for p in b.get("parts") or [])      # "숲길이 있어요" 뒤에 이어 쓴 장면은 숲길에 간 장면이에요
         for p in b.get("parts") or []:
             text = unmark(p["text"])
-            if not p.get("example") and (new is blocks or p["from"] == ["guide"]):
+            again = same and not any(w in text for w in need) and any(short_text.alike(text, s, names) for s in seen)
+            if not p.get("example") and (new is blocks or p["from"] == ["guide"] and not again):      # 이미 쓴 가이드 사실은 또 넣지 않아요
                 kept.append(p)
                 lost = False
+                if new is not blocks:
+                    seen.append(text)
                 continue
-            if (lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or new is not blocks and (BLANK_MARK in text or p["from"] == ["memo"] and not any(w in text for w in need)) or there or short_text.clashes(text, rows, names)
-                    or same and not any(w in text for w in need) and any(short_text.alike(text, s, names) for s in seen)):
+            if (lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or new is not blocks and (BLANK_MARK in text or p["from"] == ["memo"] and not any(w in text for w in need)) or there or short_text.clashes(text, rows, names) or again):
                 gone.append(text)
                 lost = True
                 continue

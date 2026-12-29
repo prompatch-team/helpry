@@ -400,7 +400,7 @@ def _no_names(text: str, names: list[str]) -> str:
 
 
 def alike(a: str, b: str, names: list[str] = ()) -> bool:
-    """두 문장이 같은 장면을 말하는지: 이름과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같을 때예요 (우리 기준)."""
+    """두 문장이 같은 장면을 말하는지: 이름과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같거나, "물안개가 올라왔"처럼 같은 것을 같은 말로 맺을 때예요 (우리 기준)."""
     def of(s: str) -> list[str]:
         out: list[str] = []
         for w in _content(_no_names(s, names)):
@@ -411,6 +411,9 @@ def alike(a: str, b: str, names: list[str] = ()) -> bool:
     if any(kin(x[i], y[j]) and kin(x[i + 1], y[j + 1]) for i in range(len(x) - 1) for j in range(len(y) - 1)):
         return True
     same = sum(any(kin(w, o) for o in y) for w in x)
+    ends = [w[-1] for w in (_content(_no_names(s, names)) for s in (a, b)) if w]
+    if len(ends) == 2 and kin(*ends) and any(kin(w, o) and not kin(w, ends[0]) for w in x for o in y):
+        return True
     return same >= 3 or same >= 2 and same * 2 > len(x)
 
 

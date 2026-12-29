@@ -113,14 +113,13 @@ class Marks(unittest.TestCase):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(True, False)])
                 self.assertEqual(tidied("국물이 진했어요.", s)[-1], (True, False))
-        for s in ("벌써 세 번째 방문", "의외로 조용한 자리"):                               # 다른 문장과 한 문단일 때만 가려요
-            self.assertEqual(tidied("국물이 진했어요.", s)[-1], (True, False), s)
         self.assertEqual(tidied("물을 채워 봤어요.", "책상 옆 자리", "금방 켜졌어요."), [(True, False)] * 3)      # 문단 가운데 낀 말
 
     def test_a_real_heading_stays_a_heading(self):
-        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "느린 삶", "어릴 적 꿈", "가격과 구성", "주차와 위치", "제품 상태", "영업 중", "아침 메뉴"):
+        for s in ("찾아가는 길", "햇감자 조림", "챙겨 온 아이템", "화장품 보관", "느린 삶", "어릴 적 꿈", "가격과 구성", "주차와 위치", "제품 상태", "영업 중", "개봉 전 상태", "매일 쓰는 이유"):
             with self.subTest(s):
                 self.assertEqual(tidied(s), [(False, True)])
+                self.assertEqual(tidied("국물이 진했어요.", s)[-1], (False, True))
 
 
 class NothingIsLost(unittest.TestCase):

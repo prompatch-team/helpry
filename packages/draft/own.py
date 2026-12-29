@@ -1412,7 +1412,7 @@ def _ends(text: str) -> str:
 CARD_ENDS = ((r"(?<=[\s을는은])거예요", "겁니다", "거임"), (r"아니에요", "아닙니다", "아님"), (r"(?<=[가-힣])(?:이에요|예요|입니다)", "입니다", "임"),
              (r"해요|합니다", "합니다", "함"), (r"돼요|됩니다", "됩니다", "됨"))
 # 줄기를 하나로 되돌릴 수 있는 끝말만. "추워요"(춥다)와 "피워요"(피우다)처럼 갈리는 말은 낱말로 적어요
-CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐셔켜펴써커싸뀌쉬]|(?<!하)여)요$")
+CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐써커싸뀌쉬]|(?<=마)셔|(?<![가-힣])[켜펴]|(?<!하)여)요$")
 STEM_OF = dict(zip("와봐줘둬춰꿔눠워려여져겨껴쳐셔써커", "오보주두추꾸누우리이지기끼치시쓰크"))
 CARD_STEM = re.compile(r"([가-힣])(?:[아어]요|습니다)$")      # "좋아요", "먹었어요", "있습니다". 받침이 있는 말만
 END_MARKS = re.compile(r"[^가-힣A-Za-z0-9?\"'”’」)\]]*$")
@@ -1436,7 +1436,7 @@ def card_end(text: str, kind: str) -> str:
     """문장의 끝맺음만 카드 말투로. 안·못, 숫자, 앞말은 건드리지 않고, 묻는 말과, 끝이 표에 없는 문장("만든 거래요", "추워요")은 그대로예요."""
     tail = END_MARKS.search(text).group()
     body = text[:len(text) - len(tail)]
-    if not kind or "?" in tail:
+    if not kind or "?" in tail or body.endswith("잖아요"):
         return text
     at = 1 if kind == "니다" else 2
     for row in CARD_ENDS:
@@ -1456,8 +1456,9 @@ def match_ends(draft: dict, card: dict | None, fixed: list[str]) -> None:
     if not (kind := card_kind(card)):
         return
     for p in (p for b in _bodies(draft) for p in b["parts"]):
-        if p["from"] != ["style"] and not any(p["text"].rstrip(" .!").endswith(w.rstrip(" .!")) for w in fixed if w.rstrip(" .!")):
-            p["text"] = card_end(p["text"], kind)
+        text = card_end(p["text"], kind)
+        if p["from"] != ["style"] and not any(w in p["text"] and w not in text for w in (f.rstrip(" .!") for f in fixed)):
+            p["text"] = text
     _sync(draft)
 
 

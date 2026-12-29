@@ -18,7 +18,7 @@ ENDS = (  # (적은 문장, "니다" 카드, "음" 카드)
     ("누를 때마다 색이 바뀌어요.", "누를 때마다 색이 바뀝니다.", "누를 때마다 색이 바뀜."), ("모닥불을 피워요.", "모닥불을 피웁니다.", "모닥불을 피움."),
     ("국수와 김치가 나와요.", "국수와 김치가 나옵니다.", "국수와 김치가 나옴."), ("자리가 많아요ㅋㅋ", "자리가 많습니다ㅋㅋ", "자리가 많음ㅋㅋ"),
 )
-STAYS = ("이거 괜찮을까요?", "학생들이 만든 거래요.", "금방 식는대요.", "사장님이 직접 굽더라고요.", "생각보다 추워요.", "거리가 길어요.", "약하게 틀어요.", "동생을 도와요.", "꼭 들러 보세요.",
+STAYS = ("이거 괜찮을까요?", "학생들이 만든 거래요.", "금방 식는대요.", "사장님이 직접 굽더라고요.", "생각보다 추워요.", "거리가 길어요.", "약하게 틀어요.", "하나 더 시켜요.", "한 번 가 보셔요.", "맛있잖아요.", "동생을 도와요.", "꼭 들러 보세요.",
          "여기 비싼가 봐요.", "사장님이 \"또 와요.\"", "의자", "[예시] 색은 ○○")
 
 
@@ -37,14 +37,14 @@ class CardEnds(unittest.TestCase):
 
     def test_a_mixed_card_and_fixed_lines_change_nothing(self):
         part = lambda text, by: {"text": text, "from": [by], "example": False}
-        made = lambda: {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [part("안녕하세요 모래예요.", "style"), part("동생과 갔어요.", "memo"), part("예약은 전화로 받아요.", "guide")]}]}
+        made = lambda: {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [part("안녕하세요 모래예요.", "style"), part("동생과 갔어요.", "memo"), part("예약은 전화로 받아요 ✌️", "guide")]}]}
         for card in (CARDS[""], None, {"tails": [{"form": "다", "share": 1}], "endings": [{"form": "했다", "share": 1}]}):
             d = made()
             own.match_ends(d, card, [])
             self.assertEqual(d, made())
         d = made()
         own.match_ends(d, CARDS["니다"], ["예약은 전화로 받아요"])
-        self.assertEqual([p["text"] for p in d["blocks"][0]["parts"]], ["안녕하세요 모래예요.", "동생과 갔습니다.", "예약은 전화로 받아요."])
+        self.assertEqual([p["text"] for p in d["blocks"][0]["parts"]], ["안녕하세요 모래예요.", "동생과 갔습니다.", "예약은 전화로 받아요 ✌️"])
 
 
 class OpeningName(unittest.TestCase):

@@ -573,8 +573,7 @@ def mispaired(sentence: str, row: str) -> bool:
 # 마침표 없이 끝낸 말 ("어이없어", "생각났어", "할까 싶고", "나옴ㄷㄷ"). 소제목으로 보면 지어낸 문장이 [예시] 없이 나가요 (2026-12-29 카티 결정: 애매하면 [예시])
 TALK_END = re.compile(rf"(?:[{''.join(map(chr, range(0xAC00 + 20, 0xD7A4, 28)))}없같좋][어아고지]|더라|거든|잖아|싶고|[는은인한]데|지만|니까|[라해어아]서|려고|[ㄱ-ㅎ])$")
 # 이름씨로 끝나지만 겪은 일을 말하는 조각 ("한 그릇 뚝딱", "처음엔 반신반의", "넣어 둔 상태", "켜는 중"). "제품 상태"와 "영업 중"은 소제목일 수 있어서 그대로예요 (2026-12-29)
-NOUN_SAID = re.compile(rf"^(?:처음|나중|요즘|평소|평일|주말|아침|점심|저녁|밤|낮|겨울|여름)엔\s|(?:뚝딱|반신반의|대만족|대성공|순삭|안성맞춤)$|(?<=[가-힣])는 중$|[{''.join(map(chr, range(0xAC00 + 4, 0xD7A4, 28)))}던] 상태$")
-SAID_HOW = re.compile(r"(?:^|\s)(?:벌써|이미|아직|드디어|결국|역시|은근|의외로|생각보다|확실히|정말|진짜|너무|아주|완전|금방|한참)\s")      # 문장에 붙는 말. 다른 문장과 한 문단일 때만 봐요
+NOUN_SAID = re.compile(rf"^(?:처음|나중|요즘|평소|평일|주말|아침|점심|저녁|밤|낮|겨울|여름)엔\s|(?:뚝딱|반신반의|대만족|대성공|순삭|안성맞춤)$|(?<=[가-힣])는 중$|(?!전 )[{''.join(map(chr, range(0xAC00 + 4, 0xD7A4, 28)))}던] 상태$")
 NOUN_END_M = re.compile(r"(?:품|템|럼|램|폼|컴)$")      # ㅁ으로 끝나는 이름씨 ("화장품", "아이템"). 나머지는 own.py의 낱말을 써요
 
 
@@ -1964,7 +1963,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 told_guide.append(sentence)
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif is_head(sentence) and at in (0, len(parts) - 1) and not (len(parts) > 1 and (SAID_HOW.search(sentence) or OFTEN.search(sentence))) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
+            elif is_head(sentence) and at in (0, len(parts) - 1) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
                 # 혼자 한 문단인 짧은 안내 줄("○○부터 살펴볼게요")도 AI가 소제목 자리에 쓴 것이에요 (2026-12-11 A3: [예시] 조각이 되어 앞 문단에 붙었어요)
                 if conditions.get("campaign_type") == "기자단" and PRESS_CONS_HEAD.match(sentence.strip()) and sentence.strip() not in f"{guide_lines(conditions)} {guide or ''}":
                     sentence = "알아 둘 점"               # 소개 글이라 독자가 미리 볼 점으로 (2026-12-10 2회차 #12)
@@ -4092,10 +4091,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
             draft, last_call.failed = kept, ("finish", type(why).__name__)
         last_call.hand = hand.usage
+    own_text.match_ends(draft, card, guide_wording(conditions))      # 끝맺음을 말투 카드에 맞춰요 (2026-12-29 카티 결정). 글자 수가 달라져서 최대를 보기 전에 해요
+    count(draft)
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
-    own_text.match_ends(draft, card, guide_wording(conditions))      # 끝맺음을 말투 카드에 맞춰요 (2026-12-29 카티 결정)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)

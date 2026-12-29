@@ -78,7 +78,7 @@ class Engine(unittest.TestCase):
     def test_one_call_with_sources_search_words_and_a_hypothesis_that_holds(self):
         fake = Fake(answer())
         out = run(fake, product_name="노을빛백반", keywords=["혼밥 점심"])
-        self.assertEqual((len(fake.calls), fake.calls[0]["model"], reader.last_tries), (1, "claude-haiku-5-5", 1))
+        self.assertEqual((len(fake.calls), fake.calls[0]["model"], reader.last_call.tries), (1, "claude-haiku-5-5", 1))
         self.assertEqual([(r["source"], r["quote"]) for r in out["readers"]], [("guide", WHO_LINE), ("guess", None), ("guess", None)])
         self.assertEqual((out["reasons"][0]["source"], out["reasons"][0]["quote"]), ("guide", SIDE_LINE))
         self.assertEqual(out["search"], {"words": [{"word": "시장 백반 맛집", "source": "guide"}, {"word": "혼밥 점심", "source": "blogger"}], "note": None})
@@ -110,7 +110,7 @@ class Engine(unittest.TestCase):
     def test_bad_words_are_sent_back_once_with_the_reason(self):
         fake = Fake(answer(title="시장 백반 맛집 내돈내산 후기", first_lines=["역대급 반찬이에요."]), answer())
         out = run(fake)
-        self.assertEqual((len(fake.calls), reader.last_tries), (2, 2))
+        self.assertEqual((len(fake.calls), reader.last_call.tries), (2, 2))
         fix = fake.calls[1]["messages"][0]["content"]
         self.assertIn("<fix>", fix)
         self.assertIn("title에 쓰면 안 되는 말이 있어요 (denial)", fix)

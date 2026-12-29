@@ -43,10 +43,13 @@ UNCLEAR_TERMS = [
 SPONSOR_WORDS = re.compile(r"제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
 
 
+FLAT_DISCLOSURE_TERMS = [re.sub(r"\s+", "", term) for term in DISCLOSURE_TERMS]
+
+
 def clear_disclosure(phrase) -> bool:
     """협찬이라고 분명히 읽히는 문구인지: 대가성 표현(DISCLOSURE_TERMS)이 들어 있을 때. 띄어쓰기는 보지 않아요."""
     flat = re.sub(r"\s+", "", phrase or "")
-    return any(re.sub(r"\s+", "", term) in flat for term in DISCLOSURE_TERMS)
+    return any(term in flat for term in FLAT_DISCLOSURE_TERMS)
 
 
 def vague_disclosure(phrase) -> bool:
@@ -147,7 +150,7 @@ DISCLOSURE_FEE = "본 포스팅은 업체로부터 원고료를 지원받아 작
 DISCLOSURE_PAYBACK = "본 포스팅은 업체로부터 제품을 제공받고 구매 금액의 일부를 돌려받아 작성했습니다."
 FIXED_DISCLOSURES = (DISCLOSURE_EXAMPLE, DISCLOSURE_FEE, DISCLOSURE_PAYBACK)
 # 원고료가 없다는 줄. "안 지키면 원고료가 지급되지 않아요"처럼 앞에 조건이 붙은 줄(PAYBACK_IF)은 원고료를 주는 캠페인의 불이익 안내예요 (페이백과 같은 생각)
-NO_FEE = re.compile(r"없|않|안\s*(?:드|나|돼|되)|미지급|불가|제외|환수|회수|반환|반납|청구|취소|원고료\s*[:：]?\s*(?:0\s*원|[xX✕✗×])")
+NO_FEE = re.compile(r"없|않|안\s*(?:드|나|돼|되)|미지급|불가|제외|환수|회수|반환|반납|청구|취소|원고료\s*+(?:[:：]\s*+)?(?:0\s*원|[xX✕✗×])")
 FEE_SAID = re.compile(r"원고료[를을]?\s*(?:지원\s*|제공\s*)?받")      # 협찬 문구 예시일 때가 많아서 세지 않아요
 ALL_BACK = re.compile(r"전액|전부|100\s*%")      # 모두 돌려받으면 "일부"가 아니라서 기존 문구예요
 

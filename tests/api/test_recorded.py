@@ -71,7 +71,7 @@ class RecordedServer(unittest.TestCase):
 
     def test_guide_to_result_without_ai(self):
         guide = (ROOT / "samples" / "guide-sample.md").read_text(encoding="utf-8")
-        with mock.patch.object(server, "_in_thread", side_effect=AssertionError("AI를 부르면 안 돼요")):
+        with mock.patch.object(server.ai_client, "call", side_effect=AssertionError("AI를 부르면 안 돼요")):
             got = self.post("/api/extract", {"guide": guide})
             self.assertEqual(got.status_code, 200)
             doc = got.json()["conditions"]

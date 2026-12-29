@@ -524,7 +524,7 @@ class Make(unittest.TestCase):
         self.assertIn(EX + "라떼가 고소했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
-        self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 30, "output_tokens": 15}, "claude-sonnet-5-5"))      # 이어 쓰기 둘까지 더한 토큰 수
+        self.assertEqual((draft.last_call.usage, draft.last_call.model), ({"input_tokens": 30, "output_tokens": 15}, "claude-sonnet-5-5"))      # 이어 쓰기 둘까지 더한 토큰 수
 
     def test_refusal_falls_back_to_haiku_once(self):
         """초안 요청을 거절하면 Haiku로 한 번 더 불러요. 다른 오류는 넘기지 않아요."""
@@ -541,7 +541,7 @@ class Make(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", refuse_first):
             got = draft.make(DOC, CARD)
         self.assertEqual(models, ["claude-sonnet-5-5", "claude-haiku-5-5"])
-        self.assertEqual((got["model"], draft.last_model), ("claude-haiku-5-5", "claude-haiku-5-5"))
+        self.assertEqual((got["model"], draft.last_call.model), ("claude-haiku-5-5", "claude-haiku-5-5"))
         for error in (client.AIError(client.AI_REFUSAL, "또 거절"), client.AIError(client.AI_TIMEOUT, "시간 초과")):
             models.clear()
 
@@ -1954,7 +1954,7 @@ class Quality1210q(unittest.TestCase):
         body = " ".join(b["text"] for b in got["blocks"] if b["kind"] == "text")
         self.assertIn("AirWave 청소기는 생각보다 가벼웠어요.", body)
         self.assertNotIn("에어웨이브", body)
-        self.assertEqual(draft.last_names, 1)
+        self.assertEqual(draft.last_call.names, 1)
 
     def test_a_korean_name_inside_a_guide_keyword_stays_when_fixing(self):
         """가이드 키워드에 한글 이름이 들어 있으면 그 자리는 바꾸지 않아요: 바꾸면 키워드 횟수가 줄어요 (2026-12-14)."""
@@ -2050,7 +2050,7 @@ class Quality1210q(unittest.TestCase):
             made = draft.make(doc, CARD, reader=reader)
         body = " ".join(b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
         self.assertLess(body.index("입구는 골목 안쪽이에요."), body.index("주문은 키오스크로 해요."))
-        self.assertEqual(draft.last_moved, 2)
+        self.assertEqual(draft.last_call.moved, 2)
         self.assertFalse(any("part" in b for b in made["blocks"]))
 
     def test_the_goal_is_ten_percent_over_the_guide_without_spaces(self):

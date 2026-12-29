@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import functools
 import re
 
 from packages.draft import draft, own
@@ -35,7 +36,8 @@ BARE_WITH = re.compile(r"(?:와|과|랑|함께|같이)\s*(?:후기|기록|방문
 
 
 
-def _shapes(word: str) -> set[str]:
+@functools.lru_cache(maxsize=4096)
+def _shapes(word: str) -> frozenset[str]:
     """답의 낱말을 제목에서 쓸 수 있는 꼴: "멈춤" → "멈춘", "올라와서" → "올라온", "있었는데" → "있던"."""
     out, stems = set(own._fact_forms(word)), set(own._stems(word, True))
     for end in ("서", "니까", "니", "면", "면서", "다가", "더니", "는데", "중"):
@@ -50,7 +52,7 @@ def _shapes(word: str) -> set[str]:
             out.add(s[:-1] + own._make(*own._split(s[-1])[:2], own.N))
         elif coda > 0:
             out.add(s + "은")
-    return out
+    return frozenset(out)
 
 
 def _from_row(words: list[str], said: str) -> bool:
@@ -216,7 +218,8 @@ TASTY = re.compile(r"소스|육즙|국물|면발|치즈|크림|고명|조각|단
 def _menus(guide: str) -> set[str]:
     """가이드에 값이 적힌 메뉴 이름: "유자 스콘 4,300원", "무화과 깜빠뉴(7,500원)와 소금빵(3,800원)"."""
     out = set()
-    for m in re.finditer(r"([가-힣A-Za-z]+(?: [가-힣A-Za-z]+){0,3})\s*\(?\s*\d[\d,]*\s*원", guide):
+    # 낱말의 첫 글자(나 앞 메뉴의 "4,300원" 바로 뒤)에서만 시작해요. 띄어 쓰지 않은 긴 줄에서 글자마다 다시 보지 않게요
+    for m in re.finditer(r"(?:(?<![가-힣A-Za-z])|(?<=[\d,\s]원))([가-힣A-Za-z]+(?: [가-힣A-Za-z]+){0,3})\s*+(?:\(\s*+)?\d[\d,]*+\s*+원", guide):
         words = re.sub(r"\s(?:한|작은|큰) (?:접시|잔|개|조각|그릇)$", "", m.group(1)).split()
         while words and (words[0] in ("와", "과", "및") or re.search(r"(?:은|는|메뉴|대표|인기)$", words[0]) and len(words) > 1):
             words = words[1:]

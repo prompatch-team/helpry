@@ -659,10 +659,10 @@ class Make(unittest.TestCase):
             raise RuntimeError("끊김")
         good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3}))
         self.assertTrue(any("<facts>" in r["messages"][0]["content"] for r in self.sent))
-        self.assertEqual({m: u["input_tokens"] for m, u in draft.last_hand.items()},
+        self.assertEqual({m: u["input_tokens"] for m, u in draft.last_call.hand.items()},
                          {m: 3 * sum(r["model"] == m for r in self.sent) for m in (own.HAND_MODEL, own.MEET_MODEL)})      # 모델마다 값이 달라서 따로 세요
         self.assertEqual(self.make(MEMO, broken), good)
-        self.assertEqual(draft.last_hand, {})
+        self.assertEqual(draft.last_call.hand, {})
         self.assertEqual(self.make(MEMO, lambda r: ("글", None)), good)
         self.assertNotRegex(good, "ㅋ|ㅠ|올라옴|신기")
 
@@ -684,19 +684,19 @@ class Make(unittest.TestCase):
         with mock.patch.object(own, "finish", lambda *a: None):
             before = self.make(MEMO, quiet)                                      # 다듬기 전의 초안
         self.assertNotEqual(self.make(MEMO, quiet), before)
-        self.assertIsNone(draft.last_failed)
+        self.assertIsNone(draft.last_call.failed)
 
         def broken(*a, **k):
             raise KeyError("물레 돌리는데")
         for name in ("retell", "close", "marks"):                                # 처음, 중간, 끝: 고치다 만 글이 섞이지 않아요
             with mock.patch.object(own, name, broken):
                 self.assertEqual(self.make(MEMO, quiet), before, name)
-            self.assertEqual(draft.last_failed, ("finish", "KeyError"))
-            self.assertTrue(draft.last_hand)                                     # 이미 부른 값은 그대로 세요
+            self.assertEqual(draft.last_call.failed, ("finish", "KeyError"))
+            self.assertTrue(draft.last_call.hand)                                     # 이미 부른 값은 그대로 세요
         for name in ("rows_of", "Hand", "ThreadPoolExecutor"):
             with mock.patch.object(own, name, broken):
                 self.assertEqual(self.make(MEMO, quiet), before, name)
-            self.assertEqual((draft.last_failed, draft.last_hand), (("hand", "KeyError"), {}))
+            self.assertEqual((draft.last_call.failed, draft.last_call.hand), (("hand", "KeyError"), {}))
 
     def test_a_short_answer_is_left_alone(self):
         self.make("동생과 같이 갔어요", lambda r: ({}, None))

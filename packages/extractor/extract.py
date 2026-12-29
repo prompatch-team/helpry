@@ -12,11 +12,13 @@ LLM은 조건을 뽑기만 해요. 아래는 전부 코드가 해요.
 """
 from __future__ import annotations
 
+import bisect
 import functools
 import hashlib
 import json
 import os
 import re
+import threading
 from pathlib import Path
 
 from packages.checker import phrases
@@ -36,7 +38,14 @@ REVIEWPLACE_HEADS = ("제목키워드", "본문키워드", "캠페인 안내", "
 NOT_COUNTABLE = ("outside_draft", "judgment")
 
 
-last_usage: dict | None = None      # 마지막 AI 호출의 토큰 수 (숫자만)
+
+
+class _Last(threading.local):
+    """마지막 AI 호출의 토큰 수 (숫자만). 스레드마다 따로라서, 부른 스레드에서 읽으면 동시에 온 다른 요청의 값과 섞이지 않아요."""
+    usage: dict | None = None
+
+
+last_call = _Last()
 
 
 class ExtractError(Exception):
@@ -234,13 +243,11 @@ def build_request(guide: str, form: str | None = None) -> dict:
 
 def call_llm(guide: str, form: str | None = None) -> dict:
     """AI API를 한 번 불러 LLM이 뽑은 조건(가공 전)을 받아요. 부르는 일은 ai.client가 해요 (시간 제한, 재시도, 캐싱)."""
-    global last_usage
     try:
         data, usage = client.call(build_request(guide, form))
     except client.AIError as e:
         raise ExtractError(str(e), e.code) from e
-    # ponytail: 마지막 호출의 토큰 수만 기억해요 (숫자뿐). 동시에 여러 요청이 오면 섞일 수 있어요. 비용을 정확히 재려면 호출마다 돌려주게 바꿔요.
-    last_usage = usage
+    last_call.usage = usage
     return data
 
 
@@ -1592,10 +1599,10 @@ def line_lists(guide: str, lines: list) -> list[tuple[tuple | None, list]]:
     gaps = [guide.count("\n", a[1], b[0]) for a, b in zip(lines, lines[1:])] + [0]
     kinds = [_mark_kind(ln[2]) for ln in lines]
     lists: list[list[int]] = []
+    own: list[int] = []                          # 지금 목록에서 덧붙임 줄을 뺀 줄들
     for i, ln in enumerate(lines):
         rows = lists[-1] if lists else []
         before = gaps[i - 1] if i else 0
-        own = [j for j in rows if lines[j][2][0] not in "(※"]
         first = kinds[own[0]] if own else None
         step = gaps[rows[0]] if len(rows) > 1 else before
         near = bool(rows) and before <= max(step, 1)
@@ -1611,6 +1618,9 @@ def line_lists(guide: str, lines: list) -> list[tuple[tuple | None, list]]:
             rows.append(i)
         else:
             lists.append([i])
+            own = []
+        if ln[2][0] not in "(※":
+            own.append(i)
     out = []
     for prev, rows in zip([[], *lists], lists):
         loose = len(prev) == 1 or len(prev) > 1 and gaps[prev[-1] - 1] > max(gaps[rows[0]], 1)      # 빈 줄로 띄운 줄들: 마지막 줄이 이 목록의 소제목이에요
@@ -2625,14 +2635,21 @@ def other_review_spans(lines: list) -> list[tuple[int, int]]:
     return spans
 
 
+def _at(rows: list, pos: int) -> tuple | None:
+    """앞에서부터 겹치지 않게 놓인 (시작, 끝, …) 가운데 pos가 든 것."""
+    i = bisect.bisect_right(rows, pos, key=lambda row: row[0]) - 1
+    return rows[i] if i >= 0 and pos < rows[i][1] else None
+
+
 def _line_of(lines: list, pos: int) -> str:
-    return next((text for start, end, text in lines if start <= pos < end), "")
+    line = _at(lines, pos)
+    return line[2] if line else ""
 
 
 def _not_blog(lines: list, spans: list, pos: int) -> bool:
     """이 자리가 블로그 글이 아닌 리뷰의 조건인지: 그런 부분 안이거나, 줄이 그 리뷰만 가리킬 때 (블로그·본문 같은 말이 같이 있으면 아니에요)."""
     line = _line_of(lines, pos)
-    return any(s <= pos < e for s, e in spans) or bool(OTHER_REVIEW.search(line) and not BLOG_WORD.search(line))
+    return _at(spans, pos) is not None or bool(OTHER_REVIEW.search(line) and not BLOG_WORD.search(line))
 
 
 def _rule(guide: str, line: tuple, rc: dict) -> dict:

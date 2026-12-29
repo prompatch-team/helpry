@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from packages.checker import engine as rules
@@ -167,11 +168,17 @@ SAY = (("(denial)", "대가를 부정하는 말이 있어서 뺐어요"), ("(eff
        ("quote", "가이드에 없는 문장을 대서 추정으로 뒀어요"), ("readers", "읽을 사람을 세우지 못했어요"),
        ("reasons", "고를 이유를 찾지 못했어요"), ("키워드", "제목에 키워드가 빠졌어요"))
 
-last_usage: dict | None = None
-last_model: str | None = None
-last_tries = 0
-last_title: dict | None = None         # 적은 답으로 제목을 지은 부름의 토큰 수 (click.own.MODEL)
-last_failed: tuple[str, str] | None = None    # 적은 답으로 제목을 짓다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
+
+class _Last(threading.local):
+    """마지막 글 설계의 숫자와 오류 이름 (글은 담지 않아요). 스레드마다 따로라서, make를 부른 스레드에서 읽으면 동시에 온 다른 요청의 값과 섞이지 않아요."""
+    usage: dict | None = None
+    model: str | None = None
+    tries = 0
+    title: dict | None = None          # 적은 답으로 제목을 지은 부름의 토큰 수 (click.own.MODEL)
+    failed: tuple[str, str] | None = None     # 적은 답으로 제목을 짓다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
+
+
+last_call = _Last()
 
 
 def model_name(model: str | None = None) -> str:
@@ -545,25 +552,24 @@ def say(problem: str) -> str:
 
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
-    global last_usage, last_model, last_tries, last_title, last_failed
     ctx = Ctx(conditions, req)
     name = model_name(model)
     titles = None
-    last_title, last_failed = None, None
+    last_call.title, last_call.failed = None, None
     if not ctx.locked["title"] and draft.own_words(ctx.conditions, ctx.memo):      # 적은 답으로 짓는 제목은 엔진과 같이 불러요 (2026-12-23 카티 결정)
         try:
             pool = ThreadPoolExecutor(1)
             titles = pool.submit(click_own.ask, ctx, call_llm)
             pool.shutdown(wait=False)
         except Exception as why:                           # 부르지 못해도 엔진의 제목으로 이어 가요 (2026-12-24 카티 결정)
-            last_failed = ("title", type(why).__name__)
+            last_call.failed = ("title", type(why).__name__)
     data, usage = ask(ctx, name)
     mine: list[str] = []
     if titles:
         try:
-            mine, last_title = titles.result(timeout=click_own.SECONDS)
+            mine, last_call.title = titles.result(timeout=click_own.SECONDS)
         except Exception as why:                           # 못 받아도 엔진의 제목으로 이어 가요
-            last_failed = ("title", type(why).__name__)
+            last_call.failed = ("title", type(why).__name__)
     data = click_own.put_first(data, mine)
     left, tries, other = problems(data, ctx), 1, None
     if left:
@@ -574,7 +580,7 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
         other = again
         if len(left_again) <= len(left):
             other, data, left = data, again, left_again
-    last_usage, last_model, last_tries = usage, name, tries
+    last_call.usage, last_call.model, last_call.tries = usage, name, tries
     return build(icp_checks.fill(click_checks.pooled(data, other, ctx), other, ctx), ctx, left, name)
 
 

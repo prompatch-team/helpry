@@ -96,6 +96,7 @@ const GUIDE_MAX = 20000;                             // 점검 요청에 같이 
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), full: S.aiState === 'done',
   edits: clone(S.edits), last: S.last, product: productNow(),
   ...(typeof Draft === 'object' && Draft.worded() ? { words: S.extra.mine } : {}),      // 적은 검색어. 칸이 있으면 이름·검색어 창을 이미 본 캠페인이에요
+  ...(typeof Draft === 'object' && Draft.nudged() ? { nudged: true } : {}),      // 답을 더 적어 달라는 안내를 봤어요 (2026-12-29)
   ...(S.reader && S.reader.guide === S.readGuide ? { reader: S.reader.result } : {}) });
 // 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
@@ -264,7 +265,7 @@ function openSaved(c, toDraft) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null, needRead: false,
     draftStale: false, fromDraft: null });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 적은 답을 다시 보여 줘요 (2026-12-06)
-  if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }
+  if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string', c.nudged === true); }
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
   GROUP.result = 'fix';

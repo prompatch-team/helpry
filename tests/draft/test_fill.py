@@ -27,6 +27,7 @@ def run(conditions, answers, scenes, card=None, fail=False):
         if "[채우기]" not in ask:
             return {"paragraphs": []}, use
         fills.append(ask)
+        assert 0 < request["timeout"] <= draft.FILL_UNTIL
         if fail:
             raise RuntimeError("끊겼어요")
         return {"paragraphs": [{"after": 0, "parts": [{"text": t, "from": [by]}]} for t, by in (s if isinstance(s, tuple) else (s, "example") for s in scenes)]}, use
@@ -91,10 +92,20 @@ class Fill(unittest.TestCase):
         got, fills = run(doc(size(plain, doc()) + 200), LONG, SCENES, fail=True)
         self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
 
+    def test_no_fill_starts_when_the_screen_is_about_to_stop_waiting(self):
+        plain, _ = run(doc(), LONG, SCENES)
+        with mock.patch.object(draft, "FILL_UNTIL", 1):
+            got, fills = run(doc(size(plain, doc()) + 40), LONG, SCENES)
+        self.assertEqual((fills, mine(got)), ([], mine(plain)))
+
     def test_a_topic_line_is_not_a_fact(self):
         facts = draft.unused_facts({"blocks": []}, "모래시계 식당\n\n매장 정보\n주차 2대\n\n꼭 써 주세요\n1. 창가 자리와 화채\n2. 주차는 2대까지 돼요")
         self.assertFalse(any("창가 자리와 화채" in f for f in facts), facts)
         self.assertTrue(any("2대" in f for f in facts), facts)
+        for line in ("1. 주차 가능", "2. 무료 와이파이", "3) 예약 필수", "4. 화채는 매일 만들어요"):
+            self.assertIsNone(draft.TOPIC_LINE.fullmatch(line), line)
+        for line in ("1. 창가 자리와 화채", "2) 귤 화채"):
+            self.assertIsNotNone(draft.TOPIC_LINE.fullmatch(line), line)
 
 
 if __name__ == "__main__":

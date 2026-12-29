@@ -33,6 +33,7 @@ import json
 import os
 import re
 import threading
+import time
 
 from packages.checker import engine as rules
 from packages.checker import phrases
@@ -3997,7 +3998,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          model: str | None = None, memo: str | None = None, product: str | None = None, reader: dict | None = None,
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
-    처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
+    처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번 더 불러요 (2026-12-11 카티 결정). 그래도 가이드 최소에 못 미치면 FILL_TIMES까지 더 채워요 (2026-12-29). 고치기는 이어 쓰지 않아요."""
+    until = time.monotonic() + FILL_UNTIL
     last_call.hand, last_call.failed = {}, None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
@@ -4100,17 +4102,20 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join)      # 이어 쓴 문단의 문장도
     # 답을 얼마나 적었든 가이드 최소 글자 수는 채워요. 모자란 키워드도 같이 채워요 (2026-12-29 카티 결정). 끝맺음을 맞추면 글자 수가 달라져서 먼저 맞추고 세요
     own_text.match_ends(draft, card, guide_wording(conditions))
+    trim_keywords(draft, conditions, guide=guide_text)              # 넘친 키워드를 뒤에 빼면 다시 모자라져서 세기 전에 빼요
     for _ in range(FILL_TIMES if near and length_need(conditions) else 0):
-        if not (below_least(draft, conditions) or keyword_gaps(draft, conditions)):
+        left = until - time.monotonic()
+        if left < FILL_LEAST or not (below_least(draft, conditions) or keyword_gaps(draft, conditions)):
             break
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}
         try:
-            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True)
+            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True, wait=left)
         except Exception:                                # 못 채워도 지금까지의 초안은 그대로예요
             break
         unknown += draft.pop("unknown", [])
         total = add_usage(total, last_call.usage)
         own_text.match_ends(draft, card, guide_wording(conditions))
+        trim_keywords(draft, conditions, guide=guide_text)
         drop_extra(draft, conditions, old)
         draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     if unknown:
@@ -4214,8 +4219,8 @@ def grow_paragraphs(draft: dict, short: int) -> int:
     return max(1, min(PARAGRAPHS_MAX, int(-(-short // (size * PARAGRAPH_SENTENCES)))))
 
 
-# "꼭 써 주세요" 아래의 "1. 객실과 욕조"는 쓸 거리의 이름이지 사실이 아니에요 (2026-12-29: "숙소는 1. 객실과 욕조."가 나왔어요). 숫자나 풀이말이 있으면 사실이에요
-TOPIC_LINE = re.compile(r"\s*\d+\s*[.)]\s*[^\d]{1,20}(?<![요다음함됨])\s*")
+# "꼭 써 주세요" 아래의 "1. 객실과 욕조"는 쓸 거리의 이름이지 사실이 아니에요 (2026-12-29: "숙소는 1. 객실과 욕조."가 나왔어요). 숫자나 풀이말, "주차 가능"처럼 알려 주는 말이 있으면 사실이에요
+TOPIC_LINE = re.compile(r"(?!.*(?:가능|불가|필수|무료|유료|제공|지원|휴무|금지|없|있))\s*\d+\s*[.)]\s*[^\d]{1,20}(?<![요다음함됨])\s*")
 
 
 def unused_facts(draft: dict, guide_text: str | None) -> list[str]:
@@ -4385,13 +4390,15 @@ def drop_extra(draft: dict, conditions: dict, old: set[str]) -> None:
 
 
 FILL_TIMES = 2           # 최소를 채우려고 더 부르는 수의 끝 (우리 기준)
+FILL_UNTIL = 50          # 초안을 시작하고 이 초 안에만 채워요. 화면은 초안을 60초까지 기다려서, 넘기면 초안을 통째로 잃어요
+FILL_LEAST = 5           # 남은 시간이 이 초보다 적으면 부르지 않아요 (우리 기준)
 
 
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,
-         reader: dict | None = None, model: str | None = None, only_keywords: bool = False, fill: bool = False) -> dict:
+         reader: dict | None = None, model: str | None = None, only_keywords: bool = False, fill: bool = False, wait: float | None = None) -> dict:
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 가이드 횟수에 모자란 키워드도
     같이 채워요 (2026-12-11 카티 결정). 둘 다 모자라지 않으면 그대로예요. only_keywords면 키워드만 채워요 (글자 수는 키워드 하나에 GROW_KEYWORD_CHARS).
-    제목은 받은 그대로예요. fill이면 가이드 사실이 아닌 새 문장은 모두 [예시]이고, 적은 답을 되풀이하거나 답과 어긋나는 문장은 빼요."""
+    제목은 받은 그대로예요. fill이면 가이드 사실이 아닌 새 문장은 모두 [예시]이고, 적은 답을 되풀이하거나 답과 어긋나는 문장은 빼요. wait: 이 초까지만 기다려요."""
     last_call.usage, last_call.model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
@@ -4401,7 +4408,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     if short <= 0:
         return draft
     name = model_name(model)
-    data, usage = call_llm(grow_request(conditions, card, draft, short, memo, product, guide_text, name, need, fill))
+    data, usage = call_llm({**grow_request(conditions, card, draft, short, memo, product, guide_text, name, need, fill), **({"timeout": wait} if wait else {})})
     last_call.usage, last_call.model = usage, name
     unknown = []
     said = {sentence_core(p.get("text") or "") or " ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}

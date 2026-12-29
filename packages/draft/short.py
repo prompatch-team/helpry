@@ -299,6 +299,11 @@ def _opposite(text: str, said: str, names: list[str]) -> bool:
     return why not in ("", "보탠 말", "만", "까닭") and (why != "누가" or crossed(text, said) or any(p not in said for p in {p for p, _ in roles(text)} - {p for p, _ in roles(said)}))
 
 
+def against(text: str, rows: list[dict]) -> bool:
+    """적은 답과 같은 이야기를 하면서 뜻이 다른 문장인지 ("커피는 못 마셨어요"라고 적었는데 "커피를 마셨어요")."""
+    return any(_opposite(text, r["said"], []) for r in rows if len(w := _content(text)) > 0 and _in(w, r["said"]) >= 0.5)
+
+
 def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, names: list[str], guide: str = "", last: bool = True, ask=None) -> None:
     """짧은 답으로 만든 초안의 경험 문장을 적은 답(own.rows_of)과 맞춰요.
     뜻이 다르거나 말을 보탠 문장, 답이 반만 든 문장, 답이 안에만 남은 [예시]는 그 자리에서 적은 문장으로 바꾸고, 없는 답은 겪은 차례 자리에 넣어요.

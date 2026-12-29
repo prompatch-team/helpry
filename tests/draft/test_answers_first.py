@@ -105,6 +105,13 @@ class Moment(unittest.TestCase):
             made = draft.tidy({"title": "", "blocks": [block("text", part(said, "memo"))]}, NONE, None, memo, "달무리 스탠드")
             self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [False], said)
 
+    def test_an_intro_line_may_end_with_a_place_but_not_with_a_new_person(self):
+        memo = "첫 문단에 쓸 경험: 주인이 접시마다 이름표를 꽂아 두어서 고르는 재미가 있었어요"
+        for said, mark in (("솔방울 베이커리 카페는 주인이 접시마다 이름표를 꽂아 두어서 고르는 재미가 있는 곳입니다.", False),
+                           ("솔방울 베이커리 카페는 손님이 접시마다 이름표를 꽂아 두어서 고르는 재미가 있는 곳입니다.", True)):
+            made = draft.tidy({"title": "", "blocks": [block("text", part(said, "memo"))]}, NONE, None, memo, self.NAME)
+            self.assertEqual([p["example"] for p in made["blocks"][0]["parts"]], [mark], said)
+
     def test_an_intro_line_with_made_up_facts_keeps_the_mark(self):
         for made_up in ("무화과 향이 확 올라오는 빵과 달콤한 크림이 있는 솔방울 베이커리 카페예요.", "빵을 자르면 무화과 향이 확 올라오는 30년 된 솔방울 베이커리 카페예요.",
                         "빵을 자르면 무화과 향이 확 올라오고 주차장과 테라스도 넓은 솔방울 베이커리 카페예요."):

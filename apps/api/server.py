@@ -471,25 +471,28 @@ async def api_extract(request: Request):
         if not allow("check", request):
             log_event("limited", route="rules")
             raise Problem(429, BUSY)
-        started = time.perf_counter()
-        doc, dropped = ai_extract.build(guide, {"campaign_type": None, "conditions": []}, form=form)
-        log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
-        require_shape("conditions", doc)
-        return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
+        def read() -> dict:
+            started = time.perf_counter()
+            doc, dropped = ai_extract.build(guide, {"campaign_type": None, "conditions": []}, form=form)
+            log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
+            require_shape("conditions", doc)
+            return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
+        return await _in_thread(read)
     if not allow("extract", request):
         log_event("limited", route="extract")
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
         # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
-        doc, dropped = await _in_thread(lambda: ai_extract.extract(guide, form=form))
+        # 토큰 수는 부른 스레드에서 읽어요 (last_call)
+        doc, dropped, usage = await _in_thread(lambda: (*ai_extract.extract(guide, form=form), ai_extract.last_call.usage))
     except ai_extract.ExtractError as why:
         log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
         if why.code == ai_client.AI_NO_KEY:
             raise Problem(503, AI_OFF) from None
         raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
-    log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage, ai_extract.model_name()), **condition_counts(doc["conditions"]),
+    log_event("extract", ai_ms=ms(started), **tokens(usage, ai_extract.model_name()), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
     require_shape("conditions", doc)
     # form: 가이드 형식 코드(extract.FORM_MARKS의 키, 모르면 null). 화면이 "○○ 가이드로 읽었어요"처럼 보여 줘요
@@ -529,10 +532,13 @@ async def api_check(request: Request):
     require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
-    require_one_post(req)
-    result = with_reader(checked("check", conditions, req))     # 스위치 표시 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아요
-    require_shape("check-result", result)
-    return result
+
+    def work() -> dict:
+        require_one_post(req)
+        result = with_reader(checked("check", conditions, req))     # 스위치 표시 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아요
+        require_shape("check-result", result)
+        return result
+    return await _in_thread(work)
 
 
 @app.post("/api/judge")
@@ -551,18 +557,25 @@ async def api_judge(request: Request):
     require_shape("check-request", req)
     require_lengths(req)
     require_small(conditions)
-    require_one_post(req)
-    result = checked("judge", conditions, req)
-    if recorded.active(AI_READY):
-        return result                                   # 저장된 응답 모드: AI 없이 코드로 센 결과만
-    if not ai_judge.qualitative(conditions):
-        return result                                   # AI에게 물을 조건이 없으면 부르지 않아요
-    no = ai_client.refuse(req["draft_text"], AI_MAX_DRAFT)
-    if not no and ai_client.looks_like_guide(req["draft_text"], [c["guide_quote"]["text"] for c in conditions["conditions"]]):
-        no = (ai_client.SAME_AS_GUIDE, "내 글 칸에 가이드를 넣은 것 같아요")
-    if no:
-        log_event("ai_skipped", what="draft", code=no[0])
-        raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
+
+    def before() -> tuple[dict, bool]:
+        """(코드로 센 결과, AI에게 물을지)."""
+        require_one_post(req)
+        result = checked("judge", conditions, req)
+        if recorded.active(AI_READY):
+            return result, False                        # 저장된 응답 모드: AI 없이 코드로 센 결과만
+        if not ai_judge.qualitative(conditions):
+            return result, False                        # AI에게 물을 조건이 없으면 부르지 않아요
+        no = ai_client.refuse(req["draft_text"], AI_MAX_DRAFT)
+        if not no and ai_client.looks_like_guide(req["draft_text"], [c["guide_quote"]["text"] for c in conditions["conditions"]]):
+            no = (ai_client.SAME_AS_GUIDE, "내 글 칸에 가이드를 넣은 것 같아요")
+        if no:
+            log_event("ai_skipped", what="draft", code=no[0])
+            raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
+        return result, True
+    result, ask = await _in_thread(before)
+    if not ask:
+        return result
     if not allow("judge", request):
         log_event("limited", route="judge_ai")
         raise Problem(429, BUSY)
@@ -580,7 +593,7 @@ async def api_judge(request: Request):
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     engine.grouped(result, conditions["conditions"])
-    require_shape("check-result", result)
+    await _in_thread(require_shape, "check-result", result)
     return result
 
 
@@ -650,7 +663,7 @@ async def api_draft(request: Request):
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
     if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
         raise Problem(413, "고칠 초안이 너무 길어요.")
-    guide_text, banned = require_ai_allowed(conditions, req, "draft")
+    guide_text, banned = await _in_thread(require_ai_allowed, conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
@@ -658,36 +671,41 @@ async def api_draft(request: Request):
         log_event("limited", route="draft")
         raise Problem(429, BUSY)
     started = time.perf_counter()
+
+    def work() -> dict:                            # 만들기와 점검을 한 스레드에서 해요. 그래야 last_call이 이 요청의 값이에요
+        made = ai_draft.make(conditions, req.get("style_card"),
+                             req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
+                             req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
+                             req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
+                             guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
+        took = ms(started)
+        # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 점검 화면과 같은 수가 나오게 가이드 글로 보고, 없으면 항목에 딸린 가이드 문장으로 봐요 (2026-12-19. AI로 더 보내는 것은 없어요)
+        # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
+        asked = ai_draft.to_request(made, conditions=conditions)
+        result = engine.check(ai_draft.named(conditions, req.get("product_name")), {**asked, "guide_text": guide_text} if guide_text else asked, title_guide=guide_text)
+        made["progress"] = ai_draft.progress(made, result, conditions, ai_draft.near_goal(conditions))
+        made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+        made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+        made.pop("unknown", None)                      # 위의 left에 옮겨 적었어요
+        made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
+        made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
+        cost = ai_client.cost_krw(ai_draft.last_call.usage, ai_draft.last_call.model or "")
+        if ai_draft.last_call.hand:                         # 적은 답을 다듬은 부름의 비용도 더해요 (2026-12-23)
+            cost = round((cost or 0) + sum(ai_client.cost_krw(u, m) or 0 for m, u in ai_draft.last_call.hand.items()), 3)
+        if ai_draft.last_call.failed:                       # 답을 다듬다 오류가 나서 다듬기 전의 초안을 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
+            log_event("fallback", route="draft", step=ai_draft.last_call.failed[0], kind=ai_draft.last_call.failed[1])
+        # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
+        log_event("draft", ai_ms=took, **{**tokens(ai_draft.last_call.usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
+                  blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
+                  items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
+        require_shape("draft-result", made)
+        return made
+
     try:
-        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
-                                req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
-                                req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
-                                guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
+        return await _in_thread(work)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
-    # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 점검 화면과 같은 수가 나오게 가이드 글로 보고, 없으면 항목에 딸린 가이드 문장으로 봐요 (2026-12-19. AI로 더 보내는 것은 없어요)
-    # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
-    asked = ai_draft.to_request(made, conditions=conditions)
-    result = engine.check(ai_draft.named(conditions, req.get("product_name")), {**asked, "guide_text": guide_text} if guide_text else asked, title_guide=guide_text)
-    made["progress"] = ai_draft.progress(made, result, conditions, ai_draft.near_goal(conditions))
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
-    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
-    made.pop("unknown", None)                      # 위의 left에 옮겨 적었어요
-    made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
-    made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
-    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    if ai_draft.last_hand:                         # 적은 답을 다듬은 부름의 비용도 더해요 (2026-12-23)
-        cost = round((cost or 0) + sum(ai_client.cost_krw(u, m) or 0 for m, u in ai_draft.last_hand.items()), 3)
-    if ai_draft.last_failed:                       # 답을 다듬다 오류가 나서 다듬기 전의 초안을 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
-        log_event("fallback", route="draft", step=ai_draft.last_failed[0], kind=ai_draft.last_failed[1])
-    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
-              blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
-              items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
-    require_shape("draft-result", made)
-    return made
 
 
 @app.post("/api/title-check")
@@ -707,11 +725,14 @@ async def api_title_check(request: Request):
     require_shape("conditions", conditions)
     require_shape("title-check-request", req)
     require_small(conditions)
-    ctx = ai_reader.Ctx(conditions, req)
-    out = {"version": req["version"], "items": click_checks.recheck(req["title"], ctx) + (click_checks.recheck_advice(req["title"], ctx) if req["version"] != "0.1" else [])}
-    log_event("title_check", items=len(out["items"]))
-    require_shape("title-check-result", out)
-    return out
+
+    def work() -> dict:
+        ctx = ai_reader.Ctx(conditions, req)
+        out = {"version": req["version"], "items": click_checks.recheck(req["title"], ctx) + (click_checks.recheck_advice(req["title"], ctx) if req["version"] != "0.1" else [])}
+        log_event("title_check", items=len(out["items"]))
+        require_shape("title-check-result", out)
+        return out
+    return await _in_thread(work)
 
 
 @app.post("/api/reader")
@@ -734,28 +755,33 @@ async def api_reader(request: Request):
     guide_text = req["guide_text"]
     if len(guide_text) > AI_MAX_GUIDE:
         raise Problem(413, f"가이드가 너무 길어요. {AI_MAX_GUIDE:,}자까지 돼요.")
-    require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
+    await _in_thread(require_ai_allowed, conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
     if not allow("reader", request):
         log_event("limited", route="reader")
         raise Problem(429, BUSY)
     started = time.perf_counter()
+
+    def work() -> dict:                            # 만든 스레드에서 읽어야 last_call이 이 요청의 값이에요
+        made = ai_reader.make(conditions, {**req, "guide_text": guide_text})
+        took = ms(started)
+        cost = ai_client.cost_krw(ai_reader.last_call.usage, ai_reader.last_call.model or "")
+        if ai_reader.last_call.title:                       # 적은 답으로 제목을 지은 부름의 비용도 더해요 (2026-12-23)
+            cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_call.title, ai_reader.click_own.MODEL) or 0), 3)
+        if ai_reader.last_call.failed:                      # 적은 답으로 제목을 짓지 못해 엔진의 제목만 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
+            log_event("fallback", route="reader", step=ai_reader.last_call.failed[0], kind=ai_reader.last_call.failed[1])
+        log_event("reader", ai_ms=took, **{**tokens(ai_reader.last_call.usage), "cost_krw": cost}, model=made["model"],
+                  tries=ai_reader.last_call.tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
+                  guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))
+        require_shape("reader-result", made)
+        return made
+
     try:
-        made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
+        return await _in_thread(work)
     except ai_client.AIError as why:
         log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
-    cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
-    if ai_reader.last_title:                       # 적은 답으로 제목을 지은 부름의 비용도 더해요 (2026-12-23)
-        cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_title, ai_reader.click_own.MODEL) or 0), 3)
-    if ai_reader.last_failed:                      # 적은 답으로 제목을 짓지 못해 엔진의 제목만 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
-        log_event("fallback", route="reader", step=ai_reader.last_failed[0], kind=ai_reader.last_failed[1])
-    log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
-              tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))
-    require_shape("reader-result", made)
-    return made
 
 
 @app.post("/api/event")

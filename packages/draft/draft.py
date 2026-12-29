@@ -32,6 +32,7 @@ import difflib
 import json
 import os
 import re
+import threading
 
 from packages.checker import engine as rules
 from packages.checker import phrases
@@ -254,7 +255,7 @@ ROW_FREE = re.compile(r"있(?:어요|습니다|고|는|다고|으며)|하(?:면|
 ROW_COMMON = re.compile(r"(?:주소|순서|이곳|제품|가게|매장)(?:[는은가]|이에요|예요)?|곳이에요|현재|중이에요|중이고|다음에?|모두|그래서|이후에?|나와요|나온|맛볼|받을|쓰는|쓸|볼|전에[는]?|뒤에[는]?|색[은이]|시간[은이]|비용[은이]|소개돼요|알려졌어요"
                         r"|필요해요|필요합니다|필수예요|특징이에요|구조예요|방식이에요|거예요|이곳에서는?")
 ROW_PART = re.compile(r"(?<=이며)\s|(?<=하며)\s|(?<=이고)\s")      # 한 줄에 이어 적은 두 사실의 사이 ("앞치마는 빌려주며 음식 반입은 불가")
-ROW_MONEY = re.compile(r"\d[\d,.]*\s*[만천]?\s*원")          # "2만 원"과 "20,000원"은 같은 값이에요
+ROW_MONEY = re.compile(r"(?<!\d)(?<!\d[,.])\d[\d,.]*+\s*+(?:[만천]\s*+)?원")          # "2만 원"과 "20,000원"은 같은 값이에요
 # 글 안의 지도·링크 자리를 가리키는 말: 가게의 사실이 아니라 가이드 줄이 없어도 돼요
 TELLS_DEAL = re.compile(r"(?:후기|글|리뷰|포스팅)(?:이에요|예요|입니다)[.!~]*$")      # 협찬을 알리는 줄의 끝
 POINTS = re.compile(r"\s*(?:자세한 )?(?:수업 )?(?:위치|정보|내용|구매|신청|예약|제품|상품)[은는]? 아래 (?:지도|링크)에서 (?:확인할|볼|할) 수 있(?:어요|습니다)[.!~]*\s*")
@@ -334,7 +335,7 @@ HANGUL_RUN = re.compile(r"[가-힣]*")
 # 가는 데 걸린 시간 (2026-12-06 밤 카티 결정: 가게의 위치·가는 길·걸린 시간, 제품의 용기·색·생김새도 지어내지 않아요).
 # 모습 말은 지시문으로 막고, 코드는 셀 수 있는 것만 봐요: "걸어서 십 분", "역에서 5분"의 수가 아는 글에 없으면 ○○로 바꿔요
 TRAVEL_TIME = re.compile(r"((?:걸어서|도보로?|차로|버스로|지하철로|역에서|정류장에서)[^.!?]{0,10}?)(\d+|[일이삼사오육칠팔구십]{1,3}|한|두|세|네|다섯|여섯)(\s?(?:분|시간))")
-FACT_NUMBER = re.compile(r"\d[\d,.]*\s*(?:만\s*|천\s*)?(?:원|ml|mL|ML|리터|L\b|mg|kg|g\b|그램|%|퍼센트|kcal|칼로리|개입|매입|캡슐)")
+FACT_NUMBER = re.compile(r"(?<!\d)(?<!\d[,.])\d[\d,.]*+\s*+(?:[만천]\s*+)?(?:원|ml|mL|ML|리터|L\b|mg|kg|g\b|그램|%|퍼센트|kcal|칼로리|개입|매입|캡슐)")
 
 
 def won(amount: str) -> float | None:
@@ -478,12 +479,17 @@ HEAD_MAX = 30
 SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ네]$")      # 음슴체 끝("~임", "~됨", "~듯"), 웃음·"~네"도 문장 끝이에요
 
 
-last_usage: dict | None = None
-last_model: str | None = None
-last_moved = 0          # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
-last_names = 0          # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
-last_hand: dict[str, dict] = {}    # 마지막 초안에서 적은 답을 다듬은 부름의 토큰 수 (모델마다)
-last_failed: tuple[str, str] | None = None    # 마지막 초안에서 적은 답을 다듬다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
+class _Last(threading.local):
+    """마지막 초안의 숫자와 오류 이름 (글은 담지 않아요). 스레드마다 따로라서, make를 부른 스레드에서 읽으면 동시에 온 다른 요청의 값과 섞이지 않아요."""
+    usage: dict | None = None
+    model: str | None = None
+    moved = 0           # 마지막 초안에서 글 꼴 차례로 옮긴 문단 묶음 수 (#292. 잴 때만 봐요)
+    names = 0           # 마지막 초안에서 메모의 한글 표기를 영어 이름으로 바꾼 수 (#292. 잴 때만 봐요)
+    hand: dict[str, dict] = {}     # 마지막 초안에서 적은 답을 다듬은 부름의 토큰 수 (모델마다)
+    failed: tuple[str, str] | None = None     # 마지막 초안에서 적은 답을 다듬다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
+
+
+last_call = _Last()
 
 
 def model_name(model: str | None = None) -> str:
@@ -1281,8 +1287,8 @@ def keyword_counter(draft: dict, conditions: dict):
     d = rules.Draft(to_request(draft))
     conds = conditions.get("conditions") or []
     d.exact_words = rules.exact_words(conds)
-    free = rules.repeat_free_ranges(conds, d)
-    return lambda w: len([s for s in rules.keyword_hits(d, d.text, w) if not rules.in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)])
+    free = rules.reach(rules.repeat_free_ranges(conds, d))
+    return lambda w: len([s for s in rules.keyword_hits(d, d.text, w) if not d.in_hashtag(d.text, s) and free(s) <= s])
 
 
 def draft_tokens(conditions: dict) -> int:
@@ -3689,8 +3695,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          guide_text: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기는 이어 쓰지 않아요."""
-    global last_usage, last_model, last_moved, last_names, last_hand, last_failed
-    last_hand, last_failed = {}, None
+    last_call.hand, last_call.failed = {}, None
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
@@ -3700,7 +3705,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
             hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
         except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
-            last_failed = ("hand", type(why).__name__)
+            last_call.failed = ("hand", type(why).__name__)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
@@ -3708,8 +3713,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             raise
         name = FALLBACK_MODEL                           # 거절하면 작은 모델로 한 번 더 (2026-11-29 카티 결정)
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
-    # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (packages/extractor/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
-    last_usage, last_model = usage, name
+    last_call.usage, last_call.model = usage, name
     # 블로거가 고른 추천 제목이 초안 제목이에요 (2026-12-06 밤 카티 결정. 고르지 않으면 화면이 첫째를 실어요). 처음 만들 때만이고,
     # 가이드가 제목을 정했으면 쓰지 않아요. 초안 제목의 코드 검사(tidy)와 초안 점검은 이 제목으로 그대로 거쳐요
     picked = reader.get("title") if isinstance(reader, dict) else None
@@ -3724,7 +3728,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         data["title"] = picked.strip()
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, data.get("title") == str(picked or "").strip() != "")
-    last_moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
+    last_call.moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     own, near, unknown = not previous and own_words(conditions, memo), near_goal(conditions), tidied.pop("unknown", [])
     if own:
         tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""), kind_told)
@@ -3737,7 +3741,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if own:
         names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]      # 제목 키워드도 이름이에요
         drop_told_twice(tidied, names)
-    last_names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
+    last_call.names = same_name(tidied, product, memo, conditions)            # 메모의 한글 표기를 확인한 영어 이름으로 (#292)
     plan = reader if isinstance(reader, dict) else {}
     draft = fill_fixed(tidied, conditions, card, product, plan.get("shots"), locked,
                        # 고칠 때는 지난 초안의 사진 자리 수 그대로
@@ -3775,7 +3779,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception:        # 이어 쓰기에서 무엇이 잘못돼도 처음 초안은 그대로 돌려줘요
             pass
         unknown += draft.pop("unknown", [])
-        total = add_usage(total, last_usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
+        total = add_usage(total, last_call.usage)      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 더하지 않아요
     if unknown:
         draft["unknown"] = unknown
     if hand:
@@ -3784,11 +3788,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             own_text.finish(draft, rows, hand, card, names, conditions, product, bool(moment_of(memo, guide_text)), kind_told)      # 경험 문장을 적은 답 그대로, 말투만 맞춰서 (2026-12-23 카티 결정)
             count(draft)
         except Exception as why:                         # 고치다 만 글 말고 다듬기 전의 초안을 돌려줘요 (2026-12-24 카티 결정)
-            draft, last_failed = kept, ("finish", type(why).__name__)
-        last_hand = hand.usage
+            draft, last_call.failed = kept, ("finish", type(why).__name__)
+        last_call.hand = hand.usage
     trim_keywords(draft, conditions)              # 이어 쓴 문단이 넘치게 넣었으면
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
-    last_usage, last_model = total, name
+    last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
     return drop_wrap(draft)
@@ -3958,8 +3962,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 가이드 횟수에 모자란 키워드도
     같이 채워요 (2026-12-11 카티 결정). 둘 다 모자라지 않으면 그대로예요. only_keywords면 키워드만 채워요 (글자 수는 키워드 하나에 GROW_KEYWORD_CHARS).
     제목은 받은 그대로예요."""
-    global last_usage, last_model
-    last_usage, last_model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
+    last_call.usage, last_call.model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     need = keyword_gaps(draft, conditions)
@@ -3969,7 +3972,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         return draft
     name = model_name(model)
     data, usage = call_llm(grow_request(conditions, card, draft, short, memo, product, guide_text, name, need))
-    last_usage, last_model = usage, name
+    last_call.usage, last_call.model = usage, name
     unknown = []
     said = {sentence_core(p.get("text") or "") or " ".join(unmark(p.get("text")).split()) for b in draft.get("blocks") or [] for p in b.get("parts") or []}
     blocks = list(draft["blocks"])
@@ -4030,17 +4033,18 @@ def one_address(draft: dict, guide_text: str | None) -> dict:
 # 같은 값 같은 표기 (#292: 이름, 가격, 메뉴 같은 사실은 글 전체에서 같은 표기): 같은 금액을 "20,000원"과 "2만 원"처럼 다르게 쓰면
 # 가이드에 쓴 표기로, 가이드에 없으면 메모에 쓴 표기로, 둘 다 없으면 초안에 처음 나온 표기로 맞춰요.
 # ponytail: 숫자로 쓴 금액만 봐요 ("이만 원"처럼 글자로 쓴 것은 못 봐요). 값이 다른 금액은 그대로예요 (지어낸 숫자는 blank_facts가 비워요)
-PRICE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(만|천)?\s*(?:(\d)\s*천)?\s*원")
+PRICE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*+(?:(만|천)\s*+)?(?:(\d)\s*+천\s*+)?원")
 
 
 # 범위로 쓴 금액 ("2~3만원대", "1만~2만 원", "2에서 3만 원", "2, 3만 원", "2만원대"): 한쪽만 바꾸면 "2~30,000원대"로 깨져요 (2026-12-14 카티 결정)
+RANGE_NEAR = 40          # 금액 앞의 이만큼만 봐요 (우리 기준). 금액이 많은 글에서 앞을 처음부터 다시 훑지 않게요
 RANGE_BEFORE = re.compile(r"(?:[\d만천원]\s*(?:[~∼〜～\-–—]|에서|부터)|[\d만천]\s*[,·])\s*$")
 RANGE_AFTER = re.compile(r"대|\s*(?:[~∼〜～\-–—]|에서|부터)\s*\d")
 
 
 def price_value(m: re.Match) -> int | None:
     """금액 표기를 원 단위 수로 ("2만 5천 원" → 25000). 못 읽거나 범위로 쓴 금액이면 None (바꾸지도, 맞추는 기준으로 쓰지도 않아요)."""
-    if RANGE_BEFORE.search(m.string[:m.start()]) or RANGE_AFTER.match(m.string, m.end()):
+    if RANGE_BEFORE.search(m.string[max(0, m.start() - RANGE_NEAR):m.start()]) or RANGE_AFTER.match(m.string, m.end()):
         return None
     number, unit, thousands = m.group(1), m.group(2), m.group(3)
     value = float(number.replace(",", "")) *{"만": 10000, "천": 1000, None: 1}[unit] + (int(thousands) * 1000 if thousands and unit == "만" else 0)

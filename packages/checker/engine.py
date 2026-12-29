@@ -9,9 +9,12 @@
 from __future__ import annotations
 
 import bisect
+import functools
+import itertools
 import os
 import re
 import unicodedata
+from collections.abc import Callable
 
 from . import phrases
 
@@ -166,7 +169,7 @@ class Draft:
         self.tag_area = list(dict.fromkeys(t.strip().lstrip("#") for t in given + tags))
         filled = [i for i, line in enumerate(lines) if _key(line)]
         last = _key(lines[filled[-1]]) if filled else ""
-        self.hidden_tags = int(last[1:]) if not given and filled and filled[-1] in skip and MORE_TAGS.fullmatch(last) else 0
+        self.hidden_tags = int(last[1:4301]) if not given and filled and filled[-1] in skip and MORE_TAGS.fullmatch(last) else 0      # 파이썬은 4,300자리까지만 수로 읽어요
         editor = editor_skip(lines) - skip if self.text_mode else set()
         skip |= editor
         self.ai_marks, pos = [], 0
@@ -207,6 +210,8 @@ class Draft:
             if m.group().strip() and m.group().strip() not in MARKS
         ]
         self.sentence_starts = [start for start, _ in self.sentences]
+        self.sentence_ends: dict[int, int] = {}        # 문장 번호 → 마침표까지 넣은 끝 (sentence_at)
+        self.tag_reach: dict[str, Callable] = {}       # 글 → 해시태그 자리 (in_hashtag)
         self.links = self._links()
         self.links_asked = 0           # 이름이 달라 따로 넣어야 하는 링크 수 (check가 채워요)
         self.guide = None              # 가이드 글 (같이 받았을 때만. check가 채워요)
@@ -269,12 +274,31 @@ class Draft:
 
     def sentence_at(self, pos: int) -> tuple[int, int]:
         """pos가 든 문장의 위치. 끝에는 마침표(. ! ?)까지 넣어요."""
-        for start, end in self.sentences:
-            if start <= pos < end:
-                while end < len(self.text) and self.text[end] in ".!?":
-                    end += 1
-                return start, end
-        return pos, pos + 1
+        i = bisect.bisect_right(self.sentence_starts, pos) - 1
+        if i < 0 or pos >= self.sentences[i][1]:
+            return pos, pos + 1
+        if i not in self.sentence_ends:                # 같은 문장을 여러 번 물어도 마침표는 한 번만 훑어요
+            end = self.sentences[i][1]
+            while end < len(self.text) and self.text[end] in ".!?":
+                end += 1
+            self.sentence_ends[i] = end
+        return self.sentences[i][0], self.sentence_ends[i]
+
+    def in_hashtag(self, text: str, pos: int) -> bool:
+        """pos가 해시태그(#부터 공백 전까지) 안에 있는지. text는 제목이나 본문이에요."""
+        if text not in self.tag_reach:
+            self.tag_reach[text] = reach(m.span() for m in re.finditer(r"#\S*", text))
+        return self.tag_reach[text](pos - 1) >= pos
+
+    @functools.cached_property
+    def low_from(self) -> int:
+        """마지막 글 줄(빈 줄, 사진 같은 자리 줄, #태그 줄이 아닌 줄)의 시작. 여기부터 뒤로는 글이 없어요."""
+        pos = last = 0
+        for line in self.text.split("\n"):
+            if line.strip() and line.strip() not in MARKS and not all(w.startswith("#") for w in line.split()):
+                last = pos
+            pos += len(line) + 1
+        return last
 
     def text_after(self, pos: int) -> bool:
         """pos가 있는 줄 뒤에 글 문단이 있는지. 빈 줄, 해시태그 줄, 주소 줄, [사진] 같은 자리 표시 줄은 글이 아니에요."""
@@ -501,13 +525,16 @@ def nfc(text):
 norm_url = phrases.norm_url
 
 
-def in_hashtag(text: str, pos: int) -> bool:
-    """pos가 해시태그(#부터 공백 전까지) 안에 있는지."""
-    while pos > 0 and not text[pos - 1].isspace():
-        pos -= 1
-        if text[pos] == "#":
-            return True
-    return False
+def reach(ranges) -> Callable[[int], int]:
+    """자리 (시작, 끝)들을 받아, "s나 그 앞에서 시작하는 자리 가운데 가장 뒤의 끝"을 돌려주는 함수를 만들어요 (없으면 -1).
+    s가 어느 자리 안에 있는지 볼 때 자리를 하나씩 훑지 않아도 돼요."""
+    ranges = sorted(ranges)
+    starts, far = [a for a, _ in ranges], list(itertools.accumulate((b for _, b in ranges), max))
+
+    def at(s: int) -> int:
+        i = bisect.bisect_right(starts, s)
+        return far[i - 1] if i else -1
+    return at
 
 
 def find_all(text: str, needle: str) -> list[int]:
@@ -647,7 +674,7 @@ def keyword_spots(d: Draft, field: str, text: str, word: str) -> list[tuple[dict
     """키워드를 찾은 자리와, 그 자리가 글 속 #태그 안인지."""
     if (field, word) not in d.found:
         tagged = "#" in text
-        d.found[field, word] = [(span(field, s, s + len(word)), tagged and in_hashtag(text, s)) for s in find_all(text, word)]
+        d.found[field, word] = [(span(field, s, s + len(word)), tagged and d.in_hashtag(text, s)) for s in find_all(text, word)]
     return d.found[field, word]
 
 
@@ -732,8 +759,8 @@ def rule_keyword_count(c, p, d):
         if ok:
             note += tag_filled(top)
     # 2026-12-02 밤 카티 결정: 가이드 협찬 문구 안의 키워드도 횟수에 세요. 대신 몇 번이 문구 안인지 같이 보여 줘요
-    ranges = getattr(d, "disclosure_ranges", [])
-    inside = {k: sum(1 for s in per[k] if s.get("field") != "title" and any(a <= s["start"] < b for a, b in ranges)) for k in keywords}
+    far = reach(getattr(d, "disclosure_ranges", []))
+    inside = {k: sum(1 for s in per[k] if s.get("field") != "title" and far(s["start"]) > s["start"]) for k in keywords}
     if any(inside.values()):
         said = [f'"{k}" ' if len(keywords) > 1 else "" for k in keywords]
         note += ". " + ", ".join(f"{w}협찬 문구 안 {inside[k]}번 포함" for w, k in zip(said, keywords) if inside[k])
@@ -1064,18 +1091,30 @@ def rule_exact_phrase(c, p, d):
 SAME_WORD = re.compile(r"(?<=다)고(?!\w)|되|된|될|됨|됩|됐|돼|했|합니다|해(?:요|줘|줬|주)|시키|시켜|시킨|시켰")
 
 
-def embedded_word(text: str, start: int, length: int) -> str | None:
-    """금지어가 다른 단어 안에 들어 있으면 그 단어를, 아니면 None."""
-    left = start
-    while left > 0 and WORD_CHAR.match(text[left - 1]):
-        left -= 1
-    right = start + length
-    while right < len(text) and WORD_CHAR.match(text[right]):
-        right += 1
-    tail = text[start + length:right]
-    if left == start and (not tail or tail.startswith(phrases.PARTICLES) or SAME_WORD.match(text, start + length)):
-        return None
-    return text[left:right]
+class Words:
+    """글 하나의 단어(이어진 글자·숫자) 자리. 금지어마다 글을 앞뒤로 다시 훑지 않게 한 번만 찾아 둬요."""
+
+    def __init__(self, text: str):
+        self.text = text
+        self.spans = [m.span() for m in re.finditer(WORD_CHAR.pattern + "+", text)]
+        self.starts = [a for a, _ in self.spans]
+        self.cut: dict[tuple[int, int], str] = {}      # 같은 단어는 글자를 한 번만 잘라요
+
+    def around(self, start: int, length: int) -> str | None:
+        """금지어가 다른 단어 안에 들어 있으면 그 단어를, 아니면 None."""
+        left, end = start, start + length
+        right = end
+        i = bisect.bisect_left(self.starts, start) - 1
+        if i >= 0 and self.spans[i][1] >= start:
+            left = self.starts[i]
+        i = bisect.bisect_right(self.starts, end) - 1
+        if i >= 0 and self.spans[i][1] > end:
+            right = self.spans[i][1]
+        if left == start and (right == end or self.text.startswith(phrases.PARTICLES, end, right) or SAME_WORD.match(self.text, end)):
+            return None
+        if (left, right) not in self.cut:
+            self.cut[left, right] = self.text[left:right]
+        return self.cut[left, right]
 
 
 NEXT_WORD = re.compile(r"\s+([가-힣A-Za-z0-9]{2,})")
@@ -1092,13 +1131,14 @@ def guide_besides(c: dict, guide: str | None) -> str:
 def rule_banned_terms(c, p, d):
     terms = strs(p["terms"])
     texts, unknown = fields(d, p.get("scope", "title_and_body"))
+    texts = [(f, t, Words(t)) for f, t in texts]
     guide = squeezed(guide_besides(c, d.guide))[0]
     # 다른 낱말 안에 든 것("최고급" 안의 "최고")은 뜻이 다를 수 있어서 고칠 것으로 세지 않아요 (2026-12-01). 따로 쓴 곳만 세요
     spans, counts, inside, inside_spans, echoed = [], {}, [], [], []
     for term in terms:
-        for f, t in texts:
+        for f, t, words_of in texts:
             for s in find_all(t, term):
-                word = embedded_word(t, s, len(term))
+                word = words_of.around(s, len(term))
                 after = NEXT_WORD.match(t, s + len(term))
                 if after and squeezed(term + after[1])[0] in guide:      # 가이드의 다른 줄에도 있는 말 ("반드시 찬물로")
                     echoed.append(span(f, s, s + len(term)))
@@ -1193,10 +1233,7 @@ def wants_bottom(c: dict) -> bool:
 
 def is_bottom(d: Draft, s: dict) -> bool:
     """그 자리가 글 맨 아래인지: 그 줄 뒤에 빈 줄, 사진 같은 자리 줄, #태그 줄 말고는 글이 없을 때 (지도 "하단"과 같은 생각이에요)."""
-    if s.get("field") == "title":
-        return False
-    after = d.text[s["end"]:].split("\n")[1:]
-    return all(not line.strip() or line.strip() in MARKS or all(w.startswith("#") for w in line.split()) for line in after)
+    return s.get("field") != "title" and s["end"] >= d.low_from
 
 
 def bottom_result(c, d, hits: list[dict], what: str):
@@ -1233,7 +1270,7 @@ def banner_unseen(d: Draft, phrase) -> str:
 
 
 # 가이드가 맨 위 배너와 협찬 문구를 각각 따로 요구하는지 볼 때 쓰는 말 (우리 기준)
-DISCLOSURE_WORDS = re.compile(r"(?:문구|문장|멘트|글귀)(?!\s*[(\[（]?\s*배너)")       # 글자로 적는 것을 말해요 ("문구(배너)"는 배너예요)
+DISCLOSURE_WORDS = re.compile(r"(?:문구|문장|멘트|글귀)(?!\s*+(?:[(\[（]\s*+)?배너)")       # 글자로 적는 것을 말해요 ("문구(배너)"는 배너예요)
 DISCLOSURE_ASKED = re.compile(r"주세요|주셔야|주십시오|해야|하셔야|바랍니다|부탁|필수|반드시|꼭|넣어|삽입|기재|적어|명시")
 BOTH_ASKED = re.compile(r"둘\s*다|각각|추가로|(?:배너|문구|문장)[와과]\s*함께|(?:배너|문구|문장)[를을은는]?\s*도(?![가-힣])")
 
@@ -1437,7 +1474,7 @@ def judge(cond: dict, d: Draft) -> dict:
     params = cond.get("params") or {}
     if params.get("unverified"):
         # 기기에 남은 옛 안내에 막은 낱말이 붙어 있으면("(쓰면 안 되는 말: 최고, 1등)") 그 낱말을 글에서 직접 찾아요 (2026-12-11 카티 결정)
-        m = re.search(r"\(쓰면 안 되는 말:\s*([^()]+)\)\s*$", cond.get("label") or "")
+        m = re.search(r"\(쓰면 안 되는 말:\s*+([^()]+)\)\s*$", cond.get("label") or "")
         words = [w.strip() for w in m.group(1).split(",") if w.strip()] if m else []
         if words:
             return rule_banned_terms(cond, {"terms": words, "scope": "title_and_body"}, d)
@@ -1652,12 +1689,12 @@ def p3(conds, d):
         return None          # 가이드에 키워드 횟수가 없으면 볼 것이 없어서 결과에 넣지 않아요 (2026-12-08 카티 결정: 해당 없는 항목은 빼요)
 
     spans, notes, most = [], [], None
-    free = repeat_free_ranges(conds, d)
+    free = reach(repeat_free_ranges(conds, d))
     for k, need in limits.items():
         # 해시태그 안의 키워드는 반복으로 치지 않아요 (가이드가 태그에 넣으라고 한 것일 수 있어요).
         # 가이드가 정한 문구와 협찬 표시 문장 안의 키워드도 치지 않아요 (가이드가 시킨 대로 쓴 것이에요)
         # 같은 낱말만 세는 키워드(태그 칸까지 세는 방식)는 반복도 같은 낱말만 봐요. 횟수에 안 들어간 붙여 쓴 말을 반복으로 세지 않아요
-        hits = [s for s in keyword_hits(d, d.text, k) if not in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)]
+        hits = [s for s in keyword_hits(d, d.text, k) if not d.in_hashtag(d.text, s) and free(s) <= s]
         if most is None or len(hits) > most[1]:
             most = (k, len(hits), need)
         if len(hits) > need * KEYWORD_REPEAT_FACTOR:
@@ -1907,7 +1944,8 @@ GUIDE_OPENING = re.compile(r"첫\s*(문단|줄|문장|부분)|도입|서두|시�
 GUIDE_HEADS = re.compile(r"소제목")
 GUIDE_PARAS = re.compile(r"문단[^\n]{0,12}(?:나눠|나누|짧게|줄|문장)")
 GUIDE_COVER = re.compile(r"대표\s*(사진|이미지)|썸네일|첫\s*(번째\s*)?(사진|이미지)")
-NUM_UNIT = re.compile(r"\d[\d,.]*\s?(?:원|분|시간|일|주|개월|년|개|가지|곳|번|장|명|층|kg|g|ml|mL|%|cm|평)")
+# 이어진 숫자·쉼표·점은 묶음마다 한 번만 봐요. 묶음 앞의 쉼표와 점은 빼고 1번 칸만 써요
+NUM_UNIT = re.compile(r"(?<![\d,.])[,.]*+(\d[\d,.]*+\s?(?:원|분|시간|일|주|개월|년|개|가지|곳|번|장|명|층|kg|g|ml|mL|%|cm|평))")
 KEYWORD_VIEW_MAX = 10
 
 
@@ -1919,10 +1957,10 @@ def head_lines(d: Draft) -> list[tuple[int, int]]:
     lines = d.text.split("\n")
     for i, line in enumerate(lines):
         key = line.strip()
-        tail = re.sub(r"[^0-9A-Za-z가-힣.!?…~]+$", "", key)
+        tail = re.sub(r"[^0-9A-Za-z가-힣.!?…~]+$", "", key) if len(key) <= HEAD_MAX else ""      # 긴 줄은 소제목이 아니라서 끝을 보지 않아요
         before = lines[i - 1].strip() if i else ""
         after = lines[i + 1].strip() if i + 1 < len(lines) else ""
-        if (tail and len(key) <= HEAD_MAX and key not in MARKS and not key.startswith("#") and not URL.search(key)
+        if (tail and key not in MARKS and not key.startswith("#") and not URL.search(key)
                 and not HEAD_END.search(tail) and EXAMPLE_TAG not in key and i + 1 < len(lines)
                 and (not before or not after or before in MARKS or after in MARKS)):
             start = pos + line.index(key)
@@ -1969,14 +2007,14 @@ REGION = re.compile(r"(?<![가-힣])[가-힣]{2,5}(?:동|구|역|시|군|읍|면
 
 # ── 가이드가 제목을 정했나 (2026-12-10): 초안·독자 엔진·점검이 모두 title_lock 하나로 봐요. 같은 가이드면 늘 같은 답이에요 ──
 GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + NAME_SLOT.pattern)      # 가이드의 빈자리 (블로거가 채울 몫)
-TITLE_GIVEN = r"제목\s*(?:은|는|을|를|이)?\s*(?:아래\s*|위\s*)?그대로"      # "아래 제목을 그대로 써 주세요", "제목은 아래 그대로"
+TITLE_GIVEN = r"제목\s*+(?:(?:은|는|을|를|이)\s*+)?(?:(?:아래|위)\s*+)?그대로"      # "아래 제목을 그대로 써 주세요", "제목은 아래 그대로"
 # "제목:" 뒤에 넣을 낱말 종류(키워드, 이름, 상품명, 택 N개, +, 포함, 자유)만 적은 줄은 정한 제목이 아니에요
 TITLE_KINDS = r"키워드|이름|(?:상품|제품|매장|업체|상호|브랜드|가게|업장)명|택\s*\d|선택|골라|고르|고를|고른|포함|자유|\+"
 # "제목:" 뒤가 글자 수·숫자 기준뿐인 줄("30자 이내", "25~35자")도 정한 제목이 아니에요
 TITLE_SIZE = r"(?=[^\n]*\d)[\d\s~\-–,./()자글이내상하외정도미만초과사까지]+$"
 # ponytail: 가이드 줄의 낱말로만 봐요 (우리 기준). 돌려 말한 가이드는 놓쳐요. 놓치면 낱말을 늘려요
-TITLE_LOCK = re.compile(r"제목\s*(?:은|는|:|：)?\s*(?:형식|양식|틀|예시|고정|그대로)|" + TITLE_GIVEN
-                        + r"|제목\s*[:：]\s*(?![^\n]*(?:" + TITLE_KINDS + r"))(?!" + TITLE_SIZE + r")\S")
+TITLE_LOCK = re.compile(r"제목\s*+(?:(?:은|는|:|：)\s*+)?(?:형식|양식|틀|예시|고정|그대로)|" + TITLE_GIVEN
+                        + r"|제목\s*+[:：]\s*+(?![^\n]*(?:" + TITLE_KINDS + r"))(?!" + TITLE_SIZE + r")\S")
 
 
 def title_lock(conditions: dict | list | None, guide_text: str | None = None) -> dict:
@@ -2080,7 +2118,7 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
             "글 첫머리가 모두 인사예요. 가장 좋았던 점을 먼저 써 보세요",
             [body_span(opening[0][0], opening[-1][1])], {"field": "body", "at": line_end(d.text, opening[0][1]), "text": FIRST_LINE_FRAME})
     # 더 많이 눌리게 ② 대표 사진 (업계 글)
-    photo = next((m.start() for m in re.finditer(r"(?m)^\s*\[사진\]\s*$", d.text)), None)
+    photo = next((m.start() for m in re.finditer(r"(?m)^[^\S\n]*\[사진\][^\S\n]*$", d.text)), None)
     banner_rule = any(c["params"].get("banner") == "top" for c in conds)
     if guide_says(conds, GUIDE_COVER):
         pass                                          # 가이드가 대표 사진·첫 사진을 정했으면 말하지 않아요
@@ -2095,7 +2133,7 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
     # 더 많이 눌리게 ③ 제목에 구체적인 숫자 (업계 글 여러 곳). 본문에 실제로 있는 숫자만 보여 줘요
     # [예시] 문장(블로거가 바꿔 쓸 자리)의 숫자는 고르지 않아요. 블로거가 쓴 문장과 메모에서 온 문장(표시가 없는 문장)만 (2026-12-02 밤)
     own = " ".join(d.text[a:b] for a, b in d.sentences if EXAMPLE_TAG not in d.text[a:b])
-    nums = list(dict.fromkeys(m.group().replace(" ", "") for m in NUM_UNIT.finditer(own)))[:3]
+    nums = list(dict.fromkeys(m.group(1).replace(" ", "") for m in NUM_UNIT.finditer(own)))[:3]
     if d.title and not re.search(r"\d", d.title) and nums and not title_rule:
         add("title_number", "click", "제목에 구체적인 숫자",
             f"본문에 {', '.join(chr(39) + n + chr(39) for n in nums)}{josa(nums[-1], 'ga')} 있어요. 제목에도 숫자를 넣어 보세요")
@@ -2200,7 +2238,7 @@ def tip_places(d: Draft, keyword: str, starts: list[int]) -> list[dict]:
     has = set()                         # 키워드가 든 문장 번호. 해시태그 안의 키워드는 p3처럼 반복으로 치지 않아요
     for s in starts:
         i = bisect.bisect_right(d.sentence_starts, s) - 1
-        if i >= 0 and s < d.sentences[i][1] and not in_hashtag(d.text, s):
+        if i >= 0 and s < d.sentences[i][1] and not d.in_hashtag(d.text, s):
             has.add(i)
     paras, pos = [], 0
     for line in d.text.split("\n"):
@@ -2240,7 +2278,7 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
     팁은 TIP_MAX개까지만 만들어요. 넘으면 거기서 멈춰요 (조건과 키워드가 아주 많아도 일이 한없이 늘지 않아요)."""
     out, seen = [], set()
     squashed: dict[str, tuple[str, list[int]]] = {}      # 띄어쓰기를 뺀 제목·본문. 처음 쓸 때 한 번만 만들어요
-    wanted: dict[str, list[tuple[int, int]]] = {}        # 가이드가 넣으라고 한 글자(태그, 문구, 표기, 링크 주소)와 주소의 자리
+    wanted: dict[str, Callable] = {}                     # 가이드가 넣으라고 한 글자(태그, 문구, 표기, 링크 주소)와 주소의 자리
 
     def add(kind, c, keyword, label, note, spans, frames=()):
         key = (kind, keyword, tuple((s.get("field"), s["start"]) for s in spans))
@@ -2266,12 +2304,12 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
                 if f not in squashed:
                     squashed[f] = squash(t)
                     # 필수 해시태그나 꼭 넣을 문구, 링크 주소는 띄어 쓸 수 없어요. 그 안은 짚지 않아요 (2026-12-01)
-                    wanted[f] = [(m.start(), m.end()) for m in URL.finditer(t)] + [
-                        (s, s + len(lit)) for lit in set(guide_wants(conds)) for s in find_all(t, lit)]
+                    wanted[f] = reach([m.span() for m in URL.finditer(t)] + [
+                        (s, s + len(lit)) for lit in set(guide_wants(conds)) for s in find_all(t, lit)])
                 hits[f] = loose_hits(squashed[f], k)
             spaced = [(f, s, e) for f, t in texts for s, e in hits[f]
                       if t[s:e] != k and (s == 0 or not WORD_CHAR.match(t[s - 1]))
-                      and not any(a <= s and e <= b for a, b in wanted[f])]
+                      and wanted[f](s) < e]
             if spaced:
                 add("keyword_spacing", c, k, "띄어쓰기 안내",
                     f'"{k}"{josa(k, "wa")} 띄어쓰기가 다른 곳이 {len(spaced)}곳 있어요. 가이드와 똑같이 써 주세요',

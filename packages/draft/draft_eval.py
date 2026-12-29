@@ -358,7 +358,7 @@ def main() -> int:
         made = draft.make(conditions, card, fix, previous, args.model)
         if made["model"] != args.model:
             calls += 1                                   # 거절해서 작은 모델로 한 번 더 불렀어요
-        return made, round(time.perf_counter() - started, 1), client.cost_krw(draft.last_usage, draft.last_model)
+        return made, round(time.perf_counter() - started, 1), client.cost_krw(draft.last_call.usage, draft.last_call.model)
 
     for memo_file in sorted(VOICE.glob("memo-*.json")):
         case = case_of(memo_file.stem.removeprefix("memo-"))

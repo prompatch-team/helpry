@@ -99,10 +99,10 @@ def run_reader(conditions: dict, guide: str, answers: list[dict] | None) -> tupl
 def call_one(base: Path, name: str, guide: str) -> tuple[dict, int]:
     """AI를 불러 조건 목록과 독자 엔진 답을 responses/<번호>.json에 저장해요. 돌려주는 것: (저장한 것, 부른 횟수)."""
     conditions, _ = ai_extract.extract(guide)
-    usage = ai_extract.last_usage or {}
+    usage = ai_extract.last_call.usage or {}
     _, answers = run_reader(conditions, guide, None)
-    saved = {"model": reader.last_model, "conditions": conditions, "reader_answers": answers,
-             "tokens": {"extract": usage, "reader": reader.last_usage}}
+    saved = {"model": reader.last_call.model, "conditions": conditions, "reader_answers": answers,
+             "tokens": {"extract": usage, "reader": reader.last_call.usage}}
     out = base / "responses" / f"{name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")

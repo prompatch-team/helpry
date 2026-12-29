@@ -1,0 +1,128 @@
+"""짧은 답(공백 빼고 200자 미만)의 뜻 지키기 (2026-12-29 카티 결정). 가이드와 답은 모두 지어냈어요. AI API를 부르지 않아요."""
+
+import json
+import re
+import unittest
+from unittest import mock
+
+from packages.draft import draft, own, short
+from tests.draft.test_draft import cond
+
+GUIDE = "모래시계 식당 체험단\n- 귤 화채는 6,000원이에요."
+TOLD = ("다녀온 때: 지난주", "문 앞에 풍경이 달려 있었어요")
+PLAIN = {"version": "0.4", "campaign_type": "방문형", "conditions": [], "suggested_chars": 1}
+TWISTED = (  # (적은 답, 뜻이 달라진 문장)
+    ("한 시간 있었어요", "세 시간 있었어요."), ("세 명이 갔어요", "네 명이 갔어요."), ("석 달 전에 샀어요", "두 달 전에 샀어요."), ("일주일 써 봤어요", "이주일 써 봤어요."),
+    ("커피는 못 마셨어요", "커피는 마셨어요."), ("다시 안 갈 것 같아요", "다시 갈 것 같아요."), ("줄이 없었어요", "줄이 있었어요."),
+    ("집 것보다 덜 짰어요", "집 것보다 더 짰어요."), ("가끔 써요", "자주 써요."), ("조금 매웠어요", "아주 매웠어요."),
+    ("친구가 밥을 사 줬어요", "친구에게 밥을 사 줬어요."), ("사장님께 귤을 드렸어요", "사장님이 귤을 주셨어요."), ("언니가 추천해 줬어요", "언니에게 추천해 줬어요."), ("이모와 갔어요", "고모와 갔어요."),
+    ("점심에 갔어요", "저녁에 갔어요."), ("밥을 먹고 산책했어요", "산책하고 밥을 먹었어요."), ("국물이 식어 있었어요", "국물이 뜨거웠어요."), ("비빔국수를 시켰어요", "물국수를 시켰어요."),
+    ("귤 화채가 시원했어요", "귤 화채가 시원하고 달아서 두 그릇 먹었어요."), ("창가에 앉았어요", "창가에 앉아서 노을을 봤어요."),
+)
+SAME = (("한 시간 있었어요", "1시간 정도 있었어요."), ("커피는 못 마셨어요", "커피는 마시지 못했어요."), ("친구가 밥을 사 줬어요", "친구가 사 준 밥이에요."), ("이모와 갔어요", "이모랑 같이 다녀왔어요."), ("직원 친절", "직원분이 친절했어요."), ("지난달부터 써 봤어요", "지난달부터 써 봄."),
+        ("이틀 써 봤어요", "2일 동안 써 봤어요."), ("국물이 식어 있었어요", "국물은 식어 있었어요."), ("동생한테 하나 선물했어요", "동생에게 하나 선물했어요."), ("도토리묵이 제일 맛있었어요", "제일 맛있었던 건 도토리묵이에요."))
+squeeze = lambda s: re.sub(r"[\s.!]", "", s)
+
+
+def made(answers, *paragraphs, conditions=None, card=None):
+    """AI가 paragraphs를 냈을 때의 초안 문장들. 문장은 (글자, from)이에요."""
+    reply = {"title": "모래시계 식당 후기", "blocks": [{"kind": "text", "parts": [{"text": t, "from": [by]} for t, by in ps]} for ps in paragraphs]}
+    with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(reply)), {"input_tokens": 1, "output_tokens": 1})):
+        out = draft.make(conditions or PLAIN, card, memo="\n".join(answers), product="모래시계 식당", guide_text=GUIDE)
+    return [[p for p in b["parts"] if "제공받아" not in p["text"]] for b in out["blocks"] if b.get("parts")]
+
+
+flat = lambda blocks: [p["text"] for b in blocks for p in b]
+OPEN = [("문 앞에 풍경이 달려 있었어요.", "memo"), ("의자가 나무로 되어 있어요.", "example")]
+
+
+class ShortSaid(unittest.TestCase):
+    def test_a_twisted_sentence_goes_back_to_the_answer(self):
+        for said, text in TWISTED:
+            self.assertTrue(short.differs(text, said), (said, text))
+            for by in ("memo", "example"):
+                got = flat(made([*TOLD, said], OPEN, [(text, by)]))
+                self.assertNotIn(text, got)                                               # [예시] 없이는 나가지 않아요
+                self.assertTrue(any(squeeze(said) in squeeze(t) for t in got if "[예시]" not in t), (said, by, got))
+                self.assertIsNone(draft.last_call.failed)
+
+    def test_the_same_words_in_another_order_are_no_example(self):
+        for said, text in SAME:
+            self.assertEqual(short.differs(text, said), "", (said, text))
+            self.assertFalse(any("[예시]" in t and "의자" not in t for t in flat(made([*TOLD, said], OPEN, [(text, "memo")]))))
+
+    def test_an_answer_the_ai_left_out_goes_beside_what_was_told_with_it(self):
+        got = made(["다녀온 때: 지난주", "문 앞에 풍경이 달려 있었어요. 풍경 소리가 작았어요", "혼자 먹는 분께 추천해요"], OPEN, [("그럼 다음에 또 만나요!", "style")], card={"closing": "그럼 다음에 또 만나요!"})
+        self.assertEqual(flat(got), ["문 앞에 풍경이 달려 있었어요.", "풍경 소리가 작았어요.", "[예시] 의자가 나무로 되어 있어요.", "지난주에 다녀왔어요.", "혼자 먹는 분께 추천해요.", "그럼 다음에 또 만나요!"])
+
+    def test_when_and_with_whom_come_back_in_one_line(self):
+        got = flat(made(["다녀온 때: 지난주", "같이 간 사람: 동생", *TOLD[1:]], [("지난주 주말에 동생과 같이 다녀와서 즐거웠어요.", "example")], OPEN))
+        self.assertEqual(got[0], "지난주에 동생과 같이 다녀왔어요.")
+        self.assertEqual(sum("동생" in t for t in got), 1)
+
+    def test_an_answer_split_in_two_is_already_told(self):
+        got = flat(made([*TOLD, "화채를 시켰는데 얼음이 많았어요"], OPEN, [("화채를 시켰어요.", "memo"), ("얼음이 많았어요.", "memo")]))
+        self.assertEqual(got[-2:], ["화채를 시켰어요.", "얼음이 많았어요."])
+
+    def test_an_answer_that_is_no_sentence(self):
+        self.assertEqual([short.sentence_of(s) for s in ("라떼 고소", "분위기 굿", "양 넉넉", "화채 얼음", "라떼 안 고소")], ["라떼가 고소했어요.", "분위기가 좋았어요.", "양이 넉넉했어요.", "", ""])
+        self.assertIn("라떼가 고소했어요.", flat(made([*TOLD, "라떼 고소"], OPEN, [("라떼가 진하고 고소해서 두 잔 마셨어요.", "memo")])))
+        self.assertIn("라떼가 고소했어요.", flat(made([*TOLD, "라떼 고소"], OPEN, [("라떼가 고소했어요.", "memo")])))
+        self.assertIn("[예시] 화채 얼음", " ".join(flat(made([*TOLD, "화채 얼음"], OPEN))))         # 확실하지 않으면 [예시]
+
+    def test_a_list_of_short_answers(self):
+        self.assertEqual(flat(made(["라떼 고소했음, 직원 친절, 주차는 불편"], [("직원분이 친절했어요.", "memo"), ("의자가 나무로 되어 있어요.", "example")])),
+                         ["라떼 고소했어요.", "직원분이 친절했어요.", "주차는 불편했어요.", "[예시] 의자가 나무로 되어 있어요."])
+
+    def test_the_intro_line_keeps_the_answer_words(self):
+        for line in ("문 앞에 풍경이 달려 있던 모래시계 식당이에요.", "문 앞에 풍경이 달려 있던 모래시계 식당을 소개해요."):
+            self.assertEqual(flat(made(TOLD, [(line, "memo"), *OPEN]))[0], line)
+        self.assertNotIn("풍경이 없는 모래시계 식당이에요.", flat(made(TOLD, [("풍경이 없는 모래시계 식당이에요.", "memo"), *OPEN])))
+
+    def test_the_same_answer_is_not_told_twice(self):
+        got = flat(made([*TOLD, "한 시간 있었어요"], OPEN, [("한 시간 있었어요.", "memo"), ("의자가 편했어요.", "example")], [("한 시간 있었어요.", "memo")]))
+        self.assertEqual(sum("한 시간" in t for t in got), 1)
+
+    def test_a_keyword_sentence_stays_as_an_example_beside_the_answer(self):
+        want = {**PLAIN, "conditions": [cond("k", "keyword_count", keywords=["귤 화채"], min=1, pick="any", scope="body")]}
+        got = flat(made([*TOLD, "얼음이 많아서 시원했어요"], OPEN, [("귤 화채는 얼음이 많아서 시원하고 달았어요.", "memo")], conditions=want))
+        self.assertIn("얼음이 많아서 시원했어요.", got)
+        self.assertTrue(any("귤 화채" in t for t in got))
+        self.assertNotIn("귤 화채는 얼음이 많아서 시원하고 달았어요.", got)
+
+    def test_doing_it_twice_changes_nothing(self):
+        for said, text in TWISTED:
+            rows = own.rows_of("\n".join([*TOLD, said]), False, "visit")
+            it = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{"text": t, "from": [by], "example": by == "example"} for t, by in (*OPEN, (text, "memo"))]}]}
+            short.settle(it, rows, PLAIN, None, ["모래시계 식당"])
+            once = json.dumps(it, ensure_ascii=False)
+            short.settle(it, rows, PLAIN, None, ["모래시계 식당"])
+            self.assertEqual(json.dumps(it, ensure_ascii=False), once)
+
+    def test_the_ends_follow_the_card(self):
+        card = {"tails": [{"form": "다", "share": 1}], "endings": [{"form": "니다", "share": 1}]}
+        self.assertIn("화채는 못 먹었습니다.", flat(made([*TOLD, "화채는 못 먹었어요"], OPEN, [("화채는 먹었습니다.", "memo")], card=card)))
+
+    def test_it_gives_the_draft_back_when_it_breaks(self):
+        with mock.patch.object(short, "settle", side_effect=ValueError):
+            got = flat(made(TOLD, OPEN))
+        self.assertIn("문 앞에 풍경이 달려 있었어요.", got)
+        self.assertEqual(draft.last_call.failed, ("short", "ValueError"))
+
+
+class WhoToWhom(unittest.TestCase):
+    PAIRS = (("사장님이 귤을 주시던 모래시계 식당이에요.", "사장님께 귤을 드렸어요"), ("친구가 추천한 모래시계 식당이에요.", "친구에게 추천했어요"), ("언니에게 선물한 모래시계예요.", "언니가 선물했어요"))
+
+    def test_the_opening_line_does_not_swap_giver_and_taker(self):
+        for line, told in self.PAIRS:
+            self.assertFalse(draft.says_all(line, told), (line, told))
+        self.assertTrue(draft.says_all("친구가 추천한 모래시계 식당이에요.", "친구가 추천했어요"))
+
+    def test_a_long_answer_does_not_either(self):
+        self.assertFalse(own.same("친구가 밥을 사 줬어요.", "친구에게 밥을 사 줬어요"))
+        self.assertFalse(own.same("언니에게 추천해 줬어요.", "언니가 추천해 줬어요"))
+        self.assertTrue(own.same("친구가 밥을 사 줬어요.", "친구가 밥을 사 줬어요"))
+
+
+if __name__ == "__main__":
+    unittest.main()

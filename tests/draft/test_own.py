@@ -159,8 +159,8 @@ class Hand:
     """손질을 받은 셈 쳐요: {답 번호: 문장}."""
     usage = None
 
-    def __init__(self, says=(), met=(), join=(), seen=(), ends=()):
-        self.how, self.last = (dict(join), set(seen)), list(ends)
+    def __init__(self, says=(), met=(), join=(), seen=()):
+        self.how = (dict(join), set(seen))
         self.got = {n: {"n": n, "say": t, "join": ""} for n, t in dict(says).items()}
         self.facts, self.pairs = [x[1] for x in met], [(x[0], i, x[2]) for i, x in enumerate(met)]
 
@@ -169,9 +169,6 @@ class Hand:
 
     def joined(self):
         return self.how
-
-    def endings(self):
-        return self.last
 
     def says(self):
         return self.got
@@ -184,9 +181,9 @@ class InPlace(unittest.TestCase):
               written("유약은 초록이랑 파랑중에 고민하다가 초록으로 고름", "주차할데 없어서 두바퀴 돌았어요") + written("체험 값은 32,000원이에요.", kind="guide")]
     ROWS = [r["said"] for r in own.rows_of(MEMO, False)]
 
-    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=(), ends=(), extra=(), memo=MEMO):
+    def lines(self, blocks=None, says=(), card=None, met=(), doc=DOC, join=(), seen=(), extra=(), memo=MEMO):
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in blocks or self.BLOCKS] + list(extra)}
-        own.finish(made, own.rows_of(memo, False), Hand(says, met, join, seen, ends), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
+        own.finish(made, own.rows_of(memo, False), Hand(says, met, join, seen), card, ["흙빛동 공방", "달그락 공방"], doc, "달그락 공방")
         self.assertTrue(all(b["text"] == " ".join(p["text"] for p in b["parts"]) and not any("row" in p for p in b["parts"]) for b in made["blocks"] if not b.get("fixed")))
         self.said = [b["text"] for b in made["blocks"]]
         return [p["text"] for b in made["blocks"] for p in b.get("parts") or []]
@@ -267,7 +264,7 @@ class InPlace(unittest.TestCase):
         rows = own.rows_of(memo, False, "goods")
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
             written("컵에 이름을 거꾸로 찍었어요."), written("도장은 손잡이가 길어서 잡기 편했어요."), written("도장 값은 9,000원이에요.", kind="guide"), written("말리고 나서야 알고 다시 찍었어요.", "틀린 컵은 연필꽂이로 써요."), written("공방은 월요일에 쉬어요.", kind="guide"))]}
-        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="goods")
+        own.finish(made, rows, Hand(), None, [], DOC, None, kind="goods")
         self.assertRegex(made["blocks"][0]["text"], "거꾸로 찍었어요.*다시 찍었어요")
         self.assertNotIn("연필꽂이", made["blocks"][0]["text"])
         self.assertIn("연필꽂이", made["blocks"][1]["text"])                                              # 이어 적은 이야기는 제품 정보 앞, 바로 다음 문단이에요
@@ -279,7 +276,7 @@ class InPlace(unittest.TestCase):
         rows, cut = own.rows_of(memo, False, "stay"), lambda t: [x + "." for x in t.rstrip(".").split(". ")]
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
             written("새벽에 닭 소리에 깼어요.", "창밖이 온통 안개였어요."), written(morning), written(*cut(night)), written("방은 세 개예요.", kind="guide") + written(home), written(*cut(day)), written(came), written("월요일은 쉬어요.", kind="guide"))]}
-        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        own.finish(made, rows, Hand(), None, [], DOC, None, kind="stay")
         said = [b["text"] for b in made["blocks"]]
         text, order = " ".join(said), ("닭 소리", "도착", "언덕", "모자", "별을", "담요", "죽을", "생각났")
         self.assertEqual([text.count(w) for w in order], [1] * len(order), said)
@@ -293,7 +290,7 @@ class InPlace(unittest.TestCase):
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
             written("밤에 마당에서 처음 만난 분이 기타를 쳤어요.", "동생과 저는 따라 불렀어요."), written("언덕에서 연을 날렸어요."), written("배가 늦게 떠서 5시에 도착했어요."), written("방은 세 개예요.", kind="guide") + written("줄이 끊어졌어요."),
             written("아침에 죽을 먹었어요.", "10시에 짐을 싸서 나왔어요."), written("돌아가는 배에서는 잠만 잤어요."), written("주인분이 밤에 귤을 더 내오셨어요.", "동생이 그 노래를 흥얼거렸어요.", "다음 날 아침에 그분이 차를 주셨어요."), written("월요일은 쉬어요.", kind="guide"))]}
-        own.finish(made, rows, Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        own.finish(made, rows, Hand(), None, [], DOC, None, kind="stay")
         said = [b["text"] for b in made["blocks"]]
         text, order = " ".join(said), ("기타", "따라", "귤을", "흥얼", "차를", "도착", "연을", "끊어", "죽을", "짐을", "잠만")      # "그분이"는 귤을 내온 사람이라 앞 이야기와 같이 있어요
         self.assertEqual([text.count(w) for w in order], [1] * len(order), said)
@@ -325,7 +322,7 @@ class InPlace(unittest.TestCase):
         memo = "첫 문단에 쓸 경험: 밤에 마당에서 별을 봤어요. 옆방 손님이 노래를 불렀어요. 고마워서 밤에 감을 나눠 드렸어요. 밤이 깊도록 그 노래를 흥얼거렸어요.\n4시에 도착했어요.\n아침에 죽을 먹었어요."
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
             written("숙소는 언덕 끝에 있어요.", kind="guide") + written("밤에 마당에서 별을 봤어요.", "옆방 손님이 노래를 불렀어요."), written("4시에 도착했어요."), written("고마워서 밤에 감을 나눠 드렸어요.", "밤이 깊도록 그 노래를 흥얼거렸어요."), written("아침에 죽을 먹었어요."), written("월요일은 쉬어요.", kind="guide"))]}
-        own.finish(made, own.rows_of(memo, False, "stay"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+        own.finish(made, own.rows_of(memo, False, "stay"), Hand(), None, [], DOC, None, kind="stay")
         text, order = " ".join(b["text"] for b in made["blocks"]), ("별을", "노래를 불렀", "감을", "흥얼", "언덕", "도착", "죽을")
         self.assertEqual(sorted(map(text.index, order)), [text.index(w) for w in order], text)
 
@@ -334,7 +331,7 @@ class InPlace(unittest.TestCase):
         memo = "첫 문단에 쓸 경험: 컵에 이름을 거꾸로 찍었어요. 그래서 한참 웃었어요. 그 컵은 연필꽂이로 써요.\n쓰기 시작한 때: 지난달\n혼자 썼어요\n도장은 손잡이가 길었어요. 잉크는 금방 말랐어요. 종이가 도톰했어요. 그걸로 봉투를 접었어요."
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
             written("컵에 이름을 거꾸로 찍었어요.", "그래서 한참 웃었어요.", "그 컵은 연필꽂이로 써요."), written("혼자 썼어요."), written("도장은 손잡이가 길었어요.", "잉크는 금방 말랐어요.", "종이가 도톰했어요.", "그걸로 봉투를 접었어요."), written("공방은 월요일에 쉬어요.", kind="guide"))]}
-        own.finish(made, own.rows_of(memo, False, "goods"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="goods")
+        own.finish(made, own.rows_of(memo, False, "goods"), Hand(), None, [], DOC, None, kind="goods")
         said = [b["text"] for b in made["blocks"]]
         self.assertTrue(any("종이가" in t and "그걸로" in t for t in said), said)
         self.assertTrue("거꾸로" in said[0] and "그래서" in said[0] and "연필꽂이" not in said[0], said)
@@ -368,7 +365,7 @@ class InPlace(unittest.TestCase):
             other = next(s for s in ("저녁에 옆방 손님이 옥수수를 주셨어요.", "다음 날 아침에 그분들께 감을 드렸어요.") if s not in tail)
             made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (
                 written("새벽에 닭 소리에 깼어요."), written(other), written("방은 세 개예요.", "마당이 넓어요.", kind="guide"), written("4시에 도착했어요."), written("아침에 죽을 먹었어요."), written(*tail), written("월요일은 쉬어요.", kind="guide"))]}
-            own.finish(made, own.rows_of(memo, False, "stay"), Hand({}, (), (), (), ()), None, [], DOC, None, kind="stay")
+            own.finish(made, own.rows_of(memo, False, "stay"), Hand(), None, [], DOC, None, kind="stay")
             text = " ".join(b["text"] for b in made["blocks"])
             self.assertIn("옥수수를 주셨어요. 다음 날 아침에 그분들께 감을 드렸어요.", text)
             self.assertLess(text.index("도착"), text.index("옥수수"), text)
@@ -379,7 +376,7 @@ class InPlace(unittest.TestCase):
         memo = "첫 문단에 쓸 경험: 접시를 꺼내자 이모가 손뼉을 쳤어요.\n주말 오후에 다녀왔어요\n이모와 같이 갔어요\n유약은 초록이 고왔어요. 매실차는 새콤해서 이모가 다 드셨어요.\n아쉬운 건 버스였어요. 한 시간에 한 대였어요.\n나올 때는 비가 왔어요.\n이모와 특별한 하루를 보내고 싶은 사람에게 추천해요"
         blocks = [written("주말 오후에 다녀왔어요.", "이모와 같이 갔어요.", "접시를 꺼내자 이모가 손뼉을 쳤어요."), written("유약은 초록이 고왔어요.", "매실차는 새콤해서 이모가 다 드셨어요."),
                   written("아쉬운 건 버스였어요.", "한 시간에 한 대였어요.", "나올 때는 비가 왔어요."), written("이모와 특별한 하루를 보내고 싶은 사람에게 추천해요.")]
-        got = self.lines(blocks, ends=(6, 5), memo=memo)
+        got = self.lines(blocks, memo=memo)
         self.assertTrue(any("고왔어요" in t and "새콤" in t for t in self.said), self.said)
         self.assertFalse(any("한 대" in t and "나올 때" in t for t in self.said), self.said)
 
@@ -458,7 +455,7 @@ class InPlace(unittest.TestCase):
             first = next(t for t in self.said if "반짝" in t)
             self.assertFalse([w for w in order[1:] if w in first], first)
         made = {"title": "", "blocks": [{"kind": "text", "text": "", "parts": [{**p, "example": False} for p in b]} for b in (opening + written(house), written(road), written(sign), *rest)]}
-        own.finish(made, own.rows_of(memo, False), Hand({}, (), (), (), ()), None, [], DOC, None, opens=False)
+        own.finish(made, own.rows_of(memo, False), Hand(), None, [], DOC, None, opens=False)
         self.assertIn("굴뚝", next(b["text"] for b in made["blocks"] if "반짝" in b["text"]))                      # 가이드가 첫 문단을 정했으면 그대로예요
 
     def test_the_rest_of_the_eating_scene_waits_for_the_order(self):
@@ -585,21 +582,17 @@ class InPlace(unittest.TestCase):
         got = {subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "PYTHONHASHSEED": str(k)}, capture_output=True, text=True, encoding="utf-8", check=True).stdout for k in range(1, 7)}
         self.assertEqual(len(got), 1, got)
 
-    def test_the_draft_ends_with_one_experience_and_the_recommendation(self):
-        """끝 문단은 추천 대상과 같은 낱말이 있는 경험 하나와 추천이고 (2026-12-24 카티 결정), 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""
-        at = lambda k: next(i for i, s in enumerate(self.ROWS) if s.startswith(k))
+    def test_the_draft_ends_with_the_recommendation_alone(self):
+        """추천하는 문장만 끝으로 옮기고, 추천 대상과 낱말이 겹치는 경험은 겪은 자리에 그대로 둬요 (2026-12-29 카티 결정). 그 뒤에는 태그와 블로거의 마무리 인사만 남아요."""
         tags = [{"kind": "text", "text": "다음에 또 올게요.", "parts": [{"text": "다음에 또 올게요.", "from": ["style"], "example": False}]}, {"kind": "text", "text": "#흙빛동공방", "fixed": True}]
         facts = [written("월요일은 쉬어요.", "주차는 못 해요.", kind="guide")]
-        rec, ends = "접시를 구워서 쓰고 싶은 사람에게 흙빛동 공방을 추천해요.", [at("물레"), at("앞치마"), at("나도"), at("생각보다"), at("구운")]      # 첫 문단 경험, 아쉬운 일, 앞 문장에 기대는 말은 옮기지 않아요
-        lines = self.lines(self.BLOCKS + facts, ends=ends, extra=tags, memo=MEMO.replace("손으로 만드는 걸 좋아하는", "접시를 구워서 쓰고 싶은"))
-        self.assertEqual(self.said[-3:], ["구운 접시는 3주 뒤에 택배로 받았어요. " + rec, "다음에 또 올게요.", "#흙빛동공방"])
-        self.assertEqual(sum("택배로 받았" in t for t in lines), 1)
-        rec = "손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요."
-        lines = self.lines(self.BLOCKS + facts, ends=ends, extra=tags[1:])                    # 같은 낱말이 없으면 추천하는 문장만
-        self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])
+        lines = self.lines(self.BLOCKS + facts, extra=tags, memo=MEMO.replace("손으로 만드는 걸 좋아하는", "접시를 구워서 쓰고 싶은"))
+        self.assertEqual(self.said[-3:], ["접시를 구워서 쓰고 싶은 사람에게 흙빛동 공방을 추천해요.", "다음에 또 올게요.", "#흙빛동공방"])
+        told = next(i for i, t in enumerate(lines) if "택배로 받았" in t)
+        self.assertIn("초록색이 진해서", lines[told + 1])                                         # 이어 적은 문장 옆이에요
         self.assertEqual(sum("택배로 받았" in t for t in lines), 1)
         self.lines(self.BLOCKS + facts, extra=tags[1:])
-        self.assertEqual(self.said[-2:], [rec, "#흙빛동공방"])
+        self.assertEqual(self.said[-2:], ["손으로 만드는 걸 좋아하는 사람에게 흙빛동 공방을 추천해요.", "#흙빛동공방"])
 
     def test_the_first_paragraph_tells_when_and_then_the_moment(self):
         blocks = [written("흙빛동 언덕 끝에 있는 단층 공방이에요.", kind="guide"), written("흙이 손끝에서 쑥 올라왔어요.", "주말 오전에 다녀왔어요.")] + self.BLOCKS[2:]
@@ -657,7 +650,7 @@ class Make(unittest.TestCase):
     def test_the_draft_is_the_same_when_the_small_model_fails(self):
         def broken(_):
             raise RuntimeError("끊김")
-        good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3}))
+        good = self.make(MEMO, lambda r: ({"rows": [], "same": [], "pairs": [], "seen": []}, {"input_tokens": 3}))
         self.assertTrue(any("<facts>" in r["messages"][0]["content"] for r in self.sent))
         self.assertEqual({m: u["input_tokens"] for m, u in draft.last_call.hand.items()},
                          {m: 3 * sum(r["model"] == m for r in self.sent) for m in (own.HAND_MODEL, own.MEET_MODEL)})      # 모델마다 값이 달라서 따로 세요
@@ -672,7 +665,7 @@ class Make(unittest.TestCase):
             asked = [ln.split(": ", 1) for ln in r["messages"][0]["content"].splitlines()[1:-1]] if r["system"].startswith("너는 블로거가 급히") else []
             if r["model"] == own.MEET_MODEL and asked:
                 again.append([t for _, t in asked])
-            return {"rows": [{"n": int(n), "say": ("엄청 " if "택배" in t else "") + own.tell(t)} for n, t in asked], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 1}
+            return {"rows": [{"n": int(n), "say": ("엄청 " if "택배" in t else "") + own.tell(t)} for n, t in asked], "same": [], "pairs": [], "seen": []}, {"input_tokens": 1}
         again = []
         made = self.make(MEMO, helper)
         self.assertEqual(again, [["구운 접시는 3주 뒤에 택배로 받음"]])
@@ -680,7 +673,7 @@ class Make(unittest.TestCase):
 
     def test_an_error_while_retelling_gives_the_draft_before_it(self):
         """다듬다가, 또는 다듬을 준비를 하다가 오류가 나도 초안은 나와요 (2026-12-24 카티 결정)."""
-        quiet = lambda r: ({"rows": [], "same": [], "pairs": [], "seen": [], "ends": []}, {"input_tokens": 3})
+        quiet = lambda r: ({"rows": [], "same": [], "pairs": [], "seen": []}, {"input_tokens": 3})
         with mock.patch.object(own, "finish", lambda *a: None):
             before = self.make(MEMO, quiet)                                      # 다듬기 전의 초안
         self.assertNotEqual(self.make(MEMO, quiet), before)

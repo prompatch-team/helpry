@@ -2152,6 +2152,11 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
     body = [b for b in blocks if usable(b)]
     if len(body) < 3:
         return
+    parts = body[-1]["parts"]
+    bye = next(i for i in range(len(parts), -1, -1) if not i or parts[i - 1]["from"] != ["style"])      # 마무리 인사가 다른 문장과 한 문단이면 먼저 떼어서 맨 뒤에 둬요 (2026-12-29)
+    if parts[bye:]:
+        blocks.insert(next(i for i, b in enumerate(blocks) if b is body[-1]) + 1, {"kind": "text", "text": " ".join(p["text"] for p in parts[bye:]), "parts": parts[bye:]})
+        del parts[bye:]
     mine = lambda p: p["from"] == ["memo"] and not p.get("example")
     def source(p: dict) -> int | None:
         want = content_words(p["text"])
@@ -2275,7 +2280,10 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
             away += [p for p in seq[max(end, 0):] if mine(p) and stage(p) == LEFT and p not in away]
             pull(away)
             away = sorted(away, key=lambda p: (line(p) in home, src[id(p)]))
-            last = max(i for i, b in enumerate(blocks) if usable(b) and any(mine(p) and stage(p) != LEFT for p in b["parts"])) + 1
+            shown = [i for i, b in enumerate(blocks) if usable(b) and any(mine(p) and stage(p) != LEFT for p in b["parts"])]
+            while len(shown) > 1 and all(mine(p) and not inside(p) for p in blocks[shown[-1]]["parts"]):      # 아쉬운 점과 다음 계획만 있는 문단보다는 먼저예요 (2026-12-29)
+                shown.pop()
+            last = shown[-1] + 1
             while last < len(blocks) and blocks[last]["kind"] == "photo":
                 last += 1
             blocks.insert(last, {"kind": "text", "text": "", "parts": away})
@@ -2292,8 +2300,7 @@ def place_told(draft: dict, memo: str | None, conditions: dict, kind: str) -> No
                 beside([p], home)
 
     if advice:
-        end = max(i for i, b in enumerate(blocks) if usable(b))
-        blocks[end]["parts"] += advice
+        next(b for b in reversed(blocks) if usable(b))["parts"] += advice
     for b in blocks:
         if usable(b):
             b["text"] = " ".join(p["text"] for p in b["parts"])
@@ -2553,11 +2560,21 @@ def moment_of(memo: str | None, guide_text: str | None) -> str:
     return "" if engine.locks({"conditions": []}, guide_text or "")["first"] else line
 
 
+def says_all(sentence: str, told: str) -> bool:
+    """sentence가 적은 답(told)을 하나도 빠뜨리지 않고 말했는지 (2026-12-29 카티 결정: 답에만 있는 사실·숫자·느낌이 사라지면 안 돼요). 끝맺음과 조사만 달라도 돼요."""
+    words, stems = re.findall(r"[가-힣A-Za-z0-9]+", sentence), own_text._content(sentence, [])
+    in_ = lambda w: any(s.startswith(f) for f in {w, *own_text._forms(w, False)} if len(f) > 1 for s in words) or own_text._content(w, []) <= stems      # "감자"는 "감자전"을 말한 것이 아니에요
+    left = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", told) if not in_(w)]
+    left += [w for w in re.findall(r"[가-힣A-Za-z0-9]+", told) if (len(w) == 1 or w[-1] in "가이" and any(rx.search(w) for rx in LIFE) or re.match(r"(?:친구|직원|사장|선생|주인|손님)[가-힣]*[가이]$", w)) and not re.search(rf"(?<![가-힣]){w}(?![가-힣])", sentence)]      # 센 수("두 권")와 누가 했는지("친구가")
+    return not left and own_text._figures(told) <= own_text._figures(sentence) and bool(DENIES.search(told)) == bool(DENIES.search(sentence)) and not bends(told, sentence)
+
+
 def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = None) -> None:
     """기억에 남는 순간이 첫 문단에서 시간 순서대로 읽히게 해요 (2026-12-20 카티 결정. 12/19에는 답을 첫 문단 맨 앞으로 옮겼는데,
     "빵을 자르자마자 … 올라왔어요. 주말 오전에 … 다녀왔어요."처럼 겪은 순간이 다녀온 때보다 먼저 나왔어요).
     소개 한 줄과 맞는 문단 고르기는 AI가 해요 (MOMENT_RULE). 코드는 둘만 봐요: 첫 문단에서 겪은 장면(지난 일 꼴)이 언제·누구와 줄보다 앞이면
-    그 줄 뒤로 옮기고, 장면이 본문 어디에도 없으면 적은 글자 그대로 첫 문단 둘째 줄 뒤에 넣어요 (언제·누구와 줄이 있으면 그 뒤)."""
+    그 줄 뒤로 옮기고, 장면이 본문 어디에도 없으면 적은 글자 그대로 첫 문단 둘째 줄 뒤에 넣어요 (언제·누구와 줄이 있으면 그 뒤).
+    첫 문단의 한 문장이 답을 다 말했으면 더 넣지 않아요 (2026-12-29 카티 결정: 같은 장면이 소개 줄과 바로 뒤에 두 번 나왔어요). [예시]로 남은 줄은 블로거가 바꿀 문장이라 말한 것으로 보지 않아요."""
     if not moment or no_cons and leaning(moment) == "down":
         return
     keys = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
@@ -2575,7 +2592,15 @@ def moment_first(draft: dict, moment: str, no_cons: bool, memo: str | None = Non
     asked = {k for ln in (memo or "").splitlines() if LEADS.match(ln) and not ln.startswith(MOMENT_LEAD) for k in keys(LEADS.sub("", ln))}
     when = next((i for i, p in enumerate(parts) if asked & keys(p["text"]) and not scene(p)), None)      # 언제·누구와 다녀왔는지 적은 줄
     here = next((i for i, p in enumerate(parts) if scene(p)), None)
-    if here is None and not any(scene(p) for i in body[1:] for p in blocks[i]["parts"]):
+    said = next((p for p in parts if not p["example"] and says_all(p["text"], moment)), None)
+    if said:                                             # AI가 바로 뒤에 한 번 더 쓴 것도 빼요. 그 문장에만 있는 말이 있으면 그대로 둬요. 뒤 문단의 장면은 겪은 자리라 그대로예요
+        for i in [i for i in body[:2] if i - body[0] < 2]:                      # 첫 문단이 길어서 둘로 나뉜 뒤예요
+            left = [p for p in blocks[i]["parts"] if p is said or p["example"] or p["from"] != ["memo"] or not says_all(said["text"], p["text"])]
+            if left:
+                blocks[i]["parts"][:], blocks[i]["text"] = left, " ".join(p["text"] for p in left)
+        here = next((i for i, p in enumerate(parts) if scene(p)), None)
+        when = next((i for i, p in enumerate(parts) if asked & keys(p["text"]) and not scene(p)), None)
+    if here is None and not said and not any(scene(p) for i in body[1:] for p in blocks[i]["parts"]):
         parts.insert(min(2, len(parts)) if when is None else when + 1, {"text": ended(moment), "from": ["memo"], "example": False})
     elif here is not None and when is not None and here < when:
         parts.insert(when, parts.pop(here))
@@ -4179,6 +4204,22 @@ def closing_at(blocks: list[dict]) -> int:
     return at
 
 
+def drop_again(added: dict, blocks: list[dict], need: list[str]) -> None:
+    """이어 쓴 문장 가운데 이미 쓴 말을 되풀이한 것을 빼요 (2026-12-29: "조카가 가오리연을 골랐습니다" 뒤에 "결국 조카가 고른 건 가오리연이었습니다"가 또 나왔어요).
+    앞 문장에 없는 말이 하나도 없는 문장과, 블로거가 적은 답에 한두 낱말만 보탠 [예시]예요. 모자란 키워드(need)가 든 문장과, 앞에 없던 빈칸(○○)은 두어요."""
+    old = [p for b in blocks if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b) for p in b.get("parts") or [] if len(content_words(p["text"])) > 1]
+    def repeats(p: dict, q: dict) -> bool:
+        if says_all(unmark(q["text"]), unmark(p["text"])):
+            return BLANK_MARK not in p["text"] or BLANK_MARK in q["text"]
+        return bool(p.get("example")) and not q.get("example") and "memo" in q["from"] and says_all(unmark(p["text"]), q["text"]) and len(content_words(unmark(p["text"])) - content_words(q["text"])) <= 2      # "결국 … 고른 건"
+    again = lambda p: any(repeats(p, q) for q in old)
+    for b in added["blocks"]:
+        if b.get("kind") == "text" and b.get("parts"):
+            b["parts"] = [p for p in b["parts"] if len(content_words(p["text"])) < 2 or any(w in p["text"] for w in need) or not again(p)]
+            b["text"] = " ".join(p["text"] for p in b["parts"])
+    added["blocks"] = [b for b in added["blocks"] if b.get("kind") != "text" or b.get("parts")]
+
+
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,
          reader: dict | None = None, model: str | None = None, only_keywords: bool = False) -> dict:
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 가이드 횟수에 모자란 키워드도
@@ -4214,6 +4255,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         made = tidy({"title": "", "blocks": new[at]}, conditions, card, memo, product, frozenset(), told, guide_text)
         unknown += made.pop("unknown", [])
         added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
+        drop_again(added, blocks, [w for w, _ in need])
         split_paragraphs(added, card)            # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
         one_feeling(added, conditions)
         blocks[at:at] = added["blocks"]

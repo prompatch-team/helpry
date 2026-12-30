@@ -25,7 +25,7 @@ from . import slots
 HEAD_FIXED = ("협찬 문구", "가이드가 정한 첫 문단", "총평", "대표 사진")
 TAIL_FIXED = ("동영상", "지도", "링크", "마무리 · 태그")
 # 가서 쓰는 음식점·카페 글의 실용 정보 자리 (#292, 2026-12-13 카티 결정: 직접 확인할 것에는 나오는데 글 꼴에 자리가 없었어요).
-# 위치 앞에 둬요. 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
+# 바로 갈 곳을 찾는 사람이면 업종 칸보다 앞에, 아니면 위치 앞에 둬요 (2026-12-30 카티 결정). 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
 PRACTICAL = "가격·메뉴판·영업시간·주차"
 PRACTICAL_KINDS = ("음식점", "카페·디저트")
 COMMON_PARTS = ("위치 한 줄", "한눈에 정리", "아쉬운 점", "정리", PRACTICAL, "위치", "가는 길", "구하는 길")
@@ -109,10 +109,10 @@ def spread(total: int, n: int) -> list[int]:
     return [total // n + (1 if i < total % n else 0) for i in range(n)] if n else []
 
 
-def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "", rows: list[dict] = ()) -> dict:
+def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "", rows: list[dict] = (), wants: str = "") -> dict:
     """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요.
     cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정).
-    rows는 블로거가 적은 답이에요: 칸의 종류와 차례가 여기서 달라져요 (slots.pick)."""
+    rows는 블로거가 적은 답이에요: 칸의 종류와 차례가 여기서 달라져요 (slots.pick). wants는 읽을 사람과 고를 이유의 말이에요: 모자라서 칸을 더할 때 먼저 볼 것이에요."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
     guide_photos = any(isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject") for p in counts)
@@ -122,13 +122,16 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS
     total = max(guide_chars or 0, draft.capped(conditions, total))      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
     visit, press = ind["meet"] == "visit", conditions.get("campaign_type") == "기자단"
-    picked, _ = slots.pick(ind["kind"], ind["meet"], guide, rows, total, sides["shape"] != "story")
+    now, skim = sides["time"] == "now", sides["read"] == "skim"
+    share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
+    practical = visit and ind["kind"] in PRACTICAL_KINDS
+    room = max(total * share["detail"] / 100, (photos - 1) / slots.SLOT_PHOTOS * slots.SLOT_CHARS)      # 사진이 많으면 글자 수가 차도 칸을 더해요
+    picked, _, fed = slots.pick(ind["kind"], ind["meet"], guide, rows, room, sides["shape"] != "story", ("간판 " if now else "") + wants, asked_of(conditions), (PRACTICAL,) if practical else ())
     picked = [(s.name, s.shots) for s in picked if not (press and s.name == slots.GOT)]      # 기자단은 받은 상자를 여는 글이 아니에요
     keep = max(3, min(len(picked), photos - 1))
     if len(picked) > keep:          # 사진이 블록보다 적으면 뒤쪽 블록을 한 자리로 합쳐요
         rest = picked[keep - 1:]
         picked = picked[: keep - 1] + [("·".join(n for n, _ in rest)[:30], tuple(s[0] for _, s in rest)[:2])]
-    now, skim = sides["time"] == "now", sides["read"] == "skim"
     table = " 표" if sides["shape"] == "criteria" else ""
 
     # (블록, 묶음, 잠김) — 묶음은 글자 비율을 나눌 때 써요
@@ -140,16 +143,18 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         blocks.append(("위치 한 줄", "middle", False))
     if skim:
         blocks.append(("한눈에 정리" + table, "middle", False))
+    if practical and now:
+        blocks.append((PRACTICAL, "middle", False))
     blocks += [(name, "detail", False) for name, _ in picked]
     if cons:
         blocks.append(("아쉬운 점", "cons", False))
     if not skim:
         blocks.append(("정리" + table, "middle", False))
-    if visit and ind["kind"] in PRACTICAL_KINDS:
+    if practical and not now:
         blocks.append((PRACTICAL, "middle", False))
     if visit and not now:
         blocks.append(("위치", "middle", False))
-    if now and visit and "가는 길" not in dict(picked):          # 숙소는 가는 길 칸이 따로 있어요
+    if now and visit and ind["kind"] != "숙박·여행" and not any(n.endswith("길") for n, _ in picked):      # 들어가는 길, 찾아가는 길이 있으면 두지 않아요. 숙소의 가는 길은 맨 앞 칸이에요 (2026-12-30 카티 결정)
         blocks.append(("가는 길", "end", False))
     elif has(conditions, "link") and not visit:
         blocks.append(("구하는 길", "end", False))
@@ -163,11 +168,11 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     for i, (_, g, _) in enumerate(blocks):
         if g:
             groups.setdefault(g, []).append(i)
-    share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
     chars = [0] * len(blocks)
     for g, idx in groups.items():
-        for i, n in zip(idx, spread(total * share[g] // 100, len(idx))):
-            chars[i] = round(n / 5) * 5
+        size = [2 if g == "detail" and fed & {*slots.pieces(blocks[i][0])} else 1 for i in idx]      # 쓸 것이 있는 칸은 두 배로 길게 (우리 기준)
+        for i, n in zip(idx, size):
+            chars[i] = round(total * share[g] / 100 * n / sum(size) / 5) * 5
     chars[groups["detail"][0]] += max(0, total - sum(chars))        # 반올림으로 모자란 글자는 첫 세부 블록에
     pics = [0] * len(blocks)
     pics[next(i for i, b in enumerate(blocks) if b[0] == "대표 사진")] = 1
@@ -219,15 +224,20 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
                      "photos_from": "guide" if guide_photos else "ours"}}
 
 
+def asked_of(conditions: dict) -> list[str]:
+    """가이드가 무엇을 쓰거나 찍으라고 한 말. 그 칸은 답이 없어도 둬요 (slots.pick). 넣지 말라는 말은 빼요."""
+    said = [str((c.get("params") or {}).get("subject") or (c.get("guide_quote") or {}).get("text") or "") for c in conditions.get("conditions") or [] if c.get("type") in ("judgment", "photo_count")]
+    return [s for s in said if not DONT.search(s)]
+
+
 def candidates(conditions: dict, guide: str, memo: str = "") -> dict:
-    """엔진 5에 미리 주는 칸 이름 (#292): slots(이 글의 칸, 차례대로), told(그 차례가 블로거가 적은 일의 차례인지), common(같이 쓰는 칸).
-    글 꼴을 아직 몰라서 항목별로 쓸 때의 칸도 같이 넣어요. 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
+    """엔진 5에 미리 주는 칸 이름 (#292): slots(이 업종의 칸, 차례대로), told(그 차례가 블로거가 적은 일의 차례인지), common(같이 쓰는 칸).
+    읽을 사람을 아직 몰라서 쓸 수 있는 칸을 모두 넣고, 이 글에 없는 칸은 코드가 빼요 (arrange). 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
     kind, meet = industry.of(conditions)
-    rows, chars = rows_of(conditions, guide, memo), draft.goal_chars(conditions) or DEFAULT_CHARS
-    (story, told), (basis, _) = (slots.pick(kind, meet, guide, rows, chars, b) for b in (False, True))
-    mine = list(dict.fromkeys(s.name for s in [*story, *basis]))
+    every, told, _ = slots.pick(kind, meet, guide, rows_of(conditions, guide, memo), 10 ** 6)
+    mine = [s.name for s in every]
     common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS and meet == "visit")
-              and n not in mine and (meet == "visit" or n not in ("위치 한 줄", "위치", "가는 길"))]
+              and n != "가는 길" and (meet == "visit" or n not in ("위치 한 줄", "위치"))]      # "가는 길"은 들어가는 길이 없을 때만 코드가 둬요
     return {"slots": mine, "told": told, "common": common}
 
 
@@ -241,6 +251,7 @@ def arrange(typed: dict, names: list[str], told: bool = False) -> dict:
     - 고정 칸: 앞의 HEAD_FIXED와 뒤의 TAIL_FIXED는 그 자리 그대로예요 (가이드가 정한 첫 문단·지도·링크 자리도 여기예요).
     - 칸 찾기: 가운데 칸마다 엔진 5가 낸 그 이름(또는 "·"로 합친 칸이면 그 조각)의 첫 자리예요. 목록에 없는 이름은 버려요.
     - 빠진 칸 (2026-12-13 카티 결정): 엔진 5가 낸 칸의 차례는 그대로 두고, 빠진 칸만 기본 차례에서 바로 앞에 있던 칸 뒤에 끼워 넣어요 (맨 앞 칸이면 맨 앞).
+    - 때가 정해진 칸 (slots.when): 엔진 5가 옮겼어도 앞뒤 자리로 되돌려요. 바로 갈 곳을 찾는 사람의 가격·영업시간 칸은 업종 칸보다 앞이에요 (2026-12-30 카티 결정).
     - 겪은 차례: 글 꼴이 겪은 차례(story)거나 블로거가 적은 일의 차례(told)면 업종 칸끼리는 차례가 그대로여야 해요. 걸리면 기본 차례예요.
     가이드가 글 차례를 정했으면 layout이 비어 있어서 아무것도 하지 않아요."""
     layout = typed.get("layout") or []
@@ -265,18 +276,23 @@ def arrange(typed: dict, names: list[str], told: bool = False) -> dict:
             before = middle[i - 1] if i else None
             moved.insert(moved.index(before) + 1 if before else 0, b)
             inserted += 1
-    shape = next((a["side"] for a in typed.get("axes") or [] if a["axis"] == "shape"), None)
-    if shape == "story" or told:
-        ind = typed.get("industry") or {}
-        lived = {s.name for s in slots.of(ind.get("kind"), ind.get("meet"))}
-        is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
-        if [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:
-            return {"problems": ["겪은 차례가 바뀜"], "inserted": inserted, "changed": False}
+    sides, ind = {a["axis"]: a["side"] for a in typed.get("axes") or []}, typed.get("industry") or {}
+    lived = {s.name for s in slots.of(ind.get("kind"), ind.get("meet"))}
+    is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
+    if (sides.get("shape") == "story" or told) and [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:
+        return {"problems": ["겪은 차례가 바뀜"], "inserted": inserted, "changed": False}
+    spots = [i for i, b in enumerate(moved) if is_lived(b)]
+    for i, b in zip(spots, sorted((moved[i] for i in spots), key=lambda b: slots.when(b["part"]))):
+        moved[i] = b
+    late = next((b for b in moved[spots[0]:] if b["part"] == PRACTICAL), None) if spots and sides.get("time") == "now" else None
+    if late:
+        moved.remove(late)
+        moved.insert(spots[0], late)
     typed["layout"] = layout[:head] + moved + layout[tail:]
     return {"problems": [], "inserted": inserted, "changed": moved != middle}
 
 
-def decide(conditions: dict, guide: str, locked: dict, reason: str, cover: str, ai: dict, memo: str = "") -> dict:
+def decide(conditions: dict, guide: str, locked: dict, reason: str, cover: str, ai: dict, memo: str = "", wants: str = "") -> dict:
     """PromReader 결과 (reader-result의 promreader). ai: 네 축의 값과 인용 (axes). 인용은 가이드에 있는 것만 들어와요."""
     kind, meet = industry.of(conditions)
     ind = {"kind": kind, "meet": meet, "claims": "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"}
@@ -285,4 +301,4 @@ def decide(conditions: dict, guide: str, locked: dict, reason: str, cover: str, 
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)
     return {"code": code, "name": names.TYPES[key][0], "axes": picked, "industry": ind,
-            **assemble(ind, sides, conditions, locked, reason, cover, draft.asks_cons(conditions, guide), guide, rows_of(conditions, guide, memo))}
+            **assemble(ind, sides, conditions, locked, reason, cover, draft.asks_cons(conditions, guide), guide, rows_of(conditions, guide, memo), wants)}

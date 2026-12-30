@@ -1,5 +1,6 @@
 """업종 칸 (packages/reader/slots.py, 2026-12-30 카티 결정). 가이드와 답은 모두 지어냈어요. AI를 부르지 않아요."""
 import json
+import random
 import re
 import unittest
 
@@ -30,15 +31,27 @@ def doc(kind="카페·디저트", meet="visit", *conditions):
 LONG = ({"type": "length", "params": {"min": 1000}}, {"type": "photo_count", "params": {"min": 12}})
 
 
-def layout(memo, guide=GUIDE, d=None, **sides):
+def layout(memo, guide=GUIDE, d=None, wants="", **sides):
     d = d or doc("카페·디저트", "visit", *LONG)
     kind, meet = industry.of(d)
-    return promreader.assemble({"kind": kind, "meet": meet, "claims": "none"}, {**SIDES, **sides}, d, {}, "", "", False, guide, promreader.rows_of(d, guide, memo))["layout"]
+    return promreader.assemble({"kind": kind, "meet": meet, "claims": "none"}, {**SIDES, **sides}, d, {}, "", "", False, guide, promreader.rows_of(d, guide, memo), wants)["layout"]
 
 
-def mine(rows):
-    names = {s.name for s in slots.of("카페·디저트", "visit")}
-    return [b["part"] for b in rows if b["part"] in names]
+def mine(rows, kind="카페·디저트", meet="visit"):
+    names = {s.name for s in slots.of(kind, meet)}
+    return [b["part"] for b in rows if names & {b["part"], *b["part"].split("·")}]
+
+
+# 칸마다 그 칸 이야기로 들리는 말. 없는 칸은 칸과 사진 이름이 그대로 그 말이에요
+SAID = {"양": "양이 많았어요", "맛보기": "한 입 먹어 봤어요", "받고 난 뒤": "끝나고 집에 왔어요", "체크아웃": "퇴실은 열 시였어요", "수업 방식": "순서대로 가르쳐 줬어요", "입거나 든 모습": "입어 봤어요",
+        "우리 아이 반응": "꼬리를 흔들었어요", "둘러보기": "종류가 많았어요", "해 본 것": "직접 써 봤어요", "첫인상": "처음 봤을 때 예뻤어요"}
+FRONT = ("들어가는 길", "찾아가는 길", "가는 길", "받은 모습")
+BACK = ("체크아웃", "나온 뒤", "받고 난 뒤", "포장")
+
+
+def placed(name):
+    """카티가 정한 자리: 0 맨 앞, 1 체크인, 2 적은 차례, 3 맨 뒤."""
+    return max(0 if x in FRONT else 1 if x == "체크인" else 3 if x in BACK or "보관" in x else 2 for x in name.split("·"))
 
 
 class Table(unittest.TestCase):
@@ -61,7 +74,112 @@ class Table(unittest.TestCase):
                 self.assertTrue(not s.asked or s.name in slots.OPTIONAL, s.name)
 
 
+class FixedPlaces(unittest.TestCase):
+    """때가 정해진 칸은 답을 늦게 적었어도 제자리예요 (2026-12-30 카티 결정)."""
+
+    def test_what_was_told_late_does_not_move_the_way_in_or_the_check_in(self):
+        stay = mine(layout("욕실이 넓었어요. 늦게 도착해서 체크인을 밤에 했어요.", "", doc("숙박·여행", "visit", *LONG)), "숙박·여행")
+        self.assertEqual(stay, ["가는 길", "체크인", "욕실"])
+        food = mine(layout("김치부터 먹었어요. 국수 양이 많아서 남겼어요. 골목이 좁아서 헤맸어요.", "", doc("음식점", "visit", *LONG)), "음식점")
+        self.assertEqual(food[0], "들어가는 길")
+        self.assertLess(food.index("곁들임"), food.index("양과 가격"))      # 그 사이는 적은 차례예요
+        whole = [s.name for s in slots.pick("숙박·여행", "visit", "", promreader.rows_of(doc("숙박·여행"), "", "욕실이 넓었어요. 체크인을 밤에 했어요."), 9000)[0]]
+        self.assertEqual(whole, ["가는 길", "체크인", "객실", "욕실", "부대시설", "체크아웃"])      # 적지 않은 칸이 끌려가지 않아요
+
+    def test_no_pair_is_turned_around_whatever_the_order_of_the_answers(self):
+        """업종과 만나는 방법의 모든 짝에서 답을 섞어 넣고, AI가 칸을 옮겨도 봐요."""
+        rng = random.Random(31)
+        for (kind, meet), row in slots.SLOTS.items():
+            told = {s.name: SAID.get(s.name) or " ".join((s.name, *s.shots)) for s in row}
+            self.assertTrue(all(slots.heard(n, t) is not None for n, t in told.items()), (kind, meet))
+            for _ in range(25):
+                said = rng.sample(list(told.values()), rng.randint(0, len(told)))
+                d = doc(kind, meet, {"type": "length", "params": {"min": rng.choice((500, 1000, 2500))}}, {"type": "photo_count", "params": {"min": rng.choice((4, 12))}})
+                sides = {"shape": rng.choice(("story", "criteria")), "time": rng.choice(("now", "save"))}
+                rows = layout(". ".join(said) + ".", "", d, **sides)
+                names = [b["part"] for b in rows]
+                typed = {"layout": rows, "axes": [{"axis": k, "side": v} for k, v in sides.items()], "industry": {"kind": kind, "meet": meet}}
+                rng.shuffle(names)
+                promreader.arrange(typed, names, promreader.told_order(d, "", ". ".join(said)))
+                for at in (rows, typed["layout"]):
+                    got = [placed(n) for n in mine(at, kind, meet)]
+                    self.assertEqual(got, sorted(got), (kind, meet, said, mine(at, kind, meet)))
+                    self.assertGreaterEqual(len(got), 3, (kind, meet, said))
+
+    def test_an_order_the_guide_fixed_comes_first(self):
+        """가이드가 글 차례를 정했으면 칸을 두지 않아서, 엔진이 낸 차례도 자리 규칙도 가이드를 바꾸지 않아요."""
+        d, memo = doc("숙박·여행", "visit", *LONG), "욕실이 넓었어요. 체크인을 밤에 했어요."
+        out = promreader.assemble({"kind": "숙박·여행", "meet": "visit", "claims": "none"}, {"shape": "story", "time": "now", "read": "full"}, d, {"order": "객실 → 가는 길"}, "", "", rows=promreader.rows_of(d, "", memo))
+        self.assertEqual((out["layout"], out["order_locked"]), ([], True))
+        self.assertEqual(promreader.arrange(out, ["체크인", "욕실"], True)["changed"], False)
+        self.assertEqual(out["layout"], [])
+
+    def test_many_photos_get_more_parts_so_every_photo_has_a_name(self):
+        for (kind, meet, guide), answers in DIFFERENT.items():
+            for n in (12, 15, 20):
+                d = doc(kind, meet, LONG[0], {"type": "photo_count", "params": {"min": n}})
+                out = promreader.assemble({"kind": kind, "meet": meet, "claims": "none"}, {"shape": "story", "time": "save", "read": "full"}, d, {}, "", "", False, guide, promreader.rows_of(d, guide, answers[0]))
+                self.assertEqual(sum(s["count"] for s in out["shots"]), n)
+                self.assertLessEqual(max(s["count"] for s in out["shots"]), 2, (kind, n, out["shots"]))      # 같은 물건은 두 장까지예요 (draft.name_photos)
+
+    def test_price_and_hours_come_early_for_someone_who_is_about_to_go(self):
+        """바로 갈 곳을 찾는 사람에게는 가격과 영업시간이 앞쪽이고, "들어가는 길"이 있으면 끝의 "가는 길" 칸은 없어요. 숙소의 "가는 길"은 그대로예요."""
+        for shape in ("story", "criteria"):
+            base = layout(ANSWERS[0], time="now", shape=shape)
+            names = [b["part"] for b in base]
+            typed = {"layout": base, "axes": [{"axis": "shape", "side": shape}, {"axis": "time", "side": "now"}], "industry": {"kind": "카페·디저트", "meet": "visit"}}
+            promreader.arrange(typed, [n for n in names if n != promreader.PRACTICAL] + [promreader.PRACTICAL], True)      # AI가 끝으로 보냈어요
+            for parts in (names, [b["part"] for b in typed["layout"]]):
+                self.assertLess(parts.index(promreader.PRACTICAL), parts.index("들어가는 길"), parts)
+                self.assertNotIn("가는 길", parts)
+        self.assertEqual([b["part"] for b in layout("", "", doc("숙박·여행"), time="now")].count("가는 길"), 1)
+        self.assertNotIn("가는 길", promreader.candidates(doc(), GUIDE)["common"])
+
+
+# 최소 1,000자에 서로 다른 답 셋씩. 읽을 사람은 모두 같아요
+DIFFERENT = {
+    ("음식점", "visit", "[매장 안내]\n- 주소: 솔방울로 8\n- 영업시간: 11:00~20:00\n- 들깨칼국수 9,000원"): (
+        "국물이 걸쭉해서 숟가락으로 계속 떠먹었어요. 김치는 두 번 더 가져왔어요. 양이 많아서 조금 남겼어요.",
+        "창가 자리에 앉았어요. 주문은 키오스크로 했는데 글씨가 커서 편했어요. 칼국수가 나오기까지 십 분 걸렸어요.",
+        "골목 안쪽이라 간판을 한 번 지나쳤어요. 가격이 만 원이 안 돼서 만두도 시켰어요. 만두는 한 입에 넣기 컸어요."),
+    ("카페·디저트", "visit", GUIDE): ANSWERS,
+    ("생활·리빙", "ship", "[제품 정보]\n- 접은 폭 12cm, 무게 1.8kg\n- 가격 32,000원"): (
+        "나사 네 개만 조이니 조립이 끝났어요. 베란다에 놓고 수건을 널어 썼어요.",
+        "가벼워서 한 손으로 들었어요. 생각보다 폭이 좁아서 문 뒤에 들어갔어요. 젖은 걸레로 닦아 썼어요.",
+        "상자가 커서 놀랐어요. 매일 아침 빨래를 널 때 써요. 비 오는 날에는 거실에서 썼어요."),
+    ("식품", "ship", "[제품 정보]\n- 한 봉지 300g, 네 봉지\n- 냉동 보관"): (
+        "국물이 진해서 밥을 말아 먹었어요. 한 봉지가 둘이 먹기에 딱 맞는 양이에요.",
+        "냄비에 붓고 끓이는 데 오 분 걸렸어요. 냉동실에 세워서 넣어 뒀어요. 캠핑 갈 때 가방에 넣어 갔어요.",
+        "포장이 꼼꼼했어요. 봉지째 데워서 그릇에 옮겼어요. 고기가 커서 씹는 맛이 있었어요."),
+    ("반려동물", "ship", "[제품 정보]\n- 한 봉지 100g\n- 하루 두 개까지"): (
+        "콩이가 봉지 소리를 듣고 뛰어왔어요. 산책 뒤에 하나씩 줬어요.",
+        "알갱이가 손톱만 해서 작은 강아지도 먹기 좋아요. 뒷면에 원료가 적혀 있어요. 지퍼가 있어서 그대로 보관했어요.",
+        "그릇에 담아 주니 처음에는 냄새만 맡았어요. 꼬리를 흔들며 다가왔어요. 남은 건 통에 옮겨 담았어요."),
+}
+
+
 class OrderFromAnswers(unittest.TestCase):
+    def test_different_answers_give_different_posts_even_at_a_thousand_characters(self):
+        for (kind, meet, guide), answers in DIFFERENT.items():
+            for shape in ("story", "criteria"):
+                rows = [layout(a, guide, doc(kind, meet, *LONG), shape=shape) for a in answers]
+                got = [tuple(mine(r, kind, meet)) for r in rows]
+                self.assertEqual(len(set(got)), 3, (kind, meet, shape, got))
+                for r in rows:
+                    self.assertGreaterEqual(sum(b["chars"] for b in r), 1000)
+                    self.assertEqual(sum(b["photos"] for b in r), 12)
+
+    def test_a_part_with_nothing_to_say_is_added_one_by_one_and_what_the_reader_asks_comes_first(self):
+        rows = promreader.rows_of(doc("생활·리빙", "ship"), "", "젖은 걸레로 닦았어요.")
+        names = lambda chars, wants="", asked=(): [s.name for s in slots.pick("생활·리빙", "ship", "", rows, chars, wants=wants, asked=asked)[0]]
+        self.assertEqual(names(300), ["조립과 놓기", "쓰는 장면", "손질과 보관"])                # 모자라지 않으면 셋이면 돼요
+        self.assertEqual(len(names(1000)), 4)
+        self.assertIn("크기와 무게", names(300, "가벼운 것을 찾는 사람"))
+        self.assertEqual(promreader.asked_of({"conditions": [{"type": "judgment", "guide_quote": {"text": q}} for q in ("접은 모습을 보여 주세요", "상자는 찍지 마세요")]}), ["접은 모습을 보여 주세요"])
+        self.assertIn("받은 모습", names(300, asked=["상자를 여는 모습을 찍어 주세요"]))             # 가이드가 말한 칸은 답이 없어도 둬요
+        long = {b["part"]: b["chars"] for b in layout("젖은 걸레로 닦았어요.", "", doc("생활·리빙", "ship", *LONG))}
+        self.assertGreaterEqual(long["손질과 보관"], long["쓰는 장면"] * 1.9)                    # 쓸 것이 있는 칸을 길게 써요
+
     def test_one_guide_and_three_answers_give_three_different_posts(self):
         """같은 카페 가이드라도 적은 일에 따라 칸의 종류와 차례가 달라요."""
         got = [mine(layout(a)) for a in ANSWERS]
@@ -72,6 +190,7 @@ class OrderFromAnswers(unittest.TestCase):
         self.assertLess(got[2].index("대표 음료와 디저트"), got[2].index("자리"))      # 표에서는 자리가 먼저예요
         table = [s.name for s in slots.of("카페·디저트", "visit") if not s.asked]
         self.assertEqual(mine(layout("")), [n for n in table if n in mine(layout(""))])      # 답이 없으면 표의 차례
+        self.assertLess(got[2].index("자리"), got[2].index("주문"))
 
     def test_told_slots_keep_their_order_whatever_the_ai_says(self):
         d = doc()
@@ -83,12 +202,6 @@ class OrderFromAnswers(unittest.TestCase):
         self.assertEqual(promreader.arrange(typed, turned, True)["problems"], ["겪은 차례가 바뀜"])
         self.assertEqual(typed["layout"], base)
         self.assertEqual(promreader.arrange(typed, turned, False)["problems"], [])      # 답이 없는 항목별 글은 AI가 읽을 사람에 맞춰 옮겨요
-
-    def test_more_slots_only_when_the_length_needs_them(self):
-        """답도 가이드 사실도 없는 칸은 글자 수를 채우는 데 필요할 때만 둬요."""
-        short, long = (slots.pick("생활·리빙", "ship", "", promreader.rows_of(doc("생활·리빙", "ship"), "", "가벼워서 한 손으로 들어 봤어요."), n)[0] for n in (300, 1500))
-        self.assertLess(len(short), len(long))
-        self.assertEqual(len(long), len([s for s in slots.of("생활·리빙", "ship") if not s.asked]))
 
     def test_the_moment_and_regrets_do_not_set_the_order(self):
         memo = "첫 문단에 쓸 경험: 라떼를 한 입 마시고 놀랐어요\n아쉬운 건 주차 자리가 좁았어요\n창가에 앉았어요. 케이크를 먹었어요."
@@ -110,7 +223,7 @@ class FactsKeepAPlace(unittest.TestCase):
         for (kind, meet) in slots.TABLE:
             for memo in ("", *ANSWERS):
                 for shape in ("story", "criteria"):
-                    got, parts = self.places(kind, meet, memo=memo, shape=shape)
+                    got, parts = self.places(kind, meet, memo=memo, shape=shape, time="now" if memo else "save")
                     self.assertEqual({t for _, t in got}, want, (kind, meet, shape))
                     self.assertTrue(all(n in {draft.layout_key(p) for p in parts} for n, _ in got), (kind, meet, got))
 

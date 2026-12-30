@@ -1757,7 +1757,9 @@ class Quality1210q(unittest.TestCase):
             out = promreader.assemble(ind, {"shape": shape, "time": "save", "read": "full"}, doc, {}, "", "")
             parts = [x["part"] for x in out["layout"]]
             self.assertFalse(visit_only & set(parts), (shape, parts))
-            self.assertEqual("받은 모습" in parts, shape == "story")                       # 항목별로 쓰는 글에는 상자 여는 칸이 없어요
+            self.assertNotIn("받은 모습", parts)                                          # 상자 이야기가 없으면 상자 여는 칸도 없어요 (2026-12-30)
+            opened = promreader.assemble(ind, {"shape": shape, "time": "save", "read": "full"}, doc, {}, "", "", rows=promreader.rows_of(doc, "", "국물이 진했어요. 상자가 젖어서 왔어요."))
+            self.assertEqual([x["part"] for x in opened["layout"]][3], "받은 모습")          # 늦게 적었어도 맨 앞이에요
             self.assertFalse([s for s in out["shots"] if s["scene"] in ("간판과 입구", "골목", "앉은 자리", "창가 자리", "메뉴판")], out["shots"])
             visit = promreader.assemble({**ind, "meet": "visit"}, {"shape": shape, "time": "now", "read": "full"}, doc, {}, "", "")
             self.assertIn("자리", [x["part"] for x in visit["layout"]])                       # 가서 쓰는 캠페인은 그대로예요
@@ -2204,7 +2206,8 @@ class Quality1210q(unittest.TestCase):
                                                labeled("정리", "조용히 쉬기 좋아요.", "다음에도 갈 거예요.")]}
         more = {"paragraphs": [{"after": 2, "parts": [part("이불을 펴고 누우면 돼요.", "example")]}, {"after": 3, "parts": [part("대문 앞에서 짐을 확인해요.", "example")]}]}
         want = ["골목을 따라", "방에 짐을", "이불을 펴고", "열쇠를 돌려", "대문 앞에서", "조용히 쉬기"]
-        for layout in (["총평", "가는 길", "객실", "체크아웃", "정리", "가는 길", "마무리 · 태그"], ["총평", "가는 길", "객실", "체크아웃", "정리 표", "마무리 · 태그"]):
+        price = "가격·메뉴판·영업시간·주차"       # 바로 갈 곳을 찾는 사람이면 이 칸도 글 앞쪽에 와요 (2026-12-30)
+        for layout in (["총평", "가는 길", "객실", "체크아웃", "정리", "가는 길", "마무리 · 태그"], ["총평", "가는 길", "객실", "체크아웃", "정리 표", "마무리 · 태그"], ["총평", price, "가는 길", "객실", "체크아웃", "정리 표", "마무리 · 태그"]):
             answers = iter([first, more, {"paragraphs": []}])
             with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(next(answers))), None)):
                 made = draft.make(doc, None, reader={"who": "처음 가는 사람", "layout": [{"part": x} for x in layout]})

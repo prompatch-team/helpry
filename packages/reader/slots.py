@@ -1,8 +1,8 @@
 """업종과 만나는 방법마다의 칸 (2026-12-30 카티 결정): 글을 이루는 장면과 그 칸에서 찍을 사진 둘. 전에는 겪은 차례 목록과 기준 목록이 따로 있었어요.
 
 - 업종은 조건 목록의 값(packages/extractor/industry.py)만 써요. 여기서 낱말로 맞히지 않아요.
-- 표의 차례가 글의 차례가 아니에요: 가이드가 정한 차례 → 블로거가 적은 일의 차례 → 둘 다 없을 때만 표의 차례예요 (pick).
-- 답도 가이드 사실도 없는 칸은 글자 수를 채우는 데 필요할 때만 둬요.
+- 표의 차례가 글의 차례가 아니에요: 가이드가 정한 차례 → 때가 정해진 칸(when) → 블로거가 적은 일의 차례 → 표의 차례예요 (pick).
+- 답이나 가이드 사실이 있는 칸을 길게 써요. 둘 다 없는 칸은 그래도 글자 수가 모자랄 때만 읽을 사람이 궁금해할 것부터 하나씩 더해요.
 - 가이드 사실은 칸마다 자리를 정해 줘요 (places): 없앤 칸(계산, 기다림, 위치와 주차, 써 본 느낌)에 들어가던 것도요.
 """
 from __future__ import annotations
@@ -64,12 +64,13 @@ SAYS = tuple((re.compile(name), re.compile(said)) for name, said in (
     (r"자리$|^대기$", r"자리|앉|창가|좌석|의자|테이블|콘센트|소파"),
     (r"머문", r"시간 ?(?:동안|쯤|넘게)|오래|책을|노트북|창밖|쉬었"),
     (r"대표|맛|먹는 법|차리기", r"먹|마[시셨]|맛[이은도을있]|한 ?입|고소|달[았콤]|씹|음료|커피|라떼|케이크|빵"),
+    (r"먹는 법|차리기", r"끓[이였여]|데[우웠워]|구[웠워]|냄비|전자레인지|프라이팬|접시에"),
     (r"곁들임", r"반찬|김치|곁들|소스|국물"),
-    (r"양$|^양|가격|비용|이용 안내", r"\d ?(?:만|천)? ?원|가격|값[이은도]|요금|비용|인분|양[이은도] |배불|배가 불|리필"),
+    (r"양$|^양|가격|비용|이용 안내", r"\d ?(?:만|천)? ?원|가격|값[이은도]|요금|비용|인분|(?<![가-힣])양[이은도을]|배불|배가 불|리필"),
     (r"받은 모습", r"상자|포장|택배|박스|구성|배송|뜯"),
     (r"^포장$", r"포장|싸 ?[가갔왔]"),
     (r"보관|휴대|해동|남은 것", r"냉장|냉동|보관|해동|남은|남[겨긴겼]|가방에|들고 다|유통|넣어 ?[두둬뒀]|서랍"),
-    (r"손질|세척|보관", r"닦|씻|세탁|빨[았래아]|걸레|청소"),
+    (r"손질|세척|보관", r"닦|씻|세탁|빨[았아]|빨래[하했]|걸레|청소"),
     (r"용기", r"뚜껑|용기|펌프|튜브"),
     (r"크기|무게|수납", r"크기|무게|\d ?(?:cm|mm|kg|g(?![A-Za-z])|ml|L|리터)|가[벼볍]|무[거겁]|폭|높이|두께|작[아은았]|커서|넓|좁|주머니"),
     (r"소리|눌러", r"소리|소음|시끄|조용|버튼|화면"),
@@ -103,7 +104,11 @@ SAYS = tuple((re.compile(name), re.compile(said)) for name, said in (
 FIRST = {"address": r"길$", "parking": r"길$", "reservation": r"예약|^주문$|접수|체크인|이용 안내|길$", "price": r"가격|비용|이용 안내|^주문$|예약",
          "hours": r"영업시간|이용 안내|예약|비용|체크인|길$", "visit_hours": r"영업시간|이용 안내|예약|비용|체크인|길$", "class": r"난이도|수업|예약"}
 NOT_IN_ORDER = re.compile(r"아쉬|고민한|불편했던")          # draft.ASIDE와 같은 말
-SLOT_CHARS = 150              # 칸 하나를 채우는 어림 글자 수 (우리 기준)
+CAME = re.compile(r"(?<!다녀)왔어요[.]?$")                     # "상자가 젖어서 왔어요"는 짧아도 고른 답("어제 다녀왔어요")이 아니에요
+# 때가 정해진 칸 (2026-12-30 카티 결정): 답을 언제 적었든 앞은 앞, 뒤는 뒤예요. 나머지(2)만 적은 차례를 따라요
+WHEN = ((0, re.compile(r"길$|^받은 모습$")), (1, re.compile(r"^체크인$")), (3, re.compile(r"^(?:체크아웃|나온 뒤|받고 난 뒤|포장)$|보관")))
+SLOT_CHARS = 250              # 쓸 것이 있는 칸 하나를 길게 쓸 때의 어림 글자 수 (우리 기준)
+SLOT_PHOTOS = 4               # 칸 하나에 둘 사진 수의 끝: 칸마다 사진 이름이 둘이고 같은 물건은 두 장까지예요 (draft.name_photos)
 FEWEST = 3
 
 
@@ -114,6 +119,11 @@ def of(kind: str, meet: str) -> tuple[Slot, ...]:
 def pieces(name: str) -> list[str]:
     """칸 이름. 사진이 모자라 합친 칸("곁들임·양과 가격")은 조각마다예요."""
     return [x.strip() for x in str(name or "").split("·") if x.strip()]
+
+
+def when(name: str) -> int:
+    """칸이 놓일 때: 0 맨 앞, 1 체크인, 2 적은 차례, 3 맨 뒤. 합친 칸은 조각 가운데 가장 늦은 때예요."""
+    return max((next((n for n, rx in WHEN if rx.search(x)), 2) for x in pieces(name)), default=2)
 
 
 def heard(name: str, text: str) -> int | None:
@@ -132,7 +142,8 @@ def places(found: list[dict], intro: list[str], names: list[str]) -> list[tuple[
     """가이드 사실 줄마다 들어갈 칸: [(칸, 줄)]. 어느 줄도 빠지지 않아요. found: facts.guide_facts, intro: facts.intro_lines, names: 이 글의 칸."""
     if not names:
         return []
-    return [(_place(kind, text, names) or names[0], text) for kind, text in _lines(found, intro)]
+    home = next((n for n in names if "영업시간" not in pieces(n)), names[0])      # 어느 칸 이야기인지 모르는 줄. 가격·영업시간 칸에는 두지 않아요
+    return [(_place(kind, text, names) or home, text) for kind, text in _lines(found, intro)]
 
 
 def _lines(found: list[dict], intro: list[str]) -> list[tuple[str, str]]:
@@ -143,7 +154,7 @@ def told(rows: list[dict], names: list[str]) -> list[str]:
     """적은 답(own.rows_of)에 나온 칸을 겪은 차례대로. 때를 모르는 문장은 앞 문장을 따라가요. 고른 답, 추천하는 말, 따로 모아 적은 말("아쉬운 건 …")은 보지 않고, 기억에 남는 순간은 첫 문단에 쓰는 말이라 뒤에 세요."""
     seen, now = [], -1
     for i, r in enumerate(rows):
-        if r.get("pick") or NOT_IN_ORDER.match(r["said"]):
+        if r.get("pick") and not CAME.search(r["said"]) or NOT_IN_ORDER.match(r["said"]):
             continue
         when = now if r.get("at") is None else r["at"]
         now = now if r.get("moment") else when
@@ -157,24 +168,29 @@ def offered(name: str, guide: str) -> bool:
     return any(not NOT_OFFERED.search(s) for s in said)
 
 
-def pick(kind: str, meet: str, guide: str, rows: list[dict], chars: int, basis: bool = False) -> tuple[list[Slot], bool]:
-    """이 글의 칸과, 그 차례가 블로거가 적은 일에서 왔는지.
-    답이나 가이드 사실이 있는 칸을 두고, 그것으로 글자 수(chars)가 모자라면 표의 차례대로 더 둬요. 답에 나온 칸은 겪은 차례대로, 나머지는 표에서 바로 앞에 있던 칸 뒤예요."""
+def asks(guide: str) -> list[str]:
+    """소개 칸 밖에 숫자로 적은 가이드 줄("크기 14cm, 무게 620g"). 칸을 고를 때만 봐요."""
+    lines = [guide_facts.BULLET.sub("", x).strip() for x in (guide or "").splitlines()]
+    return [x for x in lines if re.search(r"\d", x) and len(x) <= guide_facts.LINE_MAX and not guide_facts.ADMIN.search(x) and not guide_facts.about_writing(x) and not guide_facts.NOT_FACT.search(x)]
+
+
+def pick(kind: str, meet: str, guide: str, rows: list[dict], chars: float, basis: bool = False, wants: str = "", asked: list[str] = (), beside: tuple[str, ...] = ()) -> tuple[list[Slot], bool, set[str]]:
+    """이 글의 칸, 그 차례가 블로거가 적은 일에서 왔는지, 쓸 것(답이나 가이드 사실)이 있는 칸 이름.
+    chars는 칸들에 쓸 글자 수예요. 쓸 것이 있는 칸을 길게 써도 모자랄 때만 다른 칸을 하나씩 더해요: wants(읽을 사람과 고를 이유)에 나온 것, 항목으로 쓰는 칸, 나머지 차례예요.
+    basis: 항목별로 쓰는 글이라 더하는 칸은 항목(*)만. asked: 가이드가 넣으라고 한 것. beside: 칸 밖에 가이드 사실을 쓸 자리 (가격·영업시간).
+    받아서 쓰는 글은 적은 칸이 앞이고, 가서 쓰는 글은 적지 않은 칸을 표에서 그 뒤에 오는 칸 앞에 둬요. 그다음 때가 정해진 칸을 제자리에 둬요 (when)."""
     known = "\n".join([guide, *(r["said"] for r in rows)])      # 가이드가 말하지 않아도 블로거가 싸 왔으면 포장 칸을 둬요
-    table = [s for s in of(kind, meet) if (not s.asked or offered(s.name, known)) and (s.basis or not basis)]
+    table = [s for s in of(kind, meet) if not s.asked or offered(s.name, known)]
     by, names = {s.name: s for s in table}, [s.name for s in table]
-    found, intro = guide_facts.guide_facts(guide), guide_facts.intro_lines(guide)
     said = told(rows, names)
-    fed = {*said, *(s.name for s in table if s.asked), *filter(None, (_place(kind_, text, names) for kind_, text in _lines(found, intro)))}
-    ready = sum(len(r["said"]) for r in rows if not r.get("pick")) + sum(len(f["text"]) for f in found) + sum(map(len, intro))
-    want = max(FEWEST, len(fed) + math.ceil(max(0, chars - ready) / SLOT_CHARS))
-    for n in names:
-        if len(fed) >= want:
-            break
-        fed.add(n)
-    out = [n for n in said if n in fed]
+    lines = _lines(guide_facts.guide_facts(guide), guide_facts.intro_lines(guide)) + [("", x) for x in [*asks(guide), *asked]]
+    fed = {*said, *(s.name for s in table if s.asked), *(_place(k, text, [*names, *beside]) for k, text in lines)} & {*names}
+    curious = lambda n: (0, at) if (at := heard(n, wants)) is not None else (1 if by[n].basis else 2, names.index(n))
+    spare = sorted((n for n in names if n not in fed and (by[n].basis or not basis)), key=curious)
+    mine = {*fed, *spare[:max(0, int(min(len(names), max(FEWEST, math.ceil(chars / SLOT_CHARS)))) - len(fed))]}
+    out = list(said)
     for i, n in enumerate(names):
-        if n in fed and n not in out:
-            before = next((m for m in reversed(names[:i]) if m in out), None)
-            out.insert(out.index(before) + 1 if before else 0, n)
-    return [by[n] for n in out], len(said) > 1
+        if n in mine and n not in out:
+            after = next((m for m in out if names.index(m) > i), None) if meet != "ship" else None
+            out.insert(out.index(after) if after else len(out), n)
+    return [by[n] for n in sorted(out, key=when)], sum(when(n) == 2 for n in said) > 1, fed

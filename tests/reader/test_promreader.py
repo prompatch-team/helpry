@@ -109,12 +109,12 @@ class Assembly(unittest.TestCase):
                 self.assertEqual(side(out, "shape")["side"], "criteria")
 
     def test_food_and_cafe_visits_get_a_practical_info_part_before_the_location(self):
-        """#292 (2026-12-13 카티 결정): 가서 쓰는 음식점·카페 글 꼴에 가격·메뉴판·영업시간·주차 자리가 있어요. 위치·가는 길보다 앞이에요.
+        """#292 (2026-12-13 카티 결정): 가서 쓰는 음식점·카페 글 꼴에 가격·메뉴판·영업시간·주차 자리가 있어요. 바로 갈 곳을 찾는 사람이면 업종 칸보다 앞, 아니면 위치 앞이에요 (2026-12-30).
         받아서 쓰는 글과 다른 업종에는 없어요."""
         for kind, time in itertools.product(("음식점", "카페·디저트"), ("now", "save")):
             parts = [b["part"] for b in decide(conds(1000, 10), kind=kind, ai={"time": time, "time_quote": "예약제로만 받아요"})["layout"]]
             self.assertEqual(parts.count(pr.PRACTICAL), 1, (kind, time))
-            where = next(p for p in ("위치", "가는 길") if p in parts)
+            where = "위치" if time == "save" else next(s.name for s in slots.of(kind, "visit") if s.name in parts)
             self.assertLess(parts.index(pr.PRACTICAL), parts.index(where), (kind, time))
         for kind, meet in (("음식점", "ship"), ("생활·리빙", "visit"), ("뷰티·관리", "visit")):
             self.assertNotIn(pr.PRACTICAL, [b["part"] for b in decide(conds(1000, 10), kind=kind, meet=meet)["layout"]], (kind, meet))

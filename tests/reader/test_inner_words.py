@@ -78,7 +78,8 @@ class InnerWords(unittest.TestCase):
     def test_what_is_left_after_the_second_call_is_left_out(self):
         """다시 불러도 남으면 코드가 그 항목을 빼요. 뻔한 말로 채우지 않아요 (2026-12-13 카티 결정). "못 넘은 기준"으로는 보이지 않아요."""
         person = {"who": "실속 쪽을 보는 사람", "situation": "끼니 말을 찾는", "when": "찾는 때에", "wants": "글 꼴이 맞는지", "alternative": "훑기 좋은 곳", "quote": ""}
-        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "대표 메뉴", "why": "고를 이유를 보여 줘요"}, {"part": "수업 방식", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
+        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "대표 메뉴", "why": "고를 이유를 보여 줘요"}, {"part": "수업 방식", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"},
+                 {"part": "자리", "why": "고를 이유를 보여 줘요"}, {"part": "양과 곁들임", "why": "고를 이유를 보여 줘요"}]
         blank = {"who": "시장 구경 온 사람", "situation": "훑기 쪽을 찾는", "when": "주말 낮에", "wants": "혼자 먹기 편한지", "alternative": "분식집", "quote": ""}
         bad = answer(readers=[person, blank], reasons=[{"text": "쓰임 쪽이 좋은 반찬", "quote": ""}, {"text": "매일 새로 무친 반찬", "quote": ""}], order=order, title="시장 백반 맛집 훑기",
                      more_titles=["시장 백반 맛집 글 꼴 정하기", "시장 백반 맛집은 훑기 쪽일까요?"], first_lines=["읽는 법을 정리했어요."],

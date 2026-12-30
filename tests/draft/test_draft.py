@@ -517,14 +517,14 @@ class Make(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(DOC, CARD)
         # 초안을 만드는 부름은 한 번이에요. 글자 수가 모자라면 이어 쓰기를 한 번 더 불러요 (2026-12-11)
-        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls], [True, False, False])      # 키워드가 모자라 키워드만 채우는 이어 쓰기를 한 번 더 (2026-12-11)
+        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls if r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA], [True, False, False, False, False])      # 키워드만 채우는 이어 쓰기 (2026-12-11), 그래도 최소 글자 수에 못 미치면 두 번까지 더 (2026-12-29)
         texts = [b["text"] for b in got["blocks"]]
         parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
         self.assertIn(EX + "라떼가 고소했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
-        self.assertEqual((draft.last_call.usage, draft.last_call.model), ({"input_tokens": 30, "output_tokens": 15}, "claude-sonnet-5-5"))      # 이어 쓰기 둘까지 더한 토큰 수
+        self.assertEqual((draft.last_call.usage, draft.last_call.model), ({"input_tokens": 90, "output_tokens": 45}, "claude-sonnet-5-5"))      # 채우기 넷과 맞지 않는 [예시]를 묻는 넷까지 더한 토큰 수
 
     def test_refusal_falls_back_to_haiku_once(self):
         """초안 요청을 거절하면 Haiku로 한 번 더 불러요. 다른 오류는 넘기지 않아요."""
@@ -2067,7 +2067,7 @@ class Quality1210q(unittest.TestCase):
         self.assertIsNone(draft.length_goal(none, CARD))
 
     def test_a_short_first_draft_grows_once_before_the_closing_paragraph(self):
-        """처음 초안이 목표에 모자라면 이어 쓰기를 한 번만 불러요 (2026-12-11 카티 결정). 새 문단은 마무리 문단 앞에 들어가고,
+        """처음 초안이 목표에 모자라면 이어 쓰기를 불러요 (2026-12-11 카티 결정). 가이드에 최소가 있으면 채우기로 네 번까지 불러요 (2026-12-30 카티 결정). 새 문단은 마무리 문단 앞에 들어가고,
         이미 쓴 문장·메모 문장·제목·사진 자리와 문단 차례는 그대로예요. 새 문장의 [예시]는 코드가 붙여요. 그래도 모자라면 더 부르지 않아요."""
         doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
         memo = "창가 자리가 넓었음"
@@ -2076,8 +2076,8 @@ class Quality1210q(unittest.TestCase):
             block("photo", part("국밥 한 그릇", "example")),
             block("text", part("마무리", "example")),
             block("text", part("다음에도 오고 싶어요.", "example"))]}
-        grown = {"paragraphs": [{"parts": [part("면은 얇은 편이었어요.", "example"), part("창가 자리가 넓었어요.", "example")]},
-                                {"parts": [part("반찬은 셀프로 더 담을 수 있었어요.", "example")]}]}
+        grown = {"paragraphs": [{"parts": [part("면은 얇은 편이에요.", "example"), part("창가 자리가 넓었어요.", "example")]},
+                                {"parts": [part("반찬은 셀프로 더 담을 수 있어요.", "example")]}]}
         calls = []
 
         def fake(request):
@@ -2086,12 +2086,12 @@ class Quality1210q(unittest.TestCase):
 
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(doc, None, memo=memo)
-        self.assertEqual(len(calls), 2)                                                    # 초안 한 번 + 이어 쓰기 한 번 (그래도 모자라요)
+        self.assertEqual(sum(r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA for r in calls), 5)      # 초안 한 번 + 최소 채우기 네 번 (그래도 모자라요)
         self.assertNotIn("다음에도 오고 싶어요", calls[1]["messages"][0]["content"].split("<previous>")[0])
         flat = [(b["kind"], [draft.unmark(p["text"]) for p in b["parts"]]) for b in got["blocks"]]
         self.assertTrue(got["blocks"][0].get("fixed"))                                   # 맨 위 협찬 줄은 코드가 넣어요
         self.assertEqual(flat[1:], [("text", ["창가 자리가 넓었어요.", "국물이 진했어요."]), ("photo", []),
-                                ("text", ["면은 얇은 편이었어요."]), ("text", ["반찬은 셀프로 더 담을 수 있었어요."]),
+                                ("text", ["면은 얇은 편이에요."]), ("text", ["반찬은 셀프로 더 담을 수 있어요."]),
                                 ("text", ["마무리"]), ("text", ["다음에도 오고 싶어요."])])      # 되풀이한 문장은 빼고, 소제목 앞에
         self.assertEqual(got["title"], "달빛역 국밥 후기")
         self.assertFalse(got["blocks"][0]["parts"][0]["example"])                        # 메모로 쓴 문장은 그대로
@@ -2186,13 +2186,13 @@ class Quality1210q(unittest.TestCase):
         first = {"title": "달빛역 국밥", "blocks": [labeled("창가 자리에 앉았어요.", "자리"), labeled("국물이 진했어요.", "맛"),
                                                  labeled("혼자 가도 편한 곳이에요.", "정리"), labeled("역에서 가까워요.", "위치"),
                                                  labeled("다음에 또 올게요.", "마무리 · 태그")]}
-        more = {"paragraphs": [{"after": None, "parts": [part("깍두기를 곁들였어요.", "example")]}]}
+        more = {"paragraphs": [{"after": None, "parts": [part("깍두기를 곁들이면 돼요.", "example")]}]}
         answers = iter([first, more, more])
         with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(next(answers))), None)):
             made = draft.make(doc, None, reader=reader)
         body = " / ".join(draft.unmark(b["text"]) for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed"))
-        self.assertLess(body.index("국물이 진했어요."), body.index("깍두기를 곁들였어요."))
-        self.assertLess(body.index("깍두기를 곁들였어요."), body.index("혼자 가도 편한 곳이에요."))
+        self.assertLess(body.index("국물이 진했어요."), body.index("깍두기를 곁들이면 돼요."))
+        self.assertLess(body.index("깍두기를 곁들이면 돼요."), body.index("혼자 가도 편한 곳이에요."))
         self.assertIn("/ 혼자 가도 편한 곳이에요.", body)                                  # 한 문장이어도 장면 문단에 붙지 않아요
         self.assertFalse(any(draft.WRAP_MARK in p for b in made["blocks"] for p in b.get("parts") or []))
 
@@ -2203,7 +2203,7 @@ class Quality1210q(unittest.TestCase):
         first = {"title": "솔숲 한옥", "blocks": [labeled("총평", "솔숲 한옥을 소개해요.", "마당이 넓어요."), labeled("가는 길", "골목을 따라 들어갔어요.", "담장이 낮았어요."),
                                                labeled("객실", "방에 짐을 풀었어요.", "창문을 열었어요."), labeled("체크아웃", "열쇠를 돌려드렸어요.", "신발을 신었어요."),
                                                labeled("정리", "조용히 쉬기 좋아요.", "다음에도 갈 거예요.")]}
-        more = {"paragraphs": [{"after": 2, "parts": [part("이불을 펴고 누웠어요.", "example")]}, {"after": 3, "parts": [part("대문 앞에서 사진을 찍었어요.", "example")]}]}
+        more = {"paragraphs": [{"after": 2, "parts": [part("이불을 펴고 누우면 돼요.", "example")]}, {"after": 3, "parts": [part("대문 앞에서 짐을 확인해요.", "example")]}]}
         want = ["골목을 따라", "방에 짐을", "이불을 펴고", "열쇠를 돌려", "대문 앞에서", "조용히 쉬기"]
         for layout in (["총평", "가는 길", "객실", "체크아웃", "정리", "가는 길", "마무리 · 태그"], ["총평", "가는 길", "객실", "체크아웃", "정리 표", "마무리 · 태그"]):
             answers = iter([first, more, {"paragraphs": []}])

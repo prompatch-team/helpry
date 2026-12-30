@@ -48,3 +48,8 @@ class GuideFacts(unittest.TestCase):
             self.assertEqual([f["kind"] for f in facts.guide_facts(line)], [kind], line)
         for line in ("3시부터 5시까지 물레를 배워요.", "주차 정보를 소개해 주세요."):
             self.assertEqual(facts.guide_facts(line), [], line)
+
+    def test_plain_headings_start_a_fact_section(self):
+        """"이용 안내", "집 이야기" 같은 제목 아래의 사실도 읽고, 제목은 사실로 보지 않아요 (2026-12-30)."""
+        guide = "느티 민박 숙박 체험단\n이용 안내\n입실 15:00, 퇴실 11:00\n집 이야기\n60년 된 집을 고쳐서 써요\n체험 순서\n1. 아궁이에 불 붙이기\n글 작성 조건\n본문 1,000자 이상\n사진 9장 이상"
+        self.assertEqual(facts.intro_lines(guide), ["입실 15:00, 퇴실 11:00", "60년 된 집을 고쳐서 써요", "1. 아궁이에 불 붙이기"])

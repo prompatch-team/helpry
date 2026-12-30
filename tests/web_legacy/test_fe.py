@@ -1178,7 +1178,7 @@ class DraftBox(unittest.TestCase):
         self.assertIn("h('b', { text: BAN_WARN }), h('p', { text: banReason(doc) }), h('p', { text: BAN_WARN_MORE })", chain)
         self.assertIn("text: ban ? '알겠습니다' : BAN_OK", chain)
         self.assertIn("banAck = true;", warn)
-        self.assertIn("banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
+        self.assertIn("banOk = false; banAck = false; clinicAck = false; nameOk = false; wordsOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
         for kept_nowhere in ("store.js", "vault.js"):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
@@ -1508,7 +1508,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("title: '지금 초안에서 고친 내용은 사라져요'", started)                          # 초안이 있으면 새로 만들기 전에 한 번 더 물어요
         self.assertLess(started.index("id: 'draft-redo'"), started.index("await run();"))
         self.assertIn("redo: makeDraft,", read("app.js"))
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 질문에 적은 답이 메모로 가요 (2026-12-16)
+        self.assertIn("requestOf(card, { ...memoPart(tools.doc && tools.doc()), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 질문에 적은 답이 메모로 가요 (2026-12-16)
         for gone in ("sizePart", "growMore", "더 길게 쓰기"):
             self.assertNotIn(gone, code, gone)                                                     # 글 길이는 가이드를 읽을 때 정하고, 모자라면 서버가 한 번 채워요 (2026-12-13). 그래도 모자라면 몇 자인지만 알려요 (2026-12-22)
         for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):
@@ -1521,7 +1521,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn(f"const READER_VERSION = '{ai_reader.VERSION}';", read("results.js"))      # 서버 판과 같아야 해요 (2026-12-11: 다른 판 추천은 다시 받아요)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("const endLoad = () => { if (load) load.stop(); load = null; busy = ''; };", code)
-        self.assertIn("forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; clinicAck = false; nameOk = false; wordsOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertNotRegex(read("privacy.html"), "메모(?!리)")                                            # 없앤 "메모로 다듬기"와 메모 칸을 안내에도 적지 않아요 (2026-12-18)
         self.assertIn("질문 창에 적은 답, 글 설계 결과가 전송됩니다.", read("privacy.html"))
@@ -1535,7 +1535,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (left) still.textContent = examplesLeft(left);", code)
         app = read("app.js")
         self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
-        self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string'); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
+        self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string', c.clinic === true); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
         self.assertIn("return post('draft', { conditions: doc, request }, 90000);", api)
@@ -1545,7 +1545,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';", read("voice.js"))
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없습니다.", "내 글이 아닌 카드는 지워 주십시오.",
-                     "마지막으로 만든 초안, 질문 창에 적은 답, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검과 말투 분석에만 쓰고 저장하지 않습니다.",
+                     "마지막으로 만든 초안, 질문 창에 적은 답, 병원 안내를 보았는지, 점검 결과, 웹에서", "직접 붙여 넣은 원고는 점검과 말투 분석에만 쓰고 저장하지 않습니다.",
                      "가이드는 마감 14일 뒤에 자동으로 지워집니다.", "캠페인을 지우면 그 캠페인의 초안, 질문 창에 적은 답, 점검 결과도 함께 지워집니다.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 지워 주십시오.",
                      "다른 사람의 글 화면에서는 버튼이 꺼져 있습니다. 이렇게 읽은 글은 이 기기 밖으로 나가지 않습니다.",

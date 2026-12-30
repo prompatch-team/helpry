@@ -2537,6 +2537,10 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     d.guide_words = list(dict.fromkeys(k for kind in ("title_keyword", "keyword_count") for c in countable(conds, kind) for k in c["params"].get("keywords") or [] if isinstance(k, str) and k))
     d.free_ranges = repeat_free_ranges(conds, d) if any(whole(c["params"].get("max")) is not None for c in countable(conds, "keyword_count")) else []
     results = [judge(c, d) for c in conds]
+    from packages.draft import clinic                 # 병원 가이드가 효과나 전후를 요구한 항목은 병원에 물어보라고 붙여요. 상태는 그대로예요 (2026-12-30 카티 결정)
+    for r in results if clinic.on(conditions) else ():
+        if r["condition_id"] in clinic.wanted(conditions):
+            r["note"] = f"{re.sub(r'[.]?[ ]*(?:직접 확인해 주세요)?[. ]*$', '', r['note'])}. {clinic.CONFIRM}"
     principles = [p for p in (p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)) if p]      # 해당 없는 원칙(None)은 빼요
     if conditions.get("campaign_type") == "기자단":
         principles.append(p6())

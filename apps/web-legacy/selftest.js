@@ -772,7 +772,7 @@
         ok('언제와 누구를 묻는 말과 고른 답의 문장이 업종과 방문·배송에 맞고, 병원은 누구에게 추천할지 묻지 않음 (2026-12-30)',
           first('카페·디저트', 'visit') === '언제 다녀왔나요? 누구와 갔나요? 평일 오전에 다녀왔어요 혼자 갔어요' && first('생활·리빙', 'ship') === '언제부터 써 봤나요? 누가 썼나요? 오늘 처음 써 봤어요 제가 썼어요'
           && ['식품', '음식점', '카페·디저트'].every(k => first(k, 'ship') === '언제 먹어 봤나요? 누가 먹었나요? 아침에 먹어 봤어요 제가 먹었어요') && first('숙박·여행', 'visit') === '언제 묵었나요? 누구와 갔나요? 평일에 묵었어요 혼자 갔어요'
-          && first('교육·도서', 'online') === '언제부터 들었나요? 누가 들었나요? 오늘 처음 들었어요 제가 들었어요' && first('반려동물', 'ship').endsWith('강아지가 써 봤어요')
+          && first('교육·도서', 'online') === '언제부터 들었나요? 누가 들었나요? 오늘 처음 들었어요 제가 들었어요' && first('반려동물', 'ship') === '언제부터 써 봤나요? 누구에게 줬나요? 오늘 처음 써 봤어요 강아지에게 줬어요'
           && !Draft.asksFor({ industry: { kind: '병원', meet: 'visit' } }).fans && !!Draft.asksFor({ industry: { kind: '숙박·여행', meet: 'visit' } }).fans, first('식품', 'ship'));
         const told = [['콩고물 쏟음, 창가 못 앉음', 2], ['카페에 감. 고양이 있음.', 2], ['밤, 대추, 잣이 들어 있었어요', 1], ['줄을 15분 섰어요. 비빔국수가 매콤했어요. 김치가 시원했어요.', 3], ['라떼 마심, 케이크 먹음, 사진 찍음', 3], ['라떼가 고소했어요 또 시켰어요', 2],
           ['양이 많아서, 반은 포장했어요', 1], ['무게 1.8kg, 폭 12cm였어요', 1], ['떡볶이, 튀김, 순대 먹음', 1], ['주차 불편함, 창가 자리 좋음', 2], ['콩고물 쏟음\n창가 못 앉음', 2], ['', 0], ['ㅋㅋㅋ', 0]].filter(([s, want]) => Draft.deedsOf(s) !== want);
@@ -2083,15 +2083,49 @@
         await pickTo('draft-industry', '숙박·여행');
         await until(() => !!$('draft-ask') && !$('draft-ask-next').disabled);
         const stay = all('#draft-ask .d-qsub')[0].textContent === '언제 묵었나요?' && $('draft-own-when').value === '주말 오전' && on(chip('친구')) && $('draft-ask-more').value === '' && !!$('draft-own-fans');
+        chip('조용히 쉬고 싶은 사람').click();
+        // 창에서 병원으로 바꾸면 안내가 먼저 떠요 (2026-12-30 카티 결정). 닫아도 적은 답은 그대로고, 추천할 사람은 보이지도 보내지도 않지만 적은 답에는 남아요
         await pickTo('draft-industry', '병원');
+        await until(() => !!$('clinic-warn'));
+        const told1 = q('#clinic-warn .d-ttl').textContent === '병원 체험 후기는 의료법에 걸릴 수 있어요.' && !$('draft-ask');
+        q('#clinic-warn .d-dlg-x').click();
         await until(() => !!$('draft-ask') && all('#draft-ask .d-qsub')[0].textContent === '언제 다녀왔나요?');
+        ok('창에서 병원으로 바꾸면 안내가 뜨고, 닫아도 적은 답이 남으며, 추천할 사람은 칸에 보이지 않음 (2026-12-30)', told1 && !Draft.clinicAck() && $('draft-ask-more').value === '' && on(chip('친구')));
         ok('업종을 바꾸면 고른 때와 같이 간 사람이 새 질문에 그대로 있고, 병원에서는 누구에게 추천할지 묻지 않음 (2026-12-30)', stay && on(chip('친구')) && $('draft-own-when').value === '주말 오전' && !$('draft-own-fans') && $('draft-words').value === '이어 갈 검색어');
         chip('직접 적기').click();
         const thirteen = await pickTo('draft-industry', '반려동물', '배송') === 13;
         await until(() => !!$('draft-ask') && !$('draft-ask-next').disabled);
-        const turned = all('#draft-ask .d-qsub')[0].textContent === '언제부터 써 봤나요?' && $('draft-ask-more').value === '친구와 같이 갔어요' && $('draft-words').value === '이어 갈 검색어';
+        const turned = all('#draft-ask .d-qsub')[0].textContent === '언제부터 써 봤나요?' && $('draft-ask-more').value === '친구와 같이 갔어요\n조용히 쉬고 싶은 사람에게 추천해요' && $('draft-words').value === '이어 갈 검색어';
         q('#draft-ask .d-dlg-x').click();
         await settle();
+        {
+          // 병원 안내는 질문보다 먼저 한 번 뜨고, 본 것은 캠페인에 남아 다시 열어도 묻지 않아요. 추천할 사람은 보내지 않아요 (2026-12-30 카티 결정)
+          const was = JSON.parse(JSON.stringify(S.doc.industry || null)), memo = '친구와 같이 갔어요\n조용히 쉬고 싶은 사람에게 추천해요\n이런 사람에게 추천해요: 새벽에 일하는 사람';
+          Draft.forget();
+          S.doc.industry = { kind: '병원', meet: 'visit', by: 'blogger' };
+          $('choose-draft').click();
+          await until(() => !!$('clinic-warn'));
+          const first = !$('draft-ask') && $('clinic-warn-ok').textContent === '알겠습니다' && !savedNow().clinic;
+          $('clinic-warn-ok').click();
+          await until(() => !!$('draft-ask'));
+          const seen = Draft.clinicAck() && savedNow().clinic === true;
+          q('#draft-ask .d-dlg-x').click();
+          await settle();
+          $('choose-draft').click();
+          await until(() => !!$('draft-ask') || !!$('clinic-warn'));
+          const once = !$('clinic-warn');
+          q('#draft-ask .d-dlg-x').click();
+          await settle();
+          Draft.forget();
+          const fresh = !Draft.clinicAck();
+          Draft.restore({ result: { title: '', blocks: [] }, memo }, true, true);
+          const sentClinic = JSON.stringify(Draft.memoPart(S.doc)), sentCafe = JSON.stringify(Draft.memoPart({ industry: { kind: '카페·디저트', meet: 'visit' } }));
+          ok('병원 안내는 질문보다 먼저 한 번만 뜨고 캠페인에 남으며, 병원이면 추천할 사람을 보내지 않음 (2026-12-30)', first && seen && once && fresh && Draft.clinicAck()
+            && !sentClinic.includes('추천') && sentClinic.includes('친구') && sentCafe.includes('조용히') && sentCafe.includes('새벽'), JSON.stringify([first, seen, once, fresh, sentClinic]));
+          Draft.forget();
+          Draft.restore(null, true);
+          S.doc.industry = was;
+        }
         ok('업종을 모르는 옛 캠페인도 그대로 열리고, 고르기 전에는 초안 질문이 넘어가지 않으며, 창에서 고르면 질문만 바뀌고 적은 답은 남음 (2026-12-30)', asksKind && stuck && thirteen && turned && quiet(),
           JSON.stringify([asksKind, stuck, thirteen, turned, count]));
         render();

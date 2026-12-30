@@ -9,7 +9,7 @@ from __future__ import annotations
 import functools
 import re
 
-from packages.draft import draft, own
+from packages.draft import clinic, draft, own
 from . import checks
 
 MODEL = "claude-sonnet-5-5"
@@ -150,7 +150,7 @@ def _party(rows: list[dict]) -> set[str]:
 def fair(text: str, ctx) -> bool:
     """추천해도 되는 제목인지 (2026-12-23 카티 결정: 답보다 세거나 답에 없는 행동을 말하는 제목은 추천하지 않아요). 토막마다 답 한 문장의 한 부분이거나, 가이드에 글자 그대로 있는 말로만 된 것이어야 해요.
     ponytail: 가이드 낱말은 차례를 보지 않아요. 가이드의 사실을 잘못 이은 제목은 놓칠 수 있어요"""
-    rows = own.rows_of(ctx.memo, True)
+    rows = own.rows_of(ctx.memo, True, sick=ctx.sick)
     names = [w for g in checks.title_musts(ctx) for w in g] + [ctx.product or ""]
     asking = checks.is_question(text)
     for name in sorted((n for n in names if n), key=len, reverse=True):
@@ -190,13 +190,13 @@ def fair(text: str, ctx) -> bool:
 
 def ask(ctx, call) -> tuple[list[str], dict | None]:
     """지은 제목 가운데 대조를 지난 것 (셋까지)."""
-    rows = [r for r in own.rows_of(ctx.memo, True)]
+    rows = [r for r in own.rows_of(ctx.memo, True, sick=ctx.sick)]
     musts = checks.title_musts(ctx)
     lines = "\n".join(r["said"] for r in rows if not own.advice(r["said"]))      # 추천할 사람 줄의 낱말은 제목에 쓰지 않아서 보내지 않아요
     clean = lambda s: re.sub(r"<(/?)\s*(answers|facts)", r"<\1 \2", s)
     data, usage = call({"model": MODEL, "max_tokens": 700, "thinking": draft.thinking_off(MODEL), "timeout": SECONDS,
                         "system": PROMPT.format(asked=ASKED, keywords=", ".join(" 또는 ".join(g) for g in musts), length=checks.length_ask(ctx)),
-                        "messages": [{"role": "user", "content": f"<facts>\n{clean(ctx.product or '')}\n{clean(ctx.guide)}\n</facts>\n<answers>\n{clean(lines)}\n</answers>"}],
+                        "messages": [{"role": "user", "content": (clinic.RULE + "\n\n" if ctx.sick else "") + f"<facts>\n{clean(ctx.product or '')}\n{clean(ctx.guide)}\n</facts>\n<answers>\n{clean(lines)}\n</answers>"}],
                         "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}}})
     names = [w for g in musts for w in g] + [ctx.product or ""]
     got = [re.sub(r"\s+", " ", t).strip() for t in data.get("titles") or [] if isinstance(t, str)]
@@ -295,7 +295,7 @@ def _scenes(lead: str, row: dict, rows: list[dict], ctx, kind: str, when: str, i
 def turned(found: list[dict], data: dict, ctx) -> list[dict]:
     """검사를 지난 제목의 차례만 바꿔요. 낱말은 "곳" 말고 새로 넣지 않아요. 맞는 꼴이 없으면 그 제목 그대로예요. 셋의 장면이 서로 다르게 끝나는 쪽을 먼저 고르고, 키워드가 앞에 있는 것을 먼저 둬요."""
     musts, name, kind = checks.title_musts(ctx), ctx.product or "", draft.told_kind(ctx.conditions, ctx.product, ctx.guide, ctx.memo)
-    rows = own.rows_of(ctx.memo, True, kind)
+    rows = own.rows_of(ctx.memo, True, kind, ctx.sick)
     if len(musts) != 1:                                  # 꼭 넣을 키워드가 여럿이면 나란히 붙어요
         return found
     pick = lambda rx: next((m.group(1) for r in rows if r["pick"] and (m := re.match(rx, r["said"]))), "")

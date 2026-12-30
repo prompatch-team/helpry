@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 
 from packages.checker import engine as rules
-from packages.draft import draft, own
+from packages.draft import clinic, draft, own
 from packages.extractor import industry
 
 from . import promreader_names as names
@@ -64,7 +64,7 @@ def photo_rules(conditions: dict) -> list[dict]:
 
 def rows_of(conditions: dict, guide: str, memo: str) -> list[dict]:
     """질문 창에 적은 답을 겪은 때와 함께 (own.rows_of). 칸의 종류와 차례를 정할 때 봐요."""
-    return own.rows_of(memo, not draft.asks_cons(conditions, guide), draft.told_kind(conditions, "", guide, memo)) if memo else []
+    return own.rows_of(memo, not draft.asks_cons(conditions, guide), draft.told_kind(conditions, "", guide, memo), clinic.on(conditions)) if memo else []
 
 
 def told_order(conditions: dict, guide: str, memo: str) -> bool:

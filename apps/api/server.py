@@ -709,6 +709,8 @@ async def api_draft(request: Request):
         made["progress"] = ai_draft.progress(made, result, conditions, ai_draft.near_goal(conditions))
         made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
         made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+        for k in ("told", "cut"):
+            made.pop(k, None)
         made.pop("unknown", None)                      # 위의 left에 옮겨 적었어요
         made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
         made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
@@ -794,6 +796,8 @@ async def api_reader(request: Request):
         cost = ai_client.cost_krw(ai_reader.last_call.usage, ai_reader.last_call.model or "")
         if ai_reader.last_call.title:                       # 적은 답으로 제목을 지은 부름의 비용도 더해요 (2026-12-23)
             cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_call.title, ai_reader.click_own.MODEL) or 0), 3)
+        if ai_reader.last_call.small:                       # 병원 글을 확인한 부름 (2026-12-30)
+            cost = round((cost or 0) + (ai_client.cost_krw(ai_reader.last_call.small, ai_draft.own_text.HAND_MODEL) or 0), 3)
         if ai_reader.last_call.failed:                      # 적은 답으로 제목을 짓지 못해 엔진의 제목만 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
             log_event("fallback", route="reader", step=ai_reader.last_call.failed[0], kind=ai_reader.last_call.failed[1])
         log_event("reader", ai_ms=took, **{**tokens(ai_reader.last_call.usage), "cost_krw": cost}, model=made["model"],

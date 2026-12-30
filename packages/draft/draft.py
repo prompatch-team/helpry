@@ -37,6 +37,7 @@ import time
 
 from packages.checker import engine as rules
 from packages.checker import phrases
+from packages.draft import clinic
 from packages.draft import own as own_text
 from packages.draft import short as short_text
 
@@ -276,6 +277,13 @@ EXPERIENCE = re.compile(rf"[{PAST}](어요|어서|습니다|음|다\b|고요|네
 # ponytail: 낱말 무늬라서 "기분이 회복됐어요"처럼 효능이 아닌 문장도 빠질 수 있어요. 빠져도 예시 문장 하나라 블로거가 채우면 돼요
 EFFICACY = re.compile(r"진정|미백|주름|재생|치료|치유|완치|완화|회복|염증|여드름|아토피|탈모|흉터|기미|노화|안티에이징|면역|혈압|혈당|살이 ?빠|체중"
                       r"|효능|의약|처방|질환|질병|예방|피부가 ?좋아|트러블이 ?(없어|사라|줄)|효과가 ?(있|좋|확실|뛰어)")
+
+
+def effect(text: str, sick: bool = False) -> bool:
+    """효능을 말한 글인지. 병원 글(sick)은 "치료를 받으러 갔어요", "처방전"이 멀쩡한 말이라 병원의 무늬로 봐요 (2026-12-30 카티 결정)."""
+    return bool(clinic.claim(text) if sick else EFFICACY.search(text))
+
+
 # 몸이 바뀌었다는 말 (2026-12-10 감사 #25). 효능처럼 읽혀서 예시 문장으로는 쓰지 않아요. 메모·가이드 문장은 그대로 둬요 (블로거가 겪은 일이에요)
 BODY_CHANGE = re.compile(r"(?:몸|어깨|다리|목)[이가]? ?(?:한결 ?|훨씬 ?)?가벼워|[붓부]기가 ?(?:빠|가라앉|줄)|혈색이 ?(?:돌|좋아)"
                          r"|피부결이 ?(?:좋아|매끈|부드러워)|노폐물|디톡스|혈액 ?순환")
@@ -425,7 +433,7 @@ NOT_HAVE = re.compile(r"[가-힣]{0,3}\s*(?:(?:따로|아직|지금은?|전혀)\
 IF_HAVE = re.compile(r"(?:있는|있으신|계신|키우는|키우시는|기르는|기르시는|해당하시는)\s*(?:분|경우|리뷰어|블로거)(?:들|님)*\s*(?:은|는|께서는|이라면|만|에는|엔|에만|,|:)|있(?:으시)?(?:다면|으면|으시면)|있을\s*(?:경우|때|시)|계시(?:다)?면")
 ABOUT_OTHERS = re.compile(r"(?:분|사람)(?:들)?(?:께|이|은|을|에게|도|이라면|이면)|(?:집|가정|댁)(?:이라면|에도|에는|에서도)")      # 읽는 사람 이야기 ("아이와 갈 곳을 찾는 분께")
 MOMENT_LEAD = "첫 문단에 쓸 경험"                 # 화면(draft.js의 SENT_AS)이 첫 문단에 쓸 답 앞에 붙이는 이름표
-LEADS = re.compile(rf"(?m)^(?:다녀온 때|묵은 때|먹어 본 때|(?:쓰기|듣기) 시작한 때|같이 간 사람|(?:쓴|먹은|들은) 사람|{MOMENT_LEAD}): ")       # 메모 줄의 이름표. 대조할 때 블로거의 말로 세지 않아요
+LEADS = re.compile(rf"(?m)^(?:다녀온 때|묵은 때|먹어 본 때|(?:쓰기|듣기) 시작한 때|같이 간 사람|(?:쓴|먹은|들은) 사람|준 대상|{MOMENT_LEAD}): ")       # 메모 줄의 이름표. 대조할 때 블로거의 말로 세지 않아요
 DID = {"다녀", "방문", "갔어", "갔다", "갔던", "왔어", "함께", "같이", "결국", "직접", "쪽이", "쪽에", "먹었", "먹어", "묵었", "썼어", "써봤", "봤어", "마셨"}      # 메모 줄을 옮길 때 붙는 흔한 말 (from_memo)
 ACTOR = re.compile(r"(친구|남편|아내|와이프|아이|가족|엄마|아빠|동생|언니|오빠|누나|형|동료|연인|지인|" + MATES + r")(?:들)?(?:이|가|은|는|도)(?![가-힣])")      # 그 일을 한 다른 사람
 
@@ -1096,8 +1104,8 @@ def fit_layout(reader, goal: int | None):
     return {**reader, "layout": [{**b, "chars": round(size(b) * goal / total)} if size(b) else b for b in layout]}
 
 
-def few_parts(guide_text: str | None, rule: str = FEW_RULE) -> list[str]:
-    shop = [x for x in facts.intro_lines(guide_text) if not EFFICACY.search(x)]
+def few_parts(guide_text: str | None, rule: str = FEW_RULE, sick: bool = False) -> list[str]:
+    shop = [x for x in facts.intro_lines(guide_text) if not effect(x, sick)]
     return [rule] + ([SHOP_RULE + "\n<shop_lines>\n" + as_data("\n".join(f"- {x}" for x in shop)) + "\n</shop_lines>"] if shop else [])
 
 
@@ -1106,12 +1114,12 @@ PLACES_RULE = """[가이드 사실의 자리] <fact_places>는 가이드에 적�
 NO_FACT_PARTS = {"협찬 문구", "가이드가 정한 첫 문단", "총평", "대표 사진", "위치 한 줄", "한눈에 정리", "정리", "아쉬운 점", "동영상", "지도", "링크", "마무리 · 태그"}
 
 
-def fact_places(reader, guide_text: str | None) -> list[tuple[str, str]]:
+def fact_places(reader, guide_text: str | None, sick: bool = False) -> list[tuple[str, str]]:
     """가이드 사실 줄마다 이 글의 어느 칸에 쓸지 (slots.places). 글 꼴이 없으면 빈 목록이에요."""
     from packages.reader import slots
     layout = reader.get("layout") if isinstance(reader, dict) else None
     names = [k for b in layout or [] if isinstance(b, dict) and (k := layout_key(b.get("part"))) and k not in NO_FACT_PARTS]
-    return slots.places(facts.guide_facts(guide_text), [x for x in facts.intro_lines(guide_text) if not EFFICACY.search(x)], names)
+    return slots.places(facts.guide_facts(guide_text), [x for x in facts.intro_lines(guide_text) if not effect(x, sick)], names)
 
 
 def reader_part(reader, rule: str, keys: tuple, cons: bool = True) -> str | None:
@@ -1562,7 +1570,7 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
                        asks_cons(conditions, guide_text or ""))      # 글 방향 추천 (#155, PromReader 2026-12-05). 서버가 형식을 이미 확인했어요
     if told:
         parts.append(told)
-        placed = fact_places(reader, guide_text)
+        placed = fact_places(reader, guide_text, clinic.on(conditions))
         if placed:                                      # 가이드 사실마다 쓸 칸 (2026-12-30 카티 결정: 계산·기다림·주차 칸이 없어져도 그 사실은 빠지지 않아요)
             parts.append(PLACES_RULE + "\n<fact_places>\n" + as_data("\n".join(f"- {name}: {text}" for name, text in placed)) + "\n</fact_places>")
         picked = reader.get("title")
@@ -1580,8 +1588,10 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
         parts.append(NO_CONS_RULE)
     elif asks_cons(conditions, guide_text or ""):
         parts.append(ASK_CONS_RULE)
+    if clinic.on(conditions):
+        parts.append(clinic.RULE)
     if few or own:
-        parts += few_parts(guide_text, FEW_RULE if few else OWN_RULE)
+        parts += few_parts(guide_text, FEW_RULE if few else OWN_RULE, clinic.on(conditions))
     goal = length_goal(conditions, card, near, own)
     if goal:
         parts.append(goal)
@@ -1621,6 +1631,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     old_examples: 고치기 요청일 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자). guide: 가이드 글 (부정 금지를 보는 데만. AI로 보내지 않아요).
     fill: 모자란 글자 수를 채우는 문단인지 (답을 넉넉히 적었어도 [예시]를 빼지 않아요. 2026-12-29).
     picked: 제목이 고른 추천 제목인지. 추천할 때 답과 이미 견줬고(off_topic), 블로거가 적은 검색어는 여기에 없어서 다시 견주지 않아요."""
+    sick = clinic.on(conditions)
     moment_said = moment_line(memo)                   # 이름표를 떼기 전에 봐요 (intro)
     memo = LEADS.sub("", memo or "")
     own, unknown = own_words(conditions, memo) and not old_examples and not fill, []        # 답을 넉넉히 적었으면 지어낸 예시는 빼고, 모르는 값은 여기에 모아요 (2026-12-22)
@@ -1901,7 +1912,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             photos += 1
             scene = blank_regions(" ".join(unmark(parts[0]["text"]).split()), known_places) if parts else ""
             # 장면은 짧은 말로만: 평가·효능이 들었거나 길면 장면 없이 자리만 둬요
-            if not scene or len(scene) > 30 or EFFICACY.search(scene) or any(w in without_terms(scene) for w in CLAIMS):
+            if not scene or len(scene) > 30 or effect(scene, sick) or any(w in without_terms(scene) for w in CLAIMS):
                 scene = ""
             elif any(rx.search(without_terms(scene)) for rx in gone):
                 scene = ""                            # 블로거에게 없는 것의 사진 (2026-12-19)
@@ -1927,7 +1938,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if BRACKET_SLOT.search(sentence):
                 sentence = fill_slots(sentence, product)      # 가이드의 이름 자리가 그대로 왔어요 (2026-12-10 2회차 #2): 이름이나 ○○으로
             blanked = BLANK_MARK in sentence          # 빈칸이 든 문장(지역 이름, 제품 사실)은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
-            if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
+            if not sentence or effect(without_terms(sentence), sick) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
             if "memo" in source and is_head(sentence) and squash(sentence) in memo_said:
@@ -2061,7 +2072,7 @@ TOLD_AGAIN = 0.75        # 뒤의 문장이 앞 답의 낱말을 이만큼 담�
 OWN_TOLD = 0.6           # 답 한 문장의 낱말이 이만큼 든 문장이 있으면 그 답은 이미 쓴 것이에요 (우리 기준)
 
 
-def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool, kind: str = "visit") -> int:
+def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool, kind: str = "visit", sick: bool = False) -> int:
     """글에 안 들어간 답을 적은 그대로 넣어요 (2026-12-22 카티 결정: 지어낸 예시 대신 적은 답으로 채워요). 같은 칸에 적은 앞뒤 문장 옆에 두고, 없으면 마무리 앞에 새 문단으로 둬요.
     ponytail: 낱말이 겹치는지로만 봐서, 다른 말로 풀어 쓴 답은 한 번 더 들어갈 수 있어요. 그래도 블로거가 적은 말이에요"""
     keys = lambda s: {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
@@ -2076,7 +2087,7 @@ def tell_rest(draft: dict, memo: str | None, card: dict | None, no_cons: bool, k
             continue
         for s, at in staged(line, kind):                     # 마침표 없는 답이 한 덩어리로 들어가면 덩어리째 옮겨져요 (2026-12-24)
             want = keys(s)
-            if len(want) < 2 or EFFICACY.search(s) or DENIAL.search(s) or no_cons and leaning(s) == "down":
+            if len(want) < 2 or effect(s, sick) or DENIAL.search(s) or no_cons and leaning(s) == "down":
                 continue
             hit = where(want, no)
             if hit and hit[0] >= OWN_TOLD:
@@ -3111,7 +3122,7 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     told = [s.get("scene") if isinstance(s, dict) else s for s in shots or []]
     told = [" ".join(s.split()) for s in told if isinstance(s, str) and s.strip()]
     told = [s for s in (photo_scene(s) if SHOT_ORDER.search(s) else s for s in told) if s and not NOT_SHOT.search(s)]       # 기기에 남은 옛 추천에는 안내 말이 그대로 있어요
-    ok = lambda s: (len(s) <= 30 and not EFFICACY.search(s) and not any(w in s for w in CLAIMS)
+    ok = lambda s: (len(s) <= 30 and not effect(s, clinic.on(conditions)) and not any(w in s for w in CLAIMS)
                     and (s in subjects or not PRIVATE_SCENE.search(s)))
     used: list[str] = []
     fresh = lambda s: s and ok(s) and not any(s in u or u in s for u in used)
@@ -3203,7 +3214,7 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     taken = {id(b): own(b) for _, b in slots}
     for p in [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"]:
         s = p["subject"].strip() if isinstance(p.get("subject"), str) else ""
-        if not s or EFFICACY.search(s):
+        if not s or effect(s, clinic.on(conditions)):
             continue
         for _ in range((p.get("min") or 1) - sum(v == s for v in taken.values())):
             free = [(i, b) for i, b in slots if taken[id(b)] is None]
@@ -3892,7 +3903,9 @@ def title_notes(draft: dict, conditions: dict | None, card: dict | None = None, 
     rest = t
     for term in guide_terms(conditions):
         rest = rest.replace(term, " ")
-    claim = EFFICACY.search(rest)
+    claim = None if clinic.on(conditions) else EFFICACY.search(rest)
+    if clinic.on(conditions) and clinic.claim(rest):
+        out.append({"label": "제목의 효과 표현", "note": f"제목에 {clinic.WHY[clinic.claim(rest)]} 쓴 것 같아요. 병원 글에서는 빼 주세요", "about": "title"})
     if claim:
         out.append({"label": "제목의 효능 표현", "note": f'제목의 "{claim.group()}"{rules.josa(claim.group(), "ga")} 효능처럼 보여요. 써 본 느낌으로 바꿔 주세요', "about": "title"})
     gaps = promise_gaps(t, draft, conditions)
@@ -3909,9 +3922,10 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
     draft와 conditions를 주면 too_many(키워드를 정한 횟수보다 많이 쓴 항목)도 붙여요.
     "가이드 문장을 그대로 옮긴 곳"(p8)과 "같은 키워드 반복"(p3)은 점검에서는 "직접 볼 것"이지만(우리 기준), 초안에서는 AI가 고쳐 쓸 수 있어서 넣어요
     (p3: 2026-12-02 카티 결정으로 고칠 것에서 직접 볼 것이 됐어요. 다듬기 목록은 전처럼 둬요)."""
+    memo, wants = (draft or {}).get("told", memo), clinic.wanted(conditions)
     found = [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
-             if (r["status"] == "missing" and r.get("rule_id") != "p9")
-             or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
+             if r.get("condition_id") not in wants and (r["status"] == "missing" and r.get("rule_id") != "p9"
+             or r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
     more = extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else []
     return found + [{"label": f["label"], "note": f["note"]} for f in more]
@@ -3923,6 +3937,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요.
     가이드가 넣으라고 해서 초안에 담은 항목(reflected)은 빼요. 블로거의 글을 점검할 때는 지금처럼 보여 줘요."""
     done = reflected(conditions, draft) if draft and conditions else set()
+    memo, done = (draft or {}).get("told", memo), done | clinic.wanted(conditions)       # 병원 글은 거른 답으로 봐요. 뺀 답과 가이드가 요구한 효과는 아래에서 따로 알려요
     wait = {c["id"]: (phrases.missions(c), missions_left(c, draft)) for c in conditions.get("conditions") or [] if phrases.missions(c)} if draft and conditions else {}
 
     def row(r: dict) -> dict:
@@ -3939,7 +3954,8 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
     cons = memo_cons_notes(draft, conditions, memo, guide_text) if draft and conditions else []
     more = (extra_notes(draft, conditions, memo, card, product, guide_text) + cons
-            + memo_guide_notes(memo, guide_text) + answer_notes(draft, conditions, memo, product, guide_text, cons) + unknown_notes(draft.get("unknown") or [])) if draft and conditions else []
+            + memo_guide_notes(memo, guide_text) + answer_notes(draft, conditions, memo, product, guide_text, cons) + unknown_notes(draft.get("unknown") or [])
+            + (clinic.cut_notes(draft.get("cut") or []) + clinic.guide_notes(conditions, guide_text) if clinic.on(conditions) else [])) if draft and conditions else []
     return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"], **{k: f[k] for k in ("about", "words", "places") if k in f}, **where(f, draft, memo)} for f in more]
 
 
@@ -3992,11 +4008,11 @@ def answer_notes(draft: dict, conditions: dict, memo: str | None, product: str |
     out, names = [], [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
     bare = lambda s: re.sub("|".join(re.escape(n) for n in sorted(filter(None, names), key=len, reverse=True)) or "$^", " ", s)      # 키워드 "진정 크림"의 "진정"은 효능을 말한 것이 아니에요
     for s in (s for line in memo.splitlines() for s in own_text.sentences(LEADS.sub("", line.strip()))):
-        why = DENIAL_OUT if DENIAL.search(s) else EFFECT_OUT if EFFICACY.search(bare(s)) else ""
+        why = DENIAL_OUT if DENIAL.search(s) else EFFECT_OUT if not clinic.on(conditions) and EFFICACY.search(bare(s)) else ""
         if why and not shown(s):
             out.append({"label": "뺀 답", "note": f"{quoted(s)} {why}"})
     kind = told_kind(conditions, product, guide_text, memo)
-    rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind))
+    rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind, clinic.on(conditions)))
     told = short_text.told_by(rows, texts, names, guide_text or "")
     for n, r in enumerate(rows):
         if n in told or shown(r["said"]) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
@@ -4069,14 +4085,19 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번 더 불러요 (2026-12-11 카티 결정). 그래도 가이드 최소에 못 미치면 FILL_TIMES까지 더 채워요 (2026-12-29). 고치기는 이어 쓰지 않아요."""
     until, avoid = time.monotonic() + FILL_UNTIL, []
     last_call.hand, last_call.failed = {}, None
+    sick, told, asked = clinic.on(conditions), None, None          # 병원 글에 쓰지 않는 말을 답·가이드·조건에서 먼저 빼요. 뒤의 모든 단계는 거른 것만 봐요 (2026-12-30 카티 결정)
+    if sick:
+        picked, asked = clinic_ask([LEADS.sub("", x) for x in (memo or "").splitlines()], None)
+        told = clinic.lines(memo, picked)
+        memo, guide_text, conditions = told[0], clinic.guide(guide_text), clinic.allowed(conditions)
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
     hand, kind_told = None, told_kind(conditions, product, guide_text, memo)
     if not previous and own_words(conditions, memo):       # 적은 답을 다듬는 작은 요청은 글쓰기와 같이 불러요 (2026-12-23 카티 결정)
         try:
-            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
-            hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not EFFICACY.search(r)])
+            rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told, sick)
+            hand = own_text.Hand(rows, card, [r for r in dict.fromkeys([f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)) if not effect(r, sick)])
         except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
             last_call.failed = ("hand", type(why).__name__)
     try:
@@ -4104,7 +4125,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     last_call.moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     own, near, unknown = not previous and own_words(conditions, memo), near_goal(conditions), tidied.pop("unknown", [])
     if own:
-        tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""), kind_told)
+        tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""), kind_told, sick)
         drop_empty_heads(tidied)
         place_told(tidied, memo, conditions, kind_told)
     split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11)
@@ -4133,21 +4154,21 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if previous or fix:
         draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())      # 피할 표현에 걸린 수 (#342)
         draft["past_run"] = past_run(draft)                                         # "~했어요"가 가장 길게 이어진 수 (#342)
-        return drop_wrap(draft)
+        return clinic_done(drop_wrap(draft), told, conditions, product, asked, until) if sick else drop_wrap(draft)
     # 처음 초안 (2026-12-11 카티 결정): 넘친 키워드(가이드 횟수 + 1 넘게)는 예시 문장을 빼서 줄이고,
     # 글자 수(goal_chars)나 키워드가 모자라면 이어 쓰기를 한 번 불러요. 그래도 키워드가 모자라면 키워드만 채우는 이어 쓰기를 한 번 더 불러요.
     # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
     total = usage
     few = not previous and few_answers(conditions, memo) and bool(memo and memo.strip())
     if few:
-        said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told)
+        said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told, sick)
         said_names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]
         keep_said(draft, said_rows, conditions, card, said_names, guide_text, last=False)      # 이어 쓰기 전에 맞춰서, 짧아진 만큼 이어 쓰기가 채워요
     trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
     filled = near and bool(length_need(conditions))      # 최소 글자 수가 있으면 이어 쓰기 대신 아래의 채우기가 글자 수와 키워드를 채워요. 이어 쓰기는 지난 일을 지어내요 (2026-12-30 카티 결정)
     for only_keywords in () if filled else (False, True):
         # 답을 넉넉히 적었으면 아직 안 쓴 가이드 사실이 있을 때만 이어 써요. 그것도 없으면 짧은 글 그대로예요 (2026-12-22 카티 결정)
-        short = not only_keywords and length_short(draft, conditions, near) and (not own or unused_facts(draft, guide_text))
+        short = not only_keywords and length_short(draft, conditions, near) and (not own or unused_facts(draft, guide_text, sick))
         if not (short or keyword_gaps(draft, conditions)):
             break
         try:
@@ -4177,6 +4198,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions, same=False, guide_text=guide_text)
         whole = json.loads(json.dumps(draft)), len(unknown)
         avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions, guide_text=guide_text)
+    if sick:
+        asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid))
     lacks = lambda d: below_least(d, conditions) or bool(keyword_gaps(d, conditions))
     for _ in range(FILL_TIMES if near and length_need(conditions) else 0):      # 모자라면 채우고, 맞지 않는 [예시]를 빼고, 그래서 또 모자라면 다시 채워요
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}
@@ -4196,6 +4219,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception:                                # 묻지 못하면 채운 그대로예요
             pass
         total = add_usage(total, last_call.usage)
+        if sick:
+            asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid, old))
         drop_extra(draft, conditions, old)
         if not lacks(draft):
             break
@@ -4212,7 +4237,53 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
-    return drop_wrap(draft)
+    return clinic_done(drop_wrap(draft), told, conditions, product, asked, None) if sick else drop_wrap(draft)
+
+
+# ── 병원 글 (2026-12-30 카티 결정. 막는 말과 무늬는 clinic.py에 있어요) ──
+def clinic_ask(texts: list[str], wait: float | None) -> tuple[dict[str, str], dict | None]:
+    """막는 토막을 작은 AI에 물어요. 못 받으면 코드의 무늬만으로 이어 가요."""
+    try:
+        return clinic.ask(texts, call_llm, own_text.HAND_MODEL, 15 if wait is None else min(15, wait)) if wait is None or wait > FILL_LEAST else ({}, None)
+    except Exception as why:
+        last_call.failed = ("clinic", type(why).__name__)
+        return {}, None
+
+
+def drop_claims(draft: dict, conditions: dict, product: str | None, wait: float | None, avoid: list[str] | None = None, old: set[str] = frozenset()) -> dict | None:
+    """지은 문장, 소제목, 제목에서 막는 말을 빼요. 적은 답은 들어올 때 걸렀고 가이드 사실은 tidy가 봤어요. old: 이미 본 문장. 돌려주는 것은 토큰 수예요."""
+    names = sorted({product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *title_names(conditions)} - {""}, key=len, reverse=True)
+    bare = lambda s: re.sub("|".join(map(re.escape, names)) or "$^", "○○", unmark(s))          # 키워드 "○○역 치과 추천"의 "추천"은 권하는 말이 아니에요
+    made = [p for b in draft["blocks"] if b.get("kind") == "text" and not b.get("fixed") for p in b.get("parts") or [] if (p.get("example") or p.get("from") == ["head"]) and p["text"] not in old]
+    title = [] if old else [bare(draft.get("title") or "")]
+    texts = [bare(p["text"]) for p in made] + title
+    picked, usage = clinic_ask(texts, wait) if any(texts) else ({}, None)
+    bad = lambda s: bool(clinic.cut(s, picked)[1])
+    gone = [p for p, s in zip(made, texts) if bad(s)]
+    for b in draft["blocks"]:
+        if any(p is q for p in b.get("parts") or [] for q in gone):
+            b["parts"] = [p for p in b["parts"] if not any(p is q for q in gone)]
+            b["text"] = " ".join(p["text"] for p in b["parts"])
+    if avoid is not None:
+        avoid += [unmark(p["text"]) for p in gone]
+    if title and bad(title[0]):                          # 쉼표로 나눈 토막 가운데 걸린 것만 빼고, 키워드가 빠지면 키워드와 이름으로 지어요
+        musts = title_needs(conditions, product)
+        rest = ", ".join(x.strip() for x in unmark(draft["title"]).split(",") if not bad(bare(x)))
+        draft["title"] = rest if len(rest) > 7 and has_musts(rest, musts) and not bad(bare(rest)) else " ".join(dict.fromkeys([*(g[0] for g in musts), *([product.strip()] if product else []), "다녀온 기록"]))
+    draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
+    drop_empty_heads(draft)
+    return usage
+
+
+def clinic_done(draft: dict, told, conditions: dict, product: str | None, asked: dict | None, until: float | None) -> dict:
+    """거른 답과 뺀 토막을 알림(left)이 읽게 초안에 달아요. 서버가 보내기 전에 떼요. until이 있으면 고치기라서 지은 문장을 여기서 봐요."""
+    if until:
+        asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic()))
+        count(draft)
+    draft["told"], draft["cut"] = told
+    if asked:
+        last_call.hand = {**(last_call.hand or {}), own_text.HAND_MODEL: add_usage((last_call.hand or {}).get(own_text.HAND_MODEL), asked)}
+    return draft
 
 
 def where_to_join(rows: list[dict]) -> dict[int, str]:
@@ -4315,11 +4386,11 @@ def grow_paragraphs(draft: dict, short: int) -> int:
 TOPIC_LINE = re.compile(r"(?!.*(?:가능|불가|필수|무료|유료|제공|지원|휴무|금지|없|있))\s*\d+\s*[.)]\s*[^\d]{1,20}(?<![요다음함됨])\s*|[^\d]*(?:모습|장면|사진|컷|이야기|하는 것)\s*")
 
 
-def unused_facts(draft: dict, guide_text: str | None) -> list[str]:
+def unused_facts(draft: dict, guide_text: str | None, sick: bool = False) -> list[str]:
     """가이드의 가게·제품 사실 가운데 아직 초안에 안 쓴 줄."""
     rows = [f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)
     said = [content_words(p["text"]) for b in draft.get("blocks") or [] for p in b.get("parts") or []]
-    return [r for r in rows if (want := content_words(r)) and not TOPIC_LINE.fullmatch(r) and not EFFICACY.search(r) and not any(len(want & s) >= len(want) * OWN_TOLD for s in said)]
+    return [r for r in rows if (want := content_words(r)) and not TOPIC_LINE.fullmatch(r) and not effect(r, sick) and not any(len(want & s) >= len(want) * OWN_TOLD for s in said)]
 
 
 def tells_new_fact(text: str, others: list[str], guide_text: str | None) -> bool:
@@ -4349,11 +4420,13 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
         parts.append(FACTS_RULE + f"\n<guide_facts>\n{as_data(facts.lines(found))}\n</guide_facts>")
     own = own_words(conditions, memo) and not fill
     if few_answers(conditions, memo) or own or fill:
-        parts += few_parts(guide_text, OWN_RULE if own else FEW_RULE)
+        parts += few_parts(guide_text, OWN_RULE if own else FEW_RULE, clinic.on(conditions))
     if conditions.get("campaign_type") == "기자단":     # 처음 초안과 같은 규칙 (2026-12-19: 빠져 있어서 이어 쓴 문단에만 겪은 말이 나왔어요)
         parts.append(PRESS_RULE)
     if bans_cons(conditions, guide_text or ""):
         parts.append(NO_CONS_RULE)
+    if clinic.on(conditions):
+        parts.append(clinic.RULE)
     if memo and memo.strip():
         parts.append(f"<memo>\n{as_data(memo.strip())}\n</memo>")
     body = [{"n": n, "text": unmark(draft["blocks"][i]["text"])} for n, i in enumerate(body_blocks(draft))]
@@ -4363,9 +4436,9 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
         parts.append(f"<keyword_need>\n{dump([{'keyword': ' '.join(w.split()), 'times': k + more} for w, k in need])}\n</keyword_need>")
     keywords = GROW_KEYWORDS_NEED if need else GROW_KEYWORDS_NONE
     if own or fill:
-        parts.append(f"<unused_facts>\n{as_data(chr(10).join(f'- {x}' for x in unused_facts(draft, guide_text)))}\n</unused_facts>")
+        parts.append(f"<unused_facts>\n{as_data(chr(10).join(f'- {x}' for x in unused_facts(draft, guide_text, clinic.on(conditions))))}\n</unused_facts>")
     if fill:
-        rows, names = own_text.rows_of(memo, False), [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
+        rows, names = own_text.rows_of(memo, False, sick=clinic.on(conditions)), [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
         used = short_text.told_things([{"said": s} for b in body for s in own_text.sentences(b["text"])], names)
         listed = lambda xs: as_data(", ".join(sorted(xs)))
         parts += [f"<not_done>\n{listed(short_text.undone_things(rows, names))}\n</not_done>", f"<used>\n{listed(used)}\n</used>", f"<empty>\n{as_data(chr(10).join('- ' + x for x in empty_parts(reader, body)))}\n</empty>",
@@ -4491,13 +4564,13 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
     new는 볼 문단들, blocks는 지금 초안이에요 (둘이 같으면 초안 안의 [예시]끼리도 견줘요). 새로 채운 문장은 가이드 사실이 아니면 모두 [예시]이고, 지난 일, 좋아졌다는 말, 모르는 값(○○)이 아니어야 해요.
     need: 모자란 키워드. 든 문장은 비슷해도 두어요. same=False면 비슷한 것은 두어요.
     avoid: 앞에서 뺀 문장. 끝맺음만 다른 채 돌아온 [예시]도 빼요 (2026-12-30 카티 결정: AI에 알려 줘도 "기기는 세 대까지 등록해 둡니다"가 그대로 다시 왔어요). 아직 없는 가이드 사실이면 두어요."""
-    rows, gone, fill = own_text.rows_of(memo, False), [], new is not blocks
+    rows, gone, fill = own_text.rows_of(memo, False, sick=clinic.on(conditions)), [], new is not blocks
     names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
     undone = short_text.undone_things(rows, names)
     text_of = lambda bs: [b for b in bs if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b)]
     seen = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["guide"] and (fill or not p.get("example"))]
     told = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["memo"] and (fill or not p.get("example"))]      # 가이드 사실은 답과 견주지 않아요
-    facts_left = unused_facts({"blocks": [{"parts": [p for p in b.get("parts") or [] if fill or not p.get("example")]} for b in blocks]}, guide_text)
+    facts_left = unused_facts({"blocks": [{"parts": [p for p in b.get("parts") or [] if fill or not p.get("example")]} for b in blocks]}, guide_text, clinic.on(conditions))
     back = {key for s in avoid if (key := but_ending(s))}
     # 첫 문장은 답을 바꿔 가게를 소개하는 줄이라 뒤의 답과 비슷해도 두어요 (2026-12-30: 소개 줄이 빠져서 첫 문단에 "[예시] 밤라떼도 같이 시켰음"만 남았어요).
     # 같은 문단에 그 답이 그대로 또 있으면 같은 장면이 두 번이라 빼요 (12/29 카티 결정)
@@ -4643,7 +4716,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         return draft
     told = json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else ""
     if fill:                                       # 블로거가 한 줄에 이어 적은 이야기 사이에는 끼우지 않고 그 이야기 뒤에 넣어요 (2026-12-30: "넣을 뻔했음"과 "동료가 말려 줬음" 사이에 들어갔어요)
-        rows, moved = own_text.rows_of(memo, False), {}
+        rows, moved = own_text.rows_of(memo, False, sick=clinic.on(conditions)), {}
         text_at = [i for i in body if i < closing and not is_head_block(blocks[i])]
         first_last = lambda i, k: unmark(blocks[i]["parts"][k]["text"]) if blocks[i].get("parts") and blocks[i]["parts"][k].get("from") == ["memo"] else ""
         opening = next((i + 1 for i in text_at[:2] if first_last(i, 0)), 0)      # 첫 문단의 이야기보다 앞에는 넣지 않아요. 글 가운데서 답으로 시작하는 문단까지 보면 앞 칸의 장면이 모두 그 뒤로 몰려요 (2026-12-30)

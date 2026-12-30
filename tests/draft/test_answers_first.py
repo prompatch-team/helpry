@@ -59,12 +59,12 @@ class Life(unittest.TestCase):
             self.assertLessEqual(set(names.split(",")), set(table), (kind, meet))
             self.assertTrue(table[names.split(",")[0]].core, (kind, meet))
             self.assertTrue(all(f"'{n}': ['" in js for n in names.split(",")), (kind, meet))
-        for said in ("주말에 묵었어요", "점심에 먹어 봤어요", "간식으로 먹어 봤어요", "제가 먹었어요", "가족이 먹었어요", "한 달 안에 듣기 시작했어요", "오늘 처음 들었어요", "제가 들었어요", "강아지가 써 봤어요", "강아지와 같이 갔어요",
-                     "묵은 때: 지난 연휴", "먹어 본 때: 어제 저녁", "먹은 사람: 할머니", "듣기 시작한 때: 지난달", "들은 사람: 동생"):
+        for said in ("주말에 묵었어요", "점심에 먹어 봤어요", "간식으로 먹어 봤어요", "제가 먹었어요", "가족이 먹었어요", "한 달 안에 듣기 시작했어요", "오늘 처음 들었어요", "제가 들었어요", "강아지가 써 봤어요", "강아지에게 줬어요", "강아지와 같이 갔어요",
+                     "묵은 때: 지난 연휴", "먹어 본 때: 어제 저녁", "먹은 사람: 할머니", "듣기 시작한 때: 지난달", "들은 사람: 동생", "준 대상: 앵무새"):
             self.assertEqual([r["pick"] for r in own.rows_of(said, False, "goods")], [] if said.startswith("제가") else [True], said)      # "제가 먹었어요"는 초안에 쓸 말이 없어요
-        for said in ("떡을 먹었어요", "두 개를 먹어 봤어요", "새소리가 들었어요", "빵 냄새가 좋았어요"):
+        for said in ("이웃에게 줬어요", "떡을 먹었어요", "두 개를 먹어 봤어요", "새소리가 들었어요", "빵 냄새가 좋았어요"):
             self.assertEqual([r["pick"] for r in own.rows_of(said, False, "goods")], [False], said)
-        self.assertEqual([own.rows_of(x, False, "goods")[0]["said"] for x in ("먹은 사람: 할머니", "묵은 때: 지난 연휴")], ["할머니가 먹었어요", "지난 연휴에 묵었어요"])
+        self.assertEqual([own.rows_of(x, False, "goods")[0]["said"] for x in ("먹은 사람: 할머니", "묵은 때: 지난 연휴", "준 대상: 앵무새")], ["할머니가 먹었어요", "지난 연휴에 묵었어요", "앵무새에게 줬어요"])
         self.assertEqual(own._when_who("주말에 묵었어요", "친구와 같이 갔어요"), "주말에 친구와 같이 묵었어요")
 
 

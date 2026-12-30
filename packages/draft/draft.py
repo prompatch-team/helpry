@@ -4340,7 +4340,11 @@ def follow_voice(draft: dict, card: dict | None, conditions: dict) -> None:
     """말투 카드를 따르게 다듬어요 (voice.py). 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
-        voice.follow(draft, card, guide_wording(conditions))
+        size = lambda bare: getattr(body_chars(draft, conditions), "chars" if bare else "chars_with_spaces")
+        rooms = [(bare, 0, max(top, size(bare))) for top, bare in char_tops(conditions)]      # 끝맺음과 이모지로 가이드 최대를 넘거나 최소 밑으로 내려가지 않게 (2026-12-30 카티 결정)
+        if need := length_need(conditions):
+            rooms.append((need[1] is False, min(need[0], size(need[1] is False)), float("inf")))
+        voice.follow(draft, card, guide_wording(conditions), lambda: all(low <= size(bare) <= top for bare, low, top in rooms))
         count(draft)
     except Exception as why:
         draft.clear()

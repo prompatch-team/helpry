@@ -36,7 +36,18 @@ def paragraphs(draft: dict, card: dict) -> None:
     base.split_paragraphs(draft, card)
 
 
-def endings(draft: dict, card: dict, fixed: list[str]) -> None:
+def _swap(draft: dict, p: dict, text: str, fits) -> bool:
+    """문장을 바꾸고, 가이드 글자 수를 벗어나면 되돌려요 (2026-12-30 카티 결정: "~습니다"와 이모지는 글을 늘려요)."""
+    old, p["text"] = p["text"], text
+    own._sync(draft)
+    if fits():
+        return True
+    p["text"] = old
+    own._sync(draft)
+    return False
+
+
+def endings(draft: dict, card: dict, fixed: list[str], fits=lambda: True) -> None:
     """끝맺음을 섞어 쓰는 카드면 "~니다"나 "~음"이 카드의 비율에 가까워지게 문장 끝을 바꿔요. 고르게 흩어 놓고, 표에 없는 끝은 그대로 둬요."""
     if own.card_kind(card):                              # 한 말투로 쓰는 카드는 own.match_ends가 모두 바꿨어요
         return
@@ -49,11 +60,11 @@ def endings(draft: dict, card: dict, fixed: list[str]) -> None:
                 and not any(w in p["text"] and w not in own.card_end(p["text"], kind) for w in (f.rstrip(" .!") for f in fixed))]
         for p in free if need > 0 else []:
             owed += need / len(free)
-            if owed >= 0.999:
-                p["text"], owed = own.card_end(p["text"], kind), owed - 1
+            if owed >= 0.999 and _swap(draft, p, own.card_end(p["text"], kind), fits):
+                owed -= 1
 
 
-def emoji(draft: dict, card: dict, fixed: list[str]) -> None:
+def emoji(draft: dict, card: dict, fixed: list[str], fits=lambda: True) -> None:
     """본문 이모지가 카드보다 적으면 좋았다고 적은 문장의 끝에 카드의 이모지를 붙여요. 가게 정보, 협찬 문구, 꼭 넣을 문구, 제목에는 붙이지 않아요."""
     from packages.draft import draft as base
     had = card.get("marks") or {}
@@ -66,13 +77,14 @@ def emoji(draft: dict, card: dict, fixed: list[str]) -> None:
         return
     good.sort(key=lambda p: _kind(p) != "memo")
     for k, p in enumerate(good[:room]):
-        p["text"] = f"{p['text'].rstrip()} {ours[k % len(ours)]}"
+        if not _swap(draft, p, f"{p['text'].rstrip()} {ours[k % len(ours)]}", fits):
+            break
 
 
-def follow(draft: dict, card: dict | None, fixed: list[str]) -> None:
-    """말투 카드의 문단 → 끝맺음 → 이모지 차례로 맞춰요. 글을 다 만든 뒤에 한 번만 불러요."""
+def follow(draft: dict, card: dict | None, fixed: list[str], fits=lambda: True) -> None:
+    """말투 카드의 문단 → 끝맺음 → 이모지 차례로 맞춰요. 글을 다 만든 뒤에 한 번만 불러요. fits: 글자 수가 가이드에 맞는지."""
     if card:
         paragraphs(draft, card)
-        endings(draft, card, fixed)
-        emoji(draft, card, fixed)
+        endings(draft, card, fixed, fits)
+        emoji(draft, card, fixed, fits)
         own._sync(draft)

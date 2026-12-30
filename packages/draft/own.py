@@ -629,7 +629,9 @@ TOLD, PICK_TOLD = 0.6, 0.85                # 답의 글자가 이만큼 든 문�
 EXCLAIM_MAX = 2                            # 말투 카드가 없을 때 글 전체의 느낌표 수 (우리 기준)
 LAUGHED, CRIED = re.compile(r"[ㅋㅎ]"), re.compile(r"[ㅠㅜ]")
 PICKED = ((re.compile(r"^다녀온 때: (.+)$"), lambda x: f"{x}에 다녀왔어요"), (re.compile(r"^쓰기 시작한 때: (.+)$"), lambda x: f"{x}부터 썼어요"),
-          (re.compile(r"^같이 간 사람: (.+)$"), lambda x: f"{x}{josa(x, '와')} 같이 갔어요"), (re.compile(r"^쓴 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 썼어요"))
+          (re.compile(r"^같이 간 사람: (.+)$"), lambda x: f"{x}{josa(x, '와')} 같이 갔어요"), (re.compile(r"^쓴 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 썼어요"),
+          (re.compile(r"^묵은 때: (.+)$"), lambda x: f"{x}에 묵었어요"), (re.compile(r"^먹어 본 때: (.+)$"), lambda x: f"{x}에 먹어 봤어요"), (re.compile(r"^듣기 시작한 때: (.+)$"), lambda x: f"{x}부터 들었어요"),
+          (re.compile(r"^먹은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 먹었어요"), (re.compile(r"^들은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 들었어요"))
 
 
 def josa(word: str, j: str) -> str:
@@ -638,7 +640,8 @@ def josa(word: str, j: str) -> str:
 
 
 FOR_WHOM = re.compile(r"(?:에게|께) 추천해요[.]?$")          # 추천할 사람을 길게 직접 적은 것도 고른 답이에요
-PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤)어요[.]?$|추천")      # 고른 답 ("혼자 갔어요", "주말 오후에 다녀왔어요")
+# 고른 답 ("혼자 갔어요", "주말 오후에 다녀왔어요"). "떡을 먹었어요"처럼 겪은 일도 되는 말은 화면의 단추(draft.js의 TRIP)가 만드는 문장일 때만이에요
+PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤|에 묵었)어요[.]?$|추천|^(?:(?:아침|점심|저녁)에|간식으로) 먹어 봤어요[.]?$|^(?:제가|가족이|아이가|친구가) (?:먹|들)었어요[.]?$|^(?:오늘 처음|한 달 넘게) 들었어요[.]?$")
 
 
 def rows_of(memo: str | None, no_cons: bool, kind: str = "visit") -> list[dict]:
@@ -647,16 +650,17 @@ def rows_of(memo: str | None, no_cons: bool, kind: str = "visit") -> list[dict]:
     out: list[dict] = []
     for no, line in enumerate((memo or "").splitlines()):
         line, moment = line.strip(), line.startswith(base.MOMENT_LEAD)
+        typed = False
         for rx, made in PICKED:                          # 고르지 않고 직접 적은 때와 사람: "부모님" → "부모님과 같이 갔어요"
             if (m := rx.match(line)) and not re.search(r"[요다음함]$", m.group(1)):
-                line = made(m.group(1))
+                line, typed = made(m.group(1)), True
         line = base.LEADS.sub("", line)
         for s, at in base.staged(line, kind):
             if re.fullmatch(r"[하아휴헉와엥흑음]+[\s.!~ㅋㅎㅠㅜ]*", s):                # 한숨 같은 외마디
                 continue
             if base.EFFICACY.search(s) or base.DENIAL.search(s) or base.WROTE_IT.fullmatch(s) or no_cons and base.leaning(s) == "down":
                 continue
-            out.append({"said": s, "line": no, "moment": moment, "at": at, "pick": bool(PICK.search(s)) and (len(line) <= base.OWN_LINE_MIN or s == line and bool(FOR_WHOM.search(s)))})
+            out.append({"said": s, "line": no, "moment": moment, "at": at, "pick": bool(typed or PICK.search(s)) and (len(line) <= base.OWN_LINE_MIN or s == line and bool(FOR_WHOM.search(s)))})
     return out
 
 
@@ -1312,7 +1316,7 @@ def polite_me(text: str) -> str:
 
 def _when_who(a: str, b: str) -> str | None:
     """"주말 오전에 다녀왔어요." + "친구와 같이 갔어요." → "주말 오전에 친구와 같이 다녀왔어요."."""
-    went, who = re.fullmatch(r"([^.!?]+ )(다녀\S+)", a), re.fullmatch(r"([^.!?]*(?:같이|함께|혼자) )갔\S+", b)
+    went, who = re.fullmatch(r"([^.!?]+ )((?:다녀|묵었)\S+)", a), re.fullmatch(r"([^.!?]*(?:같이|함께|혼자) )갔\S+", b)
     return went.group(1) + who.group(1) + went.group(2) if went and who else None
 
 
@@ -1417,7 +1421,7 @@ def name_in(draft: dict, conditions: dict, product: str | None, rows: list[dict]
     from packages.draft import draft as base
     title = {w for g in base.title_needs(conditions, product) for w in g}
     kinds = {w.split()[-1] for w in title if w.split()}
-    kind_of_thing = any(r["said"].endswith(("쓰기 시작했어요", "제가 썼어요")) for r in rows)      # 가게가 아니라 제품이에요
+    kind_of_thing = any(r["said"].endswith(("쓰기 시작했어요", "듣기 시작했어요", "제가 썼어요", "제가 먹었어요", "제가 들었어요")) for r in rows)      # 가게가 아니라 제품이에요
     fixed = [w for w in base.guide_wording(conditions) if len(w) > 15]                 # 꼭 넣을 문구는 글자 그대로 둬요
     for word, short in base.keyword_gaps(draft, conditions):
         short -= lost.get(word, 0)

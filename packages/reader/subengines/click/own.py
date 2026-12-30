@@ -144,7 +144,7 @@ def _other_did(words: list[str], rows: list[dict]) -> bool:
 
 def _party(rows: list[dict]) -> set[str]:
     """고른 답에 적은 같이 간(쓴) 사람 모두: "어머니와 조카와 같이 갔어요", "어머니, 조카와 같이 갔어요" → {"어머니", "조카"}. "사촌 동생"은 한 사람이에요."""
-    return {re.sub(r"(?:이랑|랑|하고|과|와)$", "", w) for r in rows if r["pick"] and re.search(r"(?:갔|썼|다녀왔)어요$", r["said"]) for w in own._words(r["said"]) if re.search(r"(?:랑|하고|과|와)$", w) or PERSON.fullmatch(w) and w != "사촌"}
+    return {re.sub(r"(?:이랑|랑|하고|과|와)$", "", w) for r in rows if r["pick"] and re.search(r"(?:갔|썼|먹었|들었|다녀왔)어요$", r["said"]) for w in own._words(r["said"]) if re.search(r"(?:랑|하고|과|와)$", w) or PERSON.fullmatch(w) and w != "사촌"}
 
 
 def fair(text: str, ctx) -> bool:
@@ -299,7 +299,7 @@ def turned(found: list[dict], data: dict, ctx) -> list[dict]:
     if len(musts) != 1:                                  # 꼭 넣을 키워드가 여럿이면 나란히 붙어요
         return found
     pick = lambda rx: next((m.group(1) for r in rows if r["pick"] and (m := re.match(rx, r["said"]))), "")
-    when, who = pick(r"(.{2,12}?)에 다녀왔어요"), pick(r"(혼자|.{1,10}[과와])(?: 같이)? 갔어요")
+    when, who = pick(r"(.{2,12}?)에 (?:다녀왔|묵었)어요"), pick(r"(혼자|.{1,10}[과와])(?: 같이)? 갔어요")
     kinds = lambda w, key: key.split()[-1] in w or w in ("가게", "집", "전문점")
     went, used, out = f"{who} 다녀온 {when}" if who and when else "", [], []
     front = lambda t: any(t.startswith(w) for w in musts[0])

@@ -152,7 +152,7 @@ TITLE_LURE = re.compile(r"꼭\s*(?:가야|가\s*봐야|알아|써야|써\s*봐�
 TITLE_TWICE = re.compile(r"(?:후기|이야기|기록|리뷰|사용기|방문기|체험기)\s*(?:후기|이야기|기록|리뷰|사용기|방문기|체험기|정리)")
 TITLE_NOTICE = re.compile(r"(?:정리해|정리했|알려\s*드|적어\s*봤|확인해|소개해|전해)[가-힣]*[.!]?$|(?:정리|이야기)$")
 TITLE_VISIT = re.compile(r"주차|영업\s*시간|여는\s*시간|입실|퇴실|체크인|체크아웃|휴무|브레이크")
-SINCE = re.compile(r"(일주일|한 달|두 달|석 달|\d+\s*(?:일|주|달|개월))\s*(?:안에|이내|전에|전부터) 쓰기 시작")
+SINCE = re.compile(r"(일주일|한 달|두 달|석 달|\d+\s*(?:일|주|달|개월))\s*(?:안에|이내|전에|전부터) (?:쓰기|듣기) 시작")
 
 
 # 답을 넉넉히 적었을 때 제목에 쓰지 않는 아쉬운 장면과, 다른 제목이 있으면 뒤로 보내는 애매한 장면 (2026-12-24 카티 결정. 우리 기준 낱말)
@@ -219,14 +219,14 @@ def made_title(ctx: common.Ctx) -> list[dict]:
     memo, name = ctx.memo, ctx.product
     words = [g[0] for g in title_musts(ctx) if g and not any(common.squeeze(w) in common.squeeze(name) for w in g)]
     asked = "".join(w + (common.josa(w, "과와") + " " if i < len(words) - 1 else "") for i, w in enumerate(words))
-    when = re.search(r"^(\S+ \S+)에 다녀왔어요$", memo, re.M)
+    when = re.search(r"^(\S+ \S+(?=에 다녀왔어요$)|\S+(?=에 묵었어요$))", memo, re.M)
     who = re.search(r"^(?:(혼자) 갔어요|(\S+[과와]) 같이 갔어요)$", memo, re.M)
     if ctx.conditions.get("campaign_type") == PRESS:
         did, tail = "", " 소개"
     elif when or who:
         did, tail = " ".join(x for x in (when and when.group(1), who and (who.group(1) or who.group(2)), "다녀온") if x) + " ", " 후기"
     else:
-        did, tail = "", " 써 본 후기" if re.search(r"쓰기 시작|썼어요", memo) else " 후기"
+        did, tail = "", " 써 본 후기" if re.search(r"쓰기 시작|썼어요", memo) else " 먹어 본 후기" if re.search(r"^(?:\S+(?:에|으로) 먹어 봤|\S+[이가] 먹었)어요$", memo, re.M) else " 후기"
     text = f"{did}{name}{tail}{f', {asked} 찾는 분께' if name and asked else ''}" if name else f"{did}{asked}{tail}"
     # AI가 적은 서브 키워드(data)로는 보지 않아요: "주말 오전 후기"처럼 AI가 고른 말이 우리가 만든 제목까지 막았어요
     ok = (name or asked) and not (common.bad_words(text, ctx) or title_problem(text, {}, ctx) or draft.title_banned(text, ctx.conditions))

@@ -763,13 +763,20 @@
         && spots(ex) === '1~5번째 문단|6번째 문단' && spots([row('찾아가는 길', 'head'), ...ex]) === '찾아가는 길');
       }
       {
-        const n = (trip, said, who, guide = '') => Draft.nudgeOf(trip, said, who, guide).map(q => q.slice(0, 5)).join('|');
-        ok('더 적어 달라는 질문: 답한 것은 빼고, 혼자 갔거나 고르지 않았으면 같이 간 사람의 말을, 부정적인 내용을 막은 가이드면 불편한 점을, 기자단이면 아무것도 묻지 않음',
-          n('visit', '', '혼자', '카페 방문') === '들어가서 |해 보거나' && n('visit', '먹색으로 받았어요', '') === '들어가서 |해 보거나' && n('visit', '혼자 앉기 좋았어요', '나 홀로', '카페 방문') === '들어가서 |해 보거나'
-          && n('visit', '[메뉴] 라떼가 고소했어요', '친구', '카페 방문') === '들어가서 |같이 간 ' && n('visit', '입구에 화분이 많았고 친구가 또 오자고 했어요', '친구') === '해 보거나'
-          && n('product', '', '나') === '상자를 열|주로 언제|써 보니 ' && n('product', '자기 전에 침대 옆에 둬요', '') === '상자를 열|써 보니 '
-          && n('product', '', '', '- 단점이나 부정적인 표현은 자제해 주세요') === '상자를 열|주로 언제' && n('product', '', '', '단점도 숨기지 말고 솔직하게 적어 주세요') === '상자를 열|주로 언제|써 보니 '
-          && n('online', '', '') === '처음 봤을|주로 언제|써 보니 ' && n('press', '', '') === '');
+        const n = (kind, meet, said = '') => Draft.nudgeOf({ industry: { kind, meet } }, said).join('|');
+        ok('더 떠올리게 묻는 질문은 그 업종의 칸에서 고르고, 이미 답한 것은 빼며, 기자단이면 아무것도 묻지 않음 (2026-12-30)',
+          n('음식점', 'visit') === '무엇을 먹었고, 맛은 어땠나요?|앉은 자리에서 무엇이 보였나요?|양은 어느 정도였나요?' && n('음식점', 'visit', '국수가 매콤했고 다 먹었어요') === '앉은 자리에서 무엇이 보였나요?|양은 어느 정도였나요?'
+          && n('반려동물', 'ship', '강아지가 바로 달려왔어요').startsWith('언제 얼마나 줬나요?') && n('숙박·여행', 'visit').startsWith('방에 들어가서') && n('없는 업종', 'visit') === n('기타', 'visit')
+          && Draft.nudgeOf({ campaign_type: '기자단', industry: { kind: '카페·디저트', meet: 'visit' } }, '').length === 0, n('반려동물', 'ship', '강아지가 바로 달려왔어요'));
+        const first = (kind, meet) => { const t = Draft.asksFor({ industry: { kind, meet } }); return `${t.when[0]} ${t.who[0]} ${t.when[2](t.when[1][0])} ${t.who[2](t.who[1][0])}`; };
+        ok('언제와 누구를 묻는 말과 고른 답의 문장이 업종과 방문·배송에 맞고, 병원은 누구에게 추천할지 묻지 않음 (2026-12-30)',
+          first('카페·디저트', 'visit') === '언제 다녀왔나요? 누구와 갔나요? 평일 오전에 다녀왔어요 혼자 갔어요' && first('생활·리빙', 'ship') === '언제부터 써 봤나요? 누가 썼나요? 오늘 처음 써 봤어요 제가 썼어요'
+          && ['식품', '음식점', '카페·디저트'].every(k => first(k, 'ship') === '언제 먹어 봤나요? 누가 먹었나요? 아침에 먹어 봤어요 제가 먹었어요') && first('숙박·여행', 'visit') === '언제 묵었나요? 누구와 갔나요? 평일에 묵었어요 혼자 갔어요'
+          && first('교육·도서', 'online') === '언제부터 들었나요? 누가 들었나요? 오늘 처음 들었어요 제가 들었어요' && first('반려동물', 'ship').endsWith('강아지가 써 봤어요')
+          && !Draft.asksFor({ industry: { kind: '병원', meet: 'visit' } }).fans && !!Draft.asksFor({ industry: { kind: '숙박·여행', meet: 'visit' } }).fans, first('식품', 'ship'));
+        const told = [['콩고물 쏟음, 창가 못 앉음', 2], ['카페에 감. 고양이 있음.', 2], ['밤, 대추, 잣이 들어 있었어요', 1], ['줄을 15분 섰어요. 비빔국수가 매콤했어요. 김치가 시원했어요.', 3], ['라떼 마심, 케이크 먹음, 사진 찍음', 3], ['라떼가 고소했어요 또 시켰어요', 2],
+          ['양이 많아서, 반은 포장했어요', 1], ['무게 1.8kg, 폭 12cm였어요', 1], ['떡볶이, 튀김, 순대 먹음', 1], ['주차 불편함, 창가 자리 좋음', 2], ['콩고물 쏟음\n창가 못 앉음', 2], ['', 0], ['ㅋㅋㅋ', 0]].filter(([s, want]) => Draft.deedsOf(s) !== want);
+        ok('겪은 일은 끊어 적어도 하나씩 세고, 늘어놓은 것은 하나로 셈 (2026-12-30)', !told.length, JSON.stringify(told));
       }
       let sent = null, answer = null;
       Api.draft = (d, request) => { sent = request; return new Promise((yes, no) => { answer = { yes, no }; }); };
@@ -791,18 +798,11 @@
       const quiet = $('draft-ask-denial').textContent === '';
       $('draft-ask-next').click();
       $('draft-ban-ok').click();
-      // 답이 200자가 안 되면 만들기 전에 한 번만 물어요 (2026-12-29 카티 결정). 창을 닫으면 질문 창에 그대로 있고, 이 캠페인에서는 다시 안 물어요
-      const light = $('draft-ask-enough').textContent;
-      okBtn().click();
-      await until(() => !!$('draft-nudge'));
-      const nudge1 = !sent && $('draft-nudge-title').textContent === '지금 답으로 만들면 대부분 예시예요' && $('draft-nudge').textContent.includes('한두 가지만 더 적으면 내 글이 돼요.')
-        && [...$('draft-nudge').querySelectorAll('.modal-row button')].map(b => b.textContent).join() === '이대로 만들기,더 적기' && !$('draft-nudge-asks');      // 메뉴와 처음 본 것은 이미 답했고, 같이 간 사람은 안 골랐어요
-      $('draft-nudge-more').click();
-      await until(() => !$('draft-nudge'));
-      const stays1 = !sent && !!$('draft-ask') && document.activeElement === $('draft-ask-more') && Draft.nudged();
+      // 답이 적으면 창 안의 한 줄로만 알려요 (2026-12-30 카티 결정. 전에는 만들기 전에 창이 하나 더 떴어요)
+      const light = $('draft-ask-enough').textContent, ideas = $('draft-more-asks').textContent;
       okBtn().click();
       await until(() => !!answer);
-      ok('답이 적으면 만들기 전에 한 번 알리고, "더 적기"는 적는 칸으로 돌아가며, 그 뒤에는 다시 묻지 않음. 몇 자를 적으라고 하지 않음', nudge1 && stays1 && !$('draft-nudge') && /^지금 \d+자\. 본 것과 한 일을 조금 더 적으면 \[예시\]가 줄어요\.$/.test(light), light);
+      ok('답이 적으면 겪은 일의 수와 "더 적으면 [예시]가 줄어요"를 한 줄로 알리고, 막거나 다시 묻지 않고 바로 만듦', light === '겪은 일 3개 적었어요. 더 적으면 [예시]가 줄어요.' && ideas.startsWith('이런 것도 떠올려 보세요. ') && !ideas.includes('맛은 어땠나요') && !q('#draft-nudge'), `${light} / ${ideas}`);
       const tail = '혼자 쉬고 싶은 사람에게 추천해요\n아이와 갈 곳 찾는 사람에게 추천해요', kept0 = `평일 오후에 다녀왔어요\n[메뉴] 라떼가 고소했어요 또 시켰어요\n[첫 문단] 문을 열자 빵 냄새가 났어요\n${tail}`;
       const want = `첫 문단에 쓸 경험: 문을 열자 빵 냄새가 났어요\n평일 오후에 다녀왔어요\n라떼가 고소했어요 또 시켰어요\n${tail}`;      // 보낼 때는 이름표를 빼요 (지어낸 "메뉴가 …"가 메모의 말로 세어지지 않게)
       ok('질문 넷: 조건마다 "가이드: ○○"가 붙고, 적은 답만 경험 메모 줄로 처음 초안 요청에 실림 (비운 칸은 안 실림). 대가를 숨기는 말은 창에서 알림', four && tags && told && quiet && !!sent && sent.memo === want && !('previous' in sent));
@@ -827,7 +827,7 @@
       // "답 고쳐서 다시 만들기" (2026-12-18 카티 결정): 질문 창이 전에 적은 답으로 채워져 열려요. 예전에 메모 칸에 적어 둔 줄(이름표가 없는 줄)은
       // 마지막 쪽의 칸에 보여 줘요 (보이지 않는 채로 AI로 가지 않게). 건너뛰면 고치던 것만 되돌려요
       const firstDraft = Draft.current();
-      Draft.restore({ result: firstDraft, memo: `${kept0}\n주차가 불편했음` }, true, PromPatchVault.get(S.campaign).nudged === true);      // 안내를 본 것이 캠페인에 남아요
+      Draft.restore({ result: firstDraft, memo: `${kept0}\n주차가 불편했음` }, true);
       render();
       S.doc.conditions = [...conds, ...doc.conditions];
       $('draft-redo-go').click();
@@ -849,10 +849,10 @@
         const need = Draft.answerNeed(S.doc);
         S.doc.conditions = keptConds;
         const before = say();
-        type(more, `${more.value}가나다`);
-        const grows = Number(before.match(/지금 ([\d,]+)자/)[1].replace(',', '')) + 3 === Number(say().match(/지금 ([\d,]+)자/)[1].replace(',', ''));
+        type(more, `${more.value}, 창가 못 앉음`);
+        const grows = Number(before.match(/겪은 일 (\d+)개/)[1]) + 1 === Number(say().match(/겪은 일 (\d+)개/)[1]);
         type(more, '주차가 불편했음');
-        ok('질문 칸은 400자까지이고, 맨 끝에 "더 적고 싶은 이야기" 칸과 지금 몇 자인지가 있음', roomy && grows && need.chars === 1000 && need.spaces, JSON.stringify([before, say(), need]));
+        ok('질문 칸은 400자까지이고, 맨 끝에 "더 적고 싶은 이야기" 칸과 겪은 일을 몇 개 적었는지가 있음', roomy && grows && need === 1000, JSON.stringify([before, say(), need]));
       }
       answer = sent = null;
       // 새로 만들기 전에 한 번 더 물어요. 취소하면 질문 창으로 돌아오고 초안은 그대로예요
@@ -901,11 +901,7 @@
         $('draft-ban-ok').click();
         answer = sent = null;
         okBtn().click();
-        await until(() => !!$('draft-nudge'));             // 다른 캠페인으로 가면 다시 한 번 물어요. 친구와 갔고 적은 것이 없어서 셋 모두예요
-        const asks3 = [...$('draft-nudge-asks').children].map(li => li.textContent).join('|') === '들어가서 처음 눈에 띈 것은요?|해 보거나 먹은 것 중 기억나는 것은요?|같이 간 사람이 한 말은요?';
-        $('draft-nudge-go').click();
         await until(() => !!answer);
-        ok('"이대로 만들기"를 누르면 바로 만들고, 묻는 것은 아직 답하지 않은 것뿐', asks3 && !$('draft-nudge'));
         const memo = '다녀온 때: 지난주 토요일\n친구와 같이 갔어요\n데이트 장소 찾는 사람에게 추천해요\n이런 사람에게 추천해요: 캠핑을 좋아하는 사람', first = !!sent && sent.memo === memo;
         answer.no(new Error('지어낸 실패'));
         await until(() => !!$('draft-ask-close'));
@@ -2081,6 +2077,16 @@
         const stuck = $('draft-ask-next').disabled && all('#draft-ask .d-qsub')[0].textContent === '언제 다녀왔나요?';
         all('#draft-ask .d-choice').find(b => b.textContent === '친구').click();
         type($('draft-words'), '이어 갈 검색어');
+        // 가서 쓰는 업종끼리는 고른 때와 사람이 새 질문으로 이어져요 (2026-12-30)
+        const chip = text => all('#draft-ask .d-choice').find(b => b.textContent === text), on = b => !!b && b.getAttribute('aria-pressed') === 'true';
+        chip('주말 오전').click();
+        await pickTo('draft-industry', '숙박·여행');
+        await until(() => !!$('draft-ask') && !$('draft-ask-next').disabled);
+        const stay = all('#draft-ask .d-qsub')[0].textContent === '언제 묵었나요?' && $('draft-own-when').value === '주말 오전' && on(chip('친구')) && $('draft-ask-more').value === '' && !!$('draft-own-fans');
+        await pickTo('draft-industry', '병원');
+        await until(() => !!$('draft-ask') && all('#draft-ask .d-qsub')[0].textContent === '언제 다녀왔나요?');
+        ok('업종을 바꾸면 고른 때와 같이 간 사람이 새 질문에 그대로 있고, 병원에서는 누구에게 추천할지 묻지 않음 (2026-12-30)', stay && on(chip('친구')) && $('draft-own-when').value === '주말 오전' && !$('draft-own-fans') && $('draft-words').value === '이어 갈 검색어');
+        chip('직접 적기').click();
         const thirteen = await pickTo('draft-industry', '반려동물', '배송') === 13;
         await until(() => !!$('draft-ask') && !$('draft-ask-next').disabled);
         const turned = all('#draft-ask .d-qsub')[0].textContent === '언제부터 써 봤나요?' && $('draft-ask-more').value === '친구와 같이 갔어요' && $('draft-words').value === '이어 갈 검색어';

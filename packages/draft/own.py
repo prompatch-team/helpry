@@ -631,7 +631,8 @@ LAUGHED, CRIED = re.compile(r"[ㅋㅎ]"), re.compile(r"[ㅠㅜ]")
 PICKED = ((re.compile(r"^다녀온 때: (.+)$"), lambda x: f"{x}에 다녀왔어요"), (re.compile(r"^쓰기 시작한 때: (.+)$"), lambda x: f"{x}부터 썼어요"),
           (re.compile(r"^같이 간 사람: (.+)$"), lambda x: f"{x}{josa(x, '와')} 같이 갔어요"), (re.compile(r"^쓴 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 썼어요"),
           (re.compile(r"^묵은 때: (.+)$"), lambda x: f"{x}에 묵었어요"), (re.compile(r"^먹어 본 때: (.+)$"), lambda x: f"{x}에 먹어 봤어요"), (re.compile(r"^듣기 시작한 때: (.+)$"), lambda x: f"{x}부터 들었어요"),
-          (re.compile(r"^먹은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 먹었어요"), (re.compile(r"^들은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 들었어요"))
+          (re.compile(r"^먹은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 먹었어요"), (re.compile(r"^들은 사람: (.+)$"), lambda x: f"{x}{josa(x, '가')} 들었어요"),
+          (re.compile(r"^준 대상: (.+)$"), lambda x: f"{x}에게 줬어요"))
 
 
 def josa(word: str, j: str) -> str:
@@ -641,11 +642,11 @@ def josa(word: str, j: str) -> str:
 
 FOR_WHOM = re.compile(r"(?:에게|께) 추천해요[.]?$")          # 추천할 사람을 길게 직접 적은 것도 고른 답이에요
 # 고른 답 ("혼자 갔어요", "주말 오후에 다녀왔어요"). "떡을 먹었어요"처럼 겪은 일도 되는 말은 화면의 단추(draft.js의 TRIP)가 만드는 문장일 때만이에요
-PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤|에 묵었)어요[.]?$|추천|^(?:(?:아침|점심|저녁)에|간식으로) 먹어 봤어요[.]?$|^(?:제가|가족이|아이가|친구가) (?:먹|들)었어요[.]?$|^(?:오늘 처음|한 달 넘게) 들었어요[.]?$")
+PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤|에 묵었)어요[.]?$|추천|^(?:(?:아침|점심|저녁)에|간식으로) 먹어 봤어요[.]?$|^(?:제가|가족이|아이가|친구가) (?:먹|들)었어요[.]?$|^(?:오늘 처음|한 달 넘게) 들었어요[.]?$|^(?:강아지|고양이)에게 줬어요[.]?$")
 
 
-def rows_of(memo: str | None, no_cons: bool, kind: str = "visit") -> list[dict]:
-    """적은 답을 문장으로: said(적은 글), line(몇째 줄), pick(고른 답인지), at(겪은 때, draft.staged. 제품은 없어요). 초안에 쓰지 않는 말(효능, 대가를 받지 않았다는 말, 가이드가 막은 아쉬운 점)은 빼요."""
+def rows_of(memo: str | None, no_cons: bool, kind: str = "visit", sick: bool = False) -> list[dict]:
+    """적은 답을 문장으로: said(적은 글), line(몇째 줄), pick(고른 답인지), at(겪은 때, draft.staged. 제품은 없어요). sick: 병원 글. 초안에 쓰지 않는 말(효능, 대가를 받지 않았다는 말, 가이드가 막은 아쉬운 점)은 빼요."""
     from packages.draft import draft as base
     out: list[dict] = []
     for no, line in enumerate((memo or "").splitlines()):
@@ -658,7 +659,7 @@ def rows_of(memo: str | None, no_cons: bool, kind: str = "visit") -> list[dict]:
         for s, at in base.staged(line, kind):
             if re.fullmatch(r"[하아휴헉와엥흑음]+[\s.!~ㅋㅎㅠㅜ]*", s):                # 한숨 같은 외마디
                 continue
-            if base.EFFICACY.search(s) or base.DENIAL.search(s) or base.WROTE_IT.fullmatch(s) or no_cons and base.leaning(s) == "down":
+            if base.effect(s, sick) or base.DENIAL.search(s) or base.WROTE_IT.fullmatch(s) or no_cons and base.leaning(s) == "down":
                 continue
             out.append({"said": s, "line": no, "moment": moment, "at": at, "pick": bool(typed or PICK.search(s)) and (len(line) <= base.OWN_LINE_MIN or s == line and bool(FOR_WHOM.search(s)))})
     return out

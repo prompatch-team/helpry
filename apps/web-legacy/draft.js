@@ -61,6 +61,7 @@ const Draft = (() => {
   // AI 금지 캠페인의 경고 (2026-12-04 밤 카티 결정): 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께
   // 먼저 경고하고, "알겠습니다"를 눌러야 만들어요. 누른 것은 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 물어요)
   let banAck = false;
+  let clinicAck = false;               // 이 캠페인에서 병원 안내를 봤는지 (캠페인에 같이 둬서 다시 묻지 않아요. 2026-12-30 카티 결정)
   let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지
   let wordsOk = false;                 // 이 캠페인에서 검색어 칸이 있는 창을 지났는지 (캠페인에 검색어와 같이 둬요)
   const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';
@@ -72,13 +73,16 @@ const Draft = (() => {
   const MOMENT = '첫 문단';
   // 직접 적은 때와 사람은 이름표로 바꿔 보내요 (2026-12-19: "이때부터 써 봤어요: 지난달 초"를 AI가 그대로 베껴 말이 어색했어요)
   const SENT_AS = { '이때 다녀왔어요': '다녀온 때', '이때부터 써 봤어요': '쓰기 시작한 때', '같이 갔어요': '같이 간 사람', '이 사람이 썼어요': '쓴 사람',
-    '이때 묵었어요': '묵은 때', '이때 먹어 봤어요': '먹어 본 때', '이 사람이 먹었어요': '먹은 사람', '이때부터 들었어요': '듣기 시작한 때', '이 사람이 들었어요': '들은 사람' };
+    '이때 묵었어요': '묵은 때', '이때 먹어 봤어요': '먹어 본 때', '이 사람이 먹었어요': '먹은 사람', '이때부터 들었어요': '듣기 시작한 때', '이 사람이 들었어요': '들은 사람', '이 아이에게 줬어요': '준 대상' };
   const MOMENT_LEAD = '첫 문단에 쓸 경험: ';       // 서버(packages/draft/draft.py의 MOMENT_LEAD)가 이 말로 첫 문단에 둘 답을 알아봐요 (2026-12-19)
-  const sentMemo = text => {
-    const lines = text.split('\n'), first = line => line.startsWith(`[${MOMENT}] `);
+  // 병원 글 (2026-12-30 카티 결정): 다른 업종에서 고른 추천할 사람은 AI로 보내지 않아요. 적은 답에는 남아서 업종을 되돌리면 다시 보여요
+  const isClinic = doc => ((doc && doc.industry) || {}).kind === '병원';
+  const forFans = line => line.startsWith('이런 사람에게 추천해요: ') || Object.values(TRIP).some(t => (t.fans || []).some(x => line === `${x}에게 추천해요`));
+  const sentMemo = (text, doc) => {
+    const lines = text.split('\n').filter(l => !(isClinic(doc) && forFans(l))), first = line => line.startsWith(`[${MOMENT}] `);
     return [...lines.filter(first).map(l => MOMENT_LEAD + l.slice(MOMENT.length + 3)), ...lines.filter(l => !first(l))].map(l => l.replace(/^\[[^\]]*\] /, '').replace(/^([^:]+)(?=: )/, (all, lead) => SENT_AS[lead] || all)).join('\n').trim();
   };
-  const memoPart = () => (hasMemo() ? { memo: Array.from(sentMemo(memo)).slice(0, MEMO_MAX).join('') } : {});
+  const memoPart = doc => (hasMemo() ? { memo: Array.from(sentMemo(memo, doc)).slice(0, MEMO_MAX).join('') } : {});
   // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 적은 답에 있으면 질문 창에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
   // 무늬는 서버(packages/draft/draft.py의 DENIAL)와 글자 그대로 같아요 (시험이 대조해요)
   const DENIAL = /내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주고|내고|들여)\s*(?:직접\s*)?(?:산|샀|사|구매|구입|결제)|[내제]\s*돈\s*으로|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)/;
@@ -308,6 +312,16 @@ const Draft = (() => {
     banAck = true;
     return true;
   }
+  // 병원이면 질문보다 먼저 한 번 알려요. 막지는 않아요. 본 것은 그 캠페인에 같이 둬요 (app.js의 savedNow)
+  async function warnClinic(doc, at, over = false) {
+    if (!isClinic(doc) || clinicAck) return true;
+    const opener = document.activeElement && document.activeElement.id;
+    if (!await modal({ id: 'clinic-warn', title: '병원 체험 후기는 의료법에 걸릴 수 있어요.', opener, over,
+      lines: ['치료 효과나 전후 비교는 초안에 넣지 않아요.', '올리기 전에 병원에 광고 심의를 받았는지 확인해 주세요.'], ok: { label: '알겠습니다', id: 'clinic-warn-ok' } })) return false;
+    clinicAck = true;
+    at.setProduct(at.product(), true);
+    return true;
+  }
   const SENDS = '가이드와 제품 이름, 적은 검색어, 말투 카드, 적은 답이 AI 서비스(Anthropic)로 가요.';
   // 네이버 데이터랩 검색어 트렌드의 첫 화면이에요. 새 탭으로 열기만 하고, 적은 검색어를 주소에 싣지 않아요
   const WORDS_TREND = 'https://datalab.naver.com/keyword/trendSearch.naver';
@@ -344,6 +358,7 @@ const Draft = (() => {
   // "검색어 바꾸기": 이름과 검색어만
   const askName = (at, opener) => ask(null, at, { name: true, words: true, go: '이대로 쓰기', title: '이름과 검색어를 바꿔요', line: '다음 초안부터 이 이름과 검색어로 써요.', opener });
   async function confirm(doc, at, notice = null) {
+    if (!await warnClinic(doc, at)) return false;
     const name = !nameOk, first = !!notice && !notice.seen();
     if (!name && !first && (banned(doc) ? banAck : banOk)) return true;
     const send = first ? SENDS : '';
@@ -385,8 +400,9 @@ const Draft = (() => {
       fans: ['혼자 먹는 사람', '간식을 찾는 사람', '선물을 고르는 사람', '가족과 같이 먹을 사람'] },
     lesson: { ...TRIP.visit, fans: ['처음 배우는 사람', '혼자 배우고 싶은 사람', '친구와 같이 배울 사람', '아이와 배울 곳 찾는 사람'] },
     clinic: { ...TRIP.visit, fans: null },          // 병원은 누구에게 추천할지 묻지 않아요 (2026-12-30 카티 결정)
-    pet: { ...TRIP.product, who: ['누가 써 봤나요?', ['강아지', '고양이'], DID('써 봤어요'), '이 사람이 썼어요'], fans: ['처음 키우는 사람', '선물을 고르는 사람', '간편한 것을 찾는 사람', '여럿을 키우는 사람'] },
+    pet: { ...TRIP.product, who: ['누구에게 줬나요?', ['강아지', '고양이'], x => `${x}에게 줬어요`, '이 아이에게 줬어요'], fans: ['처음 키우는 사람', '선물을 고르는 사람', '간편한 것을 찾는 사람', '여럿을 키우는 사람'] },
     walk: { ...TRIP.visit, who: ['누구와 갔나요?', ['강아지와', '고양이와', '친구', '가족'], WENT, '같이 갔어요'], fans: ['처음 키우는 사람', '뛰어놀 곳을 찾는 사람', '같이 쉬고 싶은 사람', '여럿을 키우는 사람'] } });
+  const PET_WAS = ['', ['강아지', '고양이'], DID('써 봤어요'), '이 사람이 썼어요'];      // 12/30 전에 저장한 답 ("강아지가 써 봤어요")도 알아봐요
   const TRIP_AS = { '숙박·여행|visit': 'stay', '교육·도서|visit': 'lesson', '병원|visit': 'clinic', '음식점|product': 'food', '카페·디저트|product': 'food', '식품|product': 'food', '반려동물|product': 'pet', '반려동물|visit': 'walk' };
   const asksFor = doc => { const trip = tripOf(doc); return TRIP[TRIP_AS[`${((doc && doc.industry) || {}).kind}|${trip}`] || trip]; };
   const HINT_MOMENT = '예: 처음 봤을 때 생각보다 커서 놀랐어요';      // 어떤 가게나 제품에도 맞는 말 (2026-12-19 카티 결정)
@@ -479,9 +495,11 @@ const Draft = (() => {
     [/포장|패키지|구성품|상자|박스/, t => `${t}에서 무엇이 먼저 눈에 들어왔나요?`, '예: 상자를 열자 하나씩 따로 싸여 있었어요'],
     [/손등|바른|발림|제형|질감/, null, '예: 손등에 얇게 펴지고 끈적이지 않았어요']];
   const askOf = t => { const hit = ASK_AS.find(([re]) => re.test(t)); return { q: (hit && hit[1] ? hit[1] : ASK_ANY)(t), hint: hit ? hit[2] : HINT_ANY }; };
+  const CLINIC_NOT = /전후|변화|달라|개선|호전|통증|아프|비교|추천|효과|만족/;
   function asksOf(doc) {
     const out = [], order = doc.conditions.map(orderOf).find(Boolean), { first, rest } = topicsOf(doc);
     const add = list => { for (const t of list) {
+      if (isClinic(doc) && CLINIC_NOT.test(t)) continue;      // 초안에 넣지 않을 것을 적어 달라고 하지 않아요
       const { q, hint } = askOf(t), same = out.find(x => x.q === q);
       if (same) { if (`${same.topic}, ${t}`.length <= 60) same.topic += `, ${t}`; } else if (out.length < ASK_MAX) out.push({ topic: t, q, hint });
     } };
@@ -513,7 +531,7 @@ const Draft = (() => {
     '해 본 것': ['직접 해 본 것은 무엇인가요?', /해\s?[보봤]|만들|찍[었어]/], '받은 것': ['무엇을 받거나 골랐나요?', /받[았은]|골랐|샀/], '첫인상': ['처음 봤을 때 무엇이 눈에 띄었나요?', SEEN], '크기와 보관': ['어디에 두고 쓰나요?', KEEP] };
   const NUDGE = {
     '음식점|visit': '대표 메뉴,자리,양과 가격', '음식점|ship': '대표 메뉴,차리기,남은 것 보관', '카페·디저트|visit': '대표 음료와 디저트,자리,머문 시간', '카페·디저트|ship': '맛,보관과 해동,양',
-    '식품|visit': '사 온 것,고르기,맛보기', '식품|ship': '맛,먹는 법,양', '뷰티·관리|visit': '관리 순서,상담,받고 난 뒤', '뷰티·관리|ship': '쓴 느낌,제형과 향,쓰는 순서와 양', '병원|visit': '상담과 안내,예약과 접수,대기',
+    '식품|visit': '고르기,맛보기,사 온 것', '식품|ship': '맛,먹는 법,양', '뷰티·관리|visit': '관리 순서,상담,받고 난 뒤', '뷰티·관리|ship': '쓴 느낌,제형과 향,쓰는 순서와 양', '병원|visit': '상담과 안내,예약과 접수,대기',
     '숙박·여행|visit': '객실,욕실,부대시설', '교육·도서|visit': '수업 방식,만들거나 배운 것,난이도와 시간', '교육·도서|ship': '내용 구성,공부하는 법,난이도', '교육·도서|online': '수업 방식,과제와 피드백,난이도와 시간',
     '생활·리빙|visit': '써 보기,둘러보기,고른 것', '생활·리빙|ship': '쓰는 장면,조립과 놓기,손질과 보관', '가전·디지털|visit': '눌러 보기,둘러보기,고른 것', '가전·디지털|ship': '쓰는 장면,설치와 첫 설정,크기와 소리',
     '패션·잡화|visit': '입거나 들어 보기,둘러보기,고른 것', '패션·잡화|ship': '입거나 든 모습,소재와 마감,크기와 수납', '육아·키즈|visit': '놀이 공간,보호자 자리,이용 안내', '육아·키즈|ship': '쓰는 장면,소재와 마감,세척과 보관',
@@ -577,11 +595,16 @@ const Draft = (() => {
   // notice: 생성형 AI 안내를 봤는지 기억하는 도구. create(): 확인한 뒤 초안을 만드는 일 (app.js).
   // 돌려주는 값: 만들기를 시작했으면 true (창을 먼저 닫아도), 그 전에 닫으면 false예요. 닫으면 아무것도 바꾸지 않아요
   // was: 창에서 업종을 바꿨을 때 이어 갈 답과 검색어예요. 적은 답은 그대로 두고 질문만 새 업종에 맞춰 다시 열어요 (2026-12-30)
-  async function questions(doc, at, notice, create, was = { memo, words: at.words() }) {
+  async function questions(doc, at, notice, create, was = null) {
+    // 창에서 병원으로 바꾼 것이면 안내를 닫아도 적은 답을 잃지 않게 이어 가고, "초안 만들기"를 누를 때 다시 알려요
+    if (!await warnClinic(doc, at) && !was) return false;
+    was = was || { memo, words: at.words() };
     press = !!doc && doc.campaign_type === '기자단';
     const lived = tripOf(doc) !== 'press', t = asksFor(doc), asks = lived ? asksOf(doc) : [];
     const rest = was.memo.split('\n');                 // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
     const take = ok => { const i = rest.findIndex(ok); return i < 0 ? '' : rest.splice(i, 1)[0]; };
+    const held = isClinic(doc) ? rest.filter(forFans) : [];      // 화면에도 AI에도 안 가지만 적은 답에는 남겨요
+    for (const l of held) take(line => line === l);
     const answers = [];                                // 메모 줄을 만드는 것들 (줄 목록을 돌려줘요)
     // kin: 업종을 바꿔서 질문의 말이 달라져도 고르거나 적은 때와 사람은 새 질문으로 이어 가요 ("주말 오전에 다녀왔어요" → 숙소의 "직접 적기"에 "주말 오전").
     // 가서 쓰는 글과 받아서 쓰는 글끼리는 뜻이 달라서("친구와 갔어요"와 "친구가 썼어요") 잇지 않고 "더 적고 싶은 이야기"에 남겨요
@@ -606,7 +629,8 @@ const Draft = (() => {
     const page = (title, line, kids, fields = null) => ({ fields, node: h('section', { class: 'd-qpage' }, title ? h('h3', { class: 'd-qt', tabindex: '-1' }, title) : null, line ? h('p', { class: 'd-qs', text: line }) : null, kids) });
     const pages = [];
     {
-      const goes = x => x.who[3] === TRIP.visit.who[3], kin = part => Object.values(TRIP).filter(x => goes(x) === goes(t)).map(x => x[part]);
+      const goes = x => x.who[3] === TRIP.visit.who[3], kin = part => (part === 'who' && t === TRIP.pet ? [PET_WAS]
+        : Object.values(TRIP).filter(x => goes(x) === goes(t) && !(part === 'who' && x === TRIP.pet)).map(x => x[part]));
       const when = lived && chips(t.when, 'draft-own-when', false, kin('when')), who = lived && chips(t.who, 'draft-own-who', false, kin('who'));
       pages.push(page(null, null, [at.industryRow('draft-industry', () => { again = { memo: whole(), words: box.value }; finish('again'); }), h('div', { class: 'd-qname' }, productBox('draft-product', at, '어느 가게(제품) 글인가요?')),
         lived ? [sub(t.when[0]), when.node, sub(t.who[0]), who.node] : null]));
@@ -646,10 +670,10 @@ const Draft = (() => {
     const root = h('div', { class: 'd-q' }, h('div', { class: 'd-qbar', 'aria-hidden': 'true' }, bars), count, pages.map(p => p.node), denial,
       h('div', { class: 'd-qfoot' }, h('div', {}, skip), foot(no, back, next, make_)));
     const lines = () => answers.flatMap(a => a());
-    const whole = () => [...lines(), more ? more.value : ''].join('\n').trim();
-    const few = () => lived && sentMemo(whole()).replace(/\s/g, '').length < FEW_ANSWER_CHARS;      // 서버의 few_answers와 같은 셈이에요
+    const whole = () => [...lines(), more ? more.value.trim() : '', ...held].filter(Boolean).join('\n');
+    const few = () => lived && sentMemo(whole(), doc).replace(/\s/g, '').length < FEW_ANSWER_CHARS;      // 서버의 few_answers와 같은 셈이에요
     function sync() {
-      const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
+      const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole(), doc)).length > MEMO_MAX;
       next.disabled = nameless;
       make_.disabled = nameless || !agree.checked || long;
       const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
@@ -706,6 +730,7 @@ const Draft = (() => {
       // 초안이 이미 있으면 새로 만들기 전에 한 번 더 물어요 (2026-12-18 카티 결정). 취소하면 질문 창으로 돌아와요
       if (made && !await modal({ id: 'draft-redo', title: '지금 초안에서 고친 내용은 사라져요', lines: ['고른 제목과 고친 글도 새 초안으로 바뀌어요.'], opener: 'draft-ask-ok', over: true,
         ok: { label: '새로 만들기', id: 'draft-redo-ok' } })) return;
+      if (!await warnClinic(doc, at, true)) return;
       if (began || closed) return;
       began = true;
       nameOk = wordsOk = true;
@@ -753,7 +778,7 @@ const Draft = (() => {
       const reader = readerPart(tools);                // 받은 글 설계를 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       // 추천 제목 셋도 보낼 때의 것을 초안에 둬요 (2026-12-11 감자님: 받는 동안이나 뒤에 카드를 다시 만들면 제목 칸과 번호표가 바뀌었어요)
       const picks = tools.titles ? tools.titles() : [], ask = tools.titleAsk ? tools.titleAsk() : '';      // ask: 추천 제목이 없으면 제목 칸을 비우고 직접 써 달라고 알려요 (2026-12-17)
-      const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader }));
+      const got = await tools.draft(requestOf(card, { ...memoPart(tools.doc && tools.doc()), ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
       // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
       made = { kind: 'ai', draft: { ...got, ...(picks.length ? { title_marks: picks[0].marks, title_picks: picks }
@@ -926,13 +951,13 @@ const Draft = (() => {
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudgeOf, deedsOf, asksFor, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, clinicAck: () => clinicAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudgeOf, deedsOf, asksFor, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
+    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; clinicAck = false; nameOk = false; wordsOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 적은 답을 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     // seen: 이 캠페인에서 이름·검색어 창을 이미 지났는지
     // told: 답을 더 적어 달라는 안내를 이미 봤는지 (2026-12-29)
-    restore(saved, seen = false) { if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
+    restore(saved, seen = false, clinic = false) { clinicAck = clinic; if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
 })();

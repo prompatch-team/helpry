@@ -31,10 +31,11 @@ const Style = (() => {
   const T_GOOD = /(좋았|좋은|만족|맛있|예쁜|편한|촉촉|깔끔|딱|반한|최고|추천템|좋아)/;
   const T_JOSA = /(으로|에서|이랑|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$/;
   const EMOJI = /\p{Extended_Pictographic}/gu;
+  // 끝의 부호가 시작되는 자리. 뒤에서부터 한 번만 훑어요 (정규식 하나로 찾으면 "~"가 길게 이어진 글에서 멈춰요)
+  const tailAt = (s, letter) => { let i = s.length; while (i && !letter.test(s[i - 1])) i--; return i; };
   // 문장 끝에 붙은 물결표 ("좋았어요~"). 숫자가 붙은 말("10~21시", "10시~")은 범위이고("2층이에요~"는 아니에요), 인사("안녕하세요~")는 본문의 버릇이 아니라 빼요
   const waved = s => {
-    let i = s.length;
-    while (i && !/[가-힣A-Za-z0-9\s]/.test(s[i - 1])) i--;                // 끝의 부호를 뒤에서부터 한 번만 훑어요 (정규식 하나로 찾으면 "~"가 길게 이어진 글에서 멈춰요)
+    const i = tailAt(s, /[가-힣A-Za-z0-9\s]/);
     const word = /[~∼〜～]/.test(s.slice(i)) ? s.slice(0, i).split(/\s+/).pop() : '';
     return /[가-힣]$/.test(word) && (!/\d/.test(word) || /[요다죠음임함]$/.test(word)) && !/안녕|반가|반갑|감사|고마|고맙/.test(word);
   };
@@ -57,20 +58,75 @@ const Style = (() => {
   const shares = (map, total, n, min) => top(map, n).map(([form, c]) => ({ form, share: Math.round(c * 100 / total) / 100 })).filter(e => e.share >= min);
   const hangul = w => (w.match(/[가-힣]+/) || [''])[0];
 
+  // ── 한 문장을 여러 줄로 나눠 쓴 글 (2026-12-30 카티 결정): 줄이 바뀌어도 문장이 안 끝났으면 이어서 세요 ──
+  const TAGS_OR_LINK = /^(?:#[^\s#]+\s*)+$|^https?:\/\/\S+$/, NUMBERED = /^\d{1,2}[.)]\s/, BULLET = /^[✔✓☑※•·▶▷■□◆◇★☆●]/u;
+  const LETTERS = /[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9]/;
+  // 문장이 끝난 말 / 분명히 안 끝난 말 / 안 끝난 것 같은 말 (우리 기준. ponytail: 낱말 끝만 봐서 "아이"도 안 끝난 것으로 봐요. 틀리면 표에 더해요)
+  const SAID = /(?:요|니다|죠|[있없좋같싶않많]음|됨|쁨|픔|짐|움|잖아|거든|더라|구나|[이거]야|[있없좋하]네)$/, CASUAL = /[아어여해워려져줘돼봐뻐퍼파]$/, SAID_NOT = /(?:도움|필요|주요|중요|수요|소요|담요|개요|포함|보관함|명함|모임|게임|책임|타임|프레임|쓰임|움직임)$/;
+  const GOES_ON = /(?:[는은인한]데|면서|지만|니까|거나|려고|도록|[하되있없좋많았었했]고|[해어아여워라]서|까지|부터|에서|에게|으로|처럼|위해|통해|대한|[있없하되주]는|좋은|같은|덕분에|때문에|때|[을를])$/, GOES_ON_NOT = /(?:가을|마을|노을)$/;
+  const MAY_GO_ON = /(?:[은는이가도만의에와과로랑나고며면서니게라데지어아여해든자듯할될볼쓸갈올줄한된던운른린킨낸큰단긴준]|만큼|정도|필요|주요|훨씬|정말|아주|매우|너무|조금|바로|모두|함께|다시|항상|직접)$/;
+  // 줄의 끝: said(끝남), on(안 끝남), may(안 끝난 것 같음), mark("추천 .ᐟ", "끝 -", "추천💛"처럼 표시로 끝남), noun(그 밖)
+  const coda = word => (word.charCodeAt(word.length - 2) - 0xAC00) % 28;               // 끝에서 둘째 글자의 받침 번호 (4는 ㄴ, 20은 ㅆ)
+  function lineEnd(line, casual) {
+    const i = tailAt(line, /[가-힣A-Za-z0-9]/), tail = line.slice(i), word = (/[가-힣]+$/.exec(line.slice(Math.max(0, i - 12), i)) || [''])[0];
+    const over = !SAID_NOT.test(word) && (SAID.test(word) || /함$|임$/.test(word) || (/.다$/.test(word) && (/[있없좋같싶않많이]다$/.test(word) || coda(word) === 4))
+      || (/.[어음지네다]$/.test(word) && coda(word) === 20 && !/있[어지]$/.test(word)) || (casual && CASUAL.test(word)));
+    if (!tail.includes('ᐟ') && /[.!?…~]|[ㅋㅎ]{2}|[ㅠㅜ]/.test(tail) || over) return 'said';
+    if (tail.includes(',')) return 'on';
+    if (/ᐟ|(?:^|\s)[-–—]/.test(tail) || tail.search(EMOJI) >= 0) return /(?:추천|끝|굿|최고|강추|만족)$/.test(word) ? 'said' : 'mark';      // "쭉 -"은 같은 문단의 다음 줄로 이어지기도 해요
+    return GOES_ON.test(word) && !GOES_ON_NOT.test(word) ? 'on' : MAY_GO_ON.test(word) ? 'may' : 'noun';
+  }
+  // 글 → 문장이 안 끝난 줄을 이은 글. 제목·소제목·번호 줄·태그·이모지 줄은 붙이지 않고, 줄을 나눠 쓴 글의 제목·소제목은 문장이 아니라서 빼요
+  function unwrap(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trim());
+    const plain = l => l && !PLACE.has(l) && !TAGS_OR_LINK.test(l) && LETTERS.test(l);
+    // 반말로 쓴 글이면 "좋아", "바삭해"도 문장의 끝이에요 (해요체 글에서는 "좋아 자주 가요"처럼 이어지는 말이고요)
+    const tally = re => lines.filter(l => plain(l) && re.test(l.slice(0, tailAt(l, /[가-힣]/)))).length;
+    const casual = tally(/(?:[았었했였겠갔왔봤됐졌랬]어|잖아|거든|더라|[이거]야)$/) > tally(/(?:요|니다)$/);
+    const said = lines.map(l => (plain(l) ? lineEnd(l, casual) : ''));
+    const sizes = lines.filter(plain).map(l => Array.from(l).length), width = median(sizes) || 0;
+    // 줄을 나눠 쓰는 글인지 (우리 기준): 보통 줄이 30자 안쪽이고, 넷에 하나 넘게 문장이 안 끝난 채 다음 줄로 이어져요
+    const wraps = width <= 30 && lines.filter((l, i) => ['on', 'may'].includes(said[i]) && plain(lines[i + 1] || '')).length >= sizes.length / 4;
+    const out = [];
+    let open = null, gap = false;                          // open: 잇고 있는 줄, gap: 바로 앞이 빈 줄인지
+    const close = blank => {                               // blank: 뒤에 빈 줄이 와서 문단이 여기서 끝나는지
+      if (!open) return;
+      const heading = wraps && open.whole && blank && (open.end === 'noun' || (open.end === 'may' && (open.long || open.numbered)));
+      if (!heading) out.push(open.text);
+      open = null;
+    };
+    lines.forEach((line, i) => {
+      if (!line) { gap = true; return; }
+      if (!plain(line)) { close(gap || TAGS_OR_LINK.test(line)); if (gap && out.length) out.push(''); out.push(line); gap = PLACE.has(line); return; }
+      const alone = wraps && Array.from(line).length > width * 1.3 && !lines[i - 1] && !lines[i + 1];      // 혼자 있는 긴 줄은 제목이나 소제목이에요
+      const joins = open && !NUMBERED.test(line) && !BULLET.test(line) && !(alone && said[i] === 'noun' && open.end !== 'on') && open.end !== 'said' && !(open.numbered && gap)
+        && (open.end === 'on' || (wraps && (gap ? open.end === 'may' && !open.long : true)));
+      if (joins) open = { ...open, text: `${open.text} ${line}`, end: said[i], long: false };
+      else {
+        close(gap);
+        if (gap && out.length) out.push('');
+        open = { text: line, end: said[i], whole: gap || !out.length, long: alone, numbered: NUMBERED.test(line) };
+      }
+      gap = false;
+    });
+    close(true);
+    return out.join('\n');
+  }
+
   // 글 → 문단(빈 줄, 사진 자리로 나뉜 덩어리)마다의 문장들. 태그만 있는 줄과 주소 줄은 말투가 아니라서 빼요
   function blocks(text) {
     const out = [[]];
     for (const raw of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
       const line = raw.trim();
       if (!line || PLACE.has(line)) { if (out[out.length - 1].length) out.push([]); continue; }
-      if (/^(#[^\s#]+\s*)+$/.test(line) || /^https?:\/\/\S+$/.test(line)) continue;
-      out[out.length - 1].push(...line.split(/(?<=[.!?…~]|ㅋ{2,}|ㅎ{2,})\s+/).map(s => s.trim()).filter(s => Array.from(s).length >= 2));
+      if (TAGS_OR_LINK.test(line) || !LETTERS.test(line)) continue;             // 이모지만 있는 줄도 문장이 아니에요
+      out[out.length - 1].push(...line.split(/(?<=[.!?…~]|ㅋ{2,}|ㅎ{2,})(?<!^\d{1,2}\.)\s+/).map(s => s.trim()).filter(s => Array.from(s).length >= 2));
     }
     return out.filter(b => b.length);
   }
   // 문장 끝 두 글자 (끝의 문장 부호, 이모지, ㅋㅋ는 떼고). 한글로 끝나지 않으면 null
   function ending(sentence) {
-    const word = sentence.replace(/[^가-힣]+$/u, '').split(/\s+/).pop() || '';
+    const word = sentence.slice(0, tailAt(sentence, /[가-힣]/)).split(/\s+/).pop() || '';
     const tail = (word.match(/[가-힣]+$/) || [''])[0];
     return tail ? tail.slice(-2) : null;
   }
@@ -90,8 +146,10 @@ const Style = (() => {
       for (const m of s.match(EMOJI) || []) emojis[m] = (emojis[m] || 0) + 1;
       for (const w of s.split(/\s+/).map(hangul).filter(w => w.length >= 2 && w.length <= 6)) words[w] = (words[w] || 0) + 1;
     }
-    const joined = all.join('\n');
-    const lines = String(text || '').split('\n').map(l => l.trim()).filter(l => l && !PLACE.has(l));
+    const every = String(text || '').split('\n').map(l => l.trim()).filter(l => l && !PLACE.has(l)), lines = every.filter(l => LETTERS.test(l) && !TAGS_OR_LINK.test(l));
+    const loose = every.filter(l => !LETTERS.test(l));                          // 이모지만 있는 줄: 문장으로는 안 세고 이모지는 세요
+    for (const m of loose.join('').match(EMOJI) || []) emojis[m] = (emojis[m] || 0) + 1;
+    const joined = [...all, ...loose].join('\n');
     return { sentences: all.length, ends, tails, emojis, words, lengths: all.map(s => Array.from(s).length), blocks: bs.map(b => b.length),
       between: betweenPhotos(text), firstLine: lines[0] || '', lastLine: lines[lines.length - 1] || '',
       marks: { emoji: count(joined, EMOJI), laugh: count(joined, /ㅋ{2,}|ㅎ{2,}/g), exclaim: count(joined, /!/g), tilde: all.filter(waved).length, cry: count(joined, /[ㅠㅜ]+/g),
@@ -232,8 +290,9 @@ const Style = (() => {
     },
 
     // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null. titles: 그 글들의 제목(글과 같은 차례, 없으면 빈 글자). 제목 습관만 모아요
-    card(texts, titles = []) {
-      const ms = texts.map(measure).filter(m => m.sentences);
+    card(posts, titles = []) {
+      const texts = posts.map(unwrap);
+      const ms = texts.map((t, i) => ({ ...measure(t), between: betweenPhotos(posts[i]) })).filter(m => m.sentences);
       if (!ms.length) return null;
       const total = ms.reduce((n, m) => n + m.sentences, 0);
       const sum = key => { const out = {}; for (const m of ms) for (const [k, v] of Object.entries(m[key])) out[k] = (out[k] || 0) + v; return out; };
@@ -264,7 +323,7 @@ const Style = (() => {
         marks: { emoji_per_100: per100(marks.emoji, total), laugh_per_100: per100(marks.laugh, total), exclaim_per_100: per100(marks.exclaim, total),
           tilde_per_100: per100(bodyMarks.tilde, bodyTotal), cry_per_100: per100(marks.cry, total), favorite_emoji: top(sum('emojis'), 3).map(([e]) => e),
           period_per_100: per100(bodyMarks.period, bodyTotal), emoji_body_per_100: per100(bodyMarks.emoji, bodyTotal) },
-        phrases, opening, closing, title: titleHabits(titles, texts),
+        phrases, opening, closing, title: titleHabits(titles, posts),
       });
     },
 

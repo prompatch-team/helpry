@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest import mock
 
 from packages.checker import engine, phrases
-from packages.draft import draft
+from packages.draft import draft, own
 from packages.extractor import extract, facts
-from packages.reader import reader
+from packages.reader import reader, slots
 from tests.draft.test_draft import block, cond, part
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,8 +46,26 @@ class Life(unittest.TestCase):
         js = (ROOT / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
         self.assertEqual(re.search(r"const IF_HAVE = /(.+)/;", js).group(1), draft.IF_HAVE.pattern)
         self.assertEqual(re.search(r"const MOMENT_LEAD = '(.+): ';", js).group(1), draft.MOMENT_LEAD)
-        for lead in re.findall(r": '([^']+)'", re.search(r"const SENT_AS = \{(.+)\};", js).group(1)):
+        for lead in re.findall(r": '([^']+)'", re.search(r"const SENT_AS = \{(.+?)\};", js, re.S).group(1)):
             self.assertEqual(draft.LEADS.sub("", f"{lead}: 어제"), "어제")
+
+    def test_screen_asks_from_the_parts_and_the_server_knows_the_picked_answers(self):
+        """질문 창의 "더 떠올리게 묻는 질문"은 칸 표에 있는 칸이고 첫째가 중심 칸이에요. 고르거나 적은 때와 사람은 서버가 고른 답으로 알아봐요 (2026-12-30 카티 결정)."""
+        js = (ROOT / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
+        asked = re.findall(r"'([^'|]+)\|(\w+)': '([^']+,[^']+)'", js[js.index("const NUDGE = {"):js.index("function nudgeOf")])
+        self.assertEqual({(kind, meet) for kind, meet, _ in asked}, set(slots.SLOTS))
+        for kind, meet, names in asked:
+            table = {s.name: s for s in slots.of(kind, meet)}
+            self.assertLessEqual(set(names.split(",")), set(table), (kind, meet))
+            self.assertTrue(table[names.split(",")[0]].core, (kind, meet))
+            self.assertTrue(all(f"'{n}': ['" in js for n in names.split(",")), (kind, meet))
+        for said in ("주말에 묵었어요", "점심에 먹어 봤어요", "간식으로 먹어 봤어요", "제가 먹었어요", "가족이 먹었어요", "한 달 안에 듣기 시작했어요", "오늘 처음 들었어요", "제가 들었어요", "강아지가 써 봤어요", "강아지와 같이 갔어요",
+                     "묵은 때: 지난 연휴", "먹어 본 때: 어제 저녁", "먹은 사람: 할머니", "듣기 시작한 때: 지난달", "들은 사람: 동생"):
+            self.assertEqual([r["pick"] for r in own.rows_of(said, False, "goods")], [] if said.startswith("제가") else [True], said)      # "제가 먹었어요"는 초안에 쓸 말이 없어요
+        for said in ("떡을 먹었어요", "두 개를 먹어 봤어요", "새소리가 들었어요", "빵 냄새가 좋았어요"):
+            self.assertEqual([r["pick"] for r in own.rows_of(said, False, "goods")], [False], said)
+        self.assertEqual([own.rows_of(x, False, "goods")[0]["said"] for x in ("먹은 사람: 할머니", "묵은 때: 지난 연휴")], ["할머니가 먹었어요", "지난 연휴에 묵었어요"])
+        self.assertEqual(own._when_who("주말에 묵었어요", "친구와 같이 갔어요"), "주말에 친구와 같이 묵었어요")
 
 
 class Marks(unittest.TestCase):

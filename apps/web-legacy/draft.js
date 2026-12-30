@@ -63,7 +63,6 @@ const Draft = (() => {
   let banAck = false;
   let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지
   let wordsOk = false;                 // 이 캠페인에서 검색어 칸이 있는 창을 지났는지 (캠페인에 검색어와 같이 둬요)
-  let nudged = false;                  // 이 캠페인에서 답을 더 적어 달라는 안내를 봤는지 (캠페인에 같이 둬요. 2026-12-29)
   const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';
   const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 3000;               // contracts/draft-request의 memo 한도
@@ -72,7 +71,8 @@ const Draft = (() => {
   // 지어낸 "메뉴가 다양했어요"에서 [예시] 표시가 빠져요 (2026-12-16)
   const MOMENT = '첫 문단';
   // 직접 적은 때와 사람은 이름표로 바꿔 보내요 (2026-12-19: "이때부터 써 봤어요: 지난달 초"를 AI가 그대로 베껴 말이 어색했어요)
-  const SENT_AS = { '이때 다녀왔어요': '다녀온 때', '이때부터 써 봤어요': '쓰기 시작한 때', '같이 갔어요': '같이 간 사람', '이 사람이 썼어요': '쓴 사람' };
+  const SENT_AS = { '이때 다녀왔어요': '다녀온 때', '이때부터 써 봤어요': '쓰기 시작한 때', '같이 갔어요': '같이 간 사람', '이 사람이 썼어요': '쓴 사람',
+    '이때 묵었어요': '묵은 때', '이때 먹어 봤어요': '먹어 본 때', '이 사람이 먹었어요': '먹은 사람', '이때부터 들었어요': '듣기 시작한 때', '이 사람이 들었어요': '들은 사람' };
   const MOMENT_LEAD = '첫 문단에 쓸 경험: ';       // 서버(packages/draft/draft.py의 MOMENT_LEAD)가 이 말로 첫 문단에 둘 답을 알아봐요 (2026-12-19)
   const sentMemo = text => {
     const lines = text.split('\n'), first = line => line.startsWith(`[${MOMENT}] `);
@@ -363,14 +363,32 @@ const Draft = (() => {
     return { ship: 'product', online: 'online' }[((doc && doc.industry) || {}).meet] || 'visit';
   }
   // 네 번째 값은 "직접 적기"에 적은 말 앞에 붙여요 ("이때 다녀왔어요: 지난주 토요일"). 조사를 붙이지 않아 어떤 말도 되고, 다시 열 때 이 말로 되찾아요
+  // 업종과 방문·배송마다 말을 바꿔요 (2026-12-30 카티 결정): 숙소는 "언제 묵었나요?", 먹는 것은 "언제 먹어 봤나요?". 서버(own.py의 PICK)가 이 문장들을 고른 답으로 알아봐요
+  const ENDS = (s, yes, no) => s + ((s.charCodeAt(s.length - 1) - 0xAC00) % 28 ? yes : no);
+  const WENT = x => (x === '혼자' ? '혼자 갔어요' : `${ENDS(x.replace(/와$/, ''), '과', '와')} 같이 갔어요`), DID = verb => x => (x === '나' ? `제가 ${verb}` : `${ENDS(x, '이', '가')} ${verb}`);
+  const SINCE = ['오늘 처음', '일주일 안', '한 달 안', '한 달 넘게'], PEOPLE = ['나', '가족', '아이', '친구'];
   const TRIP = {
     visit: { when: ['언제 다녀왔나요?', ['평일 오전', '평일 오후', '주말 오전', '주말 오후'], x => `${x}에 다녀왔어요`, '이때 다녀왔어요'],
-      who: ['누구와 갔나요?', ['혼자', '친구', '가족', '연인', '아이와'], x => (x === '혼자' ? '혼자 갔어요' : `${x.replace(/와$/, '')}${/[구이]와?$/.test(x) ? '와' : '과'} 같이 갔어요`), '같이 갔어요'],
+      who: ['누구와 갔나요?', ['혼자', '친구', '가족', '연인', '아이와'], WENT, '같이 갔어요'],
       fans: ['혼자 쉬고 싶은 사람', '사진 찍기 좋아하는 사람', '데이트 장소 찾는 사람', '아이와 갈 곳 찾는 사람'] },
-    product: { when: ['언제부터 써 봤나요?', ['오늘 처음', '일주일 안', '한 달 안', '한 달 넘게'], x => (/안$/.test(x) ? `${x}에 쓰기 시작했어요` : `${x} 써 봤어요`), '이때부터 써 봤어요'],
-      who: ['누가 썼나요?', ['나', '가족', '아이', '친구'], x => (x === '나' ? '제가 썼어요' : `${x}${x === '가족' ? '이' : '가'} 썼어요`), '이 사람이 썼어요'],
+    product: { when: ['언제부터 써 봤나요?', SINCE, x => (/안$/.test(x) ? `${x}에 쓰기 시작했어요` : `${x} 써 봤어요`), '이때부터 써 봤어요'],
+      who: ['누가 썼나요?', PEOPLE, DID('썼어요'), '이 사람이 썼어요'],
       fans: ['처음 써 보는 사람', '선물을 고르는 사람', '간편한 것을 찾는 사람', '가족과 같이 쓸 사람'] } };
-  TRIP.online = TRIP.product;
+  Object.assign(TRIP, {
+    online: { when: ['언제부터 들었나요?', SINCE, x => (/안$/.test(x) ? `${x}에 듣기 시작했어요` : `${x} 들었어요`), '이때부터 들었어요'],
+      who: ['누가 들었나요?', PEOPLE, DID('들었어요'), '이 사람이 들었어요'],
+      fans: ['처음 배우는 사람', '혼자 공부하는 사람', '퇴근 뒤에 배우는 사람', '짧게 듣고 싶은 사람'] },
+    stay: { ...TRIP.visit, when: ['언제 묵었나요?', ['평일', '주말', '연휴'], x => `${x}에 묵었어요`, '이때 묵었어요'],
+      fans: ['조용히 쉬고 싶은 사람', '사진 찍기 좋아하는 사람', '연인과 갈 곳 찾는 사람', '아이와 갈 곳 찾는 사람'] },
+    food: { when: ['언제 먹어 봤나요?', ['아침', '점심', '저녁', '간식'], x => (x === '간식' ? '간식으로 먹어 봤어요' : `${x}에 먹어 봤어요`), '이때 먹어 봤어요'],
+      who: ['누가 먹었나요?', PEOPLE, DID('먹었어요'), '이 사람이 먹었어요'],
+      fans: ['혼자 먹는 사람', '간식을 찾는 사람', '선물을 고르는 사람', '가족과 같이 먹을 사람'] },
+    lesson: { ...TRIP.visit, fans: ['처음 배우는 사람', '혼자 배우고 싶은 사람', '친구와 같이 배울 사람', '아이와 배울 곳 찾는 사람'] },
+    clinic: { ...TRIP.visit, fans: null },          // 병원은 누구에게 추천할지 묻지 않아요 (2026-12-30 카티 결정)
+    pet: { ...TRIP.product, who: ['누가 써 봤나요?', ['강아지', '고양이'], DID('써 봤어요'), '이 사람이 썼어요'], fans: ['처음 키우는 사람', '선물을 고르는 사람', '간편한 것을 찾는 사람', '여럿을 키우는 사람'] },
+    walk: { ...TRIP.visit, who: ['누구와 갔나요?', ['강아지와', '고양이와', '친구', '가족'], WENT, '같이 갔어요'], fans: ['처음 키우는 사람', '뛰어놀 곳을 찾는 사람', '같이 쉬고 싶은 사람', '여럿을 키우는 사람'] } });
+  const TRIP_AS = { '숙박·여행|visit': 'stay', '교육·도서|visit': 'lesson', '병원|visit': 'clinic', '음식점|product': 'food', '카페·디저트|product': 'food', '식품|product': 'food', '반려동물|product': 'pet', '반려동물|visit': 'walk' };
+  const asksFor = doc => { const trip = tripOf(doc); return TRIP[TRIP_AS[`${((doc && doc.industry) || {}).kind}|${trip}`] || trip]; };
   const HINT_MOMENT = '예: 처음 봤을 때 생각보다 커서 놀랐어요';      // 어떤 가게나 제품에도 맞는 말 (2026-12-19 카티 결정)
   const ASK_MAX = 4, ANSWER_MAX = 400, OWN = '직접 적기', OWN_MAX = 30;
   // 가이드 조건에서 물어볼 것: 글로 적으라는 조건만. 사진 조건은 묻지 않고 초안의 사진 자리로만 둬요 (2026-12-19 카티 결정. 전에는 "'착용샷', 어땠나요?"처럼 물었어요). 하지 말라는 것과 사실·형식(가격, 링크, 글자 수 등)은 빼요 (우리 기준 낱말)
@@ -403,7 +421,6 @@ const Draft = (() => {
   const ORDER_WORD = /(?:글|포스팅|본문|원고|리뷰|작성|콘텐츠)\s*(?:순서|구성|흐름|차례)|순서|순으로/, ORDER_PART = /\s*(?:→|⇒|➡️?|▶|>|->|,|\/)\s*/;
   const NO_SCENE = /지도|위치|오시는|주소|영업|시간|정보|가격|인사|도입|서론|본론|결론|요약|총평|마무리|맺음|후기|협찬|문구|배너|링크|태그|소개|예약|이벤트|제목|키워드|영상|않|금지/;
   const FOOD = /메뉴(?!판)|음식|디저트|음료|커피|라떼|빵|케이크|식사|요리|반찬/;
-  const ENDS = (s, yes, no) => s + ((s.charCodeAt(s.length - 1) - 0xAC00) % 28 ? yes : no);
   function orderOf(c) {
     if (c.type !== 'judgment' || params(c).about === 'photo' || params(c).unverified) return null;
     const mission = MISSION.test(params(c).question);      // 묶은 미션은 "글 순서: …"처럼 분명한 줄만 봐요 ("이용 과정을 순서대로"는 글 순서가 아니에요)
@@ -473,38 +490,70 @@ const Draft = (() => {
     add(rest.filter(t => !out.some(x => x.topic.split(', ').some(s => s.includes(t) || t.includes(s)))));
     return out;
   }
-  // 답이 적을 때 만들기 전에 한 번 묻는 것 (2026-12-29 카티 결정): [질문, 이미 답한 것으로 보는 말]. 답한 것은 빼고 물어요 (우리 기준 낱말)
+  // 더 떠올리게 묻는 질문 (2026-12-30 카티 결정): 그 업종의 칸(packages/reader/slots.py)에서 골라요. 첫째가 중심 칸이에요. 이미 답한 것은 빼고 물어요 (우리 기준 낱말)
   // ponytail: 낱말로만 봐요. 돌려 말한 답은 한 번 더 물을 수 있어요
   const FEW_ANSWER_CHARS = 200;        // 서버(packages/draft/draft.py)와 같은 수예요. 이보다 적으면 지어낸 예시로 채워요
+  const EAT = /먹(?!색|물)|마[시셨]|맛|한\s?입/, SEAT = /자리|앉|창가|의자|테이블/, SEEN = /처음\s*[봤본보]|첫인상|눈에\s*[띄띈들]|구경|둘러/, KEEP = /냉장|냉동|보관|넣어\s?[두둬뒀]|닦|씻|빨[아았]|세탁/, SIZE = /크기|무게|무거|가벼|커서|작아|넓|좁/, USE = /[써쓰]\s?[보봤]|썼|쓰[는니면]|사용|아침|저녁|매일|마다/, PICKED = /골랐|고르|샀|사\s?왔/;
+  const SLOT_ASKS = {
+    '대표 메뉴': ['무엇을 먹었고, 맛은 어땠나요?', EAT], '자리': ['앉은 자리에서 무엇이 보였나요?', SEAT], '양과 가격': ['양은 어느 정도였나요?', /양[이은도을]|배불|배가|남겼|인분/], '차리기': ['어떻게 데우거나 차렸나요?', /데[우웠]|끓|구웠|접시|그릇/], '남은 것 보관': ['남은 것은 어떻게 했나요?', /남[은겼긴]|냉장|냉동/],
+    '대표 음료와 디저트': ['무엇을 골랐고, 맛은 어땠나요?', EAT], '머문 시간': ['얼마나 머물며 무엇을 했나요?', /시간|책|노트북|오래/], '맛': ['한 입 먹고 무슨 맛이 났나요?', EAT], '보관과 해동': ['어디에 보관하고 어떻게 꺼내 먹었나요?', KEEP], '양': ['한 번에 얼마나 먹었나요?', /개|조각|양[이은도을]|배불|나눠/],
+    '사 온 것': ['무엇을 사 왔고, 어떻게 먹었나요?', PICKED], '고르기': ['무엇을 보고 골랐나요?', PICKED], '맛보기': ['맛본 것은 어땠나요?', EAT], '먹는 법': ['어떻게 조리해서 먹었나요?', /끓|데[우웠]|구웠|부[어었]|냄비|물에/],
+    '관리 순서': ['어떤 순서로 받았나요?', /먼저|순서|다음|발랐|발라|받았/], '상담': ['무엇을 물어보고 어떻게 골랐나요?', /상담|물어|골랐|설명/], '받고 난 뒤': ['끝나고 무엇을 안내받았나요?', /끝나|나와서|집에|안내/],
+    '쓴 느낌': ['써 보니 느낌이 어땠나요?', /느낌|촉촉|끈적|가벼|편[했하]/], '제형과 향': ['손등에 발라 보니 어땠나요?', /제형|향[이은도]|발[라랐]|질감/], '쓰는 순서와 양': ['언제 얼마나 발랐나요?', /아침|저녁|자기\s*전|세수|펌프|방울/],
+    '상담과 안내': ['무엇을 물어보고 어떤 안내를 받았나요?', /상담|물어|설명|안내/], '예약과 접수': ['예약과 접수는 어떻게 했나요?', /예약|접수/], '대기': ['얼마나 기다렸나요?', /기다|대기/],
+    '객실': ['방에 들어가서 처음 본 것은요?', /방[이은에]|객실|침대|창문/], '욕실': ['욕실에는 무엇이 있었나요?', /욕실|샤워|수건|욕조/], '부대시설': ['방 밖에서는 무엇을 했나요?', /마당|수영|산책|불멍|바비큐/],
+    '수업 방식': ['수업은 어떻게 진행됐나요?', /가르쳐|선생|강사|순서|따라|화면/], '만들거나 배운 것': ['무엇을 만들거나 배웠나요?', /만들|만든|배웠|완성/], '난이도와 시간': ['난이도는 어땠나요?', /어려|쉬[웠운워]|힘들/], '과제와 피드백': ['과제를 내고 어떤 답을 받았나요?', /과제|숙제|피드백/],
+    '내용 구성': ['가장 많이 본 쪽은 어떤 내용이었나요?', /목차|단원|쪽|내용|장씩/], '공부하는 법': ['언제 얼마나 공부했나요?', /매일|하루|아침|저녁|시간|분씩/], '난이도': ['난이도는 어땠나요?', /어려|쉬[웠운워]|힘들/],
+    '써 보기': ['직접 만져 보니 어땠나요?', /만져|앉아|열어|펴\s?[보봤]|써\s?[보봤]/], '둘러보기': ['무엇이 먼저 눈에 띄었나요?', SEEN], '고른 것': ['무엇을 골랐고, 왜 골랐나요?', PICKED],
+    '쓰는 장면': ['주로 언제 어디서 쓰나요?', USE], '조립과 놓기': ['어디에 놓고 어떻게 맞췄나요?', /조립|나사|놓[았고아]|설치/], '크기와 무게': ['들거나 놓아 보니 크기가 어땠나요?', SIZE], '손질과 보관': ['어떻게 닦고 어디에 두나요?', KEEP],
+    '눌러 보기': ['직접 눌러 보니 어땠나요?', /눌러|눌렀|켜|틀[어었]|화면/], '설치와 첫 설정': ['처음 켤 때 무엇을 했나요?', /연결|설치|설정|충전|꽂/], '크기와 소리': ['소리나 크기는 어땠나요?', /소리|소음|시끄|조용|크기|커서|작아/],
+    '입거나 들어 보기': ['입거나 들어 보니 어땠나요?', /입[어었]|들어|신[어었]|맞[았는]/], '입거나 든 모습': ['입거나 들어 보니 어땠나요?', /입[어었]|들[어었]|신[어었]|[메멨맸]/], '소재와 마감': ['만져 보니 어땠나요?', /만[져지졌]|재질|소재|바느질|부드/], '크기와 수납': ['무엇을 넣어 봤나요?', /넣[어었]|들어가|크기|주머니/],
+    '놀이 공간': ['아이가 무엇을 하며 놀았나요?', /놀[았고이]|뛰[어었]|미끄럼|볼풀/], '보호자 자리': ['그동안 어디에서 기다렸나요?', SEAT], '이용 안내': ['들어갈 때 무엇을 챙겼나요?', /입장|양말|접수|챙/], '세척과 보관': ['어떻게 닦고 어디에 두나요?', KEEP],
+    '우리 아이 반응': ['우리 아이는 처음에 어떻게 했나요?', /꼬리|달려|뛰어|냄새|숨[었어]|좋아|핥/], '노는 공간': ['어디에서 무엇을 하며 놀았나요?', /마당|잔디|놀[았고이]|뛰/], '주거나 쓰는 장면': ['언제 얼마나 줬나요?', /줬|주[었니면고]/], '보관과 손질': ['뜯은 뒤에는 어디에 두나요?', KEEP],
+    '해 본 것': ['직접 해 본 것은 무엇인가요?', /해\s?[보봤]|만들|찍[었어]/], '받은 것': ['무엇을 받거나 골랐나요?', /받[았은]|골랐|샀/], '첫인상': ['처음 봤을 때 무엇이 눈에 띄었나요?', SEEN], '크기와 보관': ['어디에 두고 쓰나요?', KEEP] };
   const NUDGE = {
-    visit: [['들어가서 처음 눈에 띈 것은요?', /들어가|들어서|문을?\s*열|입구|외관|간판|인테리어|분위기|첫인상|눈에\s*[띄띈들]|처음\s*[봤본보]/],
-      ['해 보거나 먹은 것 중 기억나는 것은요?', /먹(?!색|물)|마[시셨]|맛|메뉴|해\s*[봤보]|만들|체험/],
-      ['같이 간 사람이 한 말은요?', /[다자냐라]고\s*(?:했|하|말|해)|래요|대요|말했|말해/]],
-    product: [['상자를 열고 처음 본 것은요?', /상자|박스|포장|택배|뜯|구성품|첫인상|처음\s*[봤본보]/],
-      ['주로 언제 어디서 쓰나요?', /아침|점심|저녁|밤|새벽|출근|퇴근|자기\s*전|주말|평일|매일|마다|침대|책상|거실|주방|부엌|욕실|회사|사무실|학교|집에서|밖에서/],
-      ['써 보니 불편한 점은요?', /불편|아쉬|단점|번거|안\s*좋|힘들/]] };
-  NUDGE.online = [['처음 봤을 때 눈에 띈 것은요?', /첫인상|처음\s*[봤본보]/], ...NUDGE.product.slice(1)];      // 온라인 강의는 열어 볼 상자가 없어요
-  // 부정적인 내용을 막은 가이드. 무늬는 서버(packages/checker/phrases.py의 NO_CONS)와 글자 그대로 같아요 (시험이 대조해요)
-  const NO_CONS = /(?:부정적|단점|아쉬운\s*점|악평)(?:(?!숨기|감추|빼지|솔직)[^.\n]){0,25}?(?:삼가|피해|피하|자제|금지|말아|마세요|말\s*것|지양|불가|페널티|패널티|빼\s*주|빼고|제외|쓰지\s*않|넣지\s*않)/;
-  // said: 칸에 적은 답, who: 같이 간 사람으로 고르거나 적은 말. 같이 간 사람을 고르지 않았거나 혼자 갔으면 그 사람의 말을 묻지 않아요
-  function nudgeOf(trip, said, who, guide) {
-    const alone = !who || /혼자|홀로/.test(`${who} ${said}`);
-    return (NUDGE[trip] || []).filter(([q, told]) => !told.test(said) && !(alone && q.startsWith('같이 간')) && !(q.includes('불편') && NO_CONS.test(guide))).map(([q]) => q);
+    '음식점|visit': '대표 메뉴,자리,양과 가격', '음식점|ship': '대표 메뉴,차리기,남은 것 보관', '카페·디저트|visit': '대표 음료와 디저트,자리,머문 시간', '카페·디저트|ship': '맛,보관과 해동,양',
+    '식품|visit': '사 온 것,고르기,맛보기', '식품|ship': '맛,먹는 법,양', '뷰티·관리|visit': '관리 순서,상담,받고 난 뒤', '뷰티·관리|ship': '쓴 느낌,제형과 향,쓰는 순서와 양', '병원|visit': '상담과 안내,예약과 접수,대기',
+    '숙박·여행|visit': '객실,욕실,부대시설', '교육·도서|visit': '수업 방식,만들거나 배운 것,난이도와 시간', '교육·도서|ship': '내용 구성,공부하는 법,난이도', '교육·도서|online': '수업 방식,과제와 피드백,난이도와 시간',
+    '생활·리빙|visit': '써 보기,둘러보기,고른 것', '생활·리빙|ship': '쓰는 장면,조립과 놓기,손질과 보관', '가전·디지털|visit': '눌러 보기,둘러보기,고른 것', '가전·디지털|ship': '쓰는 장면,설치와 첫 설정,크기와 소리',
+    '패션·잡화|visit': '입거나 들어 보기,둘러보기,고른 것', '패션·잡화|ship': '입거나 든 모습,소재와 마감,크기와 수납', '육아·키즈|visit': '놀이 공간,보호자 자리,이용 안내', '육아·키즈|ship': '쓰는 장면,소재와 마감,세척과 보관',
+    '반려동물|visit': '우리 아이 반응,노는 공간,보호자 자리', '반려동물|ship': '우리 아이 반응,주거나 쓰는 장면,보관과 손질', '기타|visit': '해 본 것,둘러보기,받은 것', '기타|ship': '쓰는 장면,첫인상,크기와 보관' };
+  function nudgeOf(doc, said) {
+    const at = (doc && doc.industry) || {};
+    return tripOf(doc) === 'press' ? [] : (NUDGE[`${at.kind}|${at.meet}`] || NUDGE['기타|visit']).split(',').map(x => SLOT_ASKS[x]).filter(([, told]) => !told.test(said)).map(([q]) => q);
+  }
+  // 겪은 일을 몇 개 적었는지 (2026-12-30 카티 결정. 전에는 글자 수였어요). "콩고물 쏟음, 창가 못 앉음"처럼 끊어 적어도 하나씩 세고, "밤, 대추, 잣이 들어 있었어요"처럼 늘어놓은 것은 하나예요.
+  // ponytail: 끝말로만 봐요. 쉼표도 마침표도 없이 이어 적은 "커피 마심 책 읽음"은 하나로 세요
+  const NOUN_M = /(?:기름|여드름|처음|다음|마음|요즘|지금|조금|사람|이름|크림|그림|구름|여름|주름|얼음|아침|점심|가슴|모임|게임|타임|양념|기념|느낌|바람|보람|책임|필름|가끔|무침|튀김|조림|볶음|비빔|싸움|웃음|걸음|믿음|졸음|울음|포함|명함|[관납]함|우편함|[품템럼램폼컴범륨])$|^(?:찜|김|햄|잼|룸|폼|솜|틈|홈|밤|힘|꿈|몸|참|잠|땀|담|님|점|짐|섬|금|쌈|껌|팀)$/;
+  const closed = s => {
+    const words = s.trim().split(/\s+/), w = words[words.length - 1] || '', m = (w.charCodeAt(w.length - 1) - 0xAC00) % 28 === 16 && !NOUN_M.test(w);
+    return /(?:[가-힣]요|니다|[했었았였있없같좋많]다)$/.test(w) || m && (words.length > 1 || /[음함됨]$/.test(w)) || words.length > 1 && /(?:고|매콤|달콤|새콤|고소|시원|친절|깔끔|깨끗|조용|불편|편안|촉촉|바삭|쫄깃|푸짐|만족|넉넉|별로|굿|최고|도착|퇴실|주문|구매|완료|출발|입장|성공|실패)$/.test(w);
+  };
+  function deedsOf(text) {
+    let n = 0;
+    for (const line of String(text || '').split(/\n|(?<=[가-힣)])[.!?~]+|[.!?]+(?=\s|$)|[ㅋㅎㅠㅜ]{2,}|(?<=[가-힣](?:[어아여해예에네]요|습니다)|[가-힣][었았였했있없됐갔왔봤줬]음|\s[있없]음)\s+/)) {
+      let left = '';
+      for (const part of line.split(/(?<!\d),|,(?!\d)|\s\/\s/)) {
+        left = `${left} ${part}`.trim();
+        if (closed(part)) { n += 1; left = ''; }
+      }
+      if (/[가-힣]{2}|[가-힣]\s*[가-힣]/.test(left)) n += 1;
+    }
+    return n;
   }
   const oneLine = s => s.replace(/\s+/g, ' ').trim();
   const MORE = '더 적고 싶은 이야기';
-  const charsOf = (s, spaces) => Array.from(spaces ? oneLine(s) : s.replace(/\s/g, '')).length;
   // [예시] 없이 가이드 글자 수를 채우려면 얼마나 적어야 하는지 어림해요 (2026-12-22 카티 결정): 가이드 글자 수에서, 가이드에 적힌 내용으로 채워지는 만큼을 빼요.
   // ponytail: 가이드의 글 조건 글자 수로만 어림해요 (우리 기준 숫자). 실제와 크게 다르면 초안을 만든 기록으로 다시 맞춰요
   function answerNeed(doc) {
     const p = of(doc, 'length').map(params).filter(x => Number.isInteger(x.min)).sort((a, b) => b.min - a.min)[0], most = Math.min(...of(doc, 'length').map(x => params(x).max).filter(Number.isInteger)),
       goal = p ? p.min : Number.isFinite(most) ? Math.min(doc.suggested_chars || 1000, Math.floor(most * 0.8)) : doc.suggested_chars;      // 최대만 있으면 초안의 목표와 같은 수 (draft.py want_chars)
-    if (!goal) return { chars: 0, spaces: true };
+    if (!goal) return 0;
     const lines = doc.conditions.filter(c => c.type === 'judgment' && !params(c).about && !params(c).unverified)
       .flatMap(c => (MISSION.test(params(c).question) ? params(c).question.replace(MISSION, '').split(' / ') : [(c.guide_quote || {}).text || ''])).filter(s => !/않|금지|마세요|말아|주의|삭제|유지|불가|제한|포스팅|본문|작성|첨부|기재|삽입/.test(s));
     const told = Math.min(goal * 0.4, 100 + 1.1 * [...new Set(lines)].join('').length);
     // 어림만큼 적고도 글이 조금 모자란 일이 있어서 100자를 더 불러요 (2026-12-22 카티 결정)
-    return { chars: Math.max(300, Math.round((goal - told) / 50) * 50) + 100, spaces: !p || p.count_spaces !== false };
+    return Math.max(300, Math.round((goal - told) / 50) * 50) + 100;
   }
   // 글자 수가 모자랄 때 (2026-12-22 카티 결정): 몇 자 모자란지와, 비었거나 짧게 적은 질문을 알려요. 지어낸 말로 채우지 않아서 짧은 글이 그대로 나와요
   function shortNote(doc, d) {
@@ -530,12 +579,20 @@ const Draft = (() => {
   // was: 창에서 업종을 바꿨을 때 이어 갈 답과 검색어예요. 적은 답은 그대로 두고 질문만 새 업종에 맞춰 다시 열어요 (2026-12-30)
   async function questions(doc, at, notice, create, was = { memo, words: at.words() }) {
     press = !!doc && doc.campaign_type === '기자단';
-    const trip = tripOf(doc), lived = trip !== 'press', t = TRIP[trip], asks = lived ? asksOf(doc) : [];
+    const lived = tripOf(doc) !== 'press', t = asksFor(doc), asks = lived ? asksOf(doc) : [];
     const rest = was.memo.split('\n');                 // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
     const take = ok => { const i = rest.findIndex(ok); return i < 0 ? '' : rest.splice(i, 1)[0]; };
     const answers = [];                                // 메모 줄을 만드는 것들 (줄 목록을 돌려줘요)
-    const chips = ([title, list, say, lead], id, many = false) => {
-      const head = `${lead}: `, p = picks(list, list.filter(x => take(line => line === say(x))), many, title, id, take(line => line.startsWith(head)).slice(head.length));
+    // kin: 업종을 바꿔서 질문의 말이 달라져도 고르거나 적은 때와 사람은 새 질문으로 이어 가요 ("주말 오전에 다녀왔어요" → 숙소의 "직접 적기"에 "주말 오전").
+    // 가서 쓰는 글과 받아서 쓰는 글끼리는 뜻이 달라서("친구와 갔어요"와 "친구가 썼어요") 잇지 않고 "더 적고 싶은 이야기"에 남겨요
+    const chips = ([title, list, say, lead], id, many = false, kin = []) => {
+      const chosen = list.filter(x => take(line => line === say(x)));
+      let wrote = take(line => [lead, ...kin.map(k => k[3])].some(x => line.startsWith(`${x}: `))).replace(/^[^:]+: /, '');
+      for (const [, others, say2] of kin) {
+        const x = !chosen.length && !wrote && others.find(y => (list.includes(y) || !/^(?:나|혼자)$/.test(y)) && take(line => line === say2(y)));
+        if (x && list.includes(x)) chosen.push(x); else if (x) wrote = x;
+      }
+      const head = `${lead}: `, p = picks(list, chosen, many, title, id, wrote);
       answers.push(() => [...p.values().map(say), ...(p.typed() ? [head + p.typed()] : [])]);
       return p;
     };
@@ -548,10 +605,9 @@ const Draft = (() => {
     const sub = (kids, cls = 'd-qsub') => h('p', { class: cls }, kids);
     const page = (title, line, kids, fields = null) => ({ fields, node: h('section', { class: 'd-qpage' }, title ? h('h3', { class: 'd-qt', tabindex: '-1' }, title) : null, line ? h('p', { class: 'd-qs', text: line }) : null, kids) });
     const pages = [];
-    let withWhom = () => '';
     {
-      const when = lived && chips(t.when, 'draft-own-when'), who = lived && chips(t.who, 'draft-own-who');
-      if (who) withWhom = () => [...who.values(), who.typed()].join(' ').trim();
+      const goes = x => x.who[3] === TRIP.visit.who[3], kin = part => Object.values(TRIP).filter(x => goes(x) === goes(t)).map(x => x[part]);
+      const when = lived && chips(t.when, 'draft-own-when', false, kin('when')), who = lived && chips(t.who, 'draft-own-who', false, kin('who'));
       pages.push(page(null, null, [at.industryRow('draft-industry', () => { again = { memo: whole(), words: box.value }; finish('again'); }), h('div', { class: 'd-qname' }, productBox('draft-product', at, '어느 가게(제품) 글인가요?')),
         lived ? [sub(t.when[0]), when.node, sub(t.who[0]), who.node] : null]));
     }
@@ -561,18 +617,18 @@ const Draft = (() => {
         asks.map((a, i) => [sub([h('label', { for: `draft-ask-${i}`, text: a.q }), h('span', { class: 'd-from', text: `가이드: ${a.topic}` })]), boxes[i].el]), boxes));
     }
     if (lived) {
-      const moment = area(MOMENT, 'draft-ask-moment', HINT_MOMENT, ANSWER_MAX, ' d-ta-l'), fans = chips(['누구에게 추천하고 싶나요?', t.fans, x => `${x}에게 추천해요`, '이런 사람에게 추천해요'], 'draft-own-fans', true);
+      const moment = area(MOMENT, 'draft-ask-moment', HINT_MOMENT, ANSWER_MAX, ' d-ta-l'), fans = t.fans && chips(['누구에게 추천하고 싶나요?', t.fans, x => `${x}에게 추천해요`, '이런 사람에게 추천해요'], 'draft-own-fans', true);
       pages.push(page(h('label', { for: 'draft-ask-moment', text: '가장 기억에 남는 순간 하나를 알려 주세요' }), '글에서 그 장면에 맞는 자리에 들어가요.',
-        [moment.el, sub(['누구에게 추천하고 싶나요? ', h('span', { class: 'd-opt-word', text: '여러 개 골라도 돼요' })]), fans.node], [moment, fans]));
+        [moment.el, fans ? [sub(['누구에게 추천하고 싶나요? ', h('span', { class: 'd-opt-word', text: '여러 개 골라도 돼요' })]), fans.node] : null], [moment, fans].filter(Boolean)));
     }
     const left = rest.join('\n').trim();              // 질문에 없는 줄. 보이지 않는 채로 AI로 보내지 않게 칸으로 보여 줘요
     // 맨 끝에 "더 적고 싶은 이야기" 칸 하나 (2026-12-22 카티 결정). 전에 적어 둔 줄이 있으면 여기에 채워요. 겪은 일을 안 묻는 기자단은 그 줄이 있을 때만 보여요
     // 물을 것이 적은 가이드는 칸을 다 채워도 필요한 만큼 못 적어서, 그때만 이 칸을 넓혀요
     const enough = h('p', { class: 'd-meta', id: 'draft-ask-enough', role: 'status' }), needs = answerNeed(doc);
-    const roomy = Math.max(ANSWER_MAX, needs.chars - (asks.length + 1) * ANSWER_MAX + 200);
+    const roomy = Math.max(ANSWER_MAX, needs - (asks.length + 1) * ANSWER_MAX + 200);
     const more = left || lived ? h('textarea', { id: 'draft-ask-more', class: 'd-ta d-ta-l', maxlength: String(roomy), placeholder: '질문에 없던 장면이나 아쉬웠던 점도 좋아요', spellcheck: 'false' }) : null;
     if (more) more.value = left;
-    const hints = h('p', { class: 'd-meta', id: 'draft-more-asks', hidden: true });      // "더 적기"를 누르면 물어본 것을 칸 위에 남겨 둬요
+    const hints = h('p', { class: 'd-meta', id: 'draft-more-asks', hidden: true });      // 답이 적을 때 더 떠올리게 묻는 질문. 마지막 쪽을 열 때 정해요
     const ban = banned(doc), [box, words] = wordsRow(at);
     box.value = was.words;
     const agree = h('input', { type: 'checkbox', id: ban ? 'ban-warn-ok' : 'draft-ban-ok' });
@@ -592,26 +648,15 @@ const Draft = (() => {
     const lines = () => answers.flatMap(a => a());
     const whole = () => [...lines(), more ? more.value : ''].join('\n').trim();
     const few = () => lived && sentMemo(whole()).replace(/\s/g, '').length < FEW_ANSWER_CHARS;      // 서버의 few_answers와 같은 셈이에요
-    // 답이 적으면 만들기 전에 한 번만 물어요 (2026-12-29 카티 결정). 만들기로 했으면 true. 이 캠페인에서는 다시 묻지 않아요
-    async function nudge() {
-      nudged = true;
-      const asked = nudgeOf(trip, [...lines().filter(l => l.startsWith('[')), more.value].join('\n'), withWhom(), [at.guide(), ...(doc ? doc.conditions : []).map(c => (c.guide_quote || {}).text)].join('\n'));
-      let pick = null;
-      const got = await modal({ id: 'draft-nudge', title: '지금 답으로 만들면 대부분 예시예요', lines: ['한두 가지만 더 적으면 내 글이 돼요.'], foot: false, opener: 'draft-ask-more', over: true, onOpen: f => { pick = f; },
-        body: [asked.length ? h('ul', { class: 'same-labels', id: 'draft-nudge-asks' }, asked.map(q => h('li', { text: q }))) : null,
-          h('div', { class: 'modal-row' }, button('이대로 만들기', 'quiet', () => pick('go'), { id: 'draft-nudge-go' }), button('더 적기', 'primary', () => pick('more'), { id: 'draft-nudge-more' }))] });
-      if (got === 'more' && asked.length) { hints.textContent = asked.join(' '); hints.hidden = false; }
-      return got === 'go';
-    }
     function sync() {
       const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
       next.disabled = nameless;
       make_.disabled = nameless || !agree.checked || long;
       const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
       if (denial.textContent !== say) denial.textContent = say;
-      const n = [...root.querySelectorAll('textarea')].reduce((sum, el) => sum + charsOf(el.value, needs.spaces), 0);      // 고른 단추는 세지 않아요
-      // 몇 자를 적으라고 하지 않아요 (2026-12-29 카티 결정. 전에는 "이 가이드는 1,200자쯤 적으면"이라고 해서 부담스러웠어요)
-      const told = `지금 ${n.toLocaleString()}자. ${few() ? '본 것과 한 일을 조금 더 적으면 [예시]가 줄어요' : needs.chars && n < needs.chars ? '더 적으면 내 이야기가 더 담겨요' : '충분히 적었어요'}.`;
+      // 글자 수 대신 겪은 일의 수를 알려요. 적으면 막지 않고 이 줄에서 한 번만 말해요 (2026-12-30 카티 결정)
+      const n = [...root.querySelectorAll('textarea')].reduce((sum, el) => sum + deedsOf(el.value), 0);      // 고른 단추는 세지 않아요
+      const told = n ? `겪은 일 ${n}개 적었어요.${few() ? ' 더 적으면 [예시]가 줄어요.' : ''}` : '겪은 일을 적으면 [예시]가 줄어요.';
       if (enough.textContent !== told) enough.textContent = told;
     }
     function go(i) {
@@ -625,6 +670,9 @@ const Draft = (() => {
       next.hidden = last;
       make_.hidden = !last;
       skip.hidden = !pages[i].fields;
+      const ideas = last && more && few() ? nudgeOf(doc, [...lines().filter(l => l.startsWith('[')), more.value, ...asks.map(a => a.q)].join('\n')) : [];      // 앞에서 물은 것은 다시 묻지 않아요
+      hints.hidden = !ideas.length;
+      hints.textContent = ideas.length ? `이런 것도 떠올려 보세요. ${ideas.join(' ')}` : '';
       sync();
       const first = pages[i].node.querySelector('textarea, input[type="text"]');
       if (first && root.isConnected) first.focus();
@@ -655,7 +703,6 @@ const Draft = (() => {
     }
     async function start() {
       if (began || make_.disabled) return;
-      if (few() && !nudged && !await nudge()) return;
       // 초안이 이미 있으면 새로 만들기 전에 한 번 더 물어요 (2026-12-18 카티 결정). 취소하면 질문 창으로 돌아와요
       if (made && !await modal({ id: 'draft-redo', title: '지금 초안에서 고친 내용은 사라져요', lines: ['고른 제목과 고친 글도 새 초안으로 바뀌어요.'], opener: 'draft-ask-ok', over: true,
         ok: { label: '새로 만들기', id: 'draft-redo-ok' } })) return;
@@ -682,7 +729,7 @@ const Draft = (() => {
     });
     go(0);
     const opener = document.activeElement && document.activeElement.id;
-    await modal({ id: 'draft-ask', title: '초안을 만들기 전에 몇 가지만 물어볼게요', lines: ['직접 겪은 내용을 적을수록 [예시] 문장이 줄어요.'], body: [root], foot: false, opener, onOpen: f => { finish = f; } });
+    await modal({ id: 'draft-ask', title: '초안을 만들기 전에 몇 가지만 물어볼게요', body: [root], foot: false, opener, onOpen: f => { finish = f; } });
     closed = true;
     return again ? questions(at.doc(), at, notice, create, again) : began;
   }
@@ -879,13 +926,13 @@ const Draft = (() => {
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudged: () => nudged, nudgeOf, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudgeOf, deedsOf, asksFor, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; nudged = false; },
+    forget() { turn += 1; endLoad(); made = null; error = ''; memo = ''; banOk = false; banAck = false; nameOk = false; wordsOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 적은 답을 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     // seen: 이 캠페인에서 이름·검색어 창을 이미 지났는지
     // told: 답을 더 적어 달라는 안내를 이미 봤는지 (2026-12-29)
-    restore(saved, seen = false, told = false) { if (seen) nameOk = wordsOk = true; nudged = told; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
+    restore(saved, seen = false) { if (seen) nameOk = wordsOk = true; if (saved && saved.result) { made = { kind: 'ai', draft: saved.result }; memo = saved.memo || ''; } } };
 })();

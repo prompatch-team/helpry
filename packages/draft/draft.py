@@ -981,6 +981,7 @@ def describe(card: dict | None) -> str:
              f'ㅋㅋ·ㅎㅎ: {times(m.get("laugh_per_100"))}', f'느낌표: {times(m.get("exclaim_per_100"))}',
              *([f'마침표: {times(m.get("period_per_100"))}'] if m.get("period_per_100") is not None else []),
              *([f'본문 이모지 (인사·마무리 줄 빼고): {times(m.get("emoji_body_per_100"))}'] if m.get("emoji_body_per_100") is not None else []),
+             *([f'물결표(~): 문장 {own_text.wave_gap(card)}개에 하나까지. 느낌이나 겪은 일을 적은 문장의 끝에 하나만 붙이고, 이어진 두 문장, 가게 정보, 협찬 문구, 꼭 넣을 문구, 제목, 소제목에는 쓰지 않음'] if own_text.wave_gap(card) else []),
              f'자주 쓰는 표현: {", ".join(card.get("phrases") or []) or "없음"}',
              f'인사 (글의 첫 줄): {card.get("opening") or "없음. 인사 없이 바로 시작"}',
              f'마무리 (글의 끝 줄): {card.get("closing") or "없음"}']
@@ -4149,6 +4150,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         draft["title"] = given           # 가이드가 정한 제목은 글자 그대로, 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 "[성수]"를 붙였어요)
     one_address(draft, guide_text)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))                # 같은 금액은 가이드·메모의 표기로 (#292)
+    calm = lambda: own_text.waves(draft, card, guide_wording(conditions), not given and not locked)      # 물결표는 카드가 쓰는 만큼만 (2026-12-30)
+    calm()
     count(draft)
     draft["model"] = name
     kind = tone_kind(conditions, product, guide_text)
@@ -4193,6 +4196,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join)      # 이어 쓴 문단의 문장도
     # 답을 얼마나 적었든 가이드 최소 글자 수는 채워요. 모자란 키워드도 같이 채워요 (2026-12-29 카티 결정). 끝맺음을 맞추면 글자 수가 달라져서 먼저 맞추고 세요
     own_text.match_ends(draft, card, guide_wording(conditions))
+    calm()                                               # 떼면 글자 수가 달라질 수 있어서 이것도 세기 전에
     trim_keywords(draft, conditions, guide=guide_text)              # 넘친 키워드를 뒤에 빼면 다시 모자라져서 세기 전에 빼요
     if sick:                                             # 아래에서 빼기 전으로 돌아갈 수 있어서, 돌아갈 초안(whole)을 두기 전에 걸러요
         asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid))
@@ -4214,6 +4218,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             unknown += draft.pop("unknown", [])
             total = add_usage(total, last_call.usage)
             own_text.match_ends(draft, card, guide_wording(conditions))
+            calm()
             trim_keywords(draft, conditions, guide=guide_text)
         try:
             avoid += drop_odd(draft, memo, guide_text, name, max(FILL_LEAST, until - time.monotonic()))
@@ -4230,6 +4235,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]      # 문장이 다 빠진 문단
     if unknown:
         draft["unknown"] = unknown
+    calm()                                               # 문장을 빼고 채운 뒤에 둘이 붙었을 수 있어요
     count(draft)
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)

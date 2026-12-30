@@ -2,7 +2,7 @@
   "version": "0.10",
   "product_name": "하늘계단",
   "style_card": {
-    "version": "0.5",
+    "version": "0.6",
     "made_from": 3,
     "sentences": 28,
     "endings": [
@@ -34,7 +34,7 @@
       "emoji_per_100": 46,
       "laugh_per_100": 0,
       "exclaim_per_100": 0,
-      "tilde_per_100": 0,
+      "tilde_per_100": 12,
       "cry_per_100": 0,
       "favorite_emoji": [
         "😊",
@@ -66,8 +66,7 @@
       "paren_end": 0,
       "exclaim": 0.33,
       "question": 0
-    },
-    "tags": {"made_from": 3, "count": 8, "long": 0.6, "end": 1}
+    }
   },
   "memo": "라떼 고소했음, 직원 친절, 주차는 불편"
 }

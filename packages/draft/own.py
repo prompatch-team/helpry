@@ -497,8 +497,9 @@ def tone_line(card: dict | None) -> str:
     if not card:
         return '짧은 해요체 ("~어요", "~네요", "~더라고요"). 남의 일이나 느낀 것에만 "~더라고요"를 써. "~거든요"는 답에 있을 때만 써.'
     share = lambda key: ", ".join(f'"{e["form"]}" {round(e["share"] * 100)}%' for e in card.get(key) or [])
+    wave = f' 문장 끝의 "~"는 문장 {wave_gap(card)}개에 하나까지만, 느낌 문장에 하나씩만 붙여.' if wave_gap(card) else ""
     return (f'이 블로거의 글에서 센 끝 글자는 {share("tails") or "모름"}, 자주 쓰는 끝은 {share("endings") or "모름"}이야. 이 끝을 비율대로 섞어. '
-            '"~더라고요"와 "~네요"는 남의 일이나 느낀 것에만 써. "~거든요"는 답에 있을 때만 써.')
+            '"~더라고요"와 "~네요"는 남의 일이나 느낀 것에만 써. "~거든요"는 답에 있을 때만 써.' + wave)
 
 
 def _ask(system: str, content: str, schema: dict, tokens: int, model: str = HAND_MODEL, seconds: int = HAND_SECONDS) -> tuple[dict, dict | None]:
@@ -1462,10 +1463,18 @@ def _ends(text: str) -> str:
 # 카드 말투로 끝맺음만 바꾸는 표 (2026-12-29 카티 결정). (해요체·합니다체 끝, 합니다체, 음슴체). 여기 없는 끝("추워요", "놀아요")은 적은 그대로 둬요
 CARD_ENDS = ((r"(?<=[\s을는은])거예요", "겁니다", "거임"), (r"아니에요", "아닙니다", "아님"), (r"(?<=[가-힣A-Za-z0-9%℃)])(?:이에요|예요|입니다)", "입니다", "임"),
              (r"해요|합니다", "합니다", "함"), (r"돼요|됩니다", "됩니다", "됨"))
-# 줄기를 하나로 되돌릴 수 있는 끝말만. "추워요"(춥다)와 "피워요"(피우다)처럼 갈리는 말은 낱말로 적어요
-CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐써커싸뀌쉬]|(?<=마)셔|(?<![가-힣])[켜펴]|(?<!하)여|(?<=[줄길]을 |앞에 |옆에 )서)요$")
-STEM_OF = dict(zip("와봐줘둬춰꿔눠워려여져겨껴쳐셔써커", "오보주두추꾸누우리이지기끼치시쓰크"))
+# 줄기를 하나로 되돌릴 수 있는 끝말만. "추워요"(춥다)와 "피워요"(피우다)처럼 갈리는 말은 아래 표에 글자로 적어요
+CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라져겨러]))가|(?<=[피채비배태키지세재치씌깨띄끼싸외메데])워|[줘둬춰꿔눠뤄궈숴려져겨껴쳐쪄며혀텨뎌벼써커싸뀌쉬]|(?<=다)녀|(?<=[마모적])셔|(?<![가-힣])[켜펴]|(?<!하)여|(?<=[줄길]을 |앞에 |옆에 )서)요$")
+STEM_OF = dict(zip("와봐줘둬춰꿔눠워뤄궈숴려여져겨껴쳐쪄며혀텨뎌벼녀셔써커", "오보주두추꾸누우루구수리이지기끼치찌미히티디비니시쓰크"))
 CARD_STEM = re.compile(r"([가-힣])(?:[아어]요|습니다)$")      # "좋아요", "먹었어요", "있습니다". 받침이 있는 말만
+# 낱말로 정한 끝말 (2026-12-30 카티 결정). "들어요"(듣다·들다), "걸어요"(걷다·걸다), "거래요"(전해 들은 말)처럼 갈리는 말은 넣지 않아요
+WORD_B = re.compile(r"([추더매쉬까거려러로다가여마누구주벼두스미서라나겨기])워요$|(?<![가-힣])([도고])와요$")      # ㅂ이 바뀌는 말: "쉬워요" → "쉽습니다", "쉬움"
+WORD_SAME = re.compile(r"(?:(?<![가-힣])(?:내|빼|재|새|메|베|매|자|사|타|차|짜|지나|나)|(?<=[을를에] )대|(?:(?<=[가-힣][이가을를] )|(?<=[더꽤] ))세|보내|꺼내|지내|끝내|(?<=[화해겁힘어아여겨려러써펴짜타혀])내|헤매|비싸|감싸|갈아타|자라|놀라|바라|설레|건네|보태|없애|"      # 줄기 그대로인 말
+                       r"쪼개|포개|지새|알아채|눈치채|낚아채|가로채|[빼깨떼캐]|떠나|만나|(?<=[가-힣][어아러])나|(?<=[끝빛혼신겁화탐윤티])나|(?<=기억|생각|소문|고장|짜증|냄새|소리|차이|실감|어긋|눈물)나)요$")
+WORD_EU = {"아파": "아프", "고파": "고프", "바빠": "바쁘", "나빠": "나쁘", "예뻐": "예쁘", "이뻐": "이쁘", "기뻐": "기쁘", "슬퍼": "슬프", "모아": "모으", "담가": "담그", "잠가": "잠그", "따라": "따르", "들러": "들르", "치러": "치르",
+           " 떠": " 뜨", **{f"{c} 꺼": f"{c} 끄" for c in "을를도안고로다불"}, **{f"{c}켜": f"{c}키" for c in "시지들리삼으비"}, **{f"{c}어": c for c in "뛰튀휘비피띄되쥐"}, "계세": "계시"}
+WORD_S = {"부어": "붓", "저어": "젓", " 지어": " 짓", " 그어": " 긋", " 나아": " 낫"}      # ㅅ이 빠지는 말: "부어요" → "붓습니다", "부음"
+WORD_L = re.compile(r"(힘들|만들|흔들|스며들|드물|(?<![가-힣])[열밀길놀살팔알졸울썰털풀늘떨멀얼벌틀갈빨끌줄돌])[어아]요$")      # ㄹ 받침: "만들어요" → "만듭니다", "만듦"
 END_MARKS = re.compile(r"[^가-힣A-Za-z0-9?\"'”’」)\]]*$")
 
 
@@ -1493,6 +1502,24 @@ def card_end(text: str, kind: str) -> str:
     for row in CARD_ENDS:
         if m := re.search(rf"(?:{row[0]})$", body):
             return body[:m.start()] + row[at] + tail
+    ends = lambda head, stem: head + _make(*_split(stem)[:2], B if at == 1 else M) + ("니다" if at == 1 else "") + tail
+    if m := WORD_B.search(body):
+        stem = m.group(1) or m.group(2)
+        return body[:m.start()] + (_make(*_split(stem)[:2], B) + "습니다" if at == 1 else f"{stem}움") + tail
+    if at == 2 and (m := re.search(r"([가-힣])습니다$", body)) and _coda(m.group(1)) == B and WORD_B.search((bare := body[:m.start()] + _make(*_split(m.group(1))[:2])) + "워요"):
+        return f"{bare}움{tail}"                         # "쉽습니다" → "쉬움" ("좁습니다"는 "좁음")
+    if WORD_SAME.search(body):
+        return ends(body[:-2], body[-2])
+    if m := WORD_L.search(body):
+        lead, vowel = _split(m.group(1)[-1])[:2]
+        return body[:m.end(1) - 1] + _make(lead, vowel, B if at == 1 else 10) + ("니다" if at == 1 else "") + tail      # 10: ㄻ
+    if body.endswith("요") and not body.endswith("안녕히 계세요"):
+        for word, stem in {**WORD_EU, **WORD_S}.items():
+            if f" {body}".endswith(f"{word}요"):
+                head = f" {body}"[:-1 - len(word)]
+                if word in WORD_S:
+                    return (f"{head}{stem}습니다" if at == 1 else f"{head}{word[:-1]}음")[1:] + tail
+                return ends((head + stem[:-1])[1:], stem[-1])
     body = re.sub(r"(?<=[뀌쉬])어요$", "요", body)
     if (m := re.search(r"([가-힣])[라러]요$", body)) and _coda(m.group(1)) == L and not body.endswith(("들러요", "놀라요")):      # "골라요" → "고름", "눌러요" → "누릅니다"
         return body[:m.start()] + _make(*_split(m.group(1))[:2]) + _make(5, 18, B if kind == "니다" else M) + ("니다" if kind == "니다" else "") + tail
@@ -1512,6 +1539,67 @@ def match_ends(draft: dict, card: dict | None, fixed: list[str]) -> None:
         text = card_end(p["text"], kind)
         if p["from"] != ["style"] and not any(w in p["text"] and w not in text for w in (f.rstrip(" .!") for f in fixed)):
             p["text"] = text
+    _sync(draft)
+
+
+# 한 조각에 문장이 둘일 때 앞 문장 끝의 물결표. "처음~ 십 분"이나 "오전~ 오후"는 문장 끝이 아니에요
+WAVE_INSIDE = re.compile(r"(?:(?<=[요죠함임됨ㅋㅎㅠㅜ!?.…])|(?<=[았었였했니]다)|(?<=[았었였했있없좋]음))[~∼〜～]+(?=\s+\S*[가-힣A-Za-z0-9])")
+WAVE_LEAST, WAVE_GAP = 5, 5                 # 문장 100개에 5번이 안 되면 안 쓰는 사람으로 봐요 (우리 기준). 쓰는 사람도 다섯 문장에 한 번까지 (2026-12-30 카티 결정)
+
+
+def wave_gap(card: dict | None) -> int:
+    """물결표를 몇 문장에 하나까지 두는지. 0이면 쓰지 않아요. 0.5 카드는 "10~21시" 같은 범위까지 센 숫자라 보지 않아요."""
+    rate = ((card or {}).get("marks") or {}).get("tilde_per_100") or 0
+    return 0 if (card or {}).get("version") == "0.5" or rate < WAVE_LEAST else max(WAVE_GAP, -(-100 // rate))
+
+
+def _waved(text: str) -> re.Match | None:
+    """문장 끝에 붙은 물결표. 숫자가 붙은 말의 것("10시~")은 범위예요 ("2층이에요~"는 아니에요)."""
+    m = re.search(r"(\S*[가-힣ㄱ-ㅎㅏ-ㅣ!?.…])([~∼〜～]+)(?=[^가-힣A-Za-z0-9]*$)", text)
+    return m if m and (not re.search(r"\d", m.group(1)) or re.search(r"[요다죠음임함][^가-힣]*$", m.group(1))) else None
+
+
+def _unwaved(text: str, stop: str = "") -> str:
+    """끝의 물결표를 떼요. 떼고 나서 문장부호가 없으면 stop을 붙여요."""
+    if not (m := _waved(text)):
+        return text
+    head, rest = text[:m.start(2)], text[m.end(2):]
+    return head + (stop if re.search(r"[가-힣]$", head) and not re.match(r"\s*[.!?…ㅋㅎㅠㅜ]", rest) else "") + rest
+
+
+def waves(draft: dict, card: dict | None, fixed: list[str], title: bool = True) -> None:
+    """문장 끝의 물결표를 카드가 쓰는 만큼만 남겨요 (2026-12-30 카티 결정). 가게 정보, 가이드 문구(fixed), 소제목, 제목에는 두지 않고, 겹친 것("~~")은 하나로 줄여요.
+    인사와 마무리는 적은 그대로예요. "10~21시" 같은 범위는 건드리지 않아요. title: 제목도 볼지 (가이드가 정한 제목은 그대로)."""
+    from packages.draft import draft as base
+    gap, since, mine = wave_gap(card), 0, None           # since: 물결표가 없던 문장 수, mine: 마지막으로 남긴 문장
+    period = ((card or {}).get("marks") or {}).get("period_per_100")
+    stop = "." if period is None or period > 10 else ""
+    short = lambda s: re.sub(r"~{2,}", "~", s)
+    kept = lambda was, now: was if any(f in was and f not in now for f in fixed) else now      # 문구 안에 든 물결표는 문구 그대로
+    if title and draft.get("title"):
+        draft["title"] = kept(draft["title"], _unwaved(draft["title"]))
+    for b in draft["blocks"]:
+        if b.get("kind") != "text" or b.get("fixed"):
+            continue
+        head = base.is_head_block(b)
+        for p in b.get("parts") or []:
+            if head:
+                p["text"] = kept(p["text"], _unwaved(p["text"]))
+                continue
+            since += 1
+            if p["from"] != ["style"]:
+                p["text"] = kept(p["text"], short(WAVE_INSIDE.sub(lambda m: stop if re.match(r"[가-힣]", m.string[m.start() - 1]) else "", p["text"])))
+            if not (m := _waved(p["text"])):
+                continue
+            if p["from"] == ["style"]:
+                if mine and since < gap:                 # 바로 뒤에 "감사해요~" 같은 마무리가 오면 앞의 것을 떼요
+                    mine["text"] = _unwaved(mine["text"], stop)
+                since, mine = 0, None
+            elif not gap or since < gap or "guide" in p["from"] or p["text"][:m.start(2)].rstrip(" .!").endswith(tuple(f.rstrip(" .!~") for f in fixed)):      # 문구나 키워드로 끝난 문장
+                p["text"] = kept(p["text"], _unwaved(p["text"], stop))
+            else:
+                p["text"], since = p["text"][:m.start(2)] + "~" + re.sub(r"^\.+", "", p["text"][m.end(2):]), 0
+                mine = p
     _sync(draft)
 
 

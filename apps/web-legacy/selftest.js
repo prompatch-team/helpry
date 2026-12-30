@@ -1501,8 +1501,8 @@
     $('top-voice').click();
     const traits = all('#voice-card dt').map(e => e.textContent), titleTrait = all('#voice-card .d-trait').find(e => e.querySelector('dt').textContent === '제목');
     ok('말투 카드 쪽에는 합친 카드가 먼저 보이고, 찾은 갈래만 줄로 있으며 못 찾은 갈래는 이름만 한 줄로 알림. 제목은 대괄호·끝맺음을 모으고 제목 글자는 없음',
-      pane() === 'pane-voice' && $('voice-card-title').textContent === '합친 카드' && !q('[data-voice-drop]') && traits.includes('끝맺음') && traits.includes('문장 길이') && !traits.includes('태그')
-      && ['끝맺음', '자주 쓰는 인사', '감정 표현', '문장 길이', '자주 쓰는 표현', '제목', '태그'].every(n => traits.includes(n) !== q('#voice-card .d-none').textContent.includes(n))
+      pane() === 'pane-voice' && $('voice-card-title').textContent === '합친 카드' && !q('[data-voice-drop]') && traits.includes('끝맺음') && !traits.includes('태그') && traits.includes('문장 길이') && !traits.includes('태그')
+      && ['끝맺음', '자주 쓰는 인사', '감정 표현', '문장 길이', '자주 쓰는 표현', '제목'].every(n => traits.includes(n) !== q('#voice-card .d-none').textContent.includes(n))
       && all('#voice-card .d-chip').length >= 5 && titleTrait.textContent.includes('대괄호 [ ]로 시작') && titleTrait.textContent.includes('끝맺음 "솔직 후기"') && !$('voice-card').textContent.includes('봄날'));
     // 무엇을 센 값인지 보이게, 같은 두 값은 하나만 (2026-12-16). 저장하는 값은 그대로예요
     ok('말투 칩: 끝 글자는 "요로 끝남"처럼 쓰고, 제목 길이의 두 값이 같으면 하나만 보임', all('#voice-card .d-chip').some(c => /^길이 \d+자$/.test(c.textContent))

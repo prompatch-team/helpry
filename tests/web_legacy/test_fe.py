@@ -1024,7 +1024,7 @@ class Voice(unittest.TestCase):
         self.assertEqual(c["marks"]["emoji_per_100"], 0)
         self.assertGreater(c["between_photos"]["chars_median"], a["between_photos"]["chars_median"])
         for card in (a, b, c):
-            self.assertEqual((card["version"], card["made_from"]), ("0.5", 3))
+            self.assertEqual((card["version"], card["made_from"]), ("0.6", 3))
 
     def test_greeting_and_closing_lines_are_not_counted_as_endings(self):
         """훈님 확인 (2026-12-02 저녁): 마무리 "오늘 기록 끝 ✌️"의 "끝"을 끝맺음으로 셌어요. 인사·마무리 줄은 빼고 본문 문장만 세요.
@@ -1846,21 +1846,34 @@ class TitleHabitCard(unittest.TestCase):
         self.assertIn("`찾지 못한 습관(${none.join(', ')})은 숨겼어요. 글을 더 넣으면 채워져요.`", read("voice.js"))      # 2026-12-16: 못 찾은 갈래는 이름만 한 줄로
 
 
-class TagHabitCard(unittest.TestCase):
-    """말투 카드의 태그 습관 (2026-12-02 밤): 수, 긴 태그 비율, 글 끝에 모아 쓴 비율만. 태그 글자는 남지 않아요. 모두 지어낸 글이에요."""
+class WaveAndOldCard(unittest.TestCase):
+    """물결표는 문장 끝에 붙은 것만 세고, 태그 습관은 세지 않아요. 전 판(0.5)의 카드도 열려요 (2026-12-30 카티 결정). 모두 지어낸 글이에요."""
 
-    def test_counts_only(self):
-        body = "솔빛 베이커리에 다녀왔어요. 소금빵이 바삭했어요.\n\n#연남동디저트카페 #솔빛베이커리 #소금빵"
-        got = run_js(("style.js",), "{ card: Style.card(%s), none: Style.card(%s) }" % (
-            json.dumps([body, body, "태그 없는 글이에요. 다녀왔어요."], ensure_ascii=False), json.dumps(["태그 없는 글이에요. 다녀왔어요."], ensure_ascii=False)))
+    def test_only_the_waves_at_the_end_of_a_sentence_count(self):
+        got = run_js(("style.js",), "(texts => texts.map(t => Style.card([t]).marks.tilde_per_100))(%s)" % json.dumps([
+            "빵이 바삭했어요~ 커피도 좋았어요~~ 문은 10~21시에 열어요. 2~3명이 앉아요.", "문은 10~21시에 열어요. 점심은 11시~ 가격은 8~9천 원이에요. 자리는 2층이에요~",
+            "안녕하세요~\n빵이 바삭했어요. 커피도 좋았어요.", "빵이 바삭했어요~!! 커피도 좋았어요~😊", "~" * 3000 + "가"], ensure_ascii=False))
         if got is None:
             self.skipTest("node 없음")
-        t = got["card"]["tags"]
-        self.assertEqual((t["made_from"], t["count"], t["end"]), (2, 3, 1))
-        self.assertEqual(t["long"], 0.67)
-        self.assertNotIn("솔빛", json.dumps(t, ensure_ascii=False))
-        self.assertNotIn("tags", got["none"])
-        self.assertNotIn("초안 태그가 내 습관을 따라요", read("voice.js"))      # 초안 태그는 가이드 필수 태그만이에요 (2026-12-08)
+        self.assertEqual(got, [50, 25, 0, 100, 0])
+
+    def test_an_old_card_opens_without_its_tags_and_its_wave_count(self):
+        body = "빵이 바삭했어요~ 커피도 좋았어요.\n\n#연남동디저트카페 #소금빵"
+        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
+                     "(async () => { const now = Style.card([%s]), old = { ...now, version: '0.5', tags: { made_from: 1, count: 2, long: 0.5, end: 1 }, marks: { ...now.marks, tilde_per_100: 90 } };"
+                     " globalThis.Store = { web: true, get: async () => ({ 'pp.voices': [{ id: 'a', guide: '', at: '', card: old }], 'pp.style': old }), set: async () => {} };"
+                     " globalThis.document = { getElementById: () => null };"
+                     " await PromPatchVoice.load();"
+                     " return { now, opened: PromPatchVoice.get(), mixed: Style.merge([now, old]), again: Style.clean(PromPatchVoice.get()) }; })()" % json.dumps(body, ensure_ascii=False))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertNotIn("tags", got["now"])
+        self.assertEqual((got["now"]["version"], got["now"]["marks"]["tilde_per_100"]), ("0.6", 50))
+        for card in (got["opened"], got["again"]):
+            self.assertNotIn("tags", card)
+            self.assertIsNone(card["marks"]["tilde_per_100"])                 # 범위까지 센 옛 숫자는 모르는 것으로
+        self.assertEqual(got["mixed"]["marks"]["tilde_per_100"], 50)           # 새로 센 카드의 숫자만
+        self.assertNotIn("['태그'", read("voice.js"))
 
 
 class AdviceScreen(unittest.TestCase):

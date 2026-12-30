@@ -92,5 +92,33 @@ class KeptAnswers(unittest.TestCase):
         self.assertEqual(texts(d), ["친구와 공방에 들렀어요."])
 
 
+class MostChars(unittest.TestCase):
+    def make(self, most, card, count_spaces=True, more=0, pad=""):
+        says = [f"{w} 서랍을 열어 봤어요" for w in ("파란", "노란", "빨간", "하얀", "까만", "초록", "보라", "분홍", "회색", "은색")] + ["종이 냄새가 좋았어요", "색이 예뻐서 골랐어요"] + [f"{n}번 칸에는 {pad if n == 1 else ''}종이학 {n * 7}마리를 접어 넣었어요" for n in range(1, more + 1)]
+        reply = {"title": "종이배 문구점 후기", "blocks": [{"kind": "text", "parts": [{"text": s + ".", "from": ["guide"]} for s in says[i:i + 2]]} for i in range(0, len(says), 2)]}
+        rule = {"conditions": [{"id": "c1", "type": "length", "label": "글자 수", "countable": True, "params": {"max": most, "count_spaces": count_spaces}}]} if most else {"conditions": []}
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(reply)), {"input_tokens": 1, "output_tokens": 1})):
+            out = draft.make({"version": "0.4", "campaign_type": "방문형", **rule}, card, product="종이배 문구점", memo=None, guide_text="\n".join(says))
+        return out, getattr(draft.body_chars(out, rule), "chars_with_spaces" if count_spaces else "chars")
+
+    def test_endings_and_emoji_never_pass_the_most(self):
+        for spaced in (True, False):
+            plain, size = self.make(None, None, spaced)
+            free, bigger = self.make(None, MIXED, spaced)
+            self.assertGreater(bigger, size)                              # 섞는 카드는 글을 늘려요
+            self.assertIn("니다", " ".join(texts(free)))
+            for room in (0, 1, 3):
+                out, now = self.make(size + room, MIXED, spaced)
+                self.assertLessEqual(now, size + room)
+                self.assertEqual(len(texts(out)), len(texts(plain)))      # 끝맺음 때문에 문장을 빼지는 않아요
+
+    def test_a_post_of_exactly_1000_stays_within_1000(self):
+        more = next(n for n in range(10, 80, 2) if self.make(None, None, more=n + 2)[1] > 1000)
+        pad = "가" * (1000 - self.make(None, None, more=more)[1])
+        self.assertEqual(self.make(None, None, more=more, pad=pad)[1], 1000)
+        self.assertGreater(self.make(None, MIXED, more=more, pad=pad)[1], 1000)
+        self.assertLessEqual(self.make(1000, MIXED, more=more, pad=pad)[1], 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

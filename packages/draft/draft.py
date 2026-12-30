@@ -40,6 +40,7 @@ from packages.checker import phrases
 from packages.draft import clinic
 from packages.draft import own as own_text
 from packages.draft import short as short_text
+from packages.draft import voice
 
 from packages.extractor import client, extract, facts, industry
 
@@ -4126,6 +4127,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, data.get("title") == str(picked or "").strip() != "")
     last_call.moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
     own, near, unknown = not previous and own_words(conditions, memo), near_goal(conditions), tidied.pop("unknown", [])
+    if memo and not previous:
+        keep_people(tidied, memo, conditions, guide_text, product, kind_told, sick)
     if own:
         tell_rest(tidied, memo, card, bans_cons(conditions, guide_text or ""), kind_told, sick)
         drop_empty_heads(tidied)
@@ -4240,6 +4243,9 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
+    if memo:
+        keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
+    follow_voice(draft, card, conditions)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
@@ -4314,6 +4320,32 @@ def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None
         draft.clear()
         draft.update(kept)
         last_call.failed = ("short", type(why).__name__)
+
+
+def keep_people(draft: dict, memo: str, conditions: dict, guide_text: str | None, product: str | None, kind: str, sick: bool, last: bool = False) -> None:
+    """같이 간 사람을 적은 답대로 되돌리고, last면 앞말을 받는 답을 앞의 답 바로 뒤로 옮겨요 (2026-12-30 카티 결정). 하다 잘못되면 하기 전의 초안 그대로예요."""
+    kept = copy.deepcopy(draft)
+    try:
+        rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind, sick)
+        short_text.right_people(draft, rows, guide_text or "")
+        if last:
+            short_text.keep_close(draft, rows, [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)])
+    except Exception as why:
+        draft.clear()
+        draft.update(kept)
+        last_call.failed = last_call.failed or ("people", type(why).__name__)
+
+
+def follow_voice(draft: dict, card: dict | None, conditions: dict) -> None:
+    """말투 카드를 따르게 다듬어요 (voice.py). 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
+    kept = copy.deepcopy(draft)
+    try:
+        voice.follow(draft, card, guide_wording(conditions))
+        count(draft)
+    except Exception as why:
+        draft.clear()
+        draft.update(kept)
+        last_call.failed = ("voice", type(why).__name__)
 
 
 def add_usage(a: dict | None, b: dict | None) -> dict | None:

@@ -1478,15 +1478,22 @@ WORD_L = re.compile(r"(힘들|만들|흔들|스며들|드물|(?<![가-힣])[열�
 END_MARKS = re.compile(r"[^가-힣A-Za-z0-9?\"'”’」)\]]*$")
 
 
-def card_kind(card: dict | None) -> str:
-    """카드의 말투: "니다", "음", 아니면 빈 글자. 한 말투가 열에 일곱이 안 되면 섞인 카드라 바꾸지 않아요 (우리 기준)."""
+def card_mix(card: dict | None) -> dict[str, float]:
+    """카드에서 "~니다"와 "~음"으로 끝낸 비율. "했다"로 끝내는 카드의 "다"는 "니다"가 아니에요."""
     share = {"니다": 0.0, "음": 0.0}
     for t in (card or {}).get("tails") or []:
         form = str(t.get("form") or "")
         kind = "음" if form and _coda(form[-1]) == M else "니다" if form == "다" else ""
         if kind:
             share[kind] += t.get("share") or 0
-    if share["니다"] and sum(e.get("share") or 0 for e in card.get("endings") or [] if str(e.get("form")).endswith("니다")) < 0.5:      # "했다"로 끝내는 카드예요
+    polite = sum(e.get("share") or 0 for e in (card or {}).get("endings") or [] if str(e.get("form")).endswith("니다"))
+    return {**share, "니다": share["니다"] if polite * 2 > share["니다"] else 0.0}
+
+
+def card_kind(card: dict | None) -> str:
+    """카드의 말투: "니다", "음", 아니면 빈 글자. 한 말투가 열에 일곱이 안 되면 섞인 카드예요 (우리 기준). 섞인 카드는 voice.endings가 비율대로 바꿔요."""
+    share = card_mix(card)
+    if share["니다"] and sum(e.get("share") or 0 for e in card.get("endings") or [] if str(e.get("form")).endswith("니다")) < 0.5:
         return ""
     total = sum(t.get("share") or 0 for t in (card or {}).get("tails") or [])
     return next((k for k, v in share.items() if total and v >= 0.7 * total and v >= 0.5), "")

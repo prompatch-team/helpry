@@ -23,10 +23,10 @@ from pathlib import Path
 
 from packages.checker import limits, phrases
 
-from . import client
+from . import client, industry
 from .prompt import OUTPUT_SCHEMA, TYPES, system_prompt
 
-VERSION = "0.5"
+VERSION = "0.6"
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = Path(__file__).resolve().parent / "cache"
 PRIVATE_CACHE_DIR = CACHE_DIR / "private"     # 실제 가이드(private 샘플)의 AI 결과는 여기에 따로 둬요
@@ -3208,6 +3208,8 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
         doc["suggested_chars"] = suggested(raw.get("suggested_chars") if isinstance(raw, dict) else None)
     if name:
         doc["product_name"] = name
+    if kind := industry.read(raw):
+        doc["industry"] = kind
     return doc, dropped
 
 

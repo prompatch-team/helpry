@@ -13,6 +13,7 @@ from unittest import mock
 
 from packages.extractor import compare as cmp
 from packages.extractor import extract as ex
+from packages.extractor import industry
 from packages.extractor.prompt import OUTPUT_SCHEMA, TYPES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +77,9 @@ def as_llm_output(example: dict) -> dict:
         if "count_spaces" in p:
             rc["count_spaces"] = {True: "yes", False: "no", None: "unspecified"}[p["count_spaces"]]
         out.append(rc)
-    return {"campaign_type": example.get("campaign_type") or "모름", "conditions": out}
+    kind = example.get("industry") or {}
+    meet = next((k for k, v in industry.MEETS.items() if v == kind.get("meet")), industry.UNKNOWN)
+    return {"campaign_type": example.get("campaign_type") or "모름", "conditions": out, "industry": kind.get("kind") or industry.UNKNOWN, "meet": meet}
 
 
 def example_4_raw() -> dict:

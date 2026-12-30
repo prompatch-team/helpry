@@ -147,6 +147,23 @@ class Fill(unittest.TestCase):
         self.assertEqual(draft.sift(new, now, None, "", doc()), ["누우면 물안개가 은은하게 올라와요.", "모서리를 둥글게 마감했어요."])
         self.assertEqual(new[2]["parts"][0]["from"], ["guide"])
 
+    def test_the_first_line_that_introduces_the_place_stays(self):
+        """소개 줄이 뒤의 답과 비슷하다고 빼면 첫 문단에 [예시] 한 줄만 남아요. 뒤에서 같은 말을 되풀이한 [예시]는 전처럼 빼요."""
+        mark = lambda t: {"text": draft.EXAMPLE_MARK + t, "from": ["example"], "example": True}
+        block = lambda *ps: {"kind": "text", "text": " ".join(p["text"] for p in ps), "parts": list(ps)}
+        intro, more, again = "모래시계 식당에서 귤 화채를 골라 한 그릇 먹어 보니 상큼했어요.", "보리차도 같이 시켰어요.", "귤 화채를 한 그릇 먹어 보니 상큼했어요."
+        told = {"text": "귤 화채를 한 그릇 먹으니 상큼했어요.", "from": ["memo"], "example": False}
+        hello = {"text": "안녕하세요. 모카예요.", "from": ["style"], "example": False}
+        for head in ([], [block(hello)]):
+            blocks = [*head, block(mark(intro), mark(more)), block(told, mark(again))]
+            gone = draft.sift(blocks, blocks, told["text"], "모래시계 식당", doc(500), guide_text=GUIDE)
+            self.assertEqual(gone, [again])
+            self.assertEqual([draft.unmark(p["text"]) for p in blocks[len(head)]["parts"]], [intro, more])
+        blocks = [block(mark(intro), told)]
+        self.assertEqual(draft.sift(blocks, blocks, told["text"], "모래시계 식당", doc(500), guide_text=GUIDE), [intro])      # 같은 장면이 바로 옆에 있으면 한 번만
+        blocks = [block(mark("모래시계 식당은 커피를 마시며 쉬는 곳이에요."), mark(more))]
+        self.assertEqual(len(draft.sift(blocks, blocks, "커피는 못 마셨어요", "모래시계 식당", doc(500), guide_text=GUIDE)), 1)      # 답과 어긋나는 소개는 빼요
+
     def test_an_example_the_ai_finds_wrong_goes_but_facts_and_answers_stay(self):
         """맞지 않는다고 고른 문장도 [예시]만 빼고 다시 채워요. 가이드 사실과 적은 답은 골라도 그대로예요 (2026-12-30 카티 결정)."""
         fact, scenes = "귤 화채는 6,000원이에요.", SCENES

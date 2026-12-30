@@ -403,15 +403,15 @@ def same_story(a: str, b: str, rows: list[dict]) -> bool:
     return (at := line(a)) is not None and at == line(b)
 
 
-def clashes(text: str, rows: list[dict], names: list[str], things: set[str]) -> bool:
-    """[예시]로 쓰지 않는 문장인지: 날씨, 다른 사람과 그 사람의 말, 하지 않았다는 말, things(하지 않았거나 아쉬웠던 것), 답과 반대이거나 답을 되풀이한 말."""
+def clashes(text: str, rows: list[dict], names: list[str], things: set[str], retold: bool = True) -> bool:
+    """[예시]로 쓰지 않는 문장인지: 날씨, 다른 사람과 그 사람의 말, 하지 않았다는 말, things(하지 않았거나 아쉬웠던 것), 답과 반대이거나 답을 되풀이한 말 (retold=False면 되풀이는 봐줘요)."""
     bare = _no_names(text, names)
     if SKY.search(bare + " ") or COMPANY.search(bare) or SPOKE.search(bare + " ") or LAST_DENY.search(text) and not SAFE_DENY.search(text) or touches(bare, things) or against(text, rows):
         return True
     words = _content(bare)
     for r in rows:
         same = sum(_in([w], r["said"]) for w in words)
-        if same >= 3 or same >= 2 and same >= len(words) * 0.6 or same and counts(r["said"]) and counts(text) - counts(r["said"]):
+        if retold and (same >= 3 or same >= 2 and same >= len(words) * 0.6) or same and counts(r["said"]) and counts(text) - counts(r["said"]):
             return True
     return False
 

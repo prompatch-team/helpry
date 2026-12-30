@@ -12,7 +12,7 @@ from packages.reader import reader
 SICK = {"version": "0.4", "campaign_type": "체험단", "industry": {"kind": "병원", "meet": "visit", "by": "blogger"}, "conditions": []}
 SKIN = {**SICK, "industry": {"kind": "뷰티·관리", "meet": "ship", "by": "blogger"}}
 PLAIN = ("접수가 빨랐어요", "대기실이 넓었어요", "설명을 천천히 해 줬어요", "주차가 편했어요", "예약 시간보다 10분 기다렸어요", "충치 치료를 받으러 갔어요", "처방전을 받아서 약국에 갔어요", "회복실이 따로 있었어요",
-         "치료 전에 사진을 보며 설명해 줬어요", "통증이 어느 정도인지 물어보셨어요", "대기 줄이 금방 없어졌어요", "이제 예약은 앱으로 해요", "시술 전후로 이틀은 술을 피하라는 안내문을 받았어요", "부작용이 생길 수 있는 경우를 종이에 적어 가며 알려 주셨어요", "자판기 커피가 없었어요", "전후 사진 촬영 동의서는 안 써도 된다고 했어요", "마취가 풀릴 때까지 뜨거운 것을 먹지 말라고 했어요")
+         "치료 전에 사진을 보며 설명해 줬어요", "통증이 어느 정도인지 물어보셨어요", "대기 줄이 금방 없어졌어요", "이제 예약은 앱으로 해요", "시술 전후로 이틀은 술을 피하라는 안내문을 받았어요", "부작용이 생길 수 있는 경우를 종이에 적어 가며 알려 주셨어요", "자판기 커피가 없었어요", "피부과 대기실이 깨끗하고 넓었어요", "피부과 대기 줄이 줄었어요", "피부 관리실이 따로 있었어요", "바로 앉아서 기다렸어요", "친구 추천으로 갔어요", "전후 사진 촬영 동의서는 안 써도 된다고 했어요", "마취가 풀릴 때까지 뜨거운 것을 먹지 말라고 했어요")
 CLAIMS = {"다음 날 바로 뛰었어요": "effect", "이제 안 가려도 돼요": "effect", "이가 하나도 안 시려요": "painless", "여기 오길 잘했어요": "urge", "싹 없어졌어요": "change", "이제 얼음물도 마음껏 마셔요": "effect", "모공이 싹 줄었어요": "change", "피부가 맑아졌어요": "change",
           "다른 병원보다 꼼꼼했어요": "versus", "전후 사진을 보니 달라요": "before", "부작용도 없었어요": "painless", "꼭 받아 보세요": "urge"}
 
@@ -84,9 +84,26 @@ class Guide(unittest.TestCase):
     def test_the_check_keeps_its_verdict_and_adds_the_line(self):
         request = {"version": "0.4", "draft_text": "물결역 치과 추천 글이에요.", "title": "", "hashtags": [], "photo_count": 0}
         shop = {r["condition_id"]: r for r in engine.check({**self.DOC, "industry": {"kind": "기타", "meet": "visit"}}, request)["results"]}
-        for r in engine.check(self.DOC, request)["results"]:
+        results = engine.check(self.DOC, request)["results"]
+        for _ in range(2):                                # 두 번 불러도 한 번만 붙어요
+            clinic.mark(results, self.DOC)
+        self.assertEqual(sum(r["note"].count("병원에 확인") for r in results), 1)
+        for r in results:
             self.assertEqual(r["status"], shop[r["condition_id"]]["status"])
             self.assertEqual(r["note"].endswith("병원에 확인해 주세요."), r["condition_id"] == "c1")
+
+
+class Names(unittest.TestCase):
+    def test_the_name_of_the_clinic_is_not_a_claim(self):
+        name, text = "무통물결치과", "- 이름: 무통물결치과\n- 무통 마취 장비"
+        doc = {**SICK, "conditions": [cond("c1", "title_keyword", "제목", '제목에 "무통물결치과" 넣기', keywords=[name], pick="any"), cond("c2", "keyword_count", "키워드", "무통 임플란트 3번", keywords=["무통 임플란트"], min=3)]}
+        called = clinic.names(doc, name)
+        self.assertEqual(clinic.lines("무통물결치과에 다녀왔어요", None, called)[1], [])
+        self.assertEqual(clinic.guide(text, called), "- 이름: 무통물결치과")
+        self.assertEqual(clinic.wanted(doc, name), {"c2"})                    # 이름은 두고, 효과를 말한 키워드는 병원에 확인할 것이에요
+        self.assertEqual(len(clinic.guide_notes(doc, text, name)), 2)
+        ctx = reader.Ctx(doc, {"product_name": name, "memo": "무통물결치과에 다녀왔어요", "guide_text": text})
+        self.assertEqual((ctx.memo, ctx.guide), ("무통물결치과에 다녀왔어요", "- 이름: 무통물결치과"))
 
 
 class Draft(unittest.TestCase):
@@ -127,6 +144,23 @@ class Draft(unittest.TestCase):
         self.assertEqual([s for s, _ in made["cut"]], ["하나도 안 아팠어요"])
         self.assertNotIn("붓기", draft.text_of(made))
         self.assertEqual(draft.last_call.failed, ("clinic", "RuntimeError"))
+        self.assertIn(clinic.UNSEEN, [{k: n[k] for k in ("label", "note")} for n in draft.left({"results": [], "principles": []}, made, SICK, self.MEMO)])
+
+    def test_the_second_writing_is_cleaned_too(self):
+        def call(request):
+            if clinic.ASK[:20] in json.dumps(request, ensure_ascii=False):
+                rows = [p for ln in request["messages"][0]["content"].split("\n")[1:-1] for p in ln.split(" / ")]
+                return {"found": [{"why": "", "kind": "권하는 말", "part": p} for p in rows if "약도" in p]}, {"input_tokens": 1, "output_tokens": 1}
+            asked.append(json.dumps(request, ensure_ascii=False))
+            return {"title": "물결치과 다녀온 날, 싹 없어진 통증", "blocks": [block("대기실에 의자가 있어요.", "붓기가 금방 빠졌어요.", "친구에게 약도를 보냈어요."), block("충치 치료를 받으러 갔어요.", source="memo")]}, None
+        asked, old = [], {"title": "물결치과", "blocks": [{**block("대기실에 의자가 있어요."), "text": "대기실에 의자가 있어요."}]}
+        with mock.patch.object(draft, "call_llm", call):
+            made = draft.make(SICK, None, fix=[{"label": "글자 수", "note": "모자라요"}], previous=old, memo=self.MEMO, product="물결치과")
+        for gone in ("붓기", "약도", "없어진", "안 아팠"):
+            self.assertNotIn(gone, draft.text_of(made) + made["title"])
+        self.assertIn("대기실에 의자가 있어요", draft.text_of(made))
+        self.assertTrue(asked and all("[병원 글]" in a and "안 아팠" not in a for a in asked))
+        self.assertEqual([s for s, _ in made["cut"]], ["하나도 안 아팠어요"])
 
 
 class Plan(unittest.TestCase):

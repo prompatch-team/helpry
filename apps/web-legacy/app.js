@@ -708,7 +708,10 @@ async function start() {
     return fail(`${why.message}`);
   }
   if (!got) return fail('체험용 예시에서는 예시 가이드만 점검할 수 있어요.');
-  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
+  if (typeof Draft === 'object') {
+    Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
+    if (VAULT && VAULT.all().some(c => c.guide === currentGuide() && c.clinic === true)) Draft.restore(null, false, true);      // 같은 캠페인을 다시 붙여 넣으면 병원 안내를 또 묻지 않아요
+  }
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped,
     scenario: got.scenario || S.scenario, extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
     request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: keptEdits(guide), tipsOpen: false });

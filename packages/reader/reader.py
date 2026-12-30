@@ -248,7 +248,8 @@ class Ctx:
         self.sick = clinic.on(conditions)                    # 병원 글에 쓰지 않는 말을 답·가이드·조건에서 먼저 빼요 (2026-12-30 카티 결정)
         self.flagged: dict[str, str] = {}                    # AI 답에서 작은 AI가 고른 토막 (make)
         if self.sick:
-            self.memo, self.guide, conditions = clinic.lines(self.memo)[0], clinic.guide(self.guide), clinic.allowed(conditions)
+            called = clinic.names(conditions, self.product)
+            self.memo, self.guide, conditions = clinic.lines(self.memo, None, called)[0], clinic.guide(self.guide, called), clinic.allowed(conditions, called)
         said, none = draft.life(self.memo)
         lines = self.guide.splitlines()
         self.denied = [rx for rx in draft.LIFE if rx in none or self.memo and rx not in said
@@ -571,7 +572,7 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
     last_call.title, last_call.failed, last_call.small = None, None, None
     if clinic.on(conditions) and req.get("memo"):
-        req = {**req, "memo": clinic.lines(req["memo"], small([draft.LEADS.sub("", x) for x in req["memo"].splitlines()]))[0]}
+        req = {**req, "memo": clinic.lines(req["memo"], small([draft.LEADS.sub("", x) for x in req["memo"].splitlines()]), clinic.names(conditions, req.get("product_name")))[0]}
     ctx = Ctx(conditions, req)
     name = model_name(model)
     titles = None

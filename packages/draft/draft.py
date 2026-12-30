@@ -3922,7 +3922,7 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
     draft와 conditions를 주면 too_many(키워드를 정한 횟수보다 많이 쓴 항목)도 붙여요.
     "가이드 문장을 그대로 옮긴 곳"(p8)과 "같은 키워드 반복"(p3)은 점검에서는 "직접 볼 것"이지만(우리 기준), 초안에서는 AI가 고쳐 쓸 수 있어서 넣어요
     (p3: 2026-12-02 카티 결정으로 고칠 것에서 직접 볼 것이 됐어요. 다듬기 목록은 전처럼 둬요)."""
-    memo, wants = (draft or {}).get("told", memo), clinic.wanted(conditions)
+    memo, wants = (draft or {}).get("told", memo), clinic.wanted(conditions, product)
     found = [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
              if r.get("condition_id") not in wants and (r["status"] == "missing" and r.get("rule_id") != "p9"
              or r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
@@ -3937,7 +3937,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     group은 점검 결과와 같은 묶음 값이에요: 우리가 정한 숫자로 본 알림은 advice(조언), 나머지는 look(직접 확인할 것). 남은 예시 문장(p9)은 맨 앞에 둬요.
     가이드가 넣으라고 해서 초안에 담은 항목(reflected)은 빼요. 블로거의 글을 점검할 때는 지금처럼 보여 줘요."""
     done = reflected(conditions, draft) if draft and conditions else set()
-    memo, done = (draft or {}).get("told", memo), done | clinic.wanted(conditions)       # 병원 글은 거른 답으로 봐요. 뺀 답과 가이드가 요구한 효과는 아래에서 따로 알려요
+    memo, done = (draft or {}).get("told", memo), done | clinic.wanted(conditions, product)       # 병원 글은 거른 답으로 봐요. 뺀 답과 가이드가 요구한 효과는 아래에서 따로 알려요
     wait = {c["id"]: (phrases.missions(c), missions_left(c, draft)) for c in conditions.get("conditions") or [] if phrases.missions(c)} if draft and conditions else {}
 
     def row(r: dict) -> dict:
@@ -3955,7 +3955,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     cons = memo_cons_notes(draft, conditions, memo, guide_text) if draft and conditions else []
     more = (extra_notes(draft, conditions, memo, card, product, guide_text) + cons
             + memo_guide_notes(memo, guide_text) + answer_notes(draft, conditions, memo, product, guide_text, cons) + unknown_notes(draft.get("unknown") or [])
-            + (clinic.cut_notes(draft.get("cut") or []) + clinic.guide_notes(conditions, guide_text) if clinic.on(conditions) else [])) if draft and conditions else []
+            + (clinic.cut_notes(draft.get("cut") or []) + [clinic.UNSEEN] * bool(draft.get("unseen")) + clinic.guide_notes(conditions, guide_text, product) if clinic.on(conditions) else [])) if draft and conditions else []
     return out + [{"label": f["label"], "status": "hold", "group": f.get("group", "look"), "note": f["note"], **{k: f[k] for k in ("about", "words", "places") if k in f}, **where(f, draft, memo)} for f in more]
 
 
@@ -4084,12 +4084,13 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보고 가게 정보 줄을 찾는 데 써요 (가이드 글 전체는 AI로 보내지 않아요).
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번 더 불러요 (2026-12-11 카티 결정). 그래도 가이드 최소에 못 미치면 FILL_TIMES까지 더 채워요 (2026-12-29). 고치기는 이어 쓰지 않아요."""
     until, avoid = time.monotonic() + FILL_UNTIL, []
-    last_call.hand, last_call.failed = {}, None
+    last_call.hand, last_call.failed, last_call.unseen = {}, None, False
     sick, told, asked = clinic.on(conditions), None, None          # 병원 글에 쓰지 않는 말을 답·가이드·조건에서 먼저 빼요. 뒤의 모든 단계는 거른 것만 봐요 (2026-12-30 카티 결정)
     if sick:
         picked, asked = clinic_ask([LEADS.sub("", x) for x in (memo or "").splitlines()], None)
-        told = clinic.lines(memo, picked)
-        memo, guide_text, conditions = told[0], clinic.guide(guide_text), clinic.allowed(conditions)
+        called = clinic.names(conditions, product)
+        told = clinic.lines(memo, picked, called)
+        memo, guide_text, conditions = told[0], clinic.guide(guide_text, called), clinic.allowed(conditions, called)
     memo = without_denial(memo)
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
@@ -4244,9 +4245,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
 def clinic_ask(texts: list[str], wait: float | None) -> tuple[dict[str, str], dict | None]:
     """막는 토막을 작은 AI에 물어요. 못 받으면 코드의 무늬만으로 이어 가요."""
     try:
-        return clinic.ask(texts, call_llm, own_text.HAND_MODEL, 15 if wait is None else min(15, wait)) if wait is None or wait > FILL_LEAST else ({}, None)
+        if wait is not None and wait <= FILL_LEAST:
+            raise TimeoutError("시간이 모자라요")
+        return clinic.ask(texts, call_llm, own_text.HAND_MODEL, 15 if wait is None else min(15, wait))
     except Exception as why:
-        last_call.failed = ("clinic", type(why).__name__)
+        last_call.failed, last_call.unseen = ("clinic", type(why).__name__), True
         return {}, None
 
 
@@ -4281,6 +4284,7 @@ def clinic_done(draft: dict, told, conditions: dict, product: str | None, asked:
         asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic()))
         count(draft)
     draft["told"], draft["cut"] = told
+    draft["unseen"] = last_call.unseen
     if asked:
         last_call.hand = {**(last_call.hand or {}), own_text.HAND_MODEL: add_usage((last_call.hand or {}).get(own_text.HAND_MODEL), asked)}
     return draft

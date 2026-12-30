@@ -437,6 +437,7 @@ def checked(route: str, conditions: dict, req: dict) -> dict:
     if ban is not None:
         conditions = {**conditions, "ai_ban": ban}
     result = engine.check(conditions, req)
+    ai_draft.clinic.mark(result["results"], conditions)              # 병원 가이드가 효과나 전후를 요구한 항목 (2026-12-30 카티 결정)
     log_event("check", route=route, check_ms=ms(started), **condition_counts(conditions["conditions"]),
               **result["summary"], tips=len(result["tips"]))          # 팁은 개수만 남겨요
     return result
@@ -613,6 +614,7 @@ async def api_judge(request: Request):
               lean_kept=sum(r["status"] == "kept" for r in judged), lean_missing=sum(r["status"] == "missing" for r in judged))
     by_id = {r["condition_id"]: as_reference(r) for r in judged}
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
+    ai_draft.clinic.mark(result["results"], conditions)
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     engine.grouped(result, conditions["conditions"])
     await _in_thread(require_shape, "check-result", result)
@@ -709,7 +711,7 @@ async def api_draft(request: Request):
         made["progress"] = ai_draft.progress(made, result, conditions, ai_draft.near_goal(conditions))
         made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
         made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
-        for k in ("told", "cut"):
+        for k in ("told", "cut", "unseen"):
             made.pop(k, None)
         made.pop("unknown", None)                      # 위의 left에 옮겨 적었어요
         made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
@@ -878,6 +880,7 @@ async def api_photos(request: Request):
     usage = info.get("usage") or {}
     log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
+    ai_draft.clinic.mark(out["results"], conditions)
     engine.grouped(out, conditions["conditions"] if conditions else [])
     require_shape("photo-result", out)
     return out

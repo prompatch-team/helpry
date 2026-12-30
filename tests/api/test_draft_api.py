@@ -62,6 +62,24 @@ class DraftApi(ServerCase):
             self.assertEqual(self.draft().status_code, 200)
         self.assertEqual(sorted(seen), [("fix", REQUEST["product_name"]), ("left", REQUEST["product_name"])])
 
+    def test_a_clinic_draft_tells_what_was_left_out(self):
+        """병원 글 (2026-12-30 카티 결정): 형식 검사를 지나 "뺀 답"과 "병원에 확인할 것"이 화면까지 가고, 안쪽에서만 쓰는 칸은 나가지 않아요. 점검은 AI가 설명을 바꿔도 "병원에 확인해 주세요"가 남아요."""
+        line = "시술 전후 사진을 넣어 주세요"
+        doc = {**DOC, "version": "0.6", "industry": {"kind": "병원", "meet": "visit", "by": "blogger"}}
+        doc["conditions"] = [*doc["conditions"], {"id": "c99", "type": "judgment", "label": "전후 사진", "countable": False, "params": {"question": "전후 사진이 있는가"}, "guide_quote": {"start": 0, "end": len(line), "text": line}}]
+        r = self.post("/api/draft", {"conditions": doc, "request": {**REQUEST, "memo": "대기실이 넓었고 하나도 안 아팠어요", "guide_text": line}})
+        self.assertEqual(r.status_code, 200, r.text)
+        got = r.json()
+        self.assertFalse({"told", "cut", "unseen"} & set(got))
+        self.assertEqual([x["note"].split('"')[1] for x in got["left"] if x["label"] == "뺀 답"], ["하나도 안 아팠어요"])
+        self.assertTrue([x for x in got["left"] if x["label"] == "병원에 확인할 것" and x["note"].endswith("병원에 확인해 주세요.")])
+        self.assertIn("대기실이 넓었", ai_draft.text_of(got))
+        lean = [{"condition_id": "c99", "label": "전후 사진", "status": "missing", "expected": None, "actual": None, "unit": None, "draft_spans": [], "note": "사진이 없어요"}]
+        with mock.patch.object(server.ai_judge, "judge", lambda *a, **k: (lean, {"asked": 1, "unsupported": 0, "scope": 0, "usage": {}})):
+            seen = self.post("/api/judge", {"conditions": doc, "request": load("packages/contracts", "check-request.example.json")})
+        self.assertEqual(seen.status_code, 200, seen.text)
+        self.assertTrue([r for r in seen.json()["results"] if r["condition_id"] == "c99"][0]["note"].endswith("병원에 확인해 주세요."))
+
     def test_an_error_in_the_retelling_still_gives_a_draft_and_logs_only_its_kind(self):
         """적은 답을 다듬다 오류가 나도 초안은 나와요. 기록에는 단계와 오류 종류만 남아요 (2026-12-24 카티 결정)."""
         memo = f"{SECRET_MEMO} 계단을 오르다가 숨이 차서 두 번 쉬었어요. " + "창가 자리에 앉아서 국물을 끝까지 마셨어요. 반찬을 더 달라고 했더니 바로 가져다주셨어요. " * 6

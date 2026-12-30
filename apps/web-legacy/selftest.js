@@ -2099,6 +2099,21 @@
         q('#draft-ask .d-dlg-x').click();
         await settle();
         {
+          // 12/30 전에 저장한 "강아지가 써 봤어요"도 새 질문의 칩으로 이어져요
+          const before = S.doc.industry;
+          S.doc.industry = { kind: '반려동물', meet: 'ship', by: 'blogger' };
+          Draft.restore({ result: { title: '', blocks: [] }, memo: '오늘 처음 써 봤어요\n강아지가 써 봤어요' }, true);
+          $('choose-draft').click();
+          await until(() => !!$('draft-ask'));
+          const back = () => all('#draft-ask .d-choice').some(b => b.textContent === '강아지' && b.getAttribute('aria-pressed') === 'true');
+          ok('반려동물 배송의 옛 답도 "누구에게 줬나요?"의 칩으로 이어짐 (2026-12-30)', back() && $('draft-ask-more').value === '');
+          q('#draft-ask .d-dlg-x').click();
+          await settle();
+          Draft.forget();
+          Draft.restore(null, true);
+          S.doc.industry = before;
+        }
+        {
           // 병원 안내는 질문보다 먼저 한 번 뜨고, 본 것은 캠페인에 남아 다시 열어도 묻지 않아요. 추천할 사람은 보내지 않아요 (2026-12-30 카티 결정)
           const was = JSON.parse(JSON.stringify(S.doc.industry || null)), memo = '친구와 같이 갔어요\n조용히 쉬고 싶은 사람에게 추천해요\n이런 사람에게 추천해요: 새벽에 일하는 사람';
           Draft.forget();

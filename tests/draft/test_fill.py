@@ -55,6 +55,11 @@ class Quiet(draft.own_text.Hand):
         return {}
 
 
+def take_out(d, text):
+    for b in d["blocks"]:
+        b["parts"] = [p for p in b.get("parts") or [] if draft.unmark(p["text"]) != text]
+
+
 parts = lambda d: [p for b in d["blocks"] if b["kind"] == "text" and not b.get("fixed") for p in b["parts"]]
 size = lambda d, c: draft.body_chars(d, c).chars_with_spaces
 mine = lambda d: [p["text"] for p in parts(d) if p["from"] == ["memo"] and not p["example"]]
@@ -153,6 +158,48 @@ class Fill(unittest.TestCase):
         if len(fills) > 1:
             self.assertIn(scenes[0], fills[1])
         self.assertIn(scenes[0], [draft.unmark(p["text"]) for p in parts(run(doc(500), LONG, [(fact, "guide"), *scenes], odd="끊김")[0])])      # 묻지 못하면 채운 그대로
+
+    def test_a_guide_fact_only_this_sentence_tells_is_not_dropped(self):
+        """AI가 맞지 않는다고 골라도, 글의 다른 곳에 없는 가이드 사실이면 남아요 (2026-12-30 카티 결정)."""
+        guide = "너럭바위 실내 클라이밍 체험 안내\n\n이용 안내\n평일 12:00~22:30, 주말 10:00~20:00\n기기 세 대까지 연결\n다리를 세우면 높이 2단계\n\n작성 조건\n1,000자 이상"
+        hours, legs, near = "평일에는 12:00부터 22:30까지 열어요.", "다리를 세우면 높이를 2단계로 바꿀 수 있습니다.", "기기는 세 대까지 등록해 둡니다."
+        rest = [("주말에는 10:00부터 20:00까지예요.", "guide"), ("기기 세 대까지 연결할 수 있습니다.", "guide"), ("다리는 안 세우고 썼어요.", "memo")]
+
+        def drop(*wrong, more=()):
+            rows = [*rest, *more, *((t, "example") for t in wrong)]
+            made = {"blocks": [{"kind": "text", "text": t, "parts": [{"text": t, "from": [by], "example": by == "example"}]} for t, by in rows]}
+            with mock.patch.object(draft, "call_llm", lambda r: ({"found": [{"why": "", "kind": "어긋남", "n": n} for n in range(len(rows))]}, {})):
+                return draft.drop_odd(made, "", guide, "claude-sonnet-5-5", 10)
+        self.assertEqual(drop(hours, legs, near), [near])
+        self.assertEqual(drop(hours, more=[("평일 12:00~22:30에 이용해요.", "guide")]), [hours])      # 다른 문장이 이미 말했으면 빼요
+        self.assertEqual(drop(hours, "평일은 12:00~22:30이에요."), [hours])                            # 같은 사실을 말한 둘을 골랐으면 하나는 남아요
+        for wrong in ("평일에는 11:00부터 22:30까지 열어요.", "다리를 세우면 높이를 3단계로 바꿀 수 있습니다.", "다리를 세워도 높이 2단계는 없어요."):
+            self.assertEqual(drop(wrong), [wrong])                                                       # 숫자나 뜻이 가이드와 다르면 빼요
+
+    def test_a_fact_paired_wrong_is_not_a_guide_fact(self):
+        guide = "모래시계 식당 안내\n\n이용 안내\n포장 가능, 배달 불가\n좌석 28석, 창가 자리 6석\n평일 12:00~22:30, 주말 10:00~20:00\n\n작성 조건\n1,000자 이상"
+        for right in ("평일에는 12:00부터 22:30까지 열어요.", "주말에는 10:00부터 20:00까지 열어요.", "평일에는 12:00부터 22:30까지 열고 주말에는 10:00부터 20:00까지 열어요.", "좌석은 28석이에요.", "창가 자리가 6석 있어요."):
+            self.assertTrue(draft.tells_new_fact(right, [], guide), right)
+        for wrong in ("포장도 배달도 가능해요.", "배달은 가능해요.", "창가 자리가 28석 있어요.", "좌석은 6석이에요.", "평일에는 10:00부터 20:00까지 열어요.", "주말에는 12:00부터 22:30까지 열어요."):
+            self.assertFalse(draft.tells_new_fact(wrong, [], guide), wrong)
+
+    def test_a_dropped_sentence_that_comes_back_is_dropped_by_code(self):
+        guide = "조약돌 무선 키보드 안내\n\n제품 정보\n기기 세 대까지 연결\n다리를 세우면 높이 2단계\n\n작성 조건\n1,000자 이상"
+        row = lambda t, by: {"kind": "text", "text": t, "parts": [{"text": t, "from": [by], "example": by == "example"}]}
+        now, avoid = [row("기기 세 대까지 연결할 수 있습니다.", "guide")], ["기기는 세 대까지 등록해 둡니다.", "다리를 세우면 높이를 2단계로 바꿀 수 있습니다."]
+        new = lambda: [row("기기는 세 대까지 등록해 둬요.", "example"), row("다리를 세우면 높이를 2단계로 바꿀 수 있어요.", "example"), row("키는 가로로 줄지어 놓여 있어요.", "example")]
+        self.assertEqual(draft.sift(new(), now, None, "", doc(), guide_text=guide), [])
+        self.assertEqual(draft.sift(new(), now, None, "", doc(), guide_text=guide, avoid=avoid), ["기기는 세 대까지 등록해 둬요."])      # 아직 없는 가이드 사실은 돌아와도 남아요
+        hours = "평일에는 12:00부터 22:30까지 열어요."                 # 한 줄에 묶인 사실의 절반
+        self.assertEqual(draft.sift([row(hours, "example")], now, None, "", doc(), guide_text=guide.replace("\n\n작성", "\n평일 12:00~22:30, 주말 10:00~20:00, 첫째 월요일 휴무\n\n작성"), avoid=[hours]), [])
+
+    def test_a_scene_the_ai_took_out_does_not_come_back_with_the_next_fill(self):
+        plain, _ = run(doc(), LONG, SCENES)
+        checks = []
+        with mock.patch.object(draft, "drop_odd", lambda *a: checks.append(1) or ([SCENES[0]] if len(checks) == 1 and not take_out(a[0], SCENES[0]) else [])):      # AI가 처음 한 번만 골라요
+            got, fills = run(doc(size(plain, doc()) + 400), LONG, SCENES)
+        self.assertGreater(len(fills), 1)
+        self.assertNotIn(SCENES[0], [draft.unmark(p["text"]) for p in parts(got)])
 
     def test_a_late_check_still_gives_the_draft_while_the_screen_waits(self):
         """확인이 늦어도 채운 초안이 화면이 기다리는 90초 안에 나와요. 시간이 다 되면 더 채우지 않아요 (2026-12-30 카티)."""

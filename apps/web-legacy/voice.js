@@ -83,7 +83,7 @@ const PromPatchVoice = (() => {
   async function load() {
     const got = await Store.get([KEY, LIST, ME]);
     items = Array.isArray(got[LIST]) ? got[LIST].filter(x => x && x.card) : got[KEY] ? [{ id: 'old', guide: '', at: '', card: got[KEY] }] : [];
-    merged = got[KEY] || null;
+    merged = items.length ? Style.merge(items.map(x => x.card)) : null;      // 전 판에 합쳐 둔 카드에는 지금 안 쓰는 칸이 있어서 다시 합쳐요 (2026-12-30)
     mine = (got[ME] || {}).blogId || null;
     redraw();
     await refresh();
@@ -151,12 +151,11 @@ const PromPatchVoice = (() => {
         m.period_per_100 == null ? '' : `마침표 ${per100(m.period_per_100)}`]],
       ['자주 쓰는 인사', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
       ['감정 표현', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []),
-        m.emoji_body_per_100 == null || m.emoji_body_per_100 === m.emoji_per_100 ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
+        m.emoji_body_per_100 == null || m.emoji_body_per_100 === m.emoji_per_100 ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`, m.tilde_per_100 == null ? '' : `물결표 ${per100(m.tilde_per_100)}`]],
       ['문장 길이', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
       ['제목', titleChips(card)],
-      ['태그', tagChips(card)],
     ].map(([name, chips]) => [name, chips.filter(Boolean)]);
   }
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
@@ -173,16 +172,10 @@ const PromPatchVoice = (() => {
       ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : ''].filter(Boolean);
     return got;
   }
-  // 태그 습관 칩 (2026-12-02 밤). 초안 태그 줄은 이 수를 쓰지 않고 가이드 필수 태그만 넣어요 (2026-12-08)
-  function tagChips(card) {
-    const t = card.tags;
-    if (!t) return [];
-    return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀'];
-  }
   // 고른 카드 한 장 (2026-12-16 시안 07): 갈래마다 한 줄, 못 찾은 갈래는 숨기고 이름만 아래에 적어요
   // 확장 패널은 접힌 채로 시작하고, 목록에서 카드를 고르면 펴져요 (2026-12-16)
   function cardView(card, name, drops, web) {
-    const all = groups(card), none = all.filter(([, chips]) => !chips.length).map(([n]) => n);
+    const all = groups(Style.clean(card)), none = all.filter(([, chips]) => !chips.length).map(([n]) => n);
     const title = h('h2', { class: 'd-h2 d-voice-name', id: 'voice-card-title', text: name }), box = h(web ? 'section' : 'details', { class: 'd-card voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
       web ? h('div', { class: 'd-card-top' }, title, drops) : [h('summary', {}, title), drops],
       h('dl', { class: 'd-traits' }, all.filter(([, chips]) => chips.length).map(([n, chips]) => h('div', { class: 'd-trait' }, h('dt', { text: n }),

@@ -49,7 +49,7 @@
       "required": ["version", "endings", "sentence_length", "marks", "phrases", "opening", "closing"],
       "additionalProperties": false,
       "properties": {
-        "version": {"const": "0.5"},
+        "version": {"enum": ["0.5", "0.6"], "description": "0.6 (2026-12-30): tilde_per_100은 본문 문장 끝에 붙은 물결표만 세고, 태그 습관(tags)을 뺐어요. 0.5 카드의 tilde_per_100은 \"10~21시\"까지 센 것이라 서버가 쓰지 않아요"},
         "made_from": {"type": "integer", "minimum": 0},
         "sentences": {"type": "integer", "minimum": 0},
         "endings": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/share"}, "description": "문장 끝 두 글자와 비율"},
@@ -63,7 +63,7 @@
           "description": "문장 100개에 몇 번 쓰는지",
           "properties": {
             "emoji_per_100": {"type": "integer", "minimum": 0}, "laugh_per_100": {"type": "integer", "minimum": 0},
-            "exclaim_per_100": {"type": "integer", "minimum": 0}, "tilde_per_100": {"type": "integer", "minimum": 0},
+            "exclaim_per_100": {"type": "integer", "minimum": 0}, "tilde_per_100": {"type": ["integer", "null"], "minimum": 0, "description": "문장 끝의 물결표 (0.6부터. 옛 카드에서 온 것이면 null)"},
             "cry_per_100": {"type": "integer", "minimum": 0},
             "favorite_emoji": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 8}},
             "period_per_100": {"type": ["integer", "null"], "minimum": 0, "description": "마침표로 끝난 문장 (인사·마무리 줄 빼고, 없어도 돼요. 2026-12-02 저녁)"},
@@ -99,18 +99,7 @@
             "question": {"type": "number", "minimum": 0, "maximum": 1, "description": "없어도 돼요. 물음표를 쓴 제목의 비율"}
           }
         },
-        "tags": {
-          "type": "object",
-          "description": "태그 습관 (없어도 돼요, 2026-12-02 밤). 붙여 넣은 글의 #태그에서 숫자만 모아요. 태그 글자는 넣지 않아요",
-          "required": ["made_from", "count", "long", "end"],
-          "additionalProperties": false,
-          "properties": {
-            "made_from": {"type": "integer", "minimum": 1, "description": "태그가 있는 글 수"},
-            "count": {"type": "integer", "minimum": 0, "maximum": 30, "description": "글 하나에 보통 쓰는 태그 수 (가운데값)"},
-            "long": {"type": "number", "minimum": 0, "maximum": 1, "description": "낱말을 이어 붙인 긴 태그(여섯 글자 이상)의 비율"},
-            "end": {"type": "number", "minimum": 0, "maximum": 1, "description": "태그를 글 끝에 모아 쓴 글의 비율"}
-          }
-        }
+        "tags": {"description": "옛 카드(0.5)에만 있던 태그 습관 (2026-12-30에 뺐어요). 옛 화면이 보내도 받기만 하고 보지 않아요"}
       }
     },
     "block": {

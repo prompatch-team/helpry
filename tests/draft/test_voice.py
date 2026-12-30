@@ -1,0 +1,96 @@
+"""끝맺음을 섞어 쓰는 말투 카드와, 앞말을 받는 답·같이 간 사람 지키기 (2026-12-30 카티 결정). 글과 카드는 모두 지어냈어요. AI API를 부르지 않아요."""
+
+import copy
+import json
+import re
+import time
+import unittest
+from unittest import mock
+
+from packages.draft import draft, own, short, voice
+from tests.draft.test_short_said import PLAIN, flat, made
+
+MIXED = {"tails": [{"form": "요", "share": 0.6}, {"form": "다", "share": 0.3}], "endings": [{"form": "어요", "share": 0.5}, {"form": "니다", "share": 0.3}],
+         "paragraph": {"sentences_median": 2}, "marks": {"emoji_body_per_100": 20, "favorite_emoji": ["✔", "🌿"]}}
+part = lambda text, by="memo": {"text": text, "from": [by], "example": by == "example"}
+doc = lambda *paragraphs: {"title": "종이배 문구점에 다녀왔어요", "blocks": [{"kind": "text", "text": " ".join(p["text"] for p in ps), "parts": list(ps)} for ps in paragraphs]}
+texts = lambda d: [p["text"] for b in d["blocks"] for p in b["parts"]]
+
+
+class MixedCard(unittest.TestCase):
+    def test_endings_come_near_the_card_and_are_spread_out(self):
+        d = doc(*[[part(f"연필 {n}자루를 골랐어요."), part(f"[예시] 서랍 {n}칸을 열어 봤어요.", "example")] for n in range(10)])
+        before = copy.deepcopy(d)
+        voice.endings(d, MIXED, [])
+        polite = [n for n, t in enumerate(texts(d)) if t.endswith("니다.")]
+        self.assertEqual(len(polite), 6)
+        self.assertTrue(all(b - a >= 2 for a, b in zip(polite, polite[1:])))
+        for a, b in zip(before["blocks"], d["blocks"]):
+            for p, q in zip(a["parts"], b["parts"]):
+                self.assertEqual((p["from"], p["example"], re.findall(r"\d+", p["text"])), (q["from"], q["example"], re.findall(r"\d+", q["text"])))
+
+    def test_questions_greetings_heads_and_fixed_lines_stay(self):
+        keep = [part("어떤 연필이 좋을까요?"), part("드디어 샀어요!"), part("안녕하세요, 모래예요.", "style"), part("고른 까닭이에요", "head"), part("예약은 전화로 받아요.", "guide")]
+        d = doc(*[[copy.deepcopy(p)] for p in keep], [part("연필을 골랐어요.")])
+        d["blocks"].append({"kind": "text", "text": "제품을 제공받아 썼어요.", "fixed": True, "parts": [part("제품을 제공받아 썼어요.", "guide")]})
+        voice.follow(d, {**MIXED, "tails": [{"form": "요", "share": 0.35}, {"form": "다", "share": 0.6}], "endings": [{"form": "니다", "share": 0.6}], "marks": {}}, ["예약은 전화로 받아요"])
+        self.assertEqual(texts(d), [*(p["text"] for p in keep), "연필을 골랐습니다.", "제품을 제공받아 썼어요."])
+        self.assertEqual(d["title"], "종이배 문구점에 다녀왔어요")
+
+    def test_no_card_and_a_one_way_card_keep_the_endings(self):
+        for card in (None, {"tails": [{"form": "요", "share": 1}]}, {"tails": [{"form": "다", "share": 1}], "endings": [{"form": "했다", "share": 1}]}):
+            d = doc([part("연필을 골랐어요.")], [part("종이가 두꺼워요.", "guide")])
+            was = texts(d)
+            voice.follow(d, card, [])
+            self.assertEqual(texts(d), was)
+
+    def test_a_fact_keeps_its_mark_when_only_the_ending_changes(self):
+        reply = {"title": "종이배 문구점 후기", "blocks": [{"kind": "text", "parts": [{"text": t, "from": ["guide"]} for t in ps]} for ps in (["연필은 3,000원이에요.", "공책은 5,000원이에요."], ["지우개는 1,000원이에요.", "가위는 7,000원이에요."])]}
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(reply)), {"input_tokens": 1, "output_tokens": 1})):
+            out = draft.make(PLAIN, MIXED, product="종이배 문구점", guide_text="- 연필 3,000원\n- 공책 5,000원\n- 지우개 1,000원\n- 가위 7,000원")
+        facts = [p for b in out["blocks"] for p in b.get("parts") or [] if "00원" in p["text"]]
+        self.assertTrue(any("입니다" in p["text"] for p in facts))
+        self.assertFalse(any(p["example"] for p in facts))
+
+    def test_an_emoji_goes_only_after_a_happy_line(self):
+        d = doc([part("종이 냄새가 좋았어요."), part("연필은 3,000원이에요.", "guide")], [part("가위는 별로 안 좋았어요."), part("서랍을 열어 봤어요.")], [part("색이 예뻐서 골랐어요.")])
+        voice.emoji(d, MIXED, [])
+        self.assertEqual([t for t in texts(d) if "🌿" in t], ["종이 냄새가 좋았어요. 🌿"])
+        self.assertNotIn("✔", " ".join(texts(d)))
+
+    def test_a_long_run_of_the_same_letter_is_quick(self):
+        for text in ("요" * 20000, "가은 " * 8000, "친구랑 " * 4000, "." * 20000, "좋" * 20000):
+            d, start = doc([part(text), part("갔어요.")]), time.perf_counter()
+            voice.follow(d, MIXED, [])
+            short.leans([{"said": "갔음", "line": 0, "pick": False}, {"said": text, "line": 0, "pick": False}], 1)
+            short.right_people(d, [{"said": "친구랑 갔음", "line": 0, "pick": False}])
+            self.assertLess(time.perf_counter() - start, 2, text[:5])
+
+
+class KeptAnswers(unittest.TestCase):
+    def test_an_answer_that_leans_on_the_one_before_stays_next_to_it(self):
+        told = ("다녀온 때: 지난주", "귤 화채는 차가웠음. 얼음이 컸음", "유자를 썰어서 차를 끓였음. 보리차보다 연했음")
+        got = flat(made(told, [("유자를 썰어서 차를 끓였어요.", "memo"), ("의자가 나무로 되어 있어요.", "example")], [("귤 화채는 차가웠어요.", "memo"), ("얼음이 컸어요.", "memo"), ("끓이고 나니 보리차보다 연했어요.", "memo")]))
+        at = next(n for n, t in enumerate(got) if "끓였" in t)
+        self.assertIn("보리차보다 연했", got[at + 1])
+        self.assertEqual(sum("보리차" in t for t in got), 1)
+
+    def test_what_the_first_line_already_told_is_not_told_again(self):
+        got = flat(made(("지난주에 언니랑 저녁으로 먹었음", "귤 화채를 시켰음"), [("지난주에 언니랑 저녁으로 모래시계 식당에 갔어요.", "memo")], [("귤 화채를 시켰어요.", "memo")]))
+        self.assertEqual(sum("언니랑" in t for t in got), 1, got)
+
+    def test_the_companion_is_the_one_in_the_answer(self):
+        rows = own.rows_of("이모랑 물레를 돌렸음\n조카랑 오기 좋은 공방 같음", False)
+        for text, want in (("비 오는 날 조카와 공방에 들렀어요.", "비 오는 날 이모와 공방에 들렀어요."), ("비 오는 날 조카랑 물레를 돌렸어요.", "비 오는 날 이모랑 물레를 돌렸어요."),
+                           ("조카와 오기 좋은 공방 같아요.", "조카와 오기 좋은 공방 같아요."), ("이모와 공방에 들렀어요.", "이모와 공방에 들렀어요.")):
+            d = doc([part(text)])
+            short.right_people(d, rows)
+            self.assertEqual(texts(d), [want])
+        two = own.rows_of("이모랑 삼촌이랑 물레를 돌렸음", False)      # 적은 사람이 둘이면 누구로 바꿀지 몰라서 그대로예요
+        d = doc([part("친구와 공방에 들렀어요.")])
+        short.right_people(d, two)
+        self.assertEqual(texts(d), ["친구와 공방에 들렀어요."])
+
+
+if __name__ == "__main__":
+    unittest.main()

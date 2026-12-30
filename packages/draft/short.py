@@ -457,8 +457,8 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
     example = lambda p: {**p, "text": base.EXAMPLE_MARK + bare(p), "from": ["example"], "example": True}
     tails = (card or {}).get("tails") or []
     form = max(tails, key=lambda t: t.get("share") or 0).get("form") if tails else "요"
-    # 되돌린 문장의 끝맺음. 한 말투로 쓰는 카드는 뒤에서 own.match_ends가 바꾸고, 섞인 카드는 가장 많은 끝으로 바꿔요
-    toned = lambda s: s if own.card_kind(card) or form == "요" else own.card_end(s, "음") if own._coda(form[-1]) == own.M else own.card_end(s, "니다") if form == "니다" else re.sub(r"(?<=[가-힣])어요(?=[.!]*$)", "다", s) if re.search(r"[았었였했갔왔봤뒀줬졌렸켰]어요[.!]*$", s) else s
+    # 되돌린 문장의 끝맺음. 한 말투로 쓰는 카드는 뒤에서 own.match_ends가, "~니다"를 섞는 카드는 voice.endings가 비율대로 바꿔요
+    toned = lambda s: s if own.card_kind(card) or form == "요" or own.card_mix(card)["니다"] else own.card_end(s, "음") if own._coda(form[-1]) == own.M else re.sub(r"(?<=[가-힣])어요(?=[.!]*$)", "다", s) if re.search(r"[았었였했갔왔봤뒀줬졌렸켰]어요[.!]*$", s) else s
     first = next((p for _, p in parts()), None)
 
     def intro(p: dict) -> bool:                          # 첫 소개 줄은 여러 답과 이름을 한 줄에 담아요
@@ -530,7 +530,7 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
                 first["text"] = less
                 own._sync(draft)
                 break
-    opened = {i for i, r in enumerate(rows) if first is not None and intro(first) and r["pick"] and _in(_content(r["said"], True), bare(first)) == 1 and not differs(bare(first), r["said"], names, SHOWS)}
+    opened = {i for i, r in enumerate(rows) if first is not None and intro(first) and (r["pick"] or mine(first) and went_with(r["said"])) and _in(_content(r["said"], True), bare(first)) == 1 and not differs(bare(first), r["said"], names, SHOWS)}
     if opened and first.get("example"):
         first.update(text=bare(first), **{"from": ["memo"], "example": False})      # 언제부터 썼는지만 말한 소개 줄은 적은 답이에요. 같은 말을 또 넣지 않아요
         own._sync(draft)
@@ -588,6 +588,64 @@ def settle(draft: dict, rows: list[dict], conditions: dict, card: dict | None, n
         _link(draft, rows, conditions, card, names, ask)
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     base.drop_empty_heads(draft)
+    own._sync(draft)
+
+
+def went_with(said: str) -> bool:
+    """언제나 누구와 갔는지를 적은 답인지. 소개 줄이 "언니랑 먹었어요"를 "언니랑 찻집에 갔어요"로 받았으면 다 말한 것이라 또 넣지 않아요 (2026-12-30 카티 결정)."""
+    words = _words(said)
+    return bool(words and LIGHT.fullmatch(words[-1]) and (WHEN.search(said) or SPAN.search(said) or any(role == "같이" for _, role in roles(said))))
+
+
+OF_OWN = re.compile(r"(?<!많)(?<!같)(?<!없)(?<!높)(?<!깊)(?<!일찍)[가-힣](?:은|는|이|가|께서|을|를|도)\s")      # 무엇이나 누가를 적은 문장
+
+
+def leans(rows: list[dict], i: int) -> bool:
+    """바로 앞에 적은 답이 있어야 뜻이 정해지는 답인지: "귤을 넣어 끓였어요. 잼이랑 비슷했어요"의 뒤 문장은 앞 문장과 떨어지면 다른 것의 이야기로 읽혀요 (2026-12-30 카티 결정)."""
+    r = rows[i]
+    return i > 0 and rows[i - 1]["line"] == r["line"] and not r["pick"] and "추천" not in r["said"] and (own._points(rows, i) or not OF_OWN.search(r["said"]))
+
+
+def keep_close(draft: dict, rows: list[dict], names: list[str]) -> None:
+    """앞말을 받는 답을 앞의 답 바로 뒤로 옮겨요. 사이에 사진만 있으면 그대로예요."""
+    from packages.draft import draft as base
+    for i in range(1, len(rows)):
+        if not leans(rows, i):
+            continue
+        flat = [(b, p) for b in draft["blocks"] if b.get("kind") == "text" and not b.get("fixed") for p in b.get("parts") or []]
+        at = lambda k: next((n for n, (_, p) in enumerate(flat) if p["from"] == ["memo"] and not p.get("example") and own.same(p["text"], rows[k]["said"], names)), None)
+        a, b = at(i - 1), at(i)
+        if a is None or b is None or b == a + 1:
+            continue
+        (home, before), (left, moved) = flat[a], flat[b]
+        left["parts"] = [p for p in left["parts"] if p is not moved]
+        home["parts"].insert(next(n for n, p in enumerate(home["parts"]) if p is before) + 1, moved)
+        draft["blocks"] = [x for x in draft["blocks"] if x.get("kind") != "text" or x.get("fixed") or x.get("parts")]
+        own._sync(draft)
+
+
+def right_people(draft: dict, rows: list[dict], guide: str = "") -> None:
+    """지난 일을 쓴 문장에서 같이 간 사람, 쓴 사람, 받은 사람이 적은 답과 다르면 적은 사람으로 바꿔요 (2026-12-30 카티 결정: "조카랑 오기 좋은 공방 같음"처럼 지난 일이 아닌 답의 사람을 같이 간 사람으로 쓴 일이 있었어요).
+    그 자리에 적은 사람이 하나일 때만이에요. 답에 그 자리의 사람이 없으면 다른 검사(clashes, fine)에 맡겨요."""
+    from packages.draft import draft as base
+    told: dict[str, dict[str, str]] = {}                 # 자리 → {사람: 적은 글자}
+    for r in rows:
+        if r["pick"] and "추천" not in r["said"] or base.is_past(sentence_of(r["said"]) or r["said"]) and not re.search(r"기\s?좋|같[음아]|추천", r["said"]):      # "조카랑 오기 좋은 공방 같음"은 같이 간 사람이 아니에요
+            for m in own.CASE_OF.finditer(r["said"]):
+                told.setdefault(ROLE.get(m[2], "하는") if m[2] else "", {})[ME_WORDS.get(m[1], m[1])] = re.sub(rf"{m[2]}$", "", m[0]) if m[2] else m[0]
+    known = {who for d in told.values() for who in d} | {who for who, _ in roles(guide)}
+
+    def swap(m: re.Match) -> str:
+        who, role = ME_WORDS.get(m[1], m[1]), ROLE.get(m[2], "하는") if m[2] else ""
+        right = told.get(role) or {}
+        if who in known or who in ("나", "우리") or role not in ("같이", "하는", "받는") or len(right) != 1 or next(iter(right)) in ("나", "우리"):
+            return m[0]
+        name = next(iter(right.values()))
+        return name + ("이랑" if _coda(name[-1]) else "랑") if m[2] in ("이랑", "랑") else name + own.josa(name, m[2])
+    for b in own._bodies(draft):
+        for p in b["parts"]:
+            if p["from"] not in (["guide"], ["style"], ["head"]) and base.is_past(p["text"]):
+                p["text"] = own.CASE_OF.sub(swap, p["text"])
     own._sync(draft)
 
 

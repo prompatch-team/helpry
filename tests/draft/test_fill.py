@@ -1,6 +1,7 @@
 """답을 얼마나 적었든 가이드 최소 글자 수를 채워요 (2026-12-29 카티 결정). 가이드와 답은 모두 지어냈어요."""
 import json
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from packages.draft import draft
@@ -16,15 +17,20 @@ def doc(least=None, most=None, *more):
     return {"version": "0.4", "campaign_type": "방문형", "conditions": [*([{"id": "c1", "type": "length", "label": "글자 수", "countable": True, "params": {**size, "count_spaces": True}}] if size else []), *more]}
 
 
-def run(conditions, answers, scenes, card=None, fail=False, odd=()):
-    """(만든 초안, 채우기를 부른 요청들). 답은 그대로 쓰고, 채우기에는 scenes를 돌려줘요. odd: AI가 맞지 않는다고 고를 문장 ("끊김"이면 묻다가 끊겨요)."""
-    fills = []
+def run(conditions, answers, scenes, card=None, fail=False, odd=(), clock=None, takes=(0, 0, 0)):
+    """(만든 초안, 채우기를 부른 요청들). 답은 그대로 쓰고, 채우기에는 scenes를 돌려줘요. odd: AI가 맞지 않는다고 고를 문장 ("끊김"이면 묻다가 끊기고, "늦음"이면 기다릴 수 있는 만큼 기다리다 끊겨요).
+    clock: 가짜 시계 [초]. takes: 처음 초안, 채우기, 확인에 걸리는 초."""
+    fills, clock = [], clock if clock is not None else [0]
 
     def fake(request):
         ask, use = request["messages"][0]["content"], {"input_tokens": 1, "output_tokens": 1}
         if request["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA:
+            clock[0] += takes[0]
             return {"title": "모래시계 식당 후기", "blocks": [{"kind": "text", "parts": [{"text": s + ".", "from": ["memo"]}]} for s in answers]}, use
         if request["output_config"]["format"]["schema"] is draft.ODD_SCHEMA:
+            clock[0] += request["timeout"] if odd == "늦음" else min(takes[2], request["timeout"])
+            if odd == "늦음":
+                raise draft.client.AIError(draft.client.AI_TIMEOUT, "오지 않았어요")
             if odd == "끊김":
                 raise RuntimeError("끊겼어요")
             post = json.loads(ask[ask.index("<post>\n", ask.index("</memo>")) + 7:ask.rindex("\n</post>")])
@@ -33,11 +39,13 @@ def run(conditions, answers, scenes, card=None, fail=False, odd=()):
             return {"paragraphs": []}, use
         fills.append(ask)
         assert 0 < request["timeout"] <= draft.FILL_UNTIL
+        clock[0] += min(takes[1], request["timeout"])
         if fail:
             raise RuntimeError("끊겼어요")
         return {"paragraphs": [{"after": 0, "parts": [{"text": t, "from": [by]}]} for t, by in (s if isinstance(s, tuple) else (s, "example") for s in scenes)]}, use
 
-    with mock.patch.object(draft, "call_llm", fake), mock.patch.object(draft.own_text, "Hand", Quiet):
+    with mock.patch.object(draft, "call_llm", fake), mock.patch.object(draft.own_text, "Hand", Quiet), \
+            mock.patch.object(draft, "time", SimpleNamespace(monotonic=lambda: clock[0])):
         return draft.make(conditions, card, memo="\n".join(answers), product="모래시계 식당", guide_text=GUIDE), fills
 
 
@@ -145,6 +153,22 @@ class Fill(unittest.TestCase):
         if len(fills) > 1:
             self.assertIn(scenes[0], fills[1])
         self.assertIn(scenes[0], [draft.unmark(p["text"]) for p in parts(run(doc(500), LONG, [(fact, "guide"), *scenes], odd="끊김")[0])])      # 묻지 못하면 채운 그대로
+
+    def test_a_late_check_still_gives_the_draft_while_the_screen_waits(self):
+        """확인이 늦어도 채운 초안이 화면이 기다리는 90초 안에 나와요. 시간이 다 되면 더 채우지 않아요 (2026-12-30 카티)."""
+        plain, _ = run(doc(), LONG, SCENES)
+        c = doc(size(plain, doc()) + 40)
+        for takes in ((40, 8, 0), (60, 14, 0)):                       # 둘째는 채우고 나면 1초만 남아요
+            clock = [0]
+            got, fills = run(c, LONG, SCENES, odd="늦음", clock=clock, takes=takes)
+            self.assertLess(clock[0], 90)
+            self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
+            self.assertGreaterEqual(size(got, c), c["conditions"][0]["params"]["min"])
+        clock = [0]                                                   # 답이 늦게 와서 채운 것을 다 뺐는데 다시 채울 시간이 없어요
+        got, fills = run(c, LONG, SCENES, odd=SCENES, clock=clock, takes=(60, 8, 20))
+        self.assertLess(clock[0], 90)
+        self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
+        self.assertEqual([p for p in parts(got) if p["example"]], [])
 
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)

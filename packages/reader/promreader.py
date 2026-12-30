@@ -125,13 +125,16 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     now, skim = sides["time"] == "now", sides["read"] == "skim"
     share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
     practical = visit and ind["kind"] in PRACTICAL_KINDS
-    room = max(total * share["detail"] / 100, (photos - 1) / slots.SLOT_PHOTOS * slots.SLOT_CHARS)      # 사진이 많으면 글자 수가 차도 칸을 더해요
-    picked, _, fed = slots.pick(ind["kind"], ind["meet"], guide, rows, room, sides["shape"] != "story", ("간판 " if now else "") + wants, asked_of(conditions), (PRACTICAL,) if practical else ())
+    room = max(total * share["detail"] / 100, (photos - 1) / slots.SLOT_PHOTOS * slots.SLOT_CHARS)      # 칸마다 사진 이름 넷을 다 써도 모자랄 때만 칸을 더해요 (2026-12-30 카티 결정)
+    picked, _, fed = slots.pick(ind["kind"], ind["meet"], guide, rows, room, sides["shape"] != "story", ("간판 " if now else "") + wants, asked_of(conditions), (PRACTICAL,) if practical else (), conditions.get("product_name") or "")
+    core = next((s.name for s in picked if s.core), "")
     picked = [(s.name, s.shots) for s in picked if not (press and s.name == slots.GOT)]      # 기자단은 받은 상자를 여는 글이 아니에요
     keep = max(3, min(len(picked), photos - 1))
     if len(picked) > keep:          # 사진이 블록보다 적으면 뒤쪽 블록을 한 자리로 합쳐요
         rest = picked[keep - 1:]
-        picked = picked[: keep - 1] + [("·".join(n for n, _ in rest)[:30], tuple(s[0] for _, s in rest)[:2])]
+        while len("·".join(n for n, _ in rest)) > 30:      # 칸 이름은 30자까지예요 (contracts). 쓸 것이 없는 칸부터 빼고, 중심 칸은 두어요
+            rest.remove(min((x for x in reversed(rest) if x[0] != core), key=lambda x: x[0] in fed))
+        picked = picked[: keep - 1] + [("·".join(n for n, _ in rest), tuple(s[i] for i in range(2) for _, s in rest)[:4])]
     table = " 표" if sides["shape"] == "criteria" else ""
 
     # (블록, 묶음, 잠김) — 묶음은 글자 비율을 나눌 때 써요
@@ -207,8 +210,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         shots = [{**shots[1], "cover": True}, *shots[2:]]      # 대상 사진만으로 꽉 차면 그 첫 장이 대표 사진이에요
     for (name, _, _), n in zip(blocks, pics):
         n = min(n, room)
-        if name in scenes and n > 0:                      # 칸마다 사진 이름이 둘이에요 (2026-12-30)
-            shots += [{"scene": s, "part": name, "count": c, "from": "industry", "cover": False} for s, c in zip(scenes[name], spread(n, min(n, len(scenes[name]))))]
+        if name in scenes and n > 0:                      # 앞의 두 이름을 두 장씩 쓰고도 모자라면 뒤의 두 이름도 써요 (2026-12-30 카티 결정)
+            shots += [{"scene": s, "part": name, "count": c, "from": "industry", "cover": False} for s, c in zip(scenes[name], spread(n, min(n, max(2, (n + 1) // 2), len(scenes[name]))))]
             room -= n
     notes = [f"가이드: {said}"[:80] for said in banned][:2] + ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
     if visit:
@@ -234,7 +237,7 @@ def candidates(conditions: dict, guide: str, memo: str = "") -> dict:
     """엔진 5에 미리 주는 칸 이름 (#292): slots(이 업종의 칸, 차례대로), told(그 차례가 블로거가 적은 일의 차례인지), common(같이 쓰는 칸).
     읽을 사람을 아직 몰라서 쓸 수 있는 칸을 모두 넣고, 이 글에 없는 칸은 코드가 빼요 (arrange). 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
     kind, meet = industry.of(conditions)
-    every, told, _ = slots.pick(kind, meet, guide, rows_of(conditions, guide, memo), 10 ** 6)
+    every, told, _ = slots.pick(kind, meet, guide, rows_of(conditions, guide, memo), 10 ** 6, product=conditions.get("product_name") or "")
     mine = [s.name for s in every]
     common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS and meet == "visit")
               and n != "가는 길" and (meet == "visit" or n not in ("위치 한 줄", "위치"))]      # "가는 길"은 들어가는 길이 없을 때만 코드가 둬요

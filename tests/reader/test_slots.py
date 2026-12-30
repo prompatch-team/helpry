@@ -66,8 +66,12 @@ class Table(unittest.TestCase):
             if kind in ("반려동물", "병원"):
                 self.assertIsNone(re.search(r"(?<![가-힣])맛" if kind == "반려동물" else r"결과|전후|나아|효과", words), words)
             self.assertGreaterEqual(sum(s.basis for s in row), 3, (kind, meet))
+            (core,) = [s for s in row if s.core]                                    # 중심 칸은 하나예요
+            self.assertTrue(core.basis and not core.asked and slots.when(core.name) == 2, core)      # 어느 글에나 둘 수 있고, 겪는 가운데예요
+            every = [x for s in row for x in s.shots]
+            self.assertEqual([(a, b) for s in row for a in s.shots[2:] for b in every if a is not b and (a in b or b in a)], [], (kind, meet))      # 겹치는 이름은 초안이 버려요 (draft.name_photos)
             for s in row:
-                self.assertEqual(len(s.shots), 2, (kind, meet, s.name))
+                self.assertEqual(len(s.shots), 4, (kind, meet, s.name))
                 self.assertTrue(all(len(x) <= 30 and not any(rx.search(x) for rx in (draft.PRIVATE_SCENE, draft.EFFICACY, draft.NOT_SHOT, draft.SHOT_ORDER)) and not any(w in x for w in draft.CLAIMS)
                                     for x in s.shots), s)                            # 초안이 버리는 사진 이름이 아니에요
                 self.assertTrue(any(rx.search(p) for p in slots.pieces(s.name) for rx, _ in slots.SAYS), (kind, meet, s.name))      # 답과 사실이 어느 칸 이야기인지 알 수 있어요
@@ -79,7 +83,7 @@ class FixedPlaces(unittest.TestCase):
 
     def test_what_was_told_late_does_not_move_the_way_in_or_the_check_in(self):
         stay = mine(layout("욕실이 넓었어요. 늦게 도착해서 체크인을 밤에 했어요.", "", doc("숙박·여행", "visit", *LONG)), "숙박·여행")
-        self.assertEqual(stay, ["가는 길", "체크인", "욕실"])
+        self.assertEqual(stay, ["가는 길", "체크인", "객실", "욕실"])
         food = mine(layout("김치부터 먹었어요. 국수 양이 많아서 남겼어요. 골목이 좁아서 헤맸어요.", "", doc("음식점", "visit", *LONG)), "음식점")
         self.assertEqual(food[0], "들어가는 길")
         self.assertLess(food.index("곁들임"), food.index("양과 가격"))      # 그 사이는 적은 차례예요
@@ -96,6 +100,7 @@ class FixedPlaces(unittest.TestCase):
                 said = rng.sample(list(told.values()), rng.randint(0, len(told)))
                 d = doc(kind, meet, {"type": "length", "params": {"min": rng.choice((500, 1000, 2500))}}, {"type": "photo_count", "params": {"min": rng.choice((4, 12))}})
                 sides = {"shape": rng.choice(("story", "criteria")), "time": rng.choice(("now", "save"))}
+                d["campaign_type"] = rng.choice((None, "기자단"))
                 rows = layout(". ".join(said) + ".", "", d, **sides)
                 names = [b["part"] for b in rows]
                 typed = {"layout": rows, "axes": [{"axis": k, "side": v} for k, v in sides.items()], "industry": {"kind": kind, "meet": meet}}
@@ -104,7 +109,8 @@ class FixedPlaces(unittest.TestCase):
                 for at in (rows, typed["layout"]):
                     got = [placed(n) for n in mine(at, kind, meet)]
                     self.assertEqual(got, sorted(got), (kind, meet, said, mine(at, kind, meet)))
-                    self.assertGreaterEqual(len(got), 3, (kind, meet, said))
+                    self.assertGreaterEqual(len(got), 3 - bool(d["campaign_type"]), (kind, meet, said))      # 기자단은 "받은 모습"을 두지 않아요
+                    self.assertIn(CORE(kind, meet), [x for n in mine(at, kind, meet) for x in slots.pieces(n)], (kind, meet, said))      # 답이 무엇이든 중심 칸은 있어요
 
     def test_an_order_the_guide_fixed_comes_first(self):
         """가이드가 글 차례를 정했으면 칸을 두지 않아서, 엔진이 낸 차례도 자리 규칙도 가이드를 바꾸지 않아요."""
@@ -114,13 +120,22 @@ class FixedPlaces(unittest.TestCase):
         self.assertEqual(promreader.arrange(out, ["체크인", "욕실"], True)["changed"], False)
         self.assertEqual(out["layout"], [])
 
-    def test_many_photos_get_more_parts_so_every_photo_has_a_name(self):
+    def test_many_photos_use_more_names_and_not_more_parts(self):
+        """사진이 많으면 칸을 더하지 않고 칸의 뒤쪽 이름 둘을 써요. 그래도 모자랄 때만 칸을 더해요 (2026-12-30 카티 결정)."""
         for (kind, meet, guide), answers in DIFFERENT.items():
+            table = {s.name: s.shots for s in slots.of(kind, meet)}
+            parts = {n: mine(layout(answers[0], guide, doc(kind, meet, LONG[0], {"type": "photo_count", "params": {"min": n}})), kind, meet) for n in (12, 15, 20, 60)}
+            self.assertEqual((parts[15], parts[20]), (parts[12], parts[12]))
+            self.assertEqual(len(parts[60]), min(8, sum(not s.asked for s in slots.of(kind, meet))))
             for n in (12, 15, 20):
                 d = doc(kind, meet, LONG[0], {"type": "photo_count", "params": {"min": n}})
                 out = promreader.assemble({"kind": kind, "meet": meet, "claims": "none"}, {"shape": "story", "time": "save", "read": "full"}, d, {}, "", "", False, guide, promreader.rows_of(d, guide, answers[0]))
                 self.assertEqual(sum(s["count"] for s in out["shots"]), n)
                 self.assertLessEqual(max(s["count"] for s in out["shots"]), 2, (kind, n, out["shots"]))      # 같은 물건은 두 장까지예요 (draft.name_photos)
+                for b in out["layout"]:
+                    if b["part"] in table:
+                        used = [s["scene"] for s in out["shots"] if s["part"] == b["part"]]
+                        self.assertEqual(used, list(table[b["part"]][:max(2, -(-b["photos"] // 2))][:b["photos"]]), b)      # 네 장까지는 앞의 두 이름이면 돼요
 
     def test_price_and_hours_come_early_for_someone_who_is_about_to_go(self):
         """바로 갈 곳을 찾는 사람에게는 가격과 영업시간이 앞쪽이고, "들어가는 길"이 있으면 끝의 "가는 길" 칸은 없어요. 숙소의 "가는 길"은 그대로예요."""
@@ -158,16 +173,48 @@ DIFFERENT = {
 }
 
 
+def CORE(kind, meet):
+    return next(s.name for s in slots.of(kind, meet) if s.core)
+
+
+class CorePart(unittest.TestCase):
+    """중심 칸 (2026-12-30 카티 결정): 답이 없어도 있고, 어느 칸 이야기인지 모르는 답과 메뉴·제품 이름이 나온 답이 가요."""
+
+    def parts(self, kind, meet, memo, guide="", **more):
+        return mine(layout(memo, guide, {**doc(kind, meet, *LONG), **more}), kind, meet)
+
+    def test_an_answer_is_never_left_without_its_part(self):
+        for kind, meet, memo, want in (
+                ("음식점", "visit", "줄을 15분 섰어요. 비빔국수가 매콤했어요. 김치가 시원했어요.", "대표 메뉴"),
+                ("반려동물", "ship", "강아지가 바로 달려왔어요. 봉지가 잘 안 뜯겼어요.", "우리 아이 반응"),
+                ("반려동물", "ship", "크기가 커서 잘라 줬어요. 밀폐통에 옮겼어요.", "보관과 손질"),
+                ("음식점", "visit", "", "대표 메뉴"), ("숙박·여행", "visit", "", "객실"), ("패션·잡화", "visit", "점원이 한 치수 작은 걸 권했어요.", "입거나 들어 보기")):
+            self.assertIn(want, self.parts(kind, meet, memo), memo)
+        got = self.parts("음식점", "visit", "줄을 15분 섰어요. 비빔국수가 매콤했어요. 김치가 시원했어요.")
+        self.assertEqual(sorted(got, key=["주문", "대표 메뉴", "곁들임"].index) if len(got) == 3 else [n for n in got if n in ("주문", "대표 메뉴", "곁들임")], ["주문", "대표 메뉴", "곁들임"])      # 적은 차례예요
+
+    def test_a_name_in_the_guide_points_to_the_core_part(self):
+        guide = "[메뉴]\n- 곤드레솥밥 12,000원\n- 성인 15,000원\n- 대표 메뉴: 들깨칼국수, 도토리전"
+        self.assertEqual(slots.dishes(guide), {"곤드레솥밥", "들깨칼국수", "도토리전"})
+        self.assertTrue(slots.named("칼국수가 늦게 나왔어요", slots.dishes(guide)))      # 줄여 적은 것도요
+        self.assertFalse(slots.named("성인 둘이 갔어요", slots.dishes(guide)))
+        names = [s.name for s in slots.of("음식점", "visit")]
+        told = lambda memo: slots.told(promreader.rows_of(doc("음식점"), guide, memo), names, "대표 메뉴", slots.dishes(guide))
+        self.assertEqual(told("도토리전을 창가에서 받았어요. 김치를 더 가져왔어요."), ["자리", "대표 메뉴", "곁들임"])      # 다른 칸의 말이 있어도 중심 칸을 같이 둬요
+        self.assertEqual(told("창가에 앉았어요. 벽에 낙서가 많았어요. 주문을 했어요. 한 입 먹고 놀랐어요."), ["자리", "주문", "대표 메뉴"])      # 중심 칸 이야기를 따로 했으면 그 차례예요
+        self.assertEqual(told("김치를 더 가져왔어요. 친구랑 갔어요. 또 가고 싶어요."), ["곁들임"])      # 어느 칸의 말도 아니에요
+
+
 class OrderFromAnswers(unittest.TestCase):
     def test_different_answers_give_different_posts_even_at_a_thousand_characters(self):
         for (kind, meet, guide), answers in DIFFERENT.items():
-            for shape in ("story", "criteria"):
-                rows = [layout(a, guide, doc(kind, meet, *LONG), shape=shape) for a in answers]
+            for shape, photos in ((s, n) for s in ("story", "criteria") for n in (12, 15, 20)):
+                rows = [layout(a, guide, doc(kind, meet, LONG[0], {"type": "photo_count", "params": {"min": photos}}), shape=shape) for a in answers]
                 got = [tuple(mine(r, kind, meet)) for r in rows]
                 self.assertEqual(len(set(got)), 3, (kind, meet, shape, got))
                 for r in rows:
                     self.assertGreaterEqual(sum(b["chars"] for b in r), 1000)
-                    self.assertEqual(sum(b["photos"] for b in r), 12)
+                    self.assertEqual(sum(b["photos"] for b in r), photos)
 
     def test_a_part_with_nothing_to_say_is_added_one_by_one_and_what_the_reader_asks_comes_first(self):
         rows = promreader.rows_of(doc("생활·리빙", "ship"), "", "젖은 걸레로 닦았어요.")

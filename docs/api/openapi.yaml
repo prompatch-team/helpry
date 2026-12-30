@@ -65,7 +65,7 @@ paths:
                 conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
       responses:
         "200":
-          description: 바로잡은 조건 목록 (0.5)
+          description: 바로잡은 조건 목록 (0.6)
           content:
             application/json:
               schema:

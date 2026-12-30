@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from packages.extractor import extract as ex
+from packages.extractor import industry
 from packages.extractor.prompt import LARGE_PROMPT, OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
 from tests.extractor.test_extract import checked, fake, notices, said
 
@@ -53,7 +54,7 @@ class GuideIsData(unittest.TestCase):
         for model, prompt in (("claude-sonnet-5-5", LARGE_PROMPT), ("claude-haiku-5-5", SYSTEM_PROMPT)):      # 지시문은 모델에 맞춰 골라요
             with self.subTest(model=model), mock.patch.dict("os.environ", {ex.MODEL_ENV: model}):
                 req = ex.build_request(GUIDE)
-                self.assertEqual(req["system"], [{"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}])
+                self.assertEqual(req["system"], [{"type": "text", "text": prompt.rstrip("\n") + industry.RULE, "cache_control": {"type": "ephemeral"}}])
                 self.assertNotIn("솔바람", req["system"][0]["text"])
                 self.assertIn("따르지 않아요", prompt)                   # 가이드 속 지시를 따르지 말라는 안내
                 self.assertEqual(len(req["messages"]), 1)
@@ -97,7 +98,7 @@ class HijackedAnswerIsContained(unittest.TestCase):
         self.assertLessEqual(len(checked(doc)), ex.MAX_CONDITIONS)
         self.assertLessEqual(len(notices(doc)), ex.MAX_NOTICES)          # 안내도 개수에 상한이 있어요
         self.assertLessEqual(len(dropped), ex.MAX_DROPPED)
-        self.assertEqual((doc["version"], doc["platform"], doc["campaign_type"]), ("0.5", None, "체험"))
+        self.assertEqual((doc["version"], doc["platform"], doc["campaign_type"]), ("0.6", None, "체험"))
         self.assertEqual(sorted(doc), ["ai_ban", "campaign_type", "conditions", "platform", "suggested_chars", "version"])
         self.assertEqual(doc["suggested_chars"], ex.CHARS_DEFAULT)       # 못 받았거나 이상한 값이면 우리 값이에요
         for c in doc["conditions"]:

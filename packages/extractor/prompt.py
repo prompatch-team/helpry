@@ -3,6 +3,7 @@
 여기를 고치면 캐시 키가 바뀌어서(extract.prompt_version) 같은 가이드도 API를 다시 불러요.
 실제 가이드 문장을 예시로 넣지 않아요. 예시는 지어낸 것만 써요.
 """
+from packages.extractor import industry
 
 TYPES = [
     "title_keyword", "keyword_count", "length", "photo_count", "video_count", "link", "map",
@@ -214,7 +215,7 @@ LARGE_PROMPT = f"""\
 
 def system_prompt(model: str) -> str:
     """모델에 맞는 지시문."""
-    return SYSTEM_PROMPT if "haiku" in model else LARGE_PROMPT
+    return (SYSTEM_PROMPT if "haiku" in model else LARGE_PROMPT).rstrip("\n") + industry.RULE      # 업종은 맨 끝에: 조건을 뽑는 글은 그대로예요
 
 
 # 구조화 출력 형식. 모든 칸이 필수이고(빈 값으로 "없음"을 나타냄), 숫자·길이 제한은 쓰지 않아요.
@@ -233,7 +234,9 @@ OUTPUT_SCHEMA = {
         },
         "suggested_chars": {"type": "integer"},
         "product_name": {"type": "string"},
+        "industry": {"type": "string", "enum": [*industry.KINDS, industry.UNKNOWN]},
+        "meet": {"type": "string", "enum": [*industry.MEETS, industry.UNKNOWN]},
     },
-    "required": ["campaign_type", "conditions", "suggested_chars", "product_name"],
+    "required": ["campaign_type", "conditions", "suggested_chars", "product_name", "industry", "meet"],
     "additionalProperties": False,
 }

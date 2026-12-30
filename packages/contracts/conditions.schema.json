@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "조건 목록 (연결 ①) 0.5",
+  "title": "조건 목록 (연결 ①) 0.6",
   "type": "object",
   "required": [
     "version",
@@ -8,8 +8,8 @@
   ],
   "properties": {
     "version": {
-      "enum": ["0.4", "0.5"],
-      "description": "0.5 (2026-12-29): 수 조건에 최대(max)와 골라 넣을 개수(pick 정수), 애매한 숫자 표시(unsure)가 생겼어요. 최대만 있으면 min이 없어요. 기기에 저장된 0.4도 받아요: 서버가 인용한 가이드 문장으로 다시 읽어 바로잡아요"
+      "enum": ["0.4", "0.5", "0.6"],
+      "description": "0.6 (2026-12-30): 업종과 만나는 방법(industry)이 생겼어요. 없어도 되는 칸이라 0.5도 그대로 받아요. 0.5 (2026-12-29): 수 조건에 최대(max)와 골라 넣을 개수(pick 정수), 애매한 숫자 표시(unsure)가 생겼어요. 최대만 있으면 min이 없어요. 기기에 저장된 0.4도 받아요: 서버가 인용한 가이드 문장으로 다시 읽어 바로잡아요"
     },
     "guide_id": {
       "type": "string"
@@ -40,6 +40,25 @@
       "minLength": 1,
       "maxLength": 60,
       "description": "가이드를 읽으면서 AI가 찾은 가게·제품 이름 (2026-12-19 카티 결정). 가이드에 그대로 있는 것만 코드가 남겨요. 초안 질문 창의 이름 칸에 미리 넣고 블로거가 고쳐요. 없어도 돼요: 없으면 못 찾은 것이에요"
+    },
+    "industry": {
+      "type": "object",
+      "description": "업종과 만나는 방법 (0.6, 2026-12-30 카티 결정). 가이드를 읽으면서 AI가 같이 답해요. 없어도 돼요: 없으면 못 찾은 것이고, 서버는 '기타 · 방문'으로 봐요",
+      "required": ["kind", "meet", "by"],
+      "properties": {
+        "kind": {
+          "enum": ["음식점", "카페·디저트", "식품", "뷰티·관리", "병원", "숙박·여행", "교육·도서", "생활·리빙", "가전·디지털", "패션·잡화", "육아·키즈", "반려동물", "기타"]
+        },
+        "meet": {
+          "enum": ["visit", "ship", "online"],
+          "description": "visit: 직접 가요. ship: 받아서 써요. online: 화면으로 듣는 강의 (교육·도서만). 병원과 숙박·여행은 visit만 있어요"
+        },
+        "by": {
+          "enum": ["ai", "blogger"],
+          "description": "누가 정했는지. blogger: 블로거가 고른 값"
+        }
+      },
+      "additionalProperties": false
     },
     "ai_ban": {
       "type": "object",

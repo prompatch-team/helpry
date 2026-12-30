@@ -1,5 +1,6 @@
 """끝맺음을 말투 카드에 맞추기와 첫 소개 줄의 이름 (2026-12-29 카티 결정). 글과 카드는 모두 지어냈어요. AI API를 부르지 않아요."""
 
+import time
 import unittest
 
 from packages.draft import draft, own
@@ -77,6 +78,12 @@ class Waves(unittest.TestCase):
             self.assertFalse([s for s in got if "~~" in s or not s.endswith(("요~", "요."))])
         self.assertFalse([s for s in self.told(many, 100, "0.5")[1] + self.told(many, 0, None)[1] if "~" in s])      # 옛 카드의 숫자는 범위까지 센 것이라 안 써요
         self.assertEqual(self.told(many[:1], 0, period_per_100=0)[1], ["가번째 책도 재미있었어요"])
+
+    def test_a_long_run_of_marks_is_quick(self):
+        for unit in ("ㅎ~", "~", "요~ ", "가~", "!"):
+            began = time.monotonic()
+            self.told([(unit * 3000)[:3000] + "가"], 100)
+            self.assertLess(time.monotonic() - began, 1, unit)
 
     def test_ranges_shop_facts_and_guide_phrases(self):
         lines = ["문은 10~21시에 열어요.", "10시~", "2~3명이 앉아요.", ("주차는 두 시간이에요~", "guide"), ("책 읽기 좋은 곳~", "head"), "은모래 책방에서 만나요~", ("안녕하세요 모래예요~~", "style"), "바로 다음 줄이에요~", "이제 끝~! 책을 샀어요.", "책이 많아요~~ 의자도 편해요.", "처음~~ 십 분은 조용했어요."]

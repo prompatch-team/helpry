@@ -1553,18 +1553,23 @@ def wave_gap(card: dict | None) -> int:
     return 0 if (card or {}).get("version") == "0.5" or rate < WAVE_LEAST else max(WAVE_GAP, -(-100 // rate))
 
 
-def _waved(text: str) -> re.Match | None:
-    """문장 끝에 붙은 물결표. 숫자가 붙은 말의 것("10시~")은 범위예요 ("2층이에요~"는 아니에요)."""
-    m = re.search(r"(\S*[가-힣ㄱ-ㅎㅏ-ㅣ!?.…])([~∼〜～]+)(?=[^가-힣A-Za-z0-9]*$)", text)
-    return m if m and (not re.search(r"\d", m.group(1)) or re.search(r"[요다죠음임함][^가-힣]*$", m.group(1))) else None
+def _waved(text: str) -> tuple[str, str, str] | None:
+    """문장 끝에 붙은 물결표를 (앞, 사이 부호, 뒤)로. 숫자가 붙은 말의 것("10시~")은 범위예요 ("2층이에요~"는 아니에요).
+    끝의 부호를 뒤에서부터 한 번만 훑어요: 정규식 하나로 찾으면 "ㅎ~"가 길게 이어진 답에서 멈춰요."""
+    i = len(text)
+    while i and not ("가" <= text[i - 1] <= "힣" or text[i - 1].isascii() and text[i - 1].isalnum()):
+        i -= 1
+    m = re.match(r"([^\s~∼〜～]*)[~∼〜～]+", text[i:])
+    if not m or not i or not "가" <= text[i - 1] <= "힣" or re.search(r"\d", text[:i].rsplit(None, 1)[-1]) and text[i - 1] not in "요다죠음임함":
+        return None
+    return text[:i], m.group(1), re.sub(r"[~∼〜～]", "", text[i + m.end():])
 
 
 def _unwaved(text: str, stop: str = "") -> str:
     """끝의 물결표를 떼요. 떼고 나서 문장부호가 없으면 stop을 붙여요."""
     if not (m := _waved(text)):
         return text
-    head, rest = text[:m.start(2)], text[m.end(2):]
-    return head + (stop if re.search(r"[가-힣]$", head) and not re.match(r"\s*[.!?…ㅋㅎㅠㅜ]", rest) else "") + rest
+    return m[0] + m[1] + (stop if not m[1] and not re.match(r"\s*[.!?…ㅋㅎㅠㅜ]", m[2]) else "") + m[2]
 
 
 def waves(draft: dict, card: dict | None, fixed: list[str], title: bool = True) -> None:
@@ -1595,10 +1600,10 @@ def waves(draft: dict, card: dict | None, fixed: list[str], title: bool = True) 
                 if mine and since < gap:                 # 바로 뒤에 "감사해요~" 같은 마무리가 오면 앞의 것을 떼요
                     mine["text"] = _unwaved(mine["text"], stop)
                 since, mine = 0, None
-            elif not gap or since < gap or "guide" in p["from"] or p["text"][:m.start(2)].rstrip(" .!").endswith(tuple(f.rstrip(" .!~") for f in fixed)):      # 문구나 키워드로 끝난 문장
+            elif not gap or since < gap or "guide" in p["from"] or (m[0] + m[1]).rstrip(" .!").endswith(tuple(f.rstrip(" .!~") for f in fixed)):      # 문구나 키워드로 끝난 문장
                 p["text"] = kept(p["text"], _unwaved(p["text"], stop))
             else:
-                p["text"], since = p["text"][:m.start(2)] + "~" + re.sub(r"^\.+", "", p["text"][m.end(2):]), 0
+                p["text"], since = f"{m[0]}{m[1]}~{m[2].lstrip('.')}", 0
                 mine = p
     _sync(draft)
 

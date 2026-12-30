@@ -82,7 +82,7 @@ class KeptAnswers(unittest.TestCase):
     def test_the_companion_is_the_one_in_the_answer(self):
         rows = own.rows_of("이모랑 물레를 돌렸음\n조카랑 오기 좋은 공방 같음", False)
         for text, want in (("비 오는 날 조카와 공방에 들렀어요.", "비 오는 날 이모와 공방에 들렀어요."), ("비 오는 날 조카랑 물레를 돌렸어요.", "비 오는 날 이모랑 물레를 돌렸어요."),
-                           ("조카와 오기 좋은 공방 같아요.", "조카와 오기 좋은 공방 같아요."), ("이모와 공방에 들렀어요.", "이모와 공방에 들렀어요.")):
+                           ("조카와 오기 좋은 공방 같아요.", "조카와 오기 좋은 공방 같아요."), ("조카랑 오기 좋은 공방 같았어요.", "조카랑 오기 좋은 공방 같았어요."), ("이모와 공방에 들렀어요.", "이모와 공방에 들렀어요.")):
             d = doc([part(text)])
             short.right_people(d, rows)
             self.assertEqual(texts(d), [want])

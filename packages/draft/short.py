@@ -624,13 +624,16 @@ def keep_close(draft: dict, rows: list[dict], names: list[str]) -> None:
         own._sync(draft)
 
 
+FOR_WHOM = re.compile(r"기\s?좋|같[음아았]|추천")      # 누가 오면 좋을지 말한 문장: "조카랑 오기 좋은 공방 같았어요"의 조카는 같이 간 사람이 아니에요
+
+
 def right_people(draft: dict, rows: list[dict], guide: str = "") -> None:
     """지난 일을 쓴 문장에서 같이 간 사람, 쓴 사람, 받은 사람이 적은 답과 다르면 적은 사람으로 바꿔요 (2026-12-30 카티 결정: "조카랑 오기 좋은 공방 같음"처럼 지난 일이 아닌 답의 사람을 같이 간 사람으로 쓴 일이 있었어요).
     그 자리에 적은 사람이 하나일 때만이에요. 답에 그 자리의 사람이 없으면 다른 검사(clashes, fine)에 맡겨요."""
     from packages.draft import draft as base
     told: dict[str, dict[str, str]] = {}                 # 자리 → {사람: 적은 글자}
     for r in rows:
-        if r["pick"] and "추천" not in r["said"] or base.is_past(sentence_of(r["said"]) or r["said"]) and not re.search(r"기\s?좋|같[음아]|추천", r["said"]):      # "조카랑 오기 좋은 공방 같음"은 같이 간 사람이 아니에요
+        if r["pick"] and "추천" not in r["said"] or base.is_past(sentence_of(r["said"]) or r["said"]) and not FOR_WHOM.search(r["said"]):      # "조카랑 오기 좋은 공방 같음"은 같이 간 사람이 아니에요
             for m in own.CASE_OF.finditer(r["said"]):
                 told.setdefault(ROLE.get(m[2], "하는") if m[2] else "", {})[ME_WORDS.get(m[1], m[1])] = re.sub(rf"{m[2]}$", "", m[0]) if m[2] else m[0]
     known = {who for d in told.values() for who in d} | {who for who, _ in roles(guide)}
@@ -644,7 +647,7 @@ def right_people(draft: dict, rows: list[dict], guide: str = "") -> None:
         return name + ("이랑" if _coda(name[-1]) else "랑") if m[2] in ("이랑", "랑") else name + own.josa(name, m[2])
     for b in own._bodies(draft):
         for p in b["parts"]:
-            if p["from"] not in (["guide"], ["style"], ["head"]) and base.is_past(p["text"]):
+            if p["from"] not in (["guide"], ["style"], ["head"]) and base.is_past(p["text"]) and not FOR_WHOM.search(p["text"]):
                 p["text"] = own.CASE_OF.sub(swap, p["text"])
     own._sync(draft)
 

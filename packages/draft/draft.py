@@ -520,6 +520,7 @@ ROW_LABEL = re.compile(r"\s*[^:：,]{1,20}[:：](?!\d)")                        
 ROW_IF = re.compile(r"([가-힣]{2,}) ?(?:시(?![가-힣])|경우|때(?![가-힣]))")                         # "만차 시"
 ROW_FLAGS = tuple((k, re.compile(rx)) for k, rx in (("free", "무료"), ("paid", "유료"), ("cannot", r"불가|금지|없|않|미(?:제공|포함|운영)|제외|(?<![가-힣])(?:안|못) "), ("can", r"가능|수 있|(?<!안 )(?<![가-힣])(?:돼요|됩니다|됨)")))
 COUNTED_AS = re.compile(r"(\d+(?:[.,]\d+)*) ?([대명석인개장잔층평병권벌종곳회번박단쪽분시원일월년주]|[a-zA-Z%])?")      # 센 수와 단위 ("90분"을 "90명"으로 바꿔 쓰지 않게)
+COUNT_JOIN = re.compile(r"(\d ?(?:[가-힣]|[A-Za-z%]{1,3})에?) (?=[가-힣][^\d]*\d)")                     # "28석에 아기 의자도 2개", "12cm에 무게는 1.8kg": 이음말 없이 사실 둘을 이은 자리
 CLAUSE = re.compile(r"(?<!\d),\s*|,\s*(?!\d)|(?<=[고며])\s|(?<=지만|는데|까지|부터)\s")
 
 
@@ -563,7 +564,7 @@ def mispaired(sentence: str, row: str) -> bool:
 
             if (numbers or flags or words and dict(ROW_FLAGS)["cannot"].search(whole)) and not any(map(fits, parts)):
                 # "좌석은 28석에 아기 의자도 3개"처럼 이음말 없이 숫자가 둘이면 숫자마다 봐요
-                pieces = [x for x in re.split(r"(?<=\d[가-힣]에) |(?<=\d[가-힣]) (?=[가-힣][^\d]*\d)", clause) if x.strip()]
+                pieces = [x for x in COUNT_JOIN.sub(r"\1\n", clause).split("\n") if x.strip()]
                 if len(pieces) < 2 or not all(map(NUMBER.search, pieces)) or wrong(pieces, last):
                     return True
             last = words
@@ -2582,13 +2583,15 @@ def layout_key(part) -> str:
 # #292 완료 확인: 정리 문단에 "정리하면" 같은 말이 없으면 closing_at이 못 찾아서, 이어 쓴 장면이 정리·위치 뒤에 들어가 되돌아갔어요 (심각 12개 중 10개)
 WRAP_PARTS = {layout_key(p) for p in ("정리", "정리 표", "가격·메뉴판·영업시간·주차", "위치", "가는 길", "구하는 길", "동영상", "지도", "링크", "마무리 · 태그")}
 WRAP_MARK = "_wrap"
+SLOT_MARK = "_slot"          # 그 문장을 쓴 글 꼴 칸. 사진 자리에 그 칸의 사진 이름을 줄 때 봐요 (name_photos)
 
 
 def drop_wrap(draft: dict) -> dict:
-    """follow_layout이 붙인 정리 칸 표시를 지워요 (밖으로 나가는 초안에는 없는 칸이에요)."""
+    """follow_layout이 붙인 칸 표시를 지워요 (밖으로 나가는 초안에는 없는 칸이에요)."""
     for b in draft.get("blocks") or []:
         for p in b.get("parts") or []:
             p.pop(WRAP_MARK, None)
+            p.pop(SLOT_MARK, None)
     return draft
 
 
@@ -2609,6 +2612,8 @@ def follow_layout(draft: dict, reader: dict | None) -> int:
             rank.setdefault(n, i)
     keys = [layout_key(b.pop("part", "")) for b in draft["blocks"]]
     for b, k in zip(draft["blocks"], keys):
+        for p in b.get("parts") or [] if k and b["kind"] == "text" else ():
+            p[SLOT_MARK] = k
         # "가는 길"이 글 앞쪽에 오는 글 꼴이 있어요 (숙소). 뒤에 겪는 장면 칸이 남았는데 정리로 보면 이어 쓴 문단이 모두 그 앞에 몰려요 (2026-12-29)
         if k in WRAP_PARTS and all(n in WRAP_PARTS for n in names[rank.get(k, len(names)):] if n) and b["kind"] == "text" and b.get("parts"):
             b["parts"][0][WRAP_MARK] = True           # 이어 쓴 문단은 이 칸들 앞에 넣어요 (closing_at). 돌려주기 전에 지워요 (drop_wrap)
@@ -3098,7 +3103,7 @@ def cover_scene(conditions: dict) -> str:
 def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None) -> None:
     """사진 자리에 차례대로 번호를 붙이고, 장면이 빈 자리에 찍을 것을 적어요 (2026-12-10 카티 결정: "[사진 13]"만 있었어요).
     AI가 적은 장면도 바로 앞 문단과 맞지 않으면 비우고 다시 골라요 (2026-12-22 카티 결정). 고르는 차례: 앞 문단에 맞는 가이드의 사진 대상 → 바로 위 소제목
-    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 앞 문단에 나온 물건·자리 → 그 문단의 것을 다른 각도에서 한 번 더(같은 물건은 두 장까지) → "더 넣을 사진" (2026-12-29 카티 결정). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
+    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 앞 문단에 나온 물건·자리 → 그 문단의 것을 다른 각도에서 한 번 더(같은 물건은 두 장까지) → 그 문단이 든 칸의 사진 이름(slots) → 앞 사진을 다른 각도에서 → "더 넣을 사진" (2026-12-29 카티 결정. 칸의 이름은 2026-12-30). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
     첫 사진은 가이드가 정한 대표 사진이에요. 이미 쓴 장면은 다시 쓰지 않아요.
     장면 검사는 tidy와 같아요: 30자 안, 효능·평가 말 없이, 얼굴·피부·전후 장면은 가이드가 요구했을 때만."""
     subjects = [p.get("subject").strip() for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"
@@ -3154,8 +3159,11 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     # (#292 완료 확인: 쓰고 난 뒤쪽 빈 자리에 "상자와 구성"이 들어가 앞 장면으로 되돌아갔어요)
     told_at = lambda sc: max((j for j, t in enumerate(told[:planned]) if sc and (same(t) in same(sc) or same(sc) in same(t))), default=-1)
     last = -1
+    from packages.reader import slots as table        # 서로 부르는 사이라 여기서 불러요
+    press, slot, names_of = conditions.get("campaign_type") == "기자단", "", {s.name: s.shots for s in table.of(*industry.of(conditions))}
     placed: list[tuple[str, str]] = []                # 앞 사진 자리의 장면과 그 앞 문단
     for i, b in enumerate(blocks):
+        slot = next((p[SLOT_MARK] for p in b.get("parts") or [] if p.get(SLOT_MARK)), slot)
         if b["kind"] != "photo":
             continue
         n += 1
@@ -3178,6 +3186,7 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
                     return next((s for x in whole_ if x and x not in (COVER, MORE_PHOTO) and len(x) <= 14 and not NOT_SHOT.search(x) and not any(shows_subject(x, s) for s in subjects)
                                  and sum(base(u) == same(x) for u in used) < 2 and ok(s := f"{x} {AGAIN_WAYS[0]}") and s not in used), "")
                 scene = (ways([x for x in (again.get(id(b), ""), *here) if x in here or scene_fits(x, said)]) or next((s for s in [*must, *([] if said else told[last + 1:planned])] if fresh(s)), "")
+                         or next((s for x in table.pieces(slot) if not press for s in names_of.get(x, ()) if fresh(s)), "")
                          or ways([again.get(id(b), ""), *(s for s, at in reversed(placed) if at == said)]) or MORE_PHOTO)
             last = max(last, told_at(scene))
             empty -= 1

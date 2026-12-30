@@ -60,6 +60,7 @@ ROWS = (
     ("수건 2장 제공, 칫솔 미제공", ("수건을 2장 제공해요.", "수건은 2장 제공돼요."), ("칫솔을 2장 제공해요.", "칫솔은 제공돼요.")),
     ("체험 시간 90분, 정원 6명", ("체험 시간은 90분이에요.", "정원은 6명이에요."), ("체험 시간은 6분이에요.", "정원은 90명이에요.")),
     ("주차: 앞마당 3대, 뒷마당 7대", ("뒷마당에 7대 주차할 수 있어요.", "앞마당에 3대 주차할 수 있어요."), ("뒷마당에 3대 주차할 수 있어요.", "앞마당에 7대 주차할 수 있어요.")),
+    ("접은 폭 12cm, 무게 1.8kg", ("접은 폭은 12cm에 무게는 1.8kg임.", "접은 폭 12cm에 무게 1.8kg이에요.", "무게는 1.8kg이에요."), ("접은 폭은 1.8cm에 무게는 12kg임.", "펼친 폭은 12cm에 무게는 1.8kg임.", "무게는 12cm예요.")),
     ("3만 원 이상 구매 시 배송 무료", ("3만 원 이상 구매 시 배송은 무료예요.",), ("배송은 무료예요.",)),
 )
 
@@ -183,6 +184,19 @@ class PhotoNames(unittest.TestCase):
         self.assertIn("창가", names)
         for bad in ("한참", "요령", "위치", "덧바", "언니랑 창가", "수프는 단호박", "동생은 머그잔"):
             self.assertNotIn(bad, names)
+
+    def test_a_part_gives_its_own_photo_names_before_giving_up(self):
+        """숙소의 "가는 길"에서 주소 한 줄만 쓰면 뒤의 세 자리가 "더 넣을 사진"이었어요 (2026-12-30 카티)."""
+        said = lambda text, part: {"kind": "text", "text": text, "part": part, "parts": [{"text": text, "from": ["guide"], "example": False}]}
+        photo = lambda: {"kind": "photo", "text": "[사진]", "parts": []}
+        for kind, want in (("숙박·여행", ["가는 길", "입구", "건물 바깥"]), ("음식점", ["더 넣을 사진"] * 3)):      # 이 업종에 없는 칸이면 전과 같아요
+            for campaign in (None, "기자단"):
+                made = {"blocks": [photo(), said("주소는 솔숲길 21이에요.", "가는 길"), photo(), photo(), photo()]}
+                draft.follow_layout(made, {"layout": [{"part": "가는 길"}]})
+                draft.name_photos(made["blocks"], {"conditions": [], "campaign_type": campaign, "industry": {"kind": kind, "meet": "visit", "by": "ai"}})
+                got = [b["text"].split(": ", 1)[-1].rstrip("]") for b in made["blocks"] if b["kind"] == "photo"][1:]
+                self.assertEqual(got, ["더 넣을 사진"] * 3 if campaign else want)
+                self.assertNotIn(draft.SLOT_MARK, str(draft.drop_wrap(made)))      # 표시는 밖으로 나가지 않아요
 
     def test_asked_photos_keep_their_count(self):
         asked = {"type": "photo_count", "params": {"min": 3, "subject": "가마"}, "guide_quote": {"text": "가마 사진 3장"}}

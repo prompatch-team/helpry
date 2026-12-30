@@ -4490,6 +4490,11 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
     told = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["memo"] and (fill or not p.get("example"))]      # 가이드 사실은 답과 견주지 않아요
     facts_left = unused_facts({"blocks": [{"parts": [p for p in b.get("parts") or [] if fill or not p.get("example")]} for b in blocks]}, guide_text)
     back = {key for s in avoid if (key := but_ending(s))}
+    # 첫 문장은 답을 바꿔 가게를 소개하는 줄이라 뒤의 답과 비슷해도 두어요 (2026-12-30: 소개 줄이 빠져서 첫 문단에 "[예시] 밤라떼도 같이 시켰음"만 남았어요).
+    # 같은 문단에 그 답이 그대로 또 있으면 같은 장면이 두 번이라 빼요 (12/29 카티 결정)
+    lead = None if fill else next((p for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["style"]), None)
+    if lead and any(own_text._share(p["text"], unmark(lead["text"])) > 0.8 for b in blocks if any(p is lead for p in b.get("parts") or []) for p in b["parts"] if p["from"] == ["memo"] and not p.get("example")):
+        lead = None
     missed = False                                       # 바로 앞의 답이나 사실이 하지 않은 일인지: "한 입도 못 먹었어요" 뒤의 "계속 손이 갔어요"는 그 일을 한 것으로 읽혀요
     for b in text_of(new):
         kept = []
@@ -4500,7 +4505,7 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
             news = [r for r in facts_left if not past and not short_text.COMPANY.search(text) and len((want := content_words(r)) & content_words(text)) >= len(want) * OWN_TOLD]      # 이 문장이 처음 말하는 가이드 사실
             facts_left = [r for r in facts_left if r not in news]
             fact = fill and p["from"] == ["guide"] and not p.get("example")
-            again = same and not any(w in text for w in need) and (short_text.says_again(text, told) or not (news or fact) and any(short_text.alike(text, s, names) for s in seen))
+            again = same and p is not lead and not any(w in text for w in need) and (short_text.says_again(text, told) or not (news or fact) and any(short_text.alike(text, s, names) for s in seen))
             if news and not again or not p.get("example") and (not fill or fact and not again):
                 missed = p["from"] == ["memo"] and bool(short_text.DENY.search(text)) or p["from"] == ["guide"] and short_text.touches(text, undone)
                 lost = False
@@ -4508,7 +4513,7 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
                 if fill or p.get("example"):
                     told.append(text)
                 continue
-            if (again or but_ending(text) in back and not tells_new_fact(text, told, guide_text) or lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or short_text.clashes(text, rows, names, undone) or not fill and missed and past
+            if (again or but_ending(text) in back and not tells_new_fact(text, told, guide_text) or lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or short_text.clashes(text, rows, names, undone, p is not lead) or not fill and missed and past
                     or fill and (BLANK_MARK in text or past or short_text.BETTER.search(text) or short_text.STAFF.search(text))):
                 gone.append(text)
                 lost = True
@@ -4632,7 +4637,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         rows, moved = own_text.rows_of(memo, False), {}
         text_at = [i for i in body if i < closing and not is_head_block(blocks[i])]
         first_last = lambda i, k: unmark(blocks[i]["parts"][k]["text"]) if blocks[i].get("parts") and blocks[i]["parts"][k].get("from") == ["memo"] else ""
-        opening = next((i + 1 for i in text_at if first_last(i, 0)), 0)      # 첫 이야기보다 앞에는 넣지 않아요
+        opening = next((i + 1 for i in text_at[:2] if first_last(i, 0)), 0)      # 첫 문단의 이야기보다 앞에는 넣지 않아요. 글 가운데서 답으로 시작하는 문단까지 보면 앞 칸의 장면이 모두 그 뒤로 몰려요 (2026-12-30)
         for at, paras in sorted(new.items()):
             at = max(at, opening)
             while (before := [i for i in text_at if i < at]) and (after := [i for i in text_at if i >= at]) and first_last(before[-1], -1) and first_last(after[0], 0) \

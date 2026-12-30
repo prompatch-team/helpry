@@ -346,7 +346,12 @@ const Draft = (() => {
       ok: { label: go, id: 'draft-ask-ok', on: () => (!name || !!at.product().trim()) && (!agree || agree.checked) } });
     if (!ok) return false;
     if (name) nameOk = true;
-    if (box) { wordsOk = true; at.setWords(box.value.trim()); }
+    if (box) {
+      wordsOk = true;
+      at.setWords(box.value.trim());
+      const asked = at.asked();
+      if (asked) at.keepAsked({ ...asked, words: box.value.trim() });      // 질문 창에 적다 만 검색어도 같이 바꿔요
+    }
     if (name || box) at.setProduct(at.product(), true);                // 적은 검색어도 이때 캠페인에 같이 둬요 (app.js의 savedNow)
     if (check) { if (ban) banAck = true; else banOk = true; }
     return true;
@@ -598,7 +603,7 @@ const Draft = (() => {
   async function questions(doc, at, notice, create, was = null) {
     // 창에서 병원으로 바꾼 것이면 안내를 닫아도 적은 답을 잃지 않게 이어 가고, "초안 만들기"를 누를 때 다시 알려요
     if (!await warnClinic(doc, at) && !was) return false;
-    was = was || { memo, words: at.words() };
+    was = was || at.asked() || { memo, words: at.words() };      // 적다 만 답이 있으면 그것부터 (2026-12-30)
     press = !!doc && doc.campaign_type === '기자단';
     const lived = tripOf(doc) !== 'press', t = asksFor(doc), asks = lived ? asksOf(doc) : [];
     const rest = was.memo.split('\n');                 // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
@@ -682,6 +687,18 @@ const Draft = (() => {
       const n = [...root.querySelectorAll('textarea')].reduce((sum, el) => sum + deedsOf(el.value), 0);      // 고른 단추는 세지 않아요
       const told = n ? `겪은 일 ${n}개 적었어요.${few() ? ' 더 적으면 [예시]가 줄어요.' : ''}` : '겪은 일을 적으면 [예시]가 줄어요.';
       if (enough.textContent !== told) enough.textContent = told;
+      clearTimeout(keeping);
+      keeping = setTimeout(keepAnswers, 300);
+    }
+    // 적은 답은 적는 대로 그 캠페인에 둬요. 창을 닫거나 새로 고쳐도 다시 열면 그대로예요 (2026-12-30). 바뀐 것이 없으면 두지 않아요
+    const typed = () => ({ memo: whole(), words: box.value.trim(), name: at.product() });
+    let keeping = 0, kept = JSON.stringify(typed());
+    function keepAnswers() {
+      clearTimeout(keeping);
+      const now = typed();
+      if (JSON.stringify(now) === kept) return;
+      kept = JSON.stringify(now);
+      at.keepAsked(now);
     }
     function go(i) {
       at_ = i;
@@ -733,6 +750,7 @@ const Draft = (() => {
       if (!await warnClinic(doc, at, true)) return;
       if (began || closed) return;
       began = true;
+      keepAnswers();
       nameOk = wordsOk = true;
       const before = memo;
       memo = whole();
@@ -756,6 +774,8 @@ const Draft = (() => {
     const opener = document.activeElement && document.activeElement.id;
     await modal({ id: 'draft-ask', title: '초안을 만들기 전에 몇 가지만 물어볼게요', body: [root], foot: false, opener, onOpen: f => { finish = f; } });
     closed = true;
+    clearTimeout(keeping);
+    if (!began) keepAnswers();
     return again ? questions(at.doc(), at, notice, create, again) : began;
   }
 

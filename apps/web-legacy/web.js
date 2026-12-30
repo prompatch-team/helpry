@@ -27,7 +27,9 @@ const PromPatchWeb = (() => {
     return svg;
   }
   // "칸 비우기": 고른 캠페인을 내려놓고 가이드 칸과 내 글 칸(제목·본문·사진 수)을 비워요.
-  function clearFields() {
+  async function clearFields() {
+    if (postUnsaved() && !await mayLeave()) return;
+    VAULT.letGo();
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
     if (typeof Draft === 'object') Draft.forget();
     S.pane = 'guide';
@@ -86,11 +88,13 @@ const PromPatchWeb = (() => {
   // ── 02 내 캠페인 ──
   // 지금 단계: 점검했으면 고칠 것 수, 초안이 있으면 "초안 완료", 아니면 "가이드만 넣음" (보관함에 둔 것으로 세요)
   function stage(c) {
+    // 결과를 둔 캠페인을 열면 내 글 칸이 비워져요 (app.js의 openSaved). 저장하지 않은 원고가 있으면 먼저 물어요
+    const open = go => async () => { if (clearsPost(c) && postUnsaved() && !await mayLeave()) return; go(); };
     const kept = c.last && checkKept(c);               // 둔 결과가 있으면 결과 화면과 같은 셈이에요 (예시는 문장마다 한 곳)
     const left = kept ? fixSpots([...kept.result.results, ...kept.result.principles].filter(r => r.status === 'missing')) : c.last ? Object.values(c.last).filter(s => s === 'missing').length : 0;
-    if (c.last) return { kids: ['점검 완료, ', h('b', { class: 'd-c-fix', text: `고칠 것 ${left}` })], act: '결과 보기', go: () => seeResult(c) };
-    if (VAULT.made(c.id)) return { kids: ['초안 완료, 점검 전'], act: '이어서 쓰기', go: () => openSaved(c, true) };
-    return { kids: ['가이드만 넣음'], act: '열기', go: () => openSaved(c, false) };
+    if (c.last) return { kids: ['점검 완료, ', h('b', { class: 'd-c-fix', text: `고칠 것 ${left}` })], act: '결과 보기', go: open(() => seeResult(c)) };
+    if (VAULT.made(c.id)) return { kids: ['초안 완료, 점검 전'], act: '이어서 쓰기', go: open(() => openSaved(c, true)) };
+    return { kids: ['가이드만 넣음'], act: '열기', go: open(() => openSaved(c, false)) };
   }
   // 캠페인에 둔 마지막 점검 결과를 열어요 (2026-12-18). 결과가 없는 옛 캠페인은 글을 다시 붙여 넣는 화면으로 가요
   function seeResult(c) {
@@ -402,7 +406,9 @@ function resetComposer() {
   });
 }
 
-function openNewCampaign() {
+async function openNewCampaign() {
+  if (postUnsaved() && !await mayLeave()) return;
+  VAULT.letGo();
   resetComposer();
   openShell();
   show('input', 'guide');
@@ -414,5 +420,5 @@ for (const [name, go] of [['open-dashboard', showDashboard], ['open-voice', () =
 }
 // 개인정보 처리방침의 "시작하기"와 꼬리말 링크(index.html#campaigns, #voice-card)로 오면 그 화면을 바로 열어요
 document.addEventListener('DOMContentLoaded', () => {
-  if (['#campaigns', '#voice-card'].includes(location.hash)) document.querySelector(`.l-foot a[href="${location.hash}"]`).click();
+  if (!(history.state || {}).place && ['#campaigns', '#voice-card'].includes(location.hash)) document.querySelector(`.l-foot a[href="${location.hash}"]`).click();
 });

@@ -25,7 +25,11 @@ function grabPost(doc = document) {
 const PromPatchVoice = (() => {
   const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';      // 합친 카드, 쌓인 카드 목록 ({ id: 글 지문, guide: 가이드 지문, at: 날, card }), 내 블로그 아이디
   const MAX = 10;                                  // ponytail: 최근 10장만 둬요. 더 쌓이면 오래된 것부터 지워요
-  let items = [], merged = null, mine = null, note = '';
+  const mix = list => (list.length ? Style.merge(list.map(x => x.card)) : null);
+  // 쌓인 카드. 전에 만든 카드(pp.style)만 있으면 그것을 첫 장으로 봐요. 저장할 때마다 저장소를 다시 읽고 바꾼 카드만 합쳐요 (store.js의 shared. 2026-12-30)
+  const box = Store.shared([LIST, KEY], got => (Array.isArray(got[LIST]) ? got[LIST].filter(x => x && x.card) : got[KEY] ? [{ id: 'old', guide: '', at: '', card: got[KEY] }] : []),
+    list => ({ [LIST]: list.length ? list : null, [KEY]: mix(list) }));
+  let merged = null, mine = null, note = '';
   let sel = '';                                    // 보고 있는 카드 (''이면 합친 카드)
   let opened = false;                              // 확장 패널에서 카드 내용을 펴 뒀는지
   let here = { can: false, why: '' };              // 지금 탭에서 "내 말투로 등록"을 쓸 수 있는지
@@ -79,11 +83,11 @@ const PromPatchVoice = (() => {
     if (old) { const open = old.open; const fresh = view(); fresh.open = open; old.replaceWith(fresh); }
     if (typeof topButtons === 'function') topButtons();          // 머리의 "말투 카드 N장"도 맞춰요 (app.js. 2026-12-07)
   }
-  // 저장소에서 읽어요. 전에 만든 카드(pp.style)만 있으면 그것을 첫 장으로 둬요
+  // 저장소에서 읽어요
   async function load() {
-    const got = await Store.get([KEY, LIST, ME]);
-    items = Array.isArray(got[LIST]) ? got[LIST].filter(x => x && x.card) : got[KEY] ? [{ id: 'old', guide: '', at: '', card: got[KEY] }] : [];
-    merged = items.length ? Style.merge(items.map(x => x.card)) : null;      // 전 판에 합쳐 둔 카드에는 지금 안 쓰는 칸이 있어서 다시 합쳐요 (2026-12-30)
+    const got = await Store.get([ME]);
+    await box.load();
+    merged = mix(box.value);      // 전 판에 합쳐 둔 카드에는 지금 안 쓰는 칸이 있어서 다시 합쳐요 (2026-12-30)
     mine = (got[ME] || {}).blogId || null;
     redraw();
     await refresh();
@@ -96,9 +100,9 @@ const PromPatchVoice = (() => {
     await Store.set({ [ME]: { blogId: id } });
     await refresh();
   }
-  async function save() {
-    merged = items.length ? Style.merge(items.map(x => x.card)) : null;
-    await Store.set({ [LIST]: items.length ? items : null, [KEY]: merged });
+  async function save(op) {
+    await box.change(op);
+    merged = mix(box.value);
     redraw();
   }
   // 우리가 만든 초안을 거의 그대로 쓴 글인지 (보관함에 둔 초안 지문과 비교해요. 초안 글은 어디에도 없어요)
@@ -110,9 +114,8 @@ const PromPatchVoice = (() => {
     const card = Style.card([body], [String(title || '').trim()]);
     if (!card) { note = '글에서 문장을 찾지 못했어요.'; redraw(); return false; }
     const id = print(body), g = guide ? print(guide) : '';
-    items = [{ id, guide: g, at: Calendar.today(), card }, ...items.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX);
     note = '';
-    await save();
+    await save(list => [{ id, guide: g, at: Calendar.today(), card }, ...list.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX));
     return true;
   }
   // "내 말투로 등록": 누른 지금 한 번 더 주소를 확인하고, 본인 글일 때만 읽어요. 읽은 글은 카드만 만들고 버려요
@@ -133,8 +136,7 @@ const PromPatchVoice = (() => {
     if (await stack(got.request.draft_text, found.title || got.request.title)) { note = '내 말투 카드에 쌓았어요. 읽은 글은 버렸어요.'; redraw(); }
   }
   async function drop(id) {
-    items = items.filter(x => x.id !== id);
-    await save();
+    await save(list => list.filter(x => x.id !== id));
   }
 
   // "요로", "음으로": 받침이 있으면(ㄹ 빼고) "으로"
@@ -186,15 +188,15 @@ const PromPatchVoice = (() => {
   }
   // 웹은 말투 카드 쪽 전체(web.js), 확장 패널은 접는 칸이에요
   function view() {
-    const web = typeof PromPatchWeb === 'object', now = items.find(x => x.id === sel), say = x => (x.at ? `${Calendar.say(x.at)} 카드` : '전에 만든 카드');
+    const web = typeof PromPatchWeb === 'object', now = box.value.find(x => x.id === sel), say = x => (x.at ? `${Calendar.say(x.at)} 카드` : '전에 만든 카드');
     if (!now) sel = '';
     const pick = (id, name, n) => h('button', { type: 'button', class: `d-pick${sel === id ? ' d-on' : ''}`, 'aria-current': sel === id ? 'true' : null, 'data-voice': id || 'all',
       onclick: () => { sel = id; opened = true; redraw(); const b = document.querySelector(`#voice [data-voice="${id || 'all'}"]`); if (b) b.focus({ preventScroll: true }); } }, h('b', { text: name }), h('span', { class: 'd-meta', text: `글 ${n}편에서 읽었어요` }));
     const mineOnly = () => h('p', { class: 'd-meta', id: 'voice-mine', text: '내 글이 아니면 지워 주세요.' });      // 웹은 지우기 단추 아래, 확장 패널은 목록 아래
     const body = [
-      items.length ? h('div', { class: 'd-cols d-cols-voice' },
+      box.value.length ? h('div', { class: 'd-cols d-cols-voice' },
         h('nav', { class: 'd-card d-picks', id: 'voice-list', 'aria-label': '카드 목록' },
-          pick('', '합친 카드', items.length), web ? null : h('p', { class: 'd-meta d-pick-count', text: `내 말투 카드 ${items.length}장` }), items.map(x => pick(x.id, say(x), 1)), web ? null : mineOnly()),
+          pick('', '합친 카드', box.value.length), web ? null : h('p', { class: 'd-meta d-pick-count', text: `내 말투 카드 ${box.value.length}장` }), box.value.map(x => pick(x.id, say(x), 1)), web ? null : mineOnly()),
         now ? cardView(now.card, say(now), h('div', { class: 'd-voice-drop' }, button('카드 지우기', 'd-btn d-sec d-sm', () => drop(now.id), { 'data-voice-drop': now.id, 'aria-label': `${say(now)} 지우기` }), web ? mineOnly() : null), web) : cardView(merged, '합친 카드', null, web))
         : h('p', { class: 'd-card d-lead d-voice-empty', id: 'voice-empty', text: '아직 쌓인 카드가 없어요.' }),
       h('div', { class: 'd-voice-notes' },
@@ -202,7 +204,7 @@ const PromPatchVoice = (() => {
         TABS ? h('p', { class: 'd-meta', id: 'voice-here', text: here.why }) : null,
         h('p', { class: 'd-meta', id: 'voice-note', role: 'status', text: note }))];
     return web ? h('div', { class: 'voice', id: 'voice' }, body)
-      : h('details', { class: 'fold voice', id: 'voice' }, h('summary', { text: items.length ? `내 말투 카드 ${items.length}장` : '내 말투 카드' }), body);
+      : h('details', { class: 'fold voice', id: 'voice' }, h('summary', { text: box.value.length ? `내 말투 카드 ${box.value.length}장` : '내 말투 카드' }), body);
   }
 
   // 다른 탭으로 가거나 주소가 바뀌면 버튼을 다시 켜고 꺼요. 탭의 주소만 봐요 (페이지는 누를 때만 읽어요)
@@ -211,5 +213,5 @@ const PromPatchVoice = (() => {
     chrome.tabs.onUpdated.addListener((id, change) => { if (change.url || change.status === 'complete') refresh(); });
   }
 
-  return { load, stack, drop, rememberMe, view, get: () => merged, list: () => items.slice() };
+  return { load, stack, drop, rememberMe, view, get: () => merged, list: () => box.value.slice() };
 })();

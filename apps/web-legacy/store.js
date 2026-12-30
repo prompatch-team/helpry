@@ -6,7 +6,7 @@
 'use strict';
 
 const Store = (() => {
-  const self = { web: true, onFail: null };      // onFail: 저장하지 못했을 때 알리는 함수 (app.js가 넣어요)
+  const self = { web: true, onFail: null };      // onFail: 저장하지 못했을 때 알리는 함수 (app.js가 넣어요). 알릴 말을 주면 그 말로 알려요
   const ext = typeof chrome === 'object' && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
   // keys: 이름 하나 또는 목록 → { 이름: 값 } (없는 이름은 빠져요)
   async function get(keys) {
@@ -20,9 +20,9 @@ const Store = (() => {
     return out;
   }
   // { 이름: 값 } → 저장. 값이 null이면 지워요
-  // 저장하지 못해도 멈추지 않아요 (2026-12-18 카티 결정): 부른 쪽은 그대로 이어 가고, 알리는 일은 onFail이 해요
+  // 저장하지 못해도 멈추지 않아요 (2026-12-18 카티 결정): 부른 쪽은 그대로 이어 가고, 알리는 일은 onFail이 해요. 저장했으면 true예요
   async function set(values) {
-    try { await write(values); } catch { if (self.onFail) self.onFail(); }
+    try { await write(values); return true; } catch { if (self.onFail) self.onFail(); return false; }
   }
   async function write(values) {
     if (ext) {                                  // 확장 저장소에 null을 넣으면 이름이 남아서, 지우는 것은 따로 해요
@@ -34,5 +34,28 @@ const Store = (() => {
       else localStorage.setItem(k, JSON.stringify(v));
     }
   }
-  return Object.assign(self, { get, set, web: !ext });
+  // 여러 탭(확장은 창마다의 패널)이 같이 고치는 값 (2026-12-30). 처음 읽어 둔 것으로 전체를 덮어쓰면 다른 탭에서 넣은 것이 사라지고 지운 것이 되살아나요.
+  // 그래서 저장할 때마다 저장소를 다시 읽고, 바꾼 것(op: 값 → 새 값)만 거기에 다시 해서 써요. 확장은 읽고 쓰는 동안 다른 패널이 기다려요 (navigator.locks).
+  // ponytail: 웹은 localStorage를 한 번에 읽고 써서 잠그지 않아요. 두 탭이 몇 밀리초 안에 같이 저장하면 겹칠 수 있어요
+  // read: 저장소에서 읽은 것 → 값, write: 값 → 저장할 것. value는 바로 바뀌어요. 저장하지 못한 op는 남겨 뒀다가 다음 저장 때 같이 해요
+  function shared(keys, read, write) {
+    const left = [], redo = (v, ops) => ops.reduce((x, op) => op(x), v);
+    let turn = Promise.resolve();
+    const alone = run => (ext && navigator.locks ? navigator.locks.request(keys[0], run) : (turn = turn.then(run, run)));
+    const box = { value: read({}),
+      async load() { box.value = redo(read(await get(keys)), left); },
+      async change(op) {
+        left.push(op);
+        box.value = op(box.value);
+        await alone(async () => {
+          const mine = left.slice();
+          if (!mine.length) return;                    // 앞의 저장이 같이 썼어요
+          const next = redo(read(await get(keys)), mine), ok = await set(write(next));
+          box.value = redo(next, left.slice(mine.length));
+          if (ok) left.splice(0, mine.length);
+        });
+      } };
+    return box;
+  }
+  return Object.assign(self, { get, set, shared, web: !ext });
 })();

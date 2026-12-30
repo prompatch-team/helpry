@@ -103,8 +103,10 @@ function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
   if (!VAULT) return;
-  VAULT.keep(S.campaign, { ...savedNow(), check: checkToKeep() }).then(id => { if (S.readGuide === guide) S.campaign = id; });
+  VAULT.keep(S.campaign, { ...savedNow(), check: checkToKeep() }).then(id => campaignIs(id, guide));
 }
+// 넣은 캠페인을 지금 캠페인으로 (그새 다른 가이드로 갔으면 그대로 둬요)
+const campaignIs = (id, guide) => { if (S.readGuide === guide) { S.campaign = id; mark(); } };
 // 점검 결과도 캠페인에 둬요 (2026-12-18 카티 결정: 새로 고침해도 남게). 기기 안에만 있고 캠페인과 같이 지워져요.
 // 사진에서 본 것(읽은 글자)은 두지 않아요. 내 글 원문(제목·본문)도 두지 않아요. "이 초안으로 점검"으로 온 글만 전처럼 같이 둬요 (그 글의 자리 표시까지 그대로 보이게요). 가이드 글은 캠페인에 이미 있어서 빼요
 function checkToKeep() {
@@ -160,7 +162,7 @@ async function pickIndustry() {
   S.doc = withEdits(S.original);
   S.readerRun = null;                                   // 받던 글 설계는 옛 업종의 것이라 버려요
   const guide = S.readGuide;
-  if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+  if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => campaignIs(id, guide));
   return true;
 }
 // 업종 한 줄과 "바꾸기". changed: 바꾼 뒤에 할 일 (안 주면 화면을 다시 그려요)
@@ -228,6 +230,7 @@ function onboard() {
     button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
 
+// 새 탭으로 받아요: 이 탭에서 받으면 내 글 칸의 원고가 사라진다고 물어요 (beforeunload. 2026-12-30)
 // 웹에서만: 크롬 확장 받기 창. 서버가 이 서버 주소를 넣어 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요 (화면 코드가 파일을 만들지 않아요).
 // 확장 패널 안(SOURCE)과 예시 모드(파일로 연 화면)에서는 없어요. 크롬 웹 스토어에는 아직 올리지 않아서 풀어서 설치해요.
 // 2026-12-02 카티 결정: 점검하기 아래의 설치 칸을 빼고, 웹 왼쪽 메뉴의 크롬 확장 카드를 누르면 이 창이 떠요 (fe/web.js)
@@ -239,7 +242,7 @@ function getExtension() {
   const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
     h('h2', { id: 'get-ext-title', text: '크롬 확장으로 쓰기' }),
     h('p', { class: 'hint', text: '네이버 블로그 글쓰기 화면 옆에서 바로 점검해요. 글을 복사해 붙여 넣지 않아도 돼요. PC 크롬에서 써요.' }),
-    h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
+    h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', target: '_blank', rel: 'noopener', text: '크롬 확장 프로그램 설치' }),
     h('h3', { text: '설치하는 법' }),
     h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),
     h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. Helpry 아이콘을 다시 눌러도 닫히지 않아요.' }),
@@ -315,6 +318,11 @@ const leftBadge = day => {
   return left && h('p', { class: `dday${left.n < 0 ? ' late' : ''}`, id: 'dday' }, left.kids);
 };
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
+// c를 열면 내 글 칸의 글이 바뀌거나 비워지는지 (아래 openSaved의 끝부분과 같은 조건)
+function clearsPost(c) {
+  const mine = S.campaign === c.id, res = c.check ? (mine && S.res) || checkKept(c) : null;
+  return !!res && !!res.saved && (!!res.request || (!!S.campaign && !mine));
+}
 function openSaved(c, toDraft) {
   const was = S.campaign;
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), error: null, needRead: false,
@@ -403,6 +411,7 @@ function render() {
   document.body.dataset.view = S.view;
   if (WEBUI) document.body.dataset.pane = S.pane;
   watchBar();
+  mark();
 }
 
 function show(view, focusId) {
@@ -415,6 +424,59 @@ function show(view, focusId) {
   if (target && view === 'input' && focusId !== 'page-title' && !WEBUI) target.scrollIntoView({ block: 'center' });
   else window.scrollTo(0, 0);
 }
+
+// ── 새로 고침과 뒤로 가기 (2026-12-30) ─────────────────────────────────────
+// 화면이 바뀔 때마다 브라우저의 방문 기록(history.state)에 화면 이름과 캠페인 번호만 적어요. 주소는 바꾸지 않아서 가이드나 캠페인 이름이 주소에 남지 않아요.
+// 새로 고치면 그 번호로 캠페인을 다시 열고, 웹에서 뒤로 가면 앞 화면을 다시 그려요. 확장 패널은 뒤로 가기가 없어서 새로 고칠 때만 써요
+const PANE_AT = { list: 'vault', guide: 'page-title', post: 'draft', voice: 'voice' };
+let moving = true;                      // 다시 여는 동안에는 적지 않아요. 보관함을 읽은 뒤(맨 아래)에 풀려요
+const placeNow = () => {
+  const pane = S.view === 'input' ? S.pane : '', open = !['list', 'voice'].includes(pane);      // 목록과 말투 카드는 고른 캠페인과 상관없는 화면이에요
+  return { view: S.view, pane, id: (open && S.campaign) || '', held: (open && !S.campaign && VAULT.held()) || '' };
+};
+function mark() {
+  if (moving || !VAULT || S.view === 'busy' || (WEBUI && $('shell').hidden)) return;
+  const was = (history.state || {}).place, now = placeNow();
+  if (JSON.stringify(was) === JSON.stringify(now)) return;
+  const same = !!was && was.view === now.view && was.pane === now.pane && !was.id;      // 보던 화면에서 캠페인 번호만 생긴 것
+  history[!WEBUI || same ? 'replaceState' : 'pushState']({ place: now }, '');
+}
+// 적어 둔 화면으로 가요. 없으면 웹의 첫 화면이에요
+async function goTo(to) {
+  if (WEBUI && !to) { $('landing-top').hidden = false; $('shell').hidden = true; return; }
+  const c = to.id && VAULT.get(to.id), other = c ? S.campaign !== c.id : !to.id && !!S.campaign && ['guide', 'post'].includes(to.pane);
+  if (other && (!c || clearsPost(c)) && postUnsaved() && !await mayLeave()) { history.pushState({ place: placeNow() }, ''); return; }
+  moving = true;
+  try {
+    if (WEBUI) openShell();
+    if (to.id && !c) show('input', 'vault');             // 그새 지운 캠페인이에요
+    else {
+      if (c && other) openSaved(c);
+      if (!c && other) resetComposer();
+      if (!c && !S.guide.trim()) S.guide = VAULT.refill(to.held);
+      const view = (to.view === 'draft' && !Draft.has()) || (to.view === 'result' && !S.res) ? 'input' : to.view;
+      if (view !== 'input') show(view, view === 'draft' ? 'draft-page-title' : 'summary');
+      else show('input', WEBUI ? PANE_AT[to.pane] || 'vault' : c ? 'choose-check' : null);
+    }
+  } finally { moving = false; }
+  history.replaceState({ place: placeNow() }, '');
+}
+if (WEBUI) addEventListener('popstate', e => {
+  const to = (e.state || {}).place;
+  if (!to && $('shell').hidden) return;                 // 첫 화면 안의 # 링크
+  for (const d of document.querySelectorAll('dialog.modal')) d.close();
+  goTo(to);
+});
+// 직접 붙여 넣은 원고는 저장하지 않아요. 그래서 원고가 사라지는 길(새로 고침, 닫기, 새 캠페인, 다른 캠페인의 결과 열기)에서 한 번 물어요 (2026-12-30).
+// 초안에서 온 글은 캠페인에 있어서 묻지 않아요. 확장은 글쓰기 화면의 글을 읽은 것이라 사라지지 않아요
+const postUnsaved = () => !SOURCE && !!S.draft.trim() && !(S.fromDraft && S.fromDraft === S.campaign)
+  && !(S.res && S.res.saved && S.res.request && S.res.request.draft_text === S.draft);
+const mayLeave = () => {
+  const answer = modal({ id: 'leave-post', title: '붙여 넣은 글이 사라져요', lines: ['내 글은 저장하지 않아요. 필요하면 먼저 복사해 주세요.'], cancel: '계속 쓰기', ok: { label: '나가기', id: 'leave-post-ok' } });
+  $('leave-post-cancel').focus();                       // Enter를 잘못 눌러도 글이 남게
+  return answer;
+};
+addEventListener('beforeunload', e => { if (postUnsaved()) e.preventDefault(); });
 
 async function copyText(text, btn, done) {
   let ok = true;
@@ -698,6 +760,7 @@ async function start() {
     else if (S.aiState === 'done') autoReader();      // 글 설계를 못 받아 둔 가이드면 다시 받아요 (받아 뒀으면 부르지 않아요)
     return;
   }
+  if (VAULT) VAULT.hold();                             // 캠페인이 되기 전에 새로 고쳐도 가이드가 남게 잠깐 둬요
   S.busy = 'check';
   show('busy', 'busy-title');
   const t0 = performance.now();                         // 걸린 시간: 누른 때부터 (숫자만 서버 기록으로)
@@ -767,7 +830,7 @@ function campLine(...more) {
     more,
     due && h('div', { class: 'due-line', id: 'due-line' }, h('span', { text: `리뷰 마감 ${Calendar.say(due.day)}` }), Calendar.buttons(due.name, due.day, 'd-btn d-sec d-sm', null)));
 }
-// 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
+// 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요
 const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
 
 // 돌아가는 단추 (2026-12-16 시안: 아래 막대의 왼쪽). 좁은 화면과 확장 패널은 막대에 자리가 없어서 내용 맨 위에 하나 더 둬요 (design.css가 폭에 맞춰 하나만 보여요)
@@ -847,7 +910,13 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   redo: makeDraft,
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm)
-const confirmAt = { doc: () => S.doc, industry: industryNow, industryRow, product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text), answered };
+const confirmAt = { doc: () => S.doc, industry: industryNow, industryRow, product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text), answered,
+  // 질문 창에 적던 답 { memo, words } (2026-12-30): 적는 대로 그 캠페인에 둬요. 초안을 만든 답(made의 memo)과 따로 두고, 그 답으로 초안이 나오면 걷어요 (vault.js의 keepMade)
+  asked: () => { const a = VAULT && S.campaign && (VAULT.get(S.campaign) || {}).asked; return a && typeof a.memo === 'string' && typeof a.words === 'string' ? a : null; },
+  keepAsked: ({ name = '', ...asked }) => {
+    const now = { asked, ...(name.trim() ? { product: name } : {}) }, guide = S.readGuide;
+    if (S.campaign) VAULT.edit(S.campaign, now); else VAULT.keep(null, { ...savedNow(), ...now }).then(id => campaignIs(id, guide));
+  } };
 const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
@@ -882,9 +951,9 @@ async function makeDraft() {
 // 다시 세는 것도 초안에서 온 글일 때만이에요: 직접 붙여 넣은 글은 지금처럼 "점검하기"를 누를 때만 서버로 가요
 const LIVE_WAIT = 800;                  // 멈춘 뒤 다시 세기까지 (ms). 치는 동안에는 부르지 않아요
 let liveBox = null, liveTimer = 0, liveTurn = 0;
-function checkThisDraft() {
+async function checkThisDraft() {
   const d = typeof Draft === 'object' && Draft.current();
-  if (!d) return;
+  if (!d || (postUnsaved() && !await mayLeave())) return;
   const saved = VAULT && S.campaign ? VAULT.made(S.campaign) : null;
   Object.assign(S, { draft: saved && saved.edited ? saved.edited : Draft.textOf(d), base: null, pasted: null, pasteInfo: null, scenario: null,
     error: null, fromDraft: S.campaign || null });
@@ -1368,7 +1437,7 @@ function autoReader(making = false) {
       if (readerGuide() !== guide || S.readerRun !== run) return stop('failed', READER_SAY.failed);      // 그 사이 검색어를 바꿨으면 옛 검색어의 답은 버려요
       S.reader = { guide, result: got };
       if (S.readerRun === run) S.readerRun = null;
-      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => campaignIs(id, guide));
       return got;
     } catch (why) {
       return stop('failed', tooOften(why) ? READER_SAY.often : READER_SAY.failed);
@@ -1604,7 +1673,9 @@ function grouped(entries, section) {           // entries: [{ kind, r, n }]
   });
 }
 
-function startNew() {
+async function startNew() {
+  if (postUnsaved() && !await mayLeave()) return;
+  if (VAULT) VAULT.letGo();
   Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
     error: null, readGuide: null, campaign: null, draftStale: false, aiState: 'idle', aiMsg: '', edits: {},
     extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false, photo: { state: 'idle' }, photoDone: null });
@@ -1737,16 +1808,19 @@ function viewResult() {
 
 document.body.append(...tidy(getExtension()));              // 크롬 확장 설치 창. 화면을 다시 그려도 그대로 있게 본문 밖에 둬요
 render();
-if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
+// 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요. 새로 고친 것이면 보던 화면을 다시 열어요
+const placeWas = (history.state || {}).place || (SOURCE ? { view: 'input', pane: 'guide', id: '', held: '' } : null);
+if (WEBUI && placeWas) openShell();                    // 첫 화면이 잠깐 보이지 않게
+if (VAULT) VAULT.load().then(() => { moving = false; return placeWas ? goTo(placeWas) : render(); });
 const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요
 askSwitch();
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
 if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그리고, 머리의 장수도 맞춰요)
 // 저장이 안 되면(저장 공간이 꽉 찼거나 브라우저가 막았거나) 화면은 이어 가고 한 줄만 알려요 (2026-12-18 카티 결정). 뜬 창 위에도 보이게 popover로 띄워요
-if (typeof Store === 'object') Store.onFail = () => {
+if (typeof Store === 'object') Store.onFail = (text = '이 기기에 저장하지 못했어요') => {
   const old = $('store-fail');
   if (old) old.remove();
-  const say = h('p', { class: 'store-fail', id: 'store-fail', role: 'alert', popover: 'manual', text: '이 기기에 저장하지 못했어요' });
+  const say = h('p', { class: 'store-fail', id: 'store-fail', role: 'alert', popover: 'manual', text });
   document.body.append(say);
   if (say.showPopover) say.showPopover();
   setTimeout(() => say.remove(), 6000);

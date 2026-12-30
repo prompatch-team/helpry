@@ -330,6 +330,7 @@ class Privacy(ServerCase):
         with mock.patch.object(engine, "check", side_effect=RuntimeError(SECRET_DRAFT)):                   # 서버 안 오류
             crash = self.post("/api/check", {"conditions": doc, "request": request})
         self.assertEqual((crash.status_code, SECRET_DRAFT in crash.text), (500, False))
+        self.assertEqual(crash.json()["error"], "문제가 생겼어요. 잠시 뒤에 다시 해 주세요.")      # 새로 고치라고 하면 적던 것을 잃을 수 있어요 (2026-12-30)
         self.client.get("/")
 
     def test_judge_fills_only_qualitative_conditions(self):

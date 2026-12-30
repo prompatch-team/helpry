@@ -90,6 +90,10 @@ def run_js(files: tuple[str, ...], expr: str):
     return json.loads(done.stdout.decode("utf-8"))
 
 
+# node에서 쓰는 가짜 localStorage (진짜 store.js가 이것을 읽고 써요)
+LOCAL = "const saved = {}; globalThis.localStorage = { getItem: k => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; }, removeItem: k => { delete saved[k]; } };"
+
+
 class Deadline(unittest.TestCase):
     """리뷰 마감일: 가이드의 등록기간 줄에서 날짜를 코드로 읽어요 (apps/web-legacy/calendar.js)."""
     TODAY = "2026-11-29"
@@ -143,7 +147,7 @@ class DeviceStorage(unittest.TestCase):
         우리가 만든 초안과 그 아래의 메모는 캠페인에 같이 둬요 (2026-12-06 카티 결정). 보관함 코드에서는 made라고 불러요."""
         code = re.sub(r"//.*", "", read("vault.js"))
         self.assertEqual(re.findall(r"chrome\.[\w.]+", code), [])
-        self.assertEqual(sorted(set(re.findall(r"Store\.(\w+)", code))), ["get", "set", "web"])
+        self.assertEqual(sorted(set(re.findall(r"Store\.(\w+)", code))), ["onFail", "shared", "web"])      # 저장은 다른 탭의 것과 합치는 shared로만 (2026-12-30)
         for word in ("draft", "request", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
             self.assertNotIn(word, code, word)
         self.assertIsNone(re.search(r"S\.", code))
@@ -790,7 +794,7 @@ class GetExtension(unittest.TestCase):
         app = read("app.js")
         block = app[app.index("function getExtension()"):app.index("// 캠페인 보관함 칸: 머리의")]
         self.assertIn("if (SOURCE || Api.mock) return null;", block)             # 확장 패널 안과 예시 모드에서는 보이지 않아요
-        self.assertIn("h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' })", block)
+        self.assertIn("h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', target: '_blank', rel: 'noopener', text: '크롬 확장 프로그램 설치' })", block)
         self.assertIn("const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },", block)
         self.assertIn("h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),", block)
         self.assertIn("button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' })", block)
@@ -1372,13 +1376,14 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
             "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
         for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML", "voice-agree", "voice-edit", "voice-again", "voice-paste"):
             self.assertNotIn(word, code, word)
-        self.assertEqual(re.findall(r"Store\.set\(\{([^}]+)\}", code), [" [ME]: { blogId: id ", " [LIST]: items.length ? items : null, [KEY]: merged "])
+        self.assertEqual(re.findall(r"Store\.set\(\{([^}]+)\}", code), [" [ME]: { blogId: id "])
+        self.assertIn("list => ({ [LIST]: list.length ? list : null, [KEY]: mix(list) }));", code)
         self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';", code)
         self.assertIn("const MAX = 10;", code)
         stack = code[code.index("async function stack("):code.index("async function readHere(")]
         self.assertLess(stack.index("if (fromOurDraft(body))"), stack.index("Style.card("))          # 우리 초안과 거의 같은 글은 카드를 만들지 않아요
         self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", stack)
-        self.assertIn("items = [{ id, guide: g, at: Calendar.today(), card }, ...items.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX);", stack)
+        self.assertIn("list => [{ id, guide: g, at: Calendar.today(), card }, ...list.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX));", stack)
         self.assertNotIn("text", re.sub(r"bodyOnly\(text\)", "", stack.split("\n", 1)[1]))      # 원문은 카드만 만들고 남기지 않아요
         self.assertIn("'내 글이 아니면 지워 주세요.'", code)
         self.assertNotIn("voice-more", code)      # 목록 아래 설명과 "자세히"는 뺐어요 (2026-12-16)
@@ -1405,8 +1410,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
                   .replace("괜찮을 것 같아요", "괜찮겠어요"))
         mine = ("주말에 동네 빵집에 다녀왔어요. 갓 나온 소금빵이 따뜻해서 바로 하나 먹었어요. "
                 "창가 자리에 앉아 커피를 마시며 책을 조금 읽었어요. 다음에는 친구랑 같이 가 보려고요.")
-        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
-                     "(async () => { const saved = {}; globalThis.Store = { web: true, get: async () => ({}), set: async o => Object.assign(saved, o) };"
+        got = run_js(("calendar.js", "reader.js", "style.js", "store.js", "voice.js"),
+                     "(async () => { " + LOCAL + ""
                      " globalThis.document = { getElementById: () => null };"
                      " const print = Style.sketch(%s); globalThis.PromPatchVault = { prints: () => [print] };"
                      " const V = PromPatchVoice; await V.load();"
@@ -1423,12 +1428,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertTrue(all(isinstance(x, int) for x in got["print"]))
         self.assertNotIn("녹차", got["kept"])                      # 지문에 글자가 없어요
         code, app = read("vault.js"), read("app.js")
-        self.assertIn("items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };", code)      # 캠페인에 두니 같이 지워져요
+        self.assertIn("await change(id, c => ({ ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) }));", code)      # 캠페인에 두니 같이 지워져요
         self.assertIn("draft: draftAndPrint,", app)
         self.assertIn("await VAULT.addPrint(id, Style.sketch(", app)
         # 마지막 초안과 메모 (2026-12-06 카티 결정): 그 캠페인에 같이 둬요. 캠페인을 지우면 같이 지워지고, 그릴 수 없는 모양은 두지도 돌려주지도 않아요
-        self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),", code)
-        self.assertIn("if (!c || !madeOk(result)) return;", code)
+        self.assertIn("return { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),", code)
+        self.assertIn("if (!box.value[id] || !madeOk(result)) return;", code)
         self.assertIn("if (mine !== turn) return;", read("draft.js"))                                    # 늦게 온 초안은 다른 캠페인에 두지 않아요
         self.assertIn("const id = S.campaign;", app)
         self.assertIn("keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },", app)
@@ -1438,8 +1443,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
     def test_stacked_cards_dedupe_cap_and_merge(self):
         """같은 글이나 같은 가이드면 새로 쌓지 않고 바꿔요. 10장까지만 둬요. 초안은 합친 카드 한 장을 써요 (지어낸 글)."""
         post = lambda n: f"지어낸 글 {n}번이에요. 오늘 다녀온 곳이 좋았어요! 다음에 또 갈게요 😊"
-        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
-                     "(async () => { const saved = {}; globalThis.Store = { web: true, get: async () => ({}), set: async o => Object.assign(saved, o) };"
+        got = run_js(("calendar.js", "reader.js", "style.js", "store.js", "voice.js"),
+                     "(async () => { " + LOCAL + ""
                      " globalThis.document = { getElementById: () => null };"
                      " const V = PromPatchVoice; await V.load();"
                      " await V.stack(%s, '', 'g1'); await V.stack(%s, '', 'g1'); const sameGuide = V.list().length;"
@@ -1704,8 +1709,8 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("내 글 (있으면)", web + read("app.js"))
         # 만든 초안이 있는 캠페인을 보관함에서 눌러 열면 초안 화면으로 바로 가요. 가이드를 읽어 넣는 길은 처음 화면 그대로
         self.assertIn("if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');", app)
-        self.assertIn("go: () => openSaved(c, true) };", web)
-        self.assertIn("    openSaved(items[id]);\n", read("vault.js"))
+        self.assertIn("go: open(() => openSaved(c, true)) };", web)
+        self.assertIn("    openSaved(box.value[id]);\n", read("vault.js"))
         # 캠페인 보관함을 눌러도 화면이 제자리에 있어요
         self.assertIn("    const y = window.scrollY;", app)                              # 2026-12-07: 단추가 머리로 가서 app.js의 toggleShelf에 있어요
         self.assertIn("    render();\n    window.scrollTo(0, y);\n", app.replace("\r\n", "\n"))
@@ -1860,9 +1865,9 @@ class WaveAndOldCard(unittest.TestCase):
 
     def test_an_old_card_opens_without_its_tags_and_its_wave_count(self):
         body = "빵이 바삭했어요~ 커피도 좋았어요.\n\n#연남동디저트카페 #소금빵"
-        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
-                     "(async () => { const now = Style.card([%s]), old = { ...now, version: '0.5', tags: { made_from: 1, count: 2, long: 0.5, end: 1 }, marks: { ...now.marks, tilde_per_100: 90 } };"
-                     " globalThis.Store = { web: true, get: async () => ({ 'pp.voices': [{ id: 'a', guide: '', at: '', card: old }], 'pp.style': old }), set: async () => {} };"
+        got = run_js(("calendar.js", "reader.js", "style.js", "store.js", "voice.js"),
+                     "(async () => { " + LOCAL + " const now = Style.card([%s]), old = { ...now, version: '0.5', tags: { made_from: 1, count: 2, long: 0.5, end: 1 }, marks: { ...now.marks, tilde_per_100: 90 } };"
+                     " saved['pp.voices'] = JSON.stringify([{ id: 'a', guide: '', at: '', card: old }]);"
                      " globalThis.document = { getElementById: () => null };"
                      " await PromPatchVoice.load();"
                      " return { now, opened: PromPatchVoice.get(), mixed: Style.merge([now, old]), again: Style.clean(PromPatchVoice.get()) }; })()" % json.dumps(body, ensure_ascii=False))

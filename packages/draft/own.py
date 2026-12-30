@@ -700,12 +700,15 @@ def _named(text: str, row: str, say: str, names: list[str]) -> str:
 def _opening(text: str, said: str, names: list[str]) -> str:
     """첫 소개 줄에 AI가 넣은 가게·제품 이름과 키워드를 살린 문장. 적은 답을 다 말하고, 이름 말고 보탠 말이 없을 때만이에요 (2026-12-29 카티 결정: 12/24의 "앞에 붙은 이름은 살리지 않기"를 첫 소개 줄에서만 풀어요)."""
     from packages.draft import draft as base
-    here = sorted({n for n in names if n and n in text}, key=len, reverse=True)
+    here: list[str] = []
+    for n in sorted({n for n in names if n and n in text}, key=len, reverse=True):
+        if not any(n in h for h in here):                # "너럭바위 실내 클라이밍" 안의 "실내 클라이밍"은 다른 이름이 아니에요 (2026-12-30)
+            here.append(n)
     if not here or base.ASIDE.match(said) or re.search(r"[ㅋㅎㅠㅜ?]", text) or any(f"{a} {b}" in text for a in here for b in here):      # 이름 둘을 나란히 붙인 줄은 어색해요
         return ""
     if same(text, said, names):
         return aired(text, said)
-    bare = re.sub("|".join(map(re.escape, here)), " ", text)
+    bare = re.sub(rf"(?<=[{base.PAST}])던(?=\s)", "어요", re.sub("|".join(map(re.escape, here)), " ", text))      # "질렀던"은 적은 "질렀어요"예요
     told = re.sub(r"(?<![가-힣])(?:그걸|그게|이걸|이게|거기서|여기서)\s", "", said)
     return text if re.search(r"(?:이에요|예요|입니다|임)[.!]?$", text) and base.says_all(text, told) and not _content(bare, names) - _content(said, names) - {"이", "있느", "곳", "곳이"} else ""
 
@@ -741,6 +744,9 @@ def retell(draft: dict, rows: list[dict], says: dict[int, dict], card: dict | No
             two = max(range(len(spots) - 1), key=split, default=None)
             if two is not None and split(two) >= need:
                 home.setdefault(two, []).append(i)
+    lead = next((i for i, r in enumerate(rows) if r["moment"]), None)
+    if lead is not None and spots and 0 not in home and not spots[0][1].get("example") and _opening(spots[0][1]["text"], rows[lead]["said"], names):      # 소개 줄로 바꿔 쓴 순간을 바로 뒤에 또 적었으면 소개 줄이 그 답의 자리예요 (2026-12-30)
+        home = {k: left for k, v in home.items() if (left := [i for i in v if i != lead])} | {0: [lead]}
     for k, (_, p) in enumerate(spots):                   # 되풀이한 문장에 키워드를 끼워 두었으면 남는 문장에 옮겨 줘요
         for i, r in enumerate(rows):
             if "text" not in r and any(n in p["text"] for n in names) and _share(r["said"], p["text"]) >= TOLD and (kept := _named(p["text"], r["said"], r["say"], names)):
@@ -1449,10 +1455,10 @@ def _ends(text: str) -> str:
 
 
 # 카드 말투로 끝맺음만 바꾸는 표 (2026-12-29 카티 결정). (해요체·합니다체 끝, 합니다체, 음슴체). 여기 없는 끝("추워요", "놀아요")은 적은 그대로 둬요
-CARD_ENDS = ((r"(?<=[\s을는은])거예요", "겁니다", "거임"), (r"아니에요", "아닙니다", "아님"), (r"(?<=[가-힣])(?:이에요|예요|입니다)", "입니다", "임"),
+CARD_ENDS = ((r"(?<=[\s을는은])거예요", "겁니다", "거임"), (r"아니에요", "아닙니다", "아님"), (r"(?<=[가-힣A-Za-z0-9%℃)])(?:이에요|예요|입니다)", "입니다", "임"),
              (r"해요|합니다", "합니다", "함"), (r"돼요|됩니다", "됩니다", "됨"))
 # 줄기를 하나로 되돌릴 수 있는 끝말만. "추워요"(춥다)와 "피워요"(피우다)처럼 갈리는 말은 낱말로 적어요
-CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐써커싸뀌쉬]|(?<=마)셔|(?<![가-힣])[켜펴]|(?<!하)여)요$")
+CARD_VERB = re.compile(r"(?:(?<![도고])와|(?<![나가] )(?<![나가])봐|(?:^|(?<=\s)|(?<=나)|(?<=[어아려라] )|(?<=[어아려라]))가|(?<=[피채비배태키지세재치씌깨띄])워|[줘둬춰꿔눠려져겨껴쳐써커싸뀌쉬]|(?<=마)셔|(?<![가-힣])[켜펴]|(?<!하)여|(?<=[줄길]을 |앞에 |옆에 )서)요$")
 STEM_OF = dict(zip("와봐줘둬춰꿔눠워려여져겨껴쳐셔써커", "오보주두추꾸누우리이지기끼치시쓰크"))
 CARD_STEM = re.compile(r"([가-힣])(?:[아어]요|습니다)$")      # "좋아요", "먹었어요", "있습니다". 받침이 있는 말만
 END_MARKS = re.compile(r"[^가-힣A-Za-z0-9?\"'”’」)\]]*$")
@@ -1483,6 +1489,8 @@ def card_end(text: str, kind: str) -> str:
         if m := re.search(rf"(?:{row[0]})$", body):
             return body[:m.start()] + row[at] + tail
     body = re.sub(r"(?<=[뀌쉬])어요$", "요", body)
+    if (m := re.search(r"([가-힣])[라러]요$", body)) and _coda(m.group(1)) == L and not body.endswith(("들러요", "놀라요")):      # "골라요" → "고름", "눌러요" → "누릅니다"
+        return body[:m.start()] + _make(*_split(m.group(1))[:2]) + _make(5, 18, B if kind == "니다" else M) + ("니다" if kind == "니다" else "") + tail
     if m := CARD_VERB.search(body):
         stem = STEM_OF.get(body[-2], body[-2])
         return body[:-2] + _make(*_split(stem)[:2], B if kind == "니다" else M) + ("니다" if kind == "니다" else "") + tail

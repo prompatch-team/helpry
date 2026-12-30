@@ -1922,6 +1922,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         out = []
         for at, p in enumerate(parts):
             sentence = blank_facts(blank_regions(calm(unmark(" ".join(p["text"].split()))), known_places), known_facts)
+            sentence = bend_to_name(sentence, [product or "", *counted])
             if BRACKET_SLOT.search(sentence):
                 sentence = fill_slots(sentence, product)      # 가이드의 이름 자리가 그대로 왔어요 (2026-12-10 2회차 #2): 이름이나 ○○으로
             blanked = BLANK_MARK in sentence          # 빈칸이 든 문장(지역 이름, 제품 사실)은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
@@ -2040,6 +2041,18 @@ def one_by_one(text: str, whole: list[str]) -> list[str]:
     if any(SENTENCES.search(w) and w in text for w in whole):
         return [text]
     return [s for s in SENTENCES.split(text.strip()) if s]
+
+
+def bend_to_name(text: str, names: list[str]) -> str:
+    """끝난 문장 뒤에 가게·제품 이름을 그대로 붙인 줄을 고쳐요 (2026-12-30 카티 결정): "소리를 질렀어요 너럭바위 실내 클라이밍이에요" → "소리를 질렀던 너럭바위 실내 클라이밍이에요".
+    지난 일 꼴이 아니면("좋아요 ○○예요") 바꿀 꼴이 하나가 아니라서 붙은 이름만 떼요."""
+    name = "|".join(map(re.escape, sorted({n.strip() for n in names if n and n.strip()}, key=len, reverse=True)))
+    m = name and re.fullmatch(rf"(.+\s.*?)(?:(?<=[{PAST}])(어요|습니다|음|다|어)|((?:[아어해돼네예에]요|니다)))[,~]?\s+((?:{name})(?:\s(?:{name}))*)\s*(?:이에요|예요|입니다|임|이다)?[.!~]*", text)
+    if not m:
+        return text
+    if m.group(3):
+        return m.group(1) + m.group(3) + "."
+    return f"{m.group(1)}던 {m.group(4)}{'이에요' if own_text._coda(m.group(4)[-1]) else '예요'}."
 
 
 OWN_LINE_MIN = 25        # 적은 답 한 줄이 이보다 길면 겪은 일을 적은 것으로 봐요. 짧은 것은 고른 단추("친구와 같이 갔어요")라 꼭 넣지는 않아요 (우리 기준)
@@ -4300,6 +4313,20 @@ def unused_facts(draft: dict, guide_text: str | None) -> list[str]:
     return [r for r in rows if (want := content_words(r)) and not TOPIC_LINE.fullmatch(r) and not EFFICACY.search(r) and not any(len(want & s) >= len(want) * OWN_TOLD for s in said)]
 
 
+def tells_new_fact(text: str, others: list[str], guide_text: str | None) -> bool:
+    """이 문장이 글의 다른 문장(others)에는 없는 가이드 사실을 말하는지 (2026-12-30 카티 결정: AI가 맞지 않는다고 골라도 이런 [예시]는 빼지 않아요).
+    한 줄에 묶인 사실("평일 12:00~22:30, 주말 10:00~20:00")은 쉼표로 나눠서 견줘요. 숫자나 "없다"가 다르거나 옆 사실의 말이 섞이면("평일 10:00~20:00") 그 사실이 아니에요."""
+    if EXPERIENCE.search(WHILE_DOING.sub("", text)) or short_text.COMPANY.search(text):
+        return False
+    told = lambda want, words: len(want & words) >= len(want) * OWN_TOLD
+    post, rows = [content_words(t) for t in others], [f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)
+    bits = [(content_words(x), x, content_words(r)) for r in rows for x in re.split(r",\s+", r) if not TOPIC_LINE.fullmatch(x)]
+    one = lambda s: [want for want, x, row in bits if len(want) > 1 and told(want, said := content_words(s)) and own_text._figures(s) <= own_text._figures(x)
+                     and bool(DENIES.search(s)) == bool(DENIES.search(x)) and not any(w in said for w in row - want if not w.isdigit())]
+    hits = [one(s) for s in re.split(r",\s+|(?<=[고며])\s+", text)]
+    return all(hits) and any(not any(told(want, w) for w in post) for got in hits for want in got)
+
+
 def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, memo: str | None = None, product: str | None = None,
                  guide_text: str | None = None, model: str | None = None, need: list[tuple[str, int]] | None = None, fill: bool = False,
                  avoid: list[str] = (), reader: dict | None = None) -> dict:
@@ -4444,10 +4471,17 @@ def drop_again(added: dict, blocks: list[dict], need: list[str]) -> None:
 WHILE_DOING = re.compile(rf"[{PAST}]다(?=\s)")      # "눌렀다 놓으면"은 지난 일이 아니에요
 
 
-def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | None, conditions: dict, need: list[str] = (), same: bool = True, guide_text: str | None = None) -> list[str]:
+def but_ending(text: str) -> tuple[str, ...]:
+    """견주기용: 끝맺음을 뺀 낱말들 ("등록해 둬요"와 "등록해 둡니다"). 두 낱말이 안 남으면 비어 있어요."""
+    words = re.findall(r"[가-힣A-Za-z0-9]+", unmark(text))[:-1]
+    return tuple(words) if len(words) > 1 else ()
+
+
+def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | None, conditions: dict, need: list[str] = (), same: bool = True, guide_text: str | None = None, avoid: list[str] = ()) -> list[str]:
     """쓸 수 없는 [예시](short.clashes)와 이미 쓴 장면과 비슷한 것을 빼고 뺀 문장을 돌려줘요 (2026-12-30 카티 결정). 가이드 사실은 빼지 않아요. 이미 쓴 사실을 되풀이한 문장만 빼요.
     new는 볼 문단들, blocks는 지금 초안이에요 (둘이 같으면 초안 안의 [예시]끼리도 견줘요). 새로 채운 문장은 가이드 사실이 아니면 모두 [예시]이고, 지난 일, 좋아졌다는 말, 모르는 값(○○)이 아니어야 해요.
-    need: 모자란 키워드. 든 문장은 비슷해도 두어요. same=False면 비슷한 것은 두어요."""
+    need: 모자란 키워드. 든 문장은 비슷해도 두어요. same=False면 비슷한 것은 두어요.
+    avoid: 앞에서 뺀 문장. 끝맺음만 다른 채 돌아온 [예시]도 빼요 (2026-12-30 카티 결정: AI에 알려 줘도 "기기는 세 대까지 등록해 둡니다"가 그대로 다시 왔어요). 아직 없는 가이드 사실이면 두어요."""
     rows, gone, fill = own_text.rows_of(memo, False), [], new is not blocks
     names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]
     undone = short_text.undone_things(rows, names)
@@ -4455,6 +4489,7 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
     seen = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["guide"] and (fill or not p.get("example"))]
     told = [unmark(p["text"]) for b in text_of(blocks) for p in b.get("parts") or [] if p["from"] != ["memo"] and (fill or not p.get("example"))]      # 가이드 사실은 답과 견주지 않아요
     facts_left = unused_facts({"blocks": [{"parts": [p for p in b.get("parts") or [] if fill or not p.get("example")]} for b in blocks]}, guide_text)
+    back = {key for s in avoid if (key := but_ending(s))}
     missed = False                                       # 바로 앞의 답이나 사실이 하지 않은 일인지: "한 입도 못 먹었어요" 뒤의 "계속 손이 갔어요"는 그 일을 한 것으로 읽혀요
     for b in text_of(new):
         kept = []
@@ -4473,7 +4508,7 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
                 if fill or p.get("example"):
                     told.append(text)
                 continue
-            if (again or lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or short_text.clashes(text, rows, names, undone) or not fill and missed and past
+            if (again or but_ending(text) in back and not tells_new_fact(text, told, guide_text) or lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or short_text.clashes(text, rows, names, undone) or not fill and missed and past
                     or fill and (BLANK_MARK in text or past or short_text.BETTER.search(text) or short_text.STAFF.search(text))):
                 gone.append(text)
                 lost = True
@@ -4544,7 +4579,10 @@ def drop_odd(draft: dict, memo: str | None, guide_text: str | None, model: str, 
         return []
     data, last_call.usage = call_llm({**odd_request(rows, memo, guide_text, model), "timeout": wait})
     wrong = {x.get("n") for x in (data or {}).get("found") or [] if isinstance(x, dict) and x.get("kind") in ODD_KINDS}
-    odd = [p for n, p in enumerate(rows) if n in wrong and p.get("example")]
+    odd: list[dict] = []
+    for p in (p for n, p in enumerate(rows) if n in wrong and p.get("example")):      # 글에 하나뿐인 가이드 사실은 남겨요. 같은 사실을 말한 둘을 함께 골랐으면 하나는 남아요
+        if not tells_new_fact(unmark(p["text"]), [unmark(q["text"]) for q in rows if q is not p and not any(q is o for o in odd)], guide_text):
+            odd.append(p)
     for b in draft["blocks"]:
         if any(p is q for p in b.get("parts") or [] for q in odd):
             b["parts"] = [p for p in b["parts"] if not any(p is q for q in odd)]
@@ -4607,10 +4645,10 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         unknown += made.pop("unknown", [])
         added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
         if fill:
-            gone = sift(added["blocks"], blocks, memo, product, conditions, [w for w, _ in need], guide_text=guide_text)
+            gone = sift(added["blocks"], blocks, memo, product, conditions, [w for w, _ in need], guide_text=guide_text, avoid=avoid or ())
             added["blocks"] = [b for b in added["blocks"] if b.get("kind") != "text" or b.get("parts")]
             if avoid is not None:
-                avoid += gone
+                avoid += [s for s in gone if s not in avoid]
         drop_again(added, blocks, [w for w, _ in need])
         split_paragraphs(added, card)            # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
         one_feeling(added, conditions)

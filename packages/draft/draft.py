@@ -610,7 +610,7 @@ thinking_off = client.thinking_off      # 조건 뽑기와 같은 값이에요
 
 def as_data(text: str) -> str:
     """자료 속의 태그가 우리 태그를 닫고 나오지 못하게 한 칸 띄워요 (프롬프트 주입 막기)."""
-    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words|main_keyword|keyword_plan|keyword_need|keyword_max|guide_facts|shop_lines|unused_facts|not_done|dropped)", r"<\1 \2", text, flags=re.IGNORECASE)
+    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words|main_keyword|keyword_plan|keyword_need|keyword_max|guide_facts|shop_lines|unused_facts|not_done|dropped|parts)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 # 가이드의 빈자리 (#142, 2026-12-04): "#○○맛집", "○○ 후기"처럼 가이드가 채울 말을 비워 둔 낱말은 AI에 보내지 않고,
@@ -4194,13 +4194,13 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 답을 얼마나 적었든 가이드 최소 글자 수는 채워요. 모자란 키워드도 같이 채워요 (2026-12-29 카티 결정). 끝맺음을 맞추면 글자 수가 달라져서 먼저 맞추고 세요
     own_text.match_ends(draft, card, guide_wording(conditions))
     trim_keywords(draft, conditions, guide=guide_text)              # 넘친 키워드를 뒤에 빼면 다시 모자라져서 세기 전에 빼요
+    if sick:                                             # 아래에서 빼기 전으로 돌아갈 수 있어서, 돌아갈 초안(whole)을 두기 전에 걸러요
+        asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid))
     whole = None
     if near and length_need(conditions):                 # 처음부터 있던 [예시]도 적은 답과 어긋나거나 서로 비슷하면 빼고 채워요
         avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions, same=False, guide_text=guide_text)
         whole = json.loads(json.dumps(draft)), len(unknown)
         avoid += sift(draft["blocks"], draft["blocks"], memo, product, conditions, guide_text=guide_text)
-    if sick:
-        asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid))
     lacks = lambda d: below_least(d, conditions) or bool(keyword_gaps(d, conditions))
     for _ in range(FILL_TIMES if near and length_need(conditions) else 0):      # 모자라면 채우고, 맞지 않는 [예시]를 빼고, 그래서 또 모자라면 다시 채워요
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}

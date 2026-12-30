@@ -614,7 +614,7 @@ async def api_judge(request: Request):
               lean_kept=sum(r["status"] == "kept" for r in judged), lean_missing=sum(r["status"] == "missing" for r in judged))
     by_id = {r["condition_id"]: as_reference(r) for r in judged}
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
-    ai_draft.clinic.mark(result["results"], conditions)
+    await _in_thread(ai_draft.clinic.mark, result["results"], conditions)
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     engine.grouped(result, conditions["conditions"])
     await _in_thread(require_shape, "check-result", result)
@@ -880,7 +880,7 @@ async def api_photos(request: Request):
     usage = info.get("usage") or {}
     log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
-    ai_draft.clinic.mark(out["results"], conditions)
+    await _in_thread(ai_draft.clinic.mark, out["results"], conditions)
     engine.grouped(out, conditions["conditions"] if conditions else [])
     require_shape("photo-result", out)
     return out

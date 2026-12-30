@@ -47,7 +47,7 @@ def build(ctx: common.Ctx, typed: dict | None, parts: list[dict]) -> dict:
     read_to_end = {"order": [], "locked": bool(ctx.locked["order"]), "note": ctx.locked["order"]}
     if ctx.locked["order"] or not typed:
         return read_to_end
-    promreader.arrange(typed, [p["part"] for p in parts])
+    promreader.arrange(typed, [p["part"] for p in parts], promreader.told_order(ctx.conditions, ctx.guide, ctx.memo))
     why = {}
     for p in parts:
         if p["why"]:
@@ -68,9 +68,8 @@ def measure(data: dict, ctx: common.Ctx) -> dict | None:
     if ctx.locked["order"]:
         return None
     out = common.build(data, ctx, [], "")
-    typed = common.typed_for(ctx, data.get("meet"), out["reasons"], out["click"],
-                             common.axes_of(data, ctx))
-    return promreader.arrange(typed, [p["part"] for p in given(data, ctx)])
+    typed = common.typed_for(ctx, out["readers"], out["reasons"], out["click"], common.axes_of(data, ctx))
+    return promreader.arrange(typed, [p["part"] for p in given(data, ctx)], promreader.told_order(ctx.conditions, ctx.guide, ctx.memo))
 
 
 def misfits(data: dict, ctx: common.Ctx) -> list[str]:

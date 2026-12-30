@@ -39,8 +39,20 @@ def build(ctx: common.Ctx) -> dict:
 READER_FIELDS = ("who", "situation", "wants", "quote")     # 대안(alternative)은 그 사람이 대신 고를 것이라 보지 않아요
 
 
-# 업종 사전에 없지만 검색어에 흔한 업종 말 (2026-12-22, #359). 업종 사전(promreader.INDUSTRY)은 카티 담당이라 path 쪽에 따로 둬요.
-# ponytail: 업종마다 흔한 말만 넣어요. 실제 가이드 20개에 맞춰 늘리지 않아요 (끼워 맞추기가 돼요). 자주 쓰이면 업종 사전으로 옮겨요
+# 검색어에 흔한 업종 말. 붙여 쓴 검색어를 나누는 데만 써요: 업종은 낱말로 정하지 않아요 (2026-12-30 카티 결정)
+SEARCH_WORDS = (
+    r"식당|맛집|백반|국밥|버거|한식|중식|일식|양식|고기|삼겹|갈비|파스타|피자|치킨|초밥|횟집|분식|술집|포차|정식|요리|반찬|밥집|훠궈|마라탕|샤브|전골|회식|단체석",
+    r"카페|커피|라떼|디저트|베이커리|빵|케이크|브런치|깜빠뉴|쿠키",
+    r"화장품|(?<!아이스)(?<!생)크림|세럼|토너(?!먼트)|앰플|로션|선크림|립밤|립스틱|립글로스|립틴트|쿠션|파운데이션|클렌징|마스크팩|샴푸|뷰티|네일|에센스|스킨(?!십)",
+    r"시술|피부\s*관리|에스테틱|마사지|왁싱|관리실|두피\s*관리|속눈썹|반영구",
+    r"숙소|숙박|펜션|호텔|리조트|스테이|게스트하우스|글램핑|캠핑|객실|체크인|여행",
+    r"교재|도서(?!\s*산간)|문제집|워크북|단어장|학습지|수험서|참고서|학습서|그림책|동화책",
+    r"학원|강의|수업|클래스|과외|레슨|코칭|교육|강좌|수강",
+    r"유산균|영양제|비타민|건강식품|선식|곡물|귀리|즙|스틱|분말|밀키트|간식|식품|음료|차\s*티백|젤리",
+    r"청소기|프라이팬|냄비|건조대|수납|정리함|주방|세제|이불|침구|가전|매트|용품|가습기|선풍기|조명|의자",
+)
+# 위에 없지만 검색어에 흔한 업종 말 (2026-12-22, #359)
+# ponytail: 업종마다 흔한 말만 넣어요. 실제 가이드 20개에 맞춰 늘리지 않아요 (끼워 맞추기가 돼요). 자주 쓰이면 SEARCH_WORDS로 옮겨요
 EXTRA_KNOWN = ("이자카야", "주점", "와인바", "한정식", "오마카세", "금은방", "금거래소", "귀금속", "대관", "연회장", "파티룸", "잔치", "돌잔치", "환갑", "칠순")
 # 뜻이 같은 짝 (2026-12-22, #359): 검색어 낱말과 읽을 사람 설명의 낱말이 달라도 같은 것을 찾는 말이에요. 짝으로 이어진 것은 따로 세요 (path/real.py)
 PAIRS = ({"베이커리", "빵집", "빵"}, {"이자카야", "술집", "주점", "포차"}, {"숙소", "숙박", "호텔", "펜션", "리조트"},
@@ -53,11 +65,11 @@ def pair_of(word: str) -> set[str]:
 
 
 def known_words() -> list[str]:
-    """붙여 쓴 검색어를 나눌 때 쓰는 아는 말: 업종 낱말(promreader.INDUSTRY·MEAL), 장소 종류(phrases.PLACE_KINDS), EXTRA_KNOWN.
+    """붙여 쓴 검색어를 나눌 때 쓰는 아는 말: 업종 낱말(SEARCH_WORDS, promreader.MEAL), 장소 종류(phrases.PLACE_KINDS), EXTRA_KNOWN.
     지역 이름(phrases.REGIONS)은 쓰지 않아요: "부산대" 안의 "부산"처럼 더 긴 지명을 잘라요. 지역은 업종 말을 떼고 남은 조각으로 남아요.
     두 글자 이상만 써요 ("빵" 한 글자는 다른 낱말 속에도 흔해서요). 긴 말부터 찾아요."""
     from ... import promreader
-    patterns = [v[0] for v in promreader.INDUSTRY.values()] + [promreader.MEAL.pattern]
+    patterns = [*SEARCH_WORDS, promreader.MEAL.pattern]
     words = {w for p in patterns for w in re.findall(r"[가-힣A-Za-z]{2,}", re.sub(r"\(\?<?[!=][^)]*\)", "", p))}
     return sorted(words | set(phrases.PLACE_KINDS) | set(EXTRA_KNOWN), key=len, reverse=True)
 
@@ -96,7 +108,7 @@ def ties(result: dict, guide: str) -> list[dict]:
     from ... import promreader
     pr = result.get("promreader") or {}
     axis = next((a for a in pr.get("axes") or [] if a.get("axis") == "time"), {})
-    ind = pr.get("industry") or {"kind": promreader.OTHER[0], "meet": "visit"}
+    ind = pr.get("industry") or {"kind": "기타", "meet": "visit"}
     by_word = ind.get("meet") == "visit" and ind.get("kind") not in promreader.SAVE_KINDS and axis.get("side") == "now"
     readers = result.get("readers") or []
     seen = [common.squeeze(" ".join(r.get(k) or "" for k in READER_FIELDS)) for r in readers]

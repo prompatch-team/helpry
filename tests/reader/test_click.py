@@ -667,8 +667,8 @@ class LivedTitles(unittest.TestCase):
 
     def test_food_ends_with_its_name_and_a_product_with_how_long(self):
         """"곳"은 그 장소에서 일어난 일일 때만. 음식 이야기는 음식 이름으로, 제품은 쓰기 시작한 때로 끝내요 (2026-12-24 카티 결정)."""
-        def turn(keyword, name, guide, memo, title, extra=()):
-            doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": [keyword], "pick": "any"}}, *extra]}
+        def turn(keyword, name, guide, memo, title, extra=(), industry=("카페·디저트", "visit")):
+            doc = {"version": "0.6", "industry": {"kind": industry[0], "meet": industry[1], "by": "ai"}, "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True, "params": {"keywords": [keyword], "pick": "any"}}, *extra]}
             ctx = reader.Ctx(doc, {"guide_text": guide, "memo": memo, "product_name": name})
             self.assertTrue(draft.own_words(doc, memo))
             return own.turned([{"text": title, "marks": []}], {}, ctx)[0]["text"]
@@ -682,7 +682,7 @@ class LivedTitles(unittest.TestCase):
         guide = "[배송형 체험단]\n제품명: 도톰 매트\n- 두께 2cm\n- 제목과 본문에 '접이식 요가매트' 넣기"
         for told, want in (("한 달 안에 쓰기 시작했어요", "한 달 후기"), ("일주일 안에 쓰기 시작했어요", "일주일 후기"), ("한 달 넘게 써 봤어요", "매트"), ("오늘 처음 써 봤어요", "매트"), ("쓰기 시작한 때: 지난가을", "매트")):      # 장면 뒤에 바로 붙지 않는 때는 쓰지 않고 물건 이름으로 끝내요
             memo = f"{told}\n이모와 같이 썼어요\n돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어갔어요. 바닥에 두면 밀리지 않았어요. 전에는 매트가 자꾸 말려서 책으로 눌렀는데 이건 바로 펴졌어요.\n아쉬운 건 냄새예요. 베란다에 이틀 걸어 뒀어요.\n" + "물걸레로 닦으니 금방 말랐어요. " * 16
-            self.assertEqual(turn("접이식 요가매트", "도톰 매트", guide, memo, "돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 접이식 요가매트, 도톰 매트 후기"), f"접이식 요가매트 도톰, 돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 {want}")
+            self.assertEqual(turn("접이식 요가매트", "도톰 매트", guide, memo, "돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 접이식 요가매트, 도톰 매트 후기", industry=("생활·리빙", "ship")), f"접이식 요가매트 도톰, 돌돌 접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 {want}")
         ctx = reader.Ctx({"version": "0.4", "conditions": []}, {"guide_text": guide, "memo": memo, "product_name": "도톰 매트"})
         self.assertTrue(own.fair("접으니 안방 옷장 맨 아래 서랍에 쏙 들어간 도톰 매트 후기", ctx))
         for bad in ("매트가 자꾸 말려서 책으로 누른 도톰 매트 후기", "베란다에 이틀 걸어 둔 도톰 매트 후기"):      # 전에 쓰던 것 이야기와 아쉬운 점 칸에 이어 적은 말

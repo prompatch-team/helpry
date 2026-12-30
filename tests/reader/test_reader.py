@@ -29,7 +29,6 @@ def conds(*keywords: str) -> dict:
 def answer(**more) -> dict:
     """가짜 AI 답: 가이드가 정해 준 독자 하나(인용 있음)와 추정 독자 둘, 가이드에 근거가 있는 고를 이유."""
     base = {
-        "meet": "visit",
         "readers": [{"who": "근처 직장인", "situation": "점심시간이 짧은", "when": "평일 점심 전에", "wants": "빨리 나오는지",
                      "alternative": "근처 다른 백반집", "quote": WHO_LINE},
                     {"who": "시장 구경 온 사람", "situation": "장 보러 나온", "when": "주말 낮에", "wants": "혼자 먹기 편한지",
@@ -227,7 +226,7 @@ class Engine(unittest.TestCase):
         self.assertEqual((sent.count("</guide>"), sent.count("<fix>")), (1, 0))
 
     def test_hypothesis_uses_this_product_when_not_a_visit(self):
-        out = run(Fake(answer(meet="ship")))
+        out = run(Fake(answer()), conditions={**conds("시장 백반 맛집"), "industry": {"kind": "음식점", "meet": "ship", "by": "ai"}})
         self.assertTrue(out["hypothesis"]["sentence"].endswith("이 제품을 고를 거예요."))
         self.assertEqual((reader.josa("국수", "을를"), reader.josa("직장인", "은는")), ("를", "은"))
 
@@ -251,15 +250,16 @@ class Engine(unittest.TestCase):
 
 
 class MeetFixedEverywhere(unittest.TestCase):
-    """2026-12-11 N2: 코드가 바로잡은 만남 방식(meet)을 글 차례·가설·PromReader가 다 같이 써요.
-    배달 표시가 여럿인 가이드에서 AI가 visit을 내도, 글 차례에 들어가는 길·자리·계산이 남지 않아요. 지어낸 가이드예요."""
+    """2026-12-11 N2: 조건 목록의 만나는 방법(industry)을 글 차례·가설·PromReader가 다 같이 써요 (2026-12-30: 낱말이나 글 설계 AI로 다시 정하지 않아요).
+    받아서 먹는 음식이면 AI가 가게 칸을 내도, 글 차례에 들어가는 길·자리·계산이 남지 않아요. 지어낸 가이드예요."""
     DELIVERY = ("이슬결 반찬 식당 배달 체험\n- 배달 앱으로 주문해 드려요.\n- 배달 온 날 드시고 써 주세요.\n- 배송 받은 포장도 찍어 주세요.\n"
                 "- 방문 후 7일 이내 포스팅해 주세요.")
     VISIT_PARTS = [{"part": p, "why": "처음 가는 사람이 궁금해해요"} for p in ("들어가는 길", "자리", "주문", "대표 메뉴", "계산")]
 
     def test_corrected_meet_reaches_the_order(self):
         for shape in ("story", "criteria", None):              # 글 꼴마다 칸 목록이 달라요 (겪은 차례에는 대표 메뉴, 기준별에는 맛)
-            out = run(Fake(answer(meet="visit", order=self.VISIT_PARTS, shape=shape)), guide=self.DELIVERY, conditions=conds())
+            out = run(Fake(answer(order=self.VISIT_PARTS, shape=shape)), guide=self.DELIVERY,
+                      conditions={**conds(), "industry": {"kind": "음식점", "meet": "ship", "by": "blogger"}})
             self.assertEqual(out["promreader"]["industry"]["meet"], "ship")
             parts = [o["part"] for o in out["read_to_end"]["order"]]
             for gone in ("들어가는 길", "자리", "계산"):
@@ -341,10 +341,10 @@ class KindsInContract(unittest.TestCase):
     """2026-12-11 품질 점검 5회차 N13: 코드가 내는 업종이 결과 형식의 목록에 없으면 서버가 형식 검사에서 막아요 (시술·관리)."""
 
     def test_every_kind_the_code_can_give_is_in_the_result_schema(self):
-        from packages.reader import promreader
+        from packages.extractor import industry
         schema = json.loads((ROOT / "packages/contracts" / "reader-result.schema.json").read_text(encoding="utf-8"))
         kinds = schema["properties"]["promreader"]["properties"]["industry"]["properties"]["kind"]["enum"]
-        for kind in [*promreader.INDUSTRY, "기타"]:
+        for kind in industry.KINDS:
             self.assertIn(kind, kinds)
 
 

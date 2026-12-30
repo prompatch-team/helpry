@@ -601,6 +601,8 @@ function readerBar(onReader, more = null) {                // more: 머리 줄�
   barTitles = titlesOf(done);
   barPost = onReader.open ? null : onReader.postTitle();
   const bar = (...kids) => h('section', { class: 'd-card reader-card', id: 'reader-card', 'aria-label': '글 설계' }, kids);
+  const ask = onReader.ask ? onReader.ask() : null;      // 업종을 골라야 하거나 업종이 바뀌었어요 (2026-12-30)
+  if (ask) return bar(h('div', { class: 'd-kind' }, h('span', { id: 'reader-hint', role: 'status', text: ask.text }), ask.act), more);
   if (!done) {
     // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 띠가 없어요
     const at = onReader.state ? onReader.state() : null;

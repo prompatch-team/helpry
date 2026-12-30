@@ -18,6 +18,8 @@
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   };
   // 처음에는 랜딩이 떠요. 블로거처럼 "시작하기" → "새 캠페인"을 눌러 가이드 넣기 화면을 열고 시작해요
+  // 업종은 아래의 업종 시험에서만 비우거나 바꿔요 (2026-12-30). 예시 자료에 업종이 없으면 하나 넣어 둬요
+  JSON.stringify(MOCK, (key, v) => { if (key === 'doc' && v && !v.industry) v.industry = { kind: '음식점', meet: 'visit', by: 'ai' }; return v; });
   const landingFirst = !!q('.landing') && !q('.landing').hidden && $('shell').hidden;
   const pane = () => all('#main .d-pane').filter(e => !e.hidden).map(e => e.id).join();
   q('[data-open-dashboard]').click();
@@ -453,7 +455,7 @@
   // 시험에 쓸 캠페인 하나를 저장소에 두고 보관함이 읽게 해요
   {
     await Store.set({ 'pp.campaigns': { cselftest1: { id: 'cselftest1', savedAt: Calendar.today(), name: '시험 캠페인', deadline: null, deadlineFrom: 'guide', guide: '지어낸 가이드',
-      doc: { conditions: [] }, form: null, full: true, edits: {}, gone: [], last: null, product: '시험 제품' } } });
+      doc: { industry: { kind: '음식점', meet: 'visit', by: 'ai' }, conditions: [] }, form: null, full: true, edits: {}, gone: [], last: null, product: '시험 제품' } } });
     await PromPatchVault.load();
     render();
     ok('저장소에 둔 캠페인이 보관함에 보임', await until(() => all('#vault-list [data-campaign]').length === 1 && !!q('[data-campaign="cselftest1"]')));
@@ -532,7 +534,7 @@
       await settle();
       const steps = () => all('#cond-card .d-lsteps li').map(li => li.className).join();
       const bar = q('#cond-card [role="progressbar"]'), started = read().textContent === '분석하는 중' && read().getAttribute('aria-disabled') === 'true' && $('guide').readOnly
-        && $('cond-title').textContent === '가이드를 분석하고 있어요' && steps() === 'now,,' && why().getAttribute('role') !== 'alert' && all('#cond-card .d-lsteps li').map(li => li.textContent).join() === '가이드 읽기,지킬 조건 찾기,조건 정리하기';
+        && $('cond-title').textContent === '가이드를 분석하고 있어요' && steps() === 'now,,' && why().getAttribute('role') !== 'alert' && all('#cond-card .d-lsteps li').map(li => li.textContent).join() === '가이드 읽기,업종과 지킬 조건 찾기,조건 정리하기';
       read().click();
       render();
       const same = q('#cond-card [role="progressbar"]') === bar && calls === 1;      // 다시 눌러도 또 부르지 않고, 다시 그려도 로딩이 이어져요
@@ -752,9 +754,8 @@
         ok('특장점을 쓰라는 조건은 맨 앞에서 묻고, 겹치는 줄은 한 번만 짧게 물으며, "있는 분들은" 줄과 "반영"은 묻지 않음 (2026-12-19)', got.map(a => `${a.topic}|${a.q}`).join(' / ')
           === '특장점|어떤 점이 가장 좋았나요? / 책 속 매듭 도안을 소품에 이용했던 방식|도안, 어떻게 써 봤나요? / 다른 매듭책과 비교해 편했던 점|비교해 보니 무엇이 달랐나요?', got.map(a => a.q).join(' / '));
       }
-      ok('방문인지 제품인지는 가이드의 말로 나눔: 배송 말이 더 많거나 방문 말 없이 "제품명" 줄이 있으면 제품, 기자단은 따로', Draft.tripOf({}, '방문 후 작성해 주세요') === 'visit' && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'product'
-        && ['제품명: 지어낸 크림', '[제품]\n- 지어낸 크림'].every(g => Draft.tripOf({}, g) === 'product') && Draft.tripOf({}, '매장에서 방문 수령, 택배 불가') === 'visit' && Draft.tripOf({}, '지어낸 안내') === 'visit' && Draft.tripOf({ campaign_type: '기자단' }, '방문') === 'press');
-      // 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혔어요 (2026-12-19). 모두 지어낸 가이드예요
+      ok('방문인지 제품인지는 업종 값으로만 나눔: 가이드의 낱말은 보지 않고, 모르면 방문, 기자단은 따로 (2026-12-30)', ['visit', 'ship', 'online'].map(meet => Draft.tripOf({ industry: { kind: '교육·도서', meet } }, '택배 배송')).join() === 'visit,product,online'
+        && Draft.tripOf({}, '제품은 택배로 배송돼요') === 'visit' && Draft.tripOf({ campaign_type: '기자단', industry: { kind: '기타', meet: 'ship' } }) === 'press');
       {
       const row = (text, from) => ({ kind: 'text', text, parts: [{ text, from: [from], example: from === 'example' }] }), ex = [1, 2, 3, 4, 5, 6].map(i => row(`[예시] ${i}번 문장이에요.`, 'example'));
       const spots = blocks => [...new Set(Draft.todos({ blocks }).map(t => t.head))].join('|');
@@ -764,16 +765,12 @@
       {
         const n = (trip, said, who, guide = '') => Draft.nudgeOf(trip, said, who, guide).map(q => q.slice(0, 5)).join('|');
         ok('더 적어 달라는 질문: 답한 것은 빼고, 혼자 갔거나 고르지 않았으면 같이 간 사람의 말을, 부정적인 내용을 막은 가이드면 불편한 점을, 기자단이면 아무것도 묻지 않음',
-          n('visit', '', '혼자', '카페 방문') === '들어가서 |해 보거나' && n('visit', '먹색으로 받았어요', '') === '처음 봤을|해 보거나' && n('visit', '혼자 앉기 좋았어요', '나 홀로', '카페 방문') === '들어가서 |해 보거나'
+          n('visit', '', '혼자', '카페 방문') === '들어가서 |해 보거나' && n('visit', '먹색으로 받았어요', '') === '들어가서 |해 보거나' && n('visit', '혼자 앉기 좋았어요', '나 홀로', '카페 방문') === '들어가서 |해 보거나'
           && n('visit', '[메뉴] 라떼가 고소했어요', '친구', '카페 방문') === '들어가서 |같이 간 ' && n('visit', '입구에 화분이 많았고 친구가 또 오자고 했어요', '친구') === '해 보거나'
           && n('product', '', '나') === '상자를 열|주로 언제|써 보니 ' && n('product', '자기 전에 침대 옆에 둬요', '') === '상자를 열|써 보니 '
           && n('product', '', '', '- 단점이나 부정적인 표현은 자제해 주세요') === '상자를 열|주로 언제' && n('product', '', '', '단점도 숨기지 말고 솔직하게 적어 주세요') === '상자를 열|주로 언제|써 보니 '
-          && n('press', '', '') === '');
+          && n('online', '', '') === '처음 봤을|주로 언제|써 보니 ' && n('press', '', '') === '');
       }
-      const book = '한걸음 수학 교재 체험단\n교재 표지와 본문 사진 5장, 장점 위주로\n2주차 미션은 따로 안내\n예약 발행 금지, 문의는 고객센터', trips = list => list.map(g => Draft.tripOf({}, g)).join();
-      ok('받아서 쓰는 물건의 가이드는 배송 말이 없어도 제품이고, 가는 곳의 말이 더 많으면 교재 말이 있어도 방문. 애매하면 방문', trips([book, `${book}\n방문 후 7일 이내 등록`, '반짝 텀블러\n제품 사진 10장, 카페에서 쓰는 모습']) === 'product,product,product'
-        && trips(['별무리 교습소\n교재와 교실 사진', '별무리 교습소\n방문 상담 뒤 교재와 교실 사진, 교재 소개', '달보드레 빵집\n방문 1회. 제품 사진, 제품 이름', '모래시계 펜션\n객실 사진 10장',
-          '노을 샤브\n제공 상품: 2인 세트\n구매 영수증 첨부', '소담 왁싱\n제품 구매는 선택']) === 'visit,visit,visit,visit,visit,visit');
       let sent = null, answer = null;
       Api.draft = (d, request) => { sent = request; return new Promise((yes, no) => { answer = { yes, no }; }); };
       const open = async () => { S.doc.conditions = [...conds, ...doc.conditions]; await pickDraft(); };
@@ -905,7 +902,7 @@
         answer = sent = null;
         okBtn().click();
         await until(() => !!$('draft-nudge'));             // 다른 캠페인으로 가면 다시 한 번 물어요. 친구와 갔고 적은 것이 없어서 셋 모두예요
-        const asks3 = [...$('draft-nudge-asks').children].map(li => li.textContent).join('|') === '처음 봤을 때 눈에 띈 것은요?|해 보거나 먹은 것 중 기억나는 것은요?|같이 간 사람이 한 말은요?';
+        const asks3 = [...$('draft-nudge-asks').children].map(li => li.textContent).join('|') === '들어가서 처음 눈에 띈 것은요?|해 보거나 먹은 것 중 기억나는 것은요?|같이 간 사람이 한 말은요?';
         $('draft-nudge-go').click();
         await until(() => !!answer);
         ok('"이대로 만들기"를 누르면 바로 만들고, 묻는 것은 아직 답하지 않은 것뿐', asks3 && !$('draft-nudge'));
@@ -1534,7 +1531,7 @@
       await until(() => !!$('vault-empty')) && localStorage.getItem('pp.campaigns') === '{}' && !$('draft-box') && !!$('voice-list') && !!localStorage.getItem('pp.voices'));
     // 전에 저장해 둔 캠페인과 말투 카드는 새로 열어도 저장된 그대로 남아요 (2026-12-23)
     const card = Style.card(['라떼가 고소했어요. 창가 자리가 좋았어요. 또 가고 싶어요!']);
-    const stay = { 'pp.campaigns': { ckeep01: { id: 'ckeep01', savedAt: Calendar.today(), name: '남는 캠페인', deadline: '2099-01-05', deadlineFrom: 'manual', guide: '지어낸 가이드', doc: { conditions: [] },
+    const stay = { 'pp.campaigns': { ckeep01: { id: 'ckeep01', savedAt: Calendar.today(), name: '남는 캠페인', deadline: '2099-01-05', deadlineFrom: 'manual', guide: '지어낸 가이드', doc: { industry: { kind: '음식점', meet: 'visit', by: 'ai' }, conditions: [] },
       form: null, full: true, edits: {}, gone: [], last: null, aiPrints: [[1, 2, 3]],
       made: { result: { title: '지어낸 제목', examples: 0, progress: {}, blocks: [{ kind: 'memo', text: '지어낸 글', parts: [{ text: '지어낸 글' }] }] }, memo: '적은 답' } } },
     'pp.voices': [{ id: '0000abcd', guide: '', at: '2026-12-01', card }], 'pp.style': card };
@@ -1988,7 +1985,7 @@
     ok('같은 가이드로 새 캠페인을 넣어도 보관함의 옛 판 추천(제목 잠금)은 쓰지 않고 다시 받아서 제목이 잠기지 않음 (2026-12-11)', oldShown);
     {
       Api.readerOn = () => true;
-      // 아래 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 6초)을 넘겨 결과가 안 나와요
+      // 아래 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 12초)을 넘겨 결과가 안 나와요
       const soon = async test => { for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
       // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 AI를 부르면 경고 없이 가서 서버가 막았어요.
       // 경고를 이 캠페인에서 확인했으면 AI 요청마다 확인 표시(ban_ack)가 가고, 확인하지 않았으면 경고 창이 먼저 떠요
@@ -2049,6 +2046,90 @@
         if (back) forgetSaved(back.id);
         await toInput();
         openWithPost(saved);                                               // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
+        await check();
+        await settle();
+      }
+      // 업종 (2026-12-30 카티 결정): 모르면 고르게 하고, 고른 값은 다시 분석해도 남고, 바꾸는 것만으로는 AI를 부르지 않아요
+      {
+        const names = ['reader', 'extract', 'judge', 'draft'], real = {}, count = {}, guide = `${saved.guide}\n- 지어낸 업종 시험 줄`;
+        for (const n of names) { real[n] = Api[n]; count[n] = 0; }
+        const made = (kind, meet) => { const next = JSON.parse(JSON.stringify(fake)); next.promreader.industry = { kind, meet, claims: 'none' }; return next; };
+        Api.reader = async doc => { count.reader += 1; return made(doc.industry.kind, doc.industry.meet); };
+        Api.judge = async () => { count.judge += 1; throw new Error('지어낸 실패'); };
+        Api.draft = async () => { count.draft += 1; throw new Error('지어낸 실패'); };
+        const base = { ...JSON.parse(JSON.stringify(saved.doc)), version: '0.5', conditions: saved.doc.conditions.filter(c => c.type !== 'keyword_count').map(c => JSON.parse(JSON.stringify(c))) };
+        Api.extract = async () => { count.extract += 1; return { doc: { ...JSON.parse(JSON.stringify(base)), version: '0.6', industry: { kind: '식품', meet: 'ship', by: 'ai' } }, dropped: [], form: null }; };
+        const { industry: _, ...unknown } = base;
+        const pickTo = async (opener, kind, meet) => {
+          $(opener).click();
+          await until(() => !!$('industry-pick'));
+          const list = all('#industry-pick .d-kinds button');
+          list.find(b => b.textContent === kind).click();
+          if (meet) all('#industry-meet button').find(b => b.textContent === meet).click();
+          await until(() => !$('industry-pick'));
+          await settle();
+          return list.length;
+        };
+        const said = () => q('#cond-card .d-kind span').textContent, mine = () => VAULT.all().find(c => c.guide === guide);
+        const quiet = () => names.every(n => count[n] === 0);
+        const id = await VAULT.keep(null, { guide, doc: unknown, form: null, full: true, edits: {}, gone: [], last: null, product: '지어낸 백반집', reader: fake });
+        openSaved(VAULT.get(id), false);
+        await settle();
+        const asksKind = said() === '업종을 골라 주세요' && $('industry-change').textContent === '고르기' && readerFits() && S.reader.result === mine().reader;
+        $('choose-draft').click();                       // 업종을 모르면 질문 창이 다음으로 넘어가지 않아요
+        await until(() => !!$('draft-ask'));
+        const stuck = $('draft-ask-next').disabled && all('#draft-ask .d-qsub')[0].textContent === '언제 다녀왔나요?';
+        all('#draft-ask .d-choice').find(b => b.textContent === '친구').click();
+        type($('draft-words'), '이어 갈 검색어');
+        const thirteen = await pickTo('draft-industry', '반려동물', '배송') === 13;
+        await until(() => !!$('draft-ask') && !$('draft-ask-next').disabled);
+        const turned = all('#draft-ask .d-qsub')[0].textContent === '언제부터 써 봤나요?' && $('draft-ask-more').value === '친구와 같이 갔어요' && $('draft-words').value === '이어 갈 검색어';
+        q('#draft-ask .d-dlg-x').click();
+        await settle();
+        ok('업종을 모르는 옛 캠페인도 그대로 열리고, 고르기 전에는 초안 질문이 넘어가지 않으며, 창에서 고르면 질문만 바뀌고 적은 답은 남음 (2026-12-30)', asksKind && stuck && thirteen && turned && quiet(),
+          JSON.stringify([asksKind, stuck, thirteen, turned, count]));
+        render();
+        await settle();
+        const shown = said() === '업종: 반려동물 · 배송';
+        await pickTo('industry-change', '병원');           // 방문만 있는 업종은 고르면 바로 끝나요
+        const one = said() === '업종: 병원 · 방문' && document.activeElement === $('industry-change') && (await soon(() => (mine().edits.industry || {}).kind === '병원'));
+        await autoReader();
+        const still = quiet() && !readerFits();
+        openSaved(mine(), false);
+        await settle();
+        const reopened = said() === '업종: 병원 · 방문';
+        $('vault-put').click();                          // 다시 분석: AI는 식품이라고 하지만 블로거가 고른 값이 남아요
+        await until(() => !VAULT.reading());
+        await settle();
+        const again = count.extract === 1 && said() === '업종: 병원 · 방문' && S.doc.industry.by === 'blogger' && S.original.industry.kind === '식품';
+        ok('고른 업종은 다시 열어도, 다시 분석해도 남고, 바꾸는 것만으로는 AI를 부르지 않음 (2026-12-30)', shown && one && still && reopened && again, JSON.stringify([shown, one, still, reopened, again, count]));
+        // 가이드를 다시 붙여 넣고 바로 점검해도 (다른 길) 고른 업종이 남고, 글 설계는 단추를 눌러야 다시 받아요
+        Object.assign(S, { campaign: null, readGuide: null, doc: null, original: null, edits: {}, reader: null, readerRun: null, guide, draft: '지어낸 글이에요. 반찬이 맛있었어요.', base: null, pasted: null });
+        await start();
+        await until(() => S.aiState === 'done' && !S.checking);
+        await settle();
+        const kept = S.doc.industry.kind === '병원' && S.doc.industry.by === 'blogger';
+        S.reader = { guide: S.readGuide, result: made('식품', 'ship') };
+        S.readerRun = null;
+        const before = count.reader, judged = count.judge;
+        await autoReader();
+        render();
+        const line = $('reader-hint').textContent === '업종에 맞게 글 설계를 다시 받아야 해요.' && $('reader-again').textContent === '다시 받기' && !$('reader-who') && count.reader === before;
+        await autoReader(true);
+        await settle();
+        const got = count.reader === before + 1 && readerFits() && !!$('reader-who') && !$('reader-again');
+        S.doc.industry = undefined;
+        S.reader = null;
+        S.readerRun = null;
+        await autoReader();
+        render();
+        const waits = count.reader === before + 1 && $('reader-hint').textContent === '업종을 골라 주시면 글을 설계해요.' && !!$('reader-kind');
+        ok('업종이 바뀌면 옛 글 설계 대신 "다시 받기"가 보이고 누를 때만 받으며, 업종을 모르면 글 설계를 받지 않고 고르게 함 (2026-12-30)', kept && line && got && waits && count.judge === judged, JSON.stringify([kept, line, got, waits, count]));
+        for (const n of names) Api[n] = real[n];
+        const left = mine();
+        if (left) await VAULT.remove(left.id);
+        Draft.forget();
+        openWithPost(saved);
         await check();
         await settle();
       }

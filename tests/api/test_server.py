@@ -85,10 +85,10 @@ def text(*parts) -> str:
 def fake_llm(guide: str) -> dict:
     """가이드 글을 보고 그 예시의 조건을 "AI가 뽑은 것처럼" 돌려줘요."""
     fake_llm.calls += 1
-    for guide_file, example in (("guide-sample.md", "conditions.example.json"), ("guide-sample-2.md", "conditions.example-2.json")):
+    for guide_file, example, kind, meet in (("guide-sample.md", "conditions.example.json", "카페·디저트", "방문"), ("guide-sample-2.md", "conditions.example-2.json", "식품", "배송")):
         if guide.strip() == text("samples", guide_file).strip():
-            return as_llm_output(load("packages/contracts", example))
-    return {"campaign_type": "모름", "conditions": []}
+            return {**as_llm_output(load("packages/contracts", example)), "industry": kind, "meet": meet}
+    return {"campaign_type": "모름", "conditions": [], "industry": "기타", "meet": "방문"}
 
 
 fake_llm.calls = 0
@@ -119,7 +119,6 @@ def fake_reader(request: dict):
         ("자리에서 차를 마시는 직장인", "사무실 책상에서 바로 타 마시기 좋은 차예요.", "사무실 책상 위에 놓인 제품", "책상에서 바로 타는 차",
          "사무실 책상 위에서 찍은 제품 사진을 1장 이상 넣어주세요.", "", []))
     return {
-        "meet": "visit" if cafe else "ship",
         "readers": [{"who": who, "situation": "오후가 긴", "when": "평일 오후에", "wants": "앉기 편한지" if cafe else "타기 쉬운지",
                      "alternative": "근처 다른 곳" if cafe else "다른 티백 차", "quote": ""},
                     *({"who": w, "situation": "", "when": "주말 낮에", "wants": "편한지", "alternative": "다른 곳" if cafe else "다른 차", "quote": ""}

@@ -356,22 +356,11 @@ const Draft = (() => {
   // 이름·언제·누구와 → 가이드가 꼭 넣으라는 것 → 기억에 남는 순간과 추천할 사람 → 검색어와 AI 확인. 미리 골라 두는 답은 없고, 이름과 마지막 확인만 꼭 있어야 해요.
   // 적은 답은 새 저장 칸 없이 경험 메모 한 줄씩이 돼요 (고른 것은 문장으로, 적은 것은 "[메뉴] 답"). 그래서 다시 열면 메모에서 답을 되찾아요.
   // 질문은 모두 코드로 만들어요 (AI를 부르지 않아요)
-  // 방문인지 제품인지 (우리 기준): 가이드의 배송·택배 말이 방문·매장 말보다 많거나, 방문 말 없이 "제품명"이나 "[제품]" 제목이 있으면 제품이에요. 나머지는 방문이에요
-  // 교재 말이 방문·가는 곳의 말보다 많으면 제품이에요. 제품·상품이라는 말만으로는 가게 글과 나눌 수 없어서("제공 상품: 2인 세트") "구매처", "제품 사진" 같은 꼴만 세고, 그것도 방문 말과 가는 곳의 말이 없을 때만이에요. 애매하면 방문이에요
-  // (2026-12-19: 배송 말도 "제품명" 줄도 없는 교재 가이드가 방문으로 잡혀 나무 향 예시가 나왔어요)
-  // ponytail: 낱말 수로만 봐요. "작품은 택배로 보내 드려요" 한 줄뿐인 공방 글은 아직 제품으로 잡혀요
-  // "택배 안 됨"처럼 막는 말은 세지 않아요. 기자단(직접 해 보지 않고 자료로 쓰는 글)은 경험을 묻지 않아요
-  const SHIP = /배송|배달|택배|받으실\s*주소/g, VISIT = /방문(?!자)|내점|매장에서|오시는\s*길|영업\s*시간/g;
-  const DENIED_AFTER = /^\s*(?:은|는|이|가|도)?\s*(?:아님|아니|안\s*[돼되됩]|불가|없이|없는|하지\s*않)/;
-  const BOOK = /교재|문제집|워크북|학습지/g, GOODS = /구매처|구매평|쇼핑몰|수령\s*후|제품\s*(?:전면|사진|사용)|제품[을를]\s*(?:써|사용|받고|받아\s*보)/g;
-  const PLACE = /매장|가게|메뉴(?!얼)|외관|내부\s*사진|인테리어|창가|음식|맛집|시술|헤어|네일|미용실|지도|좌석|펜션|캠핑장|[○◯]점|본점|지점|역점|교실|교습소|학원|강의실|공방|객실|숙박|입실|체크\s*인|(?<!\d)주차|클래스|식당|예약(?!\s*(?:발행|포스팅|글|등록))|(?<!고객\s?|물류\s?)센터|(?<!맘)카페(?!에서)/g;
-  const PRODUCT_LINE = /(?:제품|상품)\s*(?:명|이름)|[[【](?:제품|상품)[\]】]/;
-  function tripOf(doc, guide) {
+  // 방문인지 제품인지는 업종 값(doc.industry)의 만나는 방법으로 정해요 (2026-12-30 카티 결정. 전에는 가이드의 낱말을 세서 짐작했어요). 모르면 방문이에요
+  // 기자단(직접 해 보지 않고 자료로 쓰는 글)은 경험을 묻지 않아요
+  function tripOf(doc) {
     if (doc && doc.campaign_type === '기자단') return 'press';
-    const text = String(guide || ''), count = re => [...text.matchAll(re)].filter(m => !DENIED_AFTER.test(text.slice(m.index + m[0].length))).length;
-    const ship = count(SHIP), visit = count(VISIT), place = count(PLACE), book = count(BOOK);
-    const got = book > visit + place || (!visit && (PRODUCT_LINE.test(text) || (!place && count(GOODS) > 0)));
-    return ship > visit || got ? 'product' : 'visit';
+    return { ship: 'product', online: 'online' }[((doc && doc.industry) || {}).meet] || 'visit';
   }
   // 네 번째 값은 "직접 적기"에 적은 말 앞에 붙여요 ("이때 다녀왔어요: 지난주 토요일"). 조사를 붙이지 않아 어떤 말도 되고, 다시 열 때 이 말로 되찾아요
   const TRIP = {
@@ -381,6 +370,7 @@ const Draft = (() => {
     product: { when: ['언제부터 써 봤나요?', ['오늘 처음', '일주일 안', '한 달 안', '한 달 넘게'], x => (/안$/.test(x) ? `${x}에 쓰기 시작했어요` : `${x} 써 봤어요`), '이때부터 써 봤어요'],
       who: ['누가 썼나요?', ['나', '가족', '아이', '친구'], x => (x === '나' ? '제가 썼어요' : `${x}${x === '가족' ? '이' : '가'} 썼어요`), '이 사람이 썼어요'],
       fans: ['처음 써 보는 사람', '선물을 고르는 사람', '간편한 것을 찾는 사람', '가족과 같이 쓸 사람'] } };
+  TRIP.online = TRIP.product;
   const HINT_MOMENT = '예: 처음 봤을 때 생각보다 커서 놀랐어요';      // 어떤 가게나 제품에도 맞는 말 (2026-12-19 카티 결정)
   const ASK_MAX = 4, ANSWER_MAX = 400, OWN = '직접 적기', OWN_MAX = 30;
   // 가이드 조건에서 물어볼 것: 글로 적으라는 조건만. 사진 조건은 묻지 않고 초안의 사진 자리로만 둬요 (2026-12-19 카티 결정. 전에는 "'착용샷', 어땠나요?"처럼 물었어요). 하지 말라는 것과 사실·형식(가격, 링크, 글자 수 등)은 빼요 (우리 기준 낱말)
@@ -493,13 +483,13 @@ const Draft = (() => {
     product: [['상자를 열고 처음 본 것은요?', /상자|박스|포장|택배|뜯|구성품|첫인상|처음\s*[봤본보]/],
       ['주로 언제 어디서 쓰나요?', /아침|점심|저녁|밤|새벽|출근|퇴근|자기\s*전|주말|평일|매일|마다|침대|책상|거실|주방|부엌|욕실|회사|사무실|학교|집에서|밖에서/],
       ['써 보니 불편한 점은요?', /불편|아쉬|단점|번거|안\s*좋|힘들/]] };
+  NUDGE.online = [['처음 봤을 때 눈에 띈 것은요?', /첫인상|처음\s*[봤본보]/], ...NUDGE.product.slice(1)];      // 온라인 강의는 열어 볼 상자가 없어요
   // 부정적인 내용을 막은 가이드. 무늬는 서버(packages/checker/phrases.py의 NO_CONS)와 글자 그대로 같아요 (시험이 대조해요)
   const NO_CONS = /(?:부정적|단점|아쉬운\s*점|악평)(?:(?!숨기|감추|빼지|솔직)[^.\n]){0,25}?(?:삼가|피해|피하|자제|금지|말아|마세요|말\s*것|지양|불가|페널티|패널티|빼\s*주|빼고|제외|쓰지\s*않|넣지\s*않)/;
   // said: 칸에 적은 답, who: 같이 간 사람으로 고르거나 적은 말. 같이 간 사람을 고르지 않았거나 혼자 갔으면 그 사람의 말을 묻지 않아요
   function nudgeOf(trip, said, who, guide) {
     const alone = !who || /혼자|홀로/.test(`${who} ${said}`);
-    return (NUDGE[trip] || []).filter(([q, told]) => !told.test(said) && !(alone && q.startsWith('같이 간')) && !(q.includes('불편') && NO_CONS.test(guide)))
-      .map(([q]) => (q.startsWith('들어가서') && !guide.match(VISIT) && !guide.match(PLACE) ? '처음 봤을 때 눈에 띈 것은요?' : q));      // 가는 곳인지 가이드로 알 수 없으면 물건에도 맞는 말로 물어요
+    return (NUDGE[trip] || []).filter(([q, told]) => !told.test(said) && !(alone && q.startsWith('같이 간')) && !(q.includes('불편') && NO_CONS.test(guide))).map(([q]) => q);
   }
   const oneLine = s => s.replace(/\s+/g, ' ').trim();
   const MORE = '더 적고 싶은 이야기';
@@ -537,10 +527,11 @@ const Draft = (() => {
   }
   // notice: 생성형 AI 안내를 봤는지 기억하는 도구. create(): 확인한 뒤 초안을 만드는 일 (app.js).
   // 돌려주는 값: 만들기를 시작했으면 true (창을 먼저 닫아도), 그 전에 닫으면 false예요. 닫으면 아무것도 바꾸지 않아요
-  async function questions(doc, at, notice, create) {
+  // was: 창에서 업종을 바꿨을 때 이어 갈 답과 검색어예요. 적은 답은 그대로 두고 질문만 새 업종에 맞춰 다시 열어요 (2026-12-30)
+  async function questions(doc, at, notice, create, was = { memo, words: at.words() }) {
     press = !!doc && doc.campaign_type === '기자단';
-    const trip = tripOf(doc, at.guide()), lived = trip !== 'press', t = TRIP[trip], asks = lived ? asksOf(doc) : [];
-    const rest = memo.split('\n');                     // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
+    const trip = tripOf(doc), lived = trip !== 'press', t = TRIP[trip], asks = lived ? asksOf(doc) : [];
+    const rest = was.memo.split('\n');                 // 적어 둔 답에서 이 질문들의 줄을 꺼내요. 남은 줄(없앤 메모 칸에 적었던 것)은 아래 "더 적을 것" 칸에 채워요
     const take = ok => { const i = rest.findIndex(ok); return i < 0 ? '' : rest.splice(i, 1)[0]; };
     const answers = [];                                // 메모 줄을 만드는 것들 (줄 목록을 돌려줘요)
     const chips = ([title, list, say, lead], id, many = false) => {
@@ -561,7 +552,7 @@ const Draft = (() => {
     {
       const when = lived && chips(t.when, 'draft-own-when'), who = lived && chips(t.who, 'draft-own-who');
       if (who) withWhom = () => [...who.values(), who.typed()].join(' ').trim();
-      pages.push(page(null, null, [h('div', { class: 'd-qname' }, productBox('draft-product', at, '어느 가게(제품) 글인가요?')),
+      pages.push(page(null, null, [at.industryRow('draft-industry', () => { again = { memo: whole(), words: box.value }; finish('again'); }), h('div', { class: 'd-qname' }, productBox('draft-product', at, '어느 가게(제품) 글인가요?')),
         lived ? [sub(t.when[0]), when.node, sub(t.who[0]), who.node] : null]));
     }
     if (asks.length) {
@@ -583,12 +574,13 @@ const Draft = (() => {
     if (more) more.value = left;
     const hints = h('p', { class: 'd-meta', id: 'draft-more-asks', hidden: true });      // "더 적기"를 누르면 물어본 것을 칸 위에 남겨 둬요
     const ban = banned(doc), [box, words] = wordsRow(at);
+    box.value = was.words;
     const agree = h('input', { type: 'checkbox', id: ban ? 'ban-warn-ok' : 'draft-ban-ok' });
     pages.push(page('마지막으로 확인해 주세요', null, [more ? [sub(h('label', { for: 'draft-ask-more', text: MORE })), hints, more, lived ? enough : null] : null, h('div', { class: 'd-qwords' }, words), aiNote(doc),
       h('label', { class: 'd-agree', for: agree.id }, agree, h('span', { text: ban ? '알겠습니다' : BAN_OK })),
       h('p', { class: 'd-meta', id: 'ai-notice', text: `${AI_NOTICE} ${SENDS}` })]));
 
-    let at_ = 0, finish = null, began = false, closed = false;
+    let at_ = 0, finish = null, began = false, closed = false, again = null;
     const bars = pages.map(() => h('i')), count = h('p', { class: 'd-qn', role: 'status' });
     const denial = h('p', { class: 'field-err', id: 'draft-ask-denial', role: 'alert' });
     const skip = button('이 질문 건너뛰기', 'd-skip', () => { for (const f of pages[at_].fields) f.reset(); go(at_ + 1); }, { id: 'draft-ask-skip' });
@@ -612,7 +604,7 @@ const Draft = (() => {
       return got === 'go';
     }
     function sync() {
-      const nameless = !at.product().trim(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
+      const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole())).length > MEMO_MAX;
       next.disabled = nameless;
       make_.disabled = nameless || !agree.checked || long;
       const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
@@ -692,7 +684,7 @@ const Draft = (() => {
     const opener = document.activeElement && document.activeElement.id;
     await modal({ id: 'draft-ask', title: '초안을 만들기 전에 몇 가지만 물어볼게요', lines: ['직접 겪은 내용을 적을수록 [예시] 문장이 줄어요.'], body: [root], foot: false, opener, onOpen: f => { finish = f; } });
     closed = true;
-    return began;
+    return again ? questions(at.doc(), at, notice, create, again) : began;
   }
 
   // AI 말투 초안: AI를 한 번 불러요. 확인 창(confirm)을 다 지난 뒤에 app.js가 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요

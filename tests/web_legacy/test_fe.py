@@ -668,7 +668,7 @@ class Browser(unittest.TestCase):
             with self.subTest(size=size), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
                 done = subprocess.run(
                     [chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", *size,
-                     "--virtual-time-budget=6000", "--dump-dom", (FE / "index.html").as_uri() + "#selftest"],
+                     "--virtual-time-budget=12000", "--dump-dom", (FE / "index.html").as_uri() + "#selftest"],
                     capture_output=True, timeout=120)
                 dom = done.stdout.decode("utf-8", "replace")
                 failed = [html.unescape(t) for good, t in re.findall(r'<li data-pass="(\w+)">(.*?)</li>', dom) if good != "true"]
@@ -1189,7 +1189,7 @@ class DraftBox(unittest.TestCase):
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
         self.assertIn("else if (S.aiState === 'done') autoReader();", app)
         self.assertIn("prepare: () => autoReader(true), readerNote,", app)
-        self.assertIn("if (S.reader && S.reader.guide === guide && !S.reader.old) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
+        self.assertIn("if (here && !S.reader.old && fits) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
         self.assertIn("if (last && last.state === 'busy') return last.promise;", auto)                                  # 받는 중이면 같은 요청을 기다려요
         self.assertIn("Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,", app)   # 무엇이 가는지 먼저 알려요
         # 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 창 없이 받지 않고 한 줄로 알려요. 경고 창은 초안을 만들 때만 떠요

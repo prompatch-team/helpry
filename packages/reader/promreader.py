@@ -6,7 +6,7 @@
 - 고르는 기준(실속·특별함): 코드. 고를 이유의 낱말로 정해요.
 - 글 꼴(겪어 본 듯이·기준별로): AI가 골라요. 기자단이면 기준별로 고정이에요. 업종 참고값과 다르면 가이드 문장을 대야 해요.
 
-조립: 업종 블록 사전 + 축 규칙. 가이드가 정한 자리(첫 문단, 대표 사진, 글 차례, 글자 수, 사진 수)는 가이드대로 두고 빈자리만 채워요.
+조립: 업종 칸 표(slots.py) + 축 규칙. 업종과 만나는 방법은 조건 목록의 값 하나만 써요 (packages/extractor/industry.py. 2026-12-30 카티 결정). 가이드가 정한 자리(첫 문단, 대표 사진, 글 차례, 글자 수, 사진 수)는 가이드대로 두고 빈자리만 채워요.
 숫자와 낱말 목록은 모두 우리 기준이에요 (근거 없음). 이름은 packages/reader/promreader_names.py 한 곳에 있어요.
 """
 from __future__ import annotations
@@ -14,98 +14,23 @@ from __future__ import annotations
 import re
 
 from packages.checker import engine as rules
-from packages.draft import draft
-from packages.extractor import facts
+from packages.draft import draft, own
+from packages.extractor import industry
 
 from . import promreader_names as names
+from . import slots
 
-# ── 업종 사전 (우리 기준. 데이터예요: 카티와 블로거가 고쳐요) ─────────────────────────────
-# 업종: (찾는 낱말, 글 꼴 참고값, 겪은 차례 블록 [(블록, 사진 장면)], 기준별 블록 [(기준, 사진 장면)])
-# ponytail: 낱말 무늬로만 업종을 골라요. 두 업종에 걸치면(필라테스, 키즈카페) 먼저 많이 걸린 쪽이에요. 자주 틀리면 블로거가 바꾸는 칸을 둬요
-INDUSTRY = {
-    "음식점": (r"식당|맛집|백반|국밥|버거|한식|중식|일식|양식|고기|삼겹|갈비|파스타|피자|치킨|초밥|횟집|분식|술집|포차|정식|요리|반찬|밥집|훠궈|마라탕|샤브|전골|회식|단체석", "story",
-            [("들어가는 길", "가게 앞과 입구"), ("자리", "앉은 자리와 둘레"), ("주문", "메뉴판"), ("대표 메뉴", "대표 메뉴 가까이"),
-             ("곁들임", "반찬과 곁들임"), ("먹는 장면", "먹는 장면 (손만)"), ("계산", "계산하는 곳")],
-            [("맛", "대표 메뉴 가까이"), ("양과 가격", "한 상 전체"), ("자리", "앉은 자리와 둘레"), ("기다림과 시간", "입구와 안내판")]),
-    "카페·디저트": (r"카페|커피|라떼|디저트|베이커리|빵|케이크|브런치|깜빠뉴|쿠키", "story",
-               [("들어가는 길", "가게 앞과 입구"), ("자리", "앉은 자리와 창가"), ("주문", "메뉴판과 진열대"),
-                ("대표 음료와 디저트", "대표 메뉴 가까이"), ("머문 시간", "머문 자리의 둘레"), ("포장", "포장한 모습")],
-               [("음료와 디저트", "대표 메뉴 가까이"), ("자리", "앉은 자리와 창가"), ("오래 머물기", "콘센트·자리 간격"), ("포장", "포장한 모습")]),
-    "화장품·뷰티": (r"화장품|(?<!아이스)(?<!생)크림|세럼|토너(?!먼트)|앰플|로션|선크림|립밤|립스틱|립글로스|립틴트|쿠션|파운데이션|클렌징|마스크팩|샴푸|뷰티|네일|에센스|스킨(?!십)", "criteria",
-               [("받은 모습", "상자와 구성"), ("제형과 향", "손등 위 제형"), ("쓰는 순서", "덜어 쓰는 양"), ("쓴 느낌", "손등에 바른 뒤"),
-                ("용기와 보관", "용기와 뚜껑")],
-               [("제형과 발림", "손등 위 제형"), ("향", "제품과 용기"), ("쓰는 순서와 양", "덜어 쓰는 양"), ("용기와 보관", "용기와 뚜껑")]),
-    # 시술·관리 (2026-12-10 감사 #19): 가서 받는 시술이 화장품 틀(손등 위 제형)로 나왔어요. 낱말 수가 같으면 화장품이 먼저예요(두피 관리 샴푸). 가서 받는데 화장품으로 잡히면 가이드의 시술 낱말로 다시 봐요 (industry)
-    "시술·관리": (r"시술|피부\s*관리|에스테틱|마사지|왁싱|관리실|두피\s*관리|속눈썹|반영구", "story",
-              [("들어가는 길", "가게 앞과 입구"), ("상담", "상담하는 자리"), ("관리 받은 곳", "관리실 모습"), ("관리 순서", "쓰는 도구와 자리"),
-               ("받고 난 뒤", "관리실 둘레"), ("예약과 가격", "안내판과 가격표")],
-              [("상담", "상담하는 자리"), ("관리 순서", "쓰는 도구와 자리"), ("자리와 청결", "관리실 모습"), ("예약과 가격", "안내판과 가격표")]),
-    "숙박·여행": (r"숙소|숙박|펜션|호텔|리조트|스테이|게스트하우스|글램핑|캠핑|객실|체크인|여행", "story",
-              [("가는 길", "가는 길과 입구"), ("체크인", "체크인하는 곳"), ("객실", "객실 전체"), ("욕실", "욕실"), ("부대시설", "부대시설"),
-               ("아침", "아침 식사"), ("체크아웃", "떠나며 본 바깥")],
-              [("객실", "객실 전체"), ("욕실", "욕실"), ("부대시설", "부대시설"), ("위치와 주차", "주차장과 입구")]),
-    # 교재·도서 (2026-12-08): 무료 강의를 함께 주는 교재가 "강의"에 걸려 수업 틀(교실, 과제와 피드백)로 나왔어요
-    "교재·도서": (r"교재|도서(?!\s*산간)|문제집|워크북|단어장|학습지|수험서|참고서|학습서|그림책|동화책", "criteria",
-              [("받은 모습", "표지와 구성"), ("내용 구성", "펼친 내부 페이지"), ("공부하는 법", "책상 위에서 공부하는 모습"),
-               ("써 본 느낌", "필기한 페이지"), ("누구에게 맞을지", "수준이 보이는 페이지")],
-              [("구성", "표지와 목차"), ("난이도", "펼친 내부 페이지"), ("공부하는 법", "책상 위에서 공부하는 모습"), ("함께 주는 자료", "함께 주는 자료")]),
-    "교육·강의": (r"학원|강의|수업|클래스|과외|레슨|코칭|교육|강좌|수강", "criteria",
-              [("시작한 까닭", "준비물이나 첫 화면"), ("신청과 첫 수업", "신청 화면이나 교실"), ("수업 방식", "수업 장면 (얼굴 없이)"),
-               ("과제와 피드백", "과제와 받은 피드백"), ("해 본 느낌", "만든 것이나 공책"), ("누구에게 맞을지", "수업 자료")],
-              [("수업 방식", "수업 장면 (얼굴 없이)"), ("난이도", "첫 주 자료"), ("피드백", "받은 피드백"), ("준비물과 시간", "준비물")]),
-    "식품·건강식품": (r"유산균|영양제|비타민|건강식품|선식|곡물|귀리|즙|스틱|분말|밀키트|간식|식품|음료|차\s*티백|젤리", "criteria",
-                [("받은 모습", "상자와 구성"), ("먹는 법", "타거나 담은 모습"), ("맛", "먹기 직전"), ("휴대와 보관", "들고 다니는 모습")],
-                [("맛", "먹기 직전"), ("먹는 법", "타거나 담은 모습"), ("양", "한 번 먹는 양"), ("휴대와 보관", "들고 다니는 모습")]),
-    "생활용품": (r"청소기|프라이팬|냄비|건조대|수납|정리함|주방|세제|이불|침구|가전|매트|용품|가습기|선풍기|조명|의자", "criteria",
-             [("받은 모습", "상자와 구성"), ("설치", "설치하는 모습"), ("쓰는 장면", "쓰는 장면"), ("손질과 보관", "손질하는 모습"),
-              ("써 본 느낌", "놓아 둔 자리")],
-             [("설치", "설치하는 모습"), ("쓰는 법", "쓰는 장면"), ("손질과 보관", "손질하는 모습"), ("크기와 무게", "크기가 보이는 모습")]),
-}
-OTHER = ("기타", "story", [("첫인상", "처음 본 모습"), ("써 본 과정", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")],
-         [("첫인상", "처음 받은 모습"), ("쓰는 법", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")])
-# 사전에 없는 업종을 가서 쓸 때 (#292 완료 확인 2026-12-16: 안경원·꽃집 글이 고르자마자 받아 쓰는 장면으로 건너뛰었어요).
-# 가게에 가서 고르고 받는 차례예요 (우리 기준). 받아서 쓰는 기타 업종은 OTHER 그대로예요
-OTHER_VISIT = ("기타", "story",
-               [("예약과 찾아가기", "가게 앞과 입구"), ("상담과 고르기", "고르는 장면"), ("받거나 해 본 과정", "받는 장면"), ("받고 난 뒤", "받은 모습"),
-                ("좋았던 점", "고를 이유가 보이는 장면")],
-               [("상담과 고르기", "고르는 장면"), ("받은 것", "받은 모습"), ("시간과 예약", "가게 앞과 입구"), ("좋았던 점", "고를 이유가 보이는 장면")])
-
-
-def slots_of(kind: str | None, meet: str | None) -> tuple:
-    """업종 사전의 줄. 사전에 없으면 가서 쓰는 글은 OTHER_VISIT, 아니면 OTHER예요."""
-    return INDUSTRY.get(kind) or (OTHER_VISIT if meet == "visit" else OTHER)
-# 가서 쓸 때만 있는 블록 (2026-12-10 감사: 배달 도시락에 들어가는 길·자리·계산 틀이 나왔어요). 받아서 쓰면 빼고 "받은 모습"을 앞에 둬요
-VISIT_ONLY = {"들어가는 길", "가는 길", "자리", "계산", "머문 시간", "오래 머물기", "기다림과 시간", "체크인", "체크아웃", "위치와 주차"}
-GOT = ("받은 모습", "받은 포장과 구성")
-SHIP_GUIDE = re.compile(r"배송형|배달형|택배|배달\s*(?:체험|리뷰|후기|받|로|해\s*드|됩)|배송\s*(?:받|체험|해\s*드|됩|지)|받으실\s*주소")
-VISIT_GUIDE = re.compile(r"방문|내점|매장에서|오시는\s*길")
-# 배달·배송 표시 (2026-12-11 N2: AI가 같은 배달 가이드에 ship과 visit을 번갈아 냈어요). 한 번만 나와도 세요. 우리 기준 낱말이에요
-SHIP_SIGN = re.compile(r"배송형|배달형|배송|배달|택배|포장\s*수령|받으실\s*주소")
-# 플랫폼 공통 일정 안내는 방문 표시로 세지 않아요 (2026-12-11: 배달 가이드에도 "방문 후 7일 이내 포스팅", "방문 전 예약 확인"이 붙어 와요)
-SCHEDULE = re.compile(r"방문\s*(?:체험\s*)?(?:후|전)[^\n.]{0,20}?(?:이내|예약|확인|문의|포스팅|작성|등록|리뷰)")
-# 캠페인 종류별 조건을 알리는 플랫폼 공통 줄 ("배송형은 받은 상자 사진을 꼭 넣어 주세요")은 배달·배송 표시로 세지 않아요 (2026-12-11: 방문 시술 가이드가 ship이 됐어요)
-COMMON = re.compile(r"(?:배송|배달)\s*(?:형|체험|캠페인|리뷰)(?:\s*(?:체험|캠페인|리뷰))?\s*(?:은|는|의\s*경우|일\s*(?:경우|때)|이면|인\s*경우)")
-DENIED = re.compile(r"\s*+(?:[은는이가도]\s*+)?(?:\)\s*+)?(?:아님|아니|아닙|안\s*[돼되됩]|불가|없이|없는|하지\s*않|않)")      # "배달은 안 돼요", "방문 없이"
-SERVICE = re.compile(r"시술|에스테틱|관리실|왁싱")      # 화장품으로 잡혀도 시술 글로 다시 보는 낱말 (우리 기준. "마사지하듯 발라"는 빼요)
-# 가이드가 그 말을 했을 때만 두는 블록 (2026-12-10 감사 #18·#19: 포장 못 하는 카페에 포장, 조식 없는 숙소에 아침). 우리 기준 낱말이에요
-OPTIONAL = {"포장": r"포장|테이크\s*아웃|싸\s*(?:가|갈)", "아침": r"조식|아침\s*식사|브렉퍼스트"}
-# 가서 쓰는 음식점·카페 글의 실용 정보 자리 (#292, 2026-12-13 카티 결정: 직접 확인할 것에는 나오는데 글 꼴에 자리가 없었어요).
-# 위치 앞에 둬요. 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
-PRACTICAL = "가격·메뉴판·영업시간·주차"
-PRACTICAL_KINDS = ("음식점", "카페·디저트")
 # 차례 하나 (#292, 2026-12-13 카티 결정): 글 꼴은 칸 목록만 정하고 엔진 5(order)가 칸의 차례를 정해요. 코드가 검사해서 통과하면 그 차례를
 # 초안과 화면에 같이 쓰고, 안 되면 글 꼴 기본 차례예요. 앞뒤 고정 칸은 코드가 두고 엔진 5는 그 사이 칸만 옮겨요 (arrange)
 HEAD_FIXED = ("협찬 문구", "가이드가 정한 첫 문단", "총평", "대표 사진")
 TAIL_FIXED = ("동영상", "지도", "링크", "마무리 · 태그")
+# 가서 쓰는 음식점·카페 글의 실용 정보 자리 (#292, 2026-12-13 카티 결정: 직접 확인할 것에는 나오는데 글 꼴에 자리가 없었어요).
+# 바로 갈 곳을 찾는 사람이면 업종 칸보다 앞에, 아니면 위치 앞에 둬요 (2026-12-30 카티 결정). 가이드에 없는 값은 초안이 빈칸(○○)으로 둬요 (draft.FACTS_RULE)
+PRACTICAL = "가격·메뉴판·영업시간·주차"
+PRACTICAL_KINDS = ("음식점", "카페·디저트")
 COMMON_PARTS = ("위치 한 줄", "한눈에 정리", "아쉬운 점", "정리", PRACTICAL, "위치", "가는 길", "구하는 길")
-NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
-# 색을 말하는 줄에서는 색 이름으로도 쓰는 낱말을 업종 낱말로 세지 않아요 (2026-12-19: "색은 크림과 올리브"인 담요가 화장품으로 잡혀 "손등 위 제형" 사진 자리가 나왔어요).
-# "수분크림"처럼 붙여 쓴 말은 그대로 세요.
-# ponytail: 색을 말하는 낱말이 줄에 없으면("옵션: 크림 / 올리브") 놓쳐요 (우리 기준). 놓치는 것이 보이면 낱말을 늘려요
-COLOR_LINE = re.compile(r"색상|색깔|컬러|베이지|아이보리|그레이|네이비|카키|(?<![가-힣])색(?:은|는|이|[:：\s]|$)|(?:크림|라떼|커피)\s?색")
-COLOR_NAME = re.compile(r"(?<![가-힣])(?:크림|라떼|커피)")
-SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
-BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
+SAVE_KINDS = ("숙박·여행", "교육·도서", "병원")            # 미리 알아보는 업종 (우리 기준)
+BODY_KINDS = ("뷰티·관리", "식품", "병원")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
 MEAL = re.compile(r"점심|저녁|아침|브런치|맛집|밥|백반|국밥|식당|카페|커피|디저트|빵|술집|야식|혼밥")
 DEFAULT_CHARS, DEFAULT_PHOTOS, OVER = 600, 5, 50   # 가이드에도 조건 목록에도 없을 때의 글자 수·사진 수, 가이드보다 조금 넘게 (우리 기준)
@@ -129,9 +54,6 @@ def wants_video(conditions: dict) -> bool:
 # 넣지 말라는 사진 조건과 주의 줄 (우리 기준). "나오지 않게·찍히지 않도록"도 넣지 말라는 말이에요 (2026-12-10). "빠지지 않게"는 넣으라는 말이라 빼요
 DONT = re.compile(r"넣지|금지|말아|마세요|말\s*것|제외|안\s*돼|안\s*됩|노출하지|찍지|올리지|삼가|주의|(?:나오|보이|비치|찍히|담기|드러나)지\s*않")
 
-WORD_LIST = re.compile(r"키워드|태그|#\S")      # 키워드·해시태그를 적은 줄
-
-
 COVER_ASK = re.compile(draft.COVER_WORD)
 
 
@@ -140,65 +62,19 @@ def photo_rules(conditions: dict) -> list[dict]:
     return [c for c in conditions.get("conditions") or [] if c.get("type") == "judgment" and (c.get("params") or {}).get("about") == "photo"]
 
 
-def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
-    """업종 세 칸: 업종, 만나는 방식, 표현 제한. 제품 이름 → 가이드 차례로 먼저 걸린 곳에서 가장 많이 걸린 업종이에요.
-    체험단 플랫폼의 운영 안내 줄과 키워드·해시태그 줄은 세지 않아요 (2026-12-19 카티 결정: 안내 줄의 플랫폼 이름에 든 "맛집"으로
-    먹는 곳이 아닌 가게가 음식점이 됐어요). words(키워드)는 가이드에서 키워드를 늘어놓은 줄을 찾는 데만 써요."""
-    kind = OTHER[0]
-    # 주의·넣지 말라는 줄과 문장은 업종을 고를 때 세지 않아요 (2026-12-10: 사진 주의 줄의 낱말로 업종이 바뀔 수 있어요).
-    # 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 봐요
-    plain = plain_of(guide)
-    for text in (product, body_of(plain, words)):
-        said = "\n".join(COLOR_NAME.sub("", ln) if COLOR_LINE.search(ln) else ln for ln in (text or "").split("\n"))
-        hits = {k: len(re.findall(v[0], said)) for k, v in INDUSTRY.items()}
-        best = max(hits, key=hits.get)
-        # 받는 교재에 강의가 딸려 와도 보내 주는 것은 교재예요 (2026-12-08 카티 결정. 우리 기준): 배송이면서 제품 이름에 교재 낱말이 있거나,
-        # 가이드 글에서 교재 낱말이 강의 낱말과 같거나 더 많으면 교재·도서. 방문·온라인이면 지금처럼 더 많이 걸린 쪽이에요
-        if best == "교육·강의" and hits["교재·도서"] and meet == "ship" and (text is product or hits["교재·도서"] >= hits["교육·강의"]):
-            best = "교재·도서"
-        if hits[best]:
-            kind = best
-            break
-    if kind == "화장품·뷰티" and SERVICE.search(plain):
-        kind = "시술·관리"                        # 이름은 "네일"이어도 시술을 받는 글이에요 (2026-12-10)
-    claims = "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"
-    return {"kind": kind, "meet": meet_of(guide, meet), "claims": claims}
+def rows_of(conditions: dict, guide: str, memo: str) -> list[dict]:
+    """질문 창에 적은 답을 겪은 때와 함께 (own.rows_of). 칸의 종류와 차례를 정할 때 봐요."""
+    return own.rows_of(memo, not draft.asks_cons(conditions, guide), draft.told_kind(conditions, "", guide, memo)) if memo else []
 
 
-def body_of(plain: str, words: list[str]) -> str:
-    """업종을 고를 때 보는 글: 운영 안내 줄과 키워드·해시태그 줄(키워드가 둘 이상 든 줄도)을 뺀 가이드."""
-    return "\n".join(ln for ln in plain.split("\n")
-                     if not facts.OPERATION.search(ln) and not WORD_LIST.search(ln) and sum(w in ln for w in words if w) < 2)
+def told_order(conditions: dict, guide: str, memo: str) -> bool:
+    """이 글의 칸 차례를 블로거가 적은 일에서 가져왔는지. 그러면 글 꼴이 무엇이든 그 차례를 지켜요."""
+    return candidates(conditions, guide, memo)["told"]
 
 
-def plain_of(guide: str) -> str:
-    """주의·넣지 말라는 줄과 문장을 뺀 가이드. 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 한 줄이에요."""
-    return "\n".join(ln for ln in re.split(r"\n|(?<=[.!?])\s+", guide or "") if not DONT.search(ln))
-
-
-def meet_of(guide: str, meet) -> str:
-    """AI가 낸 만남 방식을 가이드 표시로 바로잡아요. reader.ask가 AI 답을 받자마자 한 번 부르고, industry도 불러요 (같은 답이 나와요)."""
-    plain = plain_of(guide)
-    ship_text = "\n".join(ln for ln in plain.split("\n") if not COMMON.search(ln))
-    meet = meet if meet in ("visit", "ship", "online") else "visit"
-    # 가이드에 배달·배송 표시만 있으면 받아서 쓰는 글, 방문 표시만 있으면 가서 쓰는 글이에요 (2026-12-11 N2). 그쪽 표시가 둘 이상일 때만이고, 하나뿐이거나 없으면 AI 답 그대로예요.
-    # 안 된다는 말("배달은 안 돼요", "방문 없이")은 표시로 세지 않아요. 온라인은 그대로 둬요
-    # 둘 다 있으면 배달·배송 표시가 방문 표시의 두 배 이상일 때만 받아서 쓰는 글이에요 (우리 기준). 그 밖에는 AI 답 그대로예요
-    signs = lambda pat, text: [m for m in pat.finditer(text) if not DENIED.match(text, m.end()) and not SCHEDULE.match(text, m.start())]
-    ships, visits = len(signs(SHIP_SIGN, ship_text)), len(signs(VISIT_GUIDE, plain))
-    if meet in ("visit", "ship"):
-        if ships >= 2 and ships >= 2 * visits:
-            meet = "ship"
-        elif visits >= 2 and not ships:
-            meet = "visit"
-    # AI가 "가서 씀"으로 골라도 가이드가 배달·배송 캠페인이라고 더 말하면 받아서 쓰는 글이에요 (2026-12-10 2회차 #8:
-    # 플랫폼 방문 안내와 배달 안내가 섞인 가이드에서 방문 블록과 가게 사진 자리가 남았어요). 낱말 수로 봐요 (우리 기준)
-    said = [m for m in SHIP_GUIDE.finditer(ship_text) if not re.match(r"\s*+(?:\)\s*+)?(?:아님|아니|아닙)", ship_text[m.end():])]      # "배송형 아님"은 빼요
-    ship, visit = len(said), len(VISIT_GUIDE.findall(plain))
-    # 배송형·배달형이라고 적었거나, 배달·배송 말이 둘 이상이고 방문 말보다 많을 때만 (공방 체험의 "작품은 택배로" 한 번은 방문 글이에요)
-    if meet == "visit" and ship > visit and (ship >= 2 or any(m.group(0) in ("배송형", "배달형") for m in said)):
-        meet = "ship"
-    return meet
+def usual_shape(kind: str, meet: str | None) -> str:
+    """그 업종에서 흔한 글 꼴 (우리 기준): 가서 겪는 글은 겪은 차례대로, 받아서 쓰는 것과 수업·책은 항목별로."""
+    return "criteria" if meet != "visit" or kind == "교육·도서" else "story"
 
 
 def say(axis: str, side: str, by: str, text: str, quote: str | None = None) -> dict:
@@ -222,7 +98,7 @@ def axes(ind: dict, conditions: dict, ai: dict) -> list[dict]:
             quote = ai.get(f"{axis}_quote") or None
             out.append(say(axis, ai[axis], "ai", "가이드 문장을 보고 정했어요" if quote else "가이드와 읽을 사람을 보고 정했어요", quote))
         elif axis == "shape":
-            out.append(say(axis, slots_of(ind["kind"], ind.get("meet"))[1], "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요"))
+            out.append(say(axis, usual_shape(ind["kind"], ind.get("meet")), "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요"))
         else:
             out.append(say(axis, SPARE[axis], "code", "아직 정하지 못해서 흔한 쪽으로 뒀어요"))
     return out
@@ -233,15 +109,10 @@ def spread(total: int, n: int) -> list[int]:
     return [total // n + (1 if i < total % n else 0) for i in range(n)] if n else []
 
 
-def offered(name: str, guide: str) -> bool:
-    """가이드가 이 블록의 말을 했고, 그 문장이 안 된다고 하지 않았는지 (OPTIONAL 블록만 봐요)."""
-    said = [s for s in re.split(r"\n|(?<=[.!?])\s+", guide or "") if re.search(OPTIONAL[name], s)]
-    return any(not NOT_OFFERED.search(s) for s in said)
-
-
-def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "") -> dict:
+def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "", rows: list[dict] = (), wants: str = "") -> dict:
     """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요.
-    cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정)."""
+    cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정).
+    rows는 블로거가 적은 답이에요: 칸의 종류와 차례가 여기서 달라져요 (slots.pick). wants는 읽을 사람과 고를 이유의 말이에요: 모자라서 칸을 더할 때 먼저 볼 것이에요."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
     guide_photos = any(isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject") for p in counts)
@@ -250,17 +121,17 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     photos = max(1, draft.photo_range(conditions, max(DEFAULT_PHOTOS, need + 1))[0])
     total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else draft.goal_chars(conditions) or DEFAULT_CHARS
     total = max(guide_chars or 0, draft.capped(conditions, total))      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
-    _, _, story, criteria = slots_of(ind["kind"], ind["meet"])
-    picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
-    picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]
-    if ind["meet"] != "visit":
-        picked = [x for x in picked if x[0] not in VISIT_ONLY]
-        if ind["meet"] == "ship" and GOT[0] not in dict(picked) and conditions.get("campaign_type") != "기자단":      # 기자단은 받은 상자를 여는 글이 아니에요
-            picked = [GOT, *picked]
+    visit, press = ind["meet"] == "visit", conditions.get("campaign_type") == "기자단"
+    now, skim = sides["time"] == "now", sides["read"] == "skim"
+    share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
+    practical = visit and ind["kind"] in PRACTICAL_KINDS
+    room = max(total * share["detail"] / 100, (photos - 1) / slots.SLOT_PHOTOS * slots.SLOT_CHARS)      # 사진이 많으면 글자 수가 차도 칸을 더해요
+    picked, _, fed = slots.pick(ind["kind"], ind["meet"], guide, rows, room, sides["shape"] != "story", ("간판 " if now else "") + wants, asked_of(conditions), (PRACTICAL,) if practical else ())
+    picked = [(s.name, s.shots) for s in picked if not (press and s.name == slots.GOT)]      # 기자단은 받은 상자를 여는 글이 아니에요
     keep = max(3, min(len(picked), photos - 1))
-    if len(picked) > keep:          # 사진이 블록보다 적으면 뒤쪽 블록을 한 자리로 합쳐요 (장면은 앞 블록의 것)
-        picked = picked[: keep - 1] + [("·".join(n for n, _ in picked[keep - 1:])[:30], picked[keep - 1][1])]
-    visit, now, skim = ind["meet"] == "visit", sides["time"] == "now", sides["read"] == "skim"
+    if len(picked) > keep:          # 사진이 블록보다 적으면 뒤쪽 블록을 한 자리로 합쳐요
+        rest = picked[keep - 1:]
+        picked = picked[: keep - 1] + [("·".join(n for n, _ in rest)[:30], tuple(s[0] for _, s in rest)[:2])]
     table = " 표" if sides["shape"] == "criteria" else ""
 
     # (블록, 묶음, 잠김) — 묶음은 글자 비율을 나눌 때 써요
@@ -272,16 +143,18 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         blocks.append(("위치 한 줄", "middle", False))
     if skim:
         blocks.append(("한눈에 정리" + table, "middle", False))
+    if practical and now:
+        blocks.append((PRACTICAL, "middle", False))
     blocks += [(name, "detail", False) for name, _ in picked]
     if cons:
         blocks.append(("아쉬운 점", "cons", False))
     if not skim:
         blocks.append(("정리" + table, "middle", False))
-    if visit and ind["kind"] in PRACTICAL_KINDS:
+    if practical and not now:
         blocks.append((PRACTICAL, "middle", False))
     if visit and not now:
         blocks.append(("위치", "middle", False))
-    if now and visit:
+    if now and visit and ind["kind"] != "숙박·여행" and not any(n.endswith("길") for n, _ in picked):      # 들어가는 길, 찾아가는 길이 있으면 두지 않아요. 숙소의 가는 길은 맨 앞 칸이에요 (2026-12-30 카티 결정)
         blocks.append(("가는 길", "end", False))
     elif has(conditions, "link") and not visit:
         blocks.append(("구하는 길", "end", False))
@@ -295,11 +168,11 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     for i, (_, g, _) in enumerate(blocks):
         if g:
             groups.setdefault(g, []).append(i)
-    share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
     chars = [0] * len(blocks)
     for g, idx in groups.items():
-        for i, n in zip(idx, spread(total * share[g] // 100, len(idx))):
-            chars[i] = round(n / 5) * 5
+        size = [2 if g == "detail" and fed & {*slots.pieces(blocks[i][0])} else 1 for i in idx]      # 쓸 것이 있는 칸은 두 배로 길게 (우리 기준)
+        for i, n in zip(idx, size):
+            chars[i] = round(total * share[g] / 100 * n / sum(size) / 5) * 5
     chars[groups["detail"][0]] += max(0, total - sum(chars))        # 반올림으로 모자란 글자는 첫 세부 블록에
     pics = [0] * len(blocks)
     pics[next(i for i, b in enumerate(blocks) if b[0] == "대표 사진")] = 1
@@ -333,9 +206,10 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     if room < 0 and len(shots) > 1 and not locked.get("cover"):
         shots = [{**shots[1], "cover": True}, *shots[2:]]      # 대상 사진만으로 꽉 차면 그 첫 장이 대표 사진이에요
     for (name, _, _), n in zip(blocks, pics):
-        if name in scenes and min(n, room) > 0:
-            shots.append({"scene": scenes[name], "part": name, "count": min(n, room), "from": "industry", "cover": False})
-            room -= min(n, room)
+        n = min(n, room)
+        if name in scenes and n > 0:                      # 칸마다 사진 이름이 둘이에요 (2026-12-30)
+            shots += [{"scene": s, "part": name, "count": c, "from": "industry", "cover": False} for s, c in zip(scenes[name], spread(n, min(n, len(scenes[name]))))]
+            room -= n
     notes = [f"가이드: {said}"[:80] for said in banned][:2] + ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
     if visit:
         notes.append("다른 손님 얼굴이 나오지 않게 찍어요")
@@ -350,16 +224,21 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
                      "photos_from": "guide" if guide_photos else "ours"}}
 
 
-def candidates(conditions: dict, guide: str, product: str, words: list[str]) -> dict[str, list[str]]:
-    """엔진 5에 미리 주는 칸 이름 후보 (#292). AI를 부르기 전이라 업종은 가이드로만 정해요 (만나는 방식은 아직 몰라서 받은 모습도 넣어요).
-    겪은 차례 칸은 업종 사전의 차례 그대로예요. 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
-    ind = industry(guide, product, words, None)
-    kind = ind["kind"]
-    _, _, story, criteria = slots_of(kind, ind["meet"])
-    keep = lambda rows: [n for n, _ in rows if n not in OPTIONAL or offered(n, guide)]
-    common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS)]
-    lived = [GOT[0], *keep(story)] if GOT[0] not in dict(story) else keep(story)
-    return {"story": lived, "criteria": [n for n in keep(criteria) if n not in lived], "common": common}       # 두 줄에 같은 칸이 있으면 겪은 차례 쪽에만
+def asked_of(conditions: dict) -> list[str]:
+    """가이드가 무엇을 쓰거나 찍으라고 한 말. 그 칸은 답이 없어도 둬요 (slots.pick). 넣지 말라는 말은 빼요."""
+    said = [str((c.get("params") or {}).get("subject") or (c.get("guide_quote") or {}).get("text") or "") for c in conditions.get("conditions") or [] if c.get("type") in ("judgment", "photo_count")]
+    return [s for s in said if not DONT.search(s)]
+
+
+def candidates(conditions: dict, guide: str, memo: str = "") -> dict:
+    """엔진 5에 미리 주는 칸 이름 (#292): slots(이 업종의 칸, 차례대로), told(그 차례가 블로거가 적은 일의 차례인지), common(같이 쓰는 칸).
+    읽을 사람을 아직 몰라서 쓸 수 있는 칸을 모두 넣고, 이 글에 없는 칸은 코드가 빼요 (arrange). 고정 칸(HEAD_FIXED, TAIL_FIXED)은 코드가 두니 넣지 않아요."""
+    kind, meet = industry.of(conditions)
+    every, told, _ = slots.pick(kind, meet, guide, rows_of(conditions, guide, memo), 10 ** 6)
+    mine = [s.name for s in every]
+    common = [n for n in COMMON_PARTS if (n != "아쉬운 점" or draft.asks_cons(conditions, guide)) and (n != PRACTICAL or kind in PRACTICAL_KINDS and meet == "visit")
+              and n != "가는 길" and (meet == "visit" or n not in ("위치 한 줄", "위치"))]      # "가는 길"은 들어가는 길이 없을 때만 코드가 둬요
+    return {"slots": mine, "told": told, "common": common}
 
 
 def part_key(part: str) -> str:
@@ -367,12 +246,13 @@ def part_key(part: str) -> str:
     return re.sub(r"\s*표$", "", " ".join(str(part or "").split()))
 
 
-def arrange(typed: dict, names: list[str]) -> dict:
+def arrange(typed: dict, names: list[str], told: bool = False) -> dict:
     """엔진 5가 낸 칸 차례(names)로 typed["layout"]의 가운데 칸 차례를 정해요. 돌려주는 것: {"problems": 걸린 까닭, "inserted": 끼워 넣은 칸 수, "changed": 기본 차례와 다른지}.
     - 고정 칸: 앞의 HEAD_FIXED와 뒤의 TAIL_FIXED는 그 자리 그대로예요 (가이드가 정한 첫 문단·지도·링크 자리도 여기예요).
     - 칸 찾기: 가운데 칸마다 엔진 5가 낸 그 이름(또는 "·"로 합친 칸이면 그 조각)의 첫 자리예요. 목록에 없는 이름은 버려요.
     - 빠진 칸 (2026-12-13 카티 결정): 엔진 5가 낸 칸의 차례는 그대로 두고, 빠진 칸만 기본 차례에서 바로 앞에 있던 칸 뒤에 끼워 넣어요 (맨 앞 칸이면 맨 앞).
-    - 겪은 차례: 글 꼴이 겪은 차례(story)면 업종 사전의 겪은 차례 칸끼리는 차례가 그대로여야 해요 (도착부터 나올 때까지). 걸리면 기본 차례예요.
+    - 때가 정해진 칸 (slots.when): 엔진 5가 옮겼어도 앞뒤 자리로 되돌려요. 바로 갈 곳을 찾는 사람의 가격·영업시간 칸은 업종 칸보다 앞이에요 (2026-12-30 카티 결정).
+    - 겪은 차례: 글 꼴이 겪은 차례(story)거나 블로거가 적은 일의 차례(told)면 업종 칸끼리는 차례가 그대로여야 해요. 걸리면 기본 차례예요.
     가이드가 글 차례를 정했으면 layout이 비어 있어서 아무것도 하지 않아요."""
     layout = typed.get("layout") or []
     if not layout:
@@ -396,24 +276,29 @@ def arrange(typed: dict, names: list[str]) -> dict:
             before = middle[i - 1] if i else None
             moved.insert(moved.index(before) + 1 if before else 0, b)
             inserted += 1
-    shape = next((a["side"] for a in typed.get("axes") or [] if a["axis"] == "shape"), None)
-    if shape == "story":
-        _, _, story, _ = slots_of((typed.get("industry") or {}).get("kind"), (typed.get("industry") or {}).get("meet"))
-        lived = {GOT[0], *dict(story)}
-        is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
-        if [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:
-            return {"problems": ["겪은 차례가 바뀜"], "inserted": inserted, "changed": False}
+    sides, ind = {a["axis"]: a["side"] for a in typed.get("axes") or []}, typed.get("industry") or {}
+    lived = {s.name for s in slots.of(ind.get("kind"), ind.get("meet"))}
+    is_lived = lambda b: any(part_key(k) in lived for k in b["part"].split("·"))
+    if (sides.get("shape") == "story" or told) and [b["part"] for b in moved if is_lived(b)] != [b["part"] for b in middle if is_lived(b)]:
+        return {"problems": ["겪은 차례가 바뀜"], "inserted": inserted, "changed": False}
+    spots = [i for i, b in enumerate(moved) if is_lived(b)]
+    for i, b in zip(spots, sorted((moved[i] for i in spots), key=lambda b: slots.when(b["part"]))):
+        moved[i] = b
+    late = next((b for b in moved[spots[0]:] if b["part"] == PRACTICAL), None) if spots and sides.get("time") == "now" else None
+    if late:
+        moved.remove(late)
+        moved.insert(spots[0], late)
     typed["layout"] = layout[:head] + moved + layout[tail:]
     return {"problems": [], "inserted": inserted, "changed": moved != middle}
 
 
-def decide(conditions: dict, guide: str, product: str, words: list[str], locked: dict, meet: str,
-           reason: str, cover: str, ai: dict) -> dict:
+def decide(conditions: dict, guide: str, locked: dict, reason: str, cover: str, ai: dict, memo: str = "", wants: str = "") -> dict:
     """PromReader 결과 (reader-result의 promreader). ai: 네 축의 값과 인용 (axes). 인용은 가이드에 있는 것만 들어와요."""
-    ind = industry(guide, product, words, meet)
+    kind, meet = industry.of(conditions)
+    ind = {"kind": kind, "meet": meet, "claims": "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"}
     picked = axes(ind, conditions, ai)
     sides = {a["axis"]: a["side"] for a in picked}
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)
     return {"code": code, "name": names.TYPES[key][0], "axes": picked, "industry": ind,
-            **assemble(ind, sides, conditions, locked, reason, cover, draft.asks_cons(conditions, guide), guide)}
+            **assemble(ind, sides, conditions, locked, reason, cover, draft.asks_cons(conditions, guide), guide, rows_of(conditions, guide, memo), wants)}

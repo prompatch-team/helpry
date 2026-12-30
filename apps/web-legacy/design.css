@@ -373,6 +373,13 @@ dialog.modal .hint { margin-top: 8px; }
 @media (hover: hover) { .d-choice:hover { background: #F2F4F6; border-color: #C5CCD5; color: #191F28; } }
 .d-choice[aria-pressed="true"] { background: #E8F8EE; border-color: #03C75A; color: #0B7A3E; }
 .d-own { margin-top: 10px; }
+/* 업종 한 줄과 고르는 창 (2026-12-30): 한 줄에 셋씩. 360px에서도 글자가 잘리지 않게 안쪽 여백을 줄여요 */
+.d-kind { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; font-size: 15px; font-weight: 700; color: #333D4B; }
+.d-kind + * { margin-top: 12px; }
+.reader-card > .d-kind { padding: 16px 20px; }
+.d-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.d-kinds .d-choice, #industry-meet .d-choice { min-height: 48px; }
+.d-kinds .d-choice { padding: 0 4px; word-break: keep-all; }
 .d-qwords { margin-top: 20px; }
 .d-qwords h3 { margin: 0; font-size: 15px; }
 .d-qwords h3 span { font-weight: 500; color: #6B7280; }

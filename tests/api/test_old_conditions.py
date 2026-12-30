@@ -27,6 +27,17 @@ class OldConditions(ServerCase):
         (row,) = self.post("/api/check", {"conditions": OLD, "request": req}).json()["results"]
         self.assertEqual(row["status"], "missing")
 
+    def test_the_kind_a_blogger_picked_goes_through_with_an_old_list(self):
+        """옛 캠페인(0.4, 0.5)에서 업종을 골라도 점검·바로잡기가 그대로 받고, 고른 값이 남아요 (2026-12-30)."""
+        mine = {"kind": "반려동물", "meet": "ship", "by": "blogger"}
+        req = {**load("packages/contracts", "check-request.example.json"), "draft_text": "솔길동 카페 좋아요. " * 3}
+        for version in ("0.4", "0.5"):
+            doc = {**OLD, "version": version, "industry": mine}
+            self.assertEqual(self.post("/api/check", {"conditions": doc, "request": req}).status_code, 200, version)
+            got = self.post("/api/conditions", {"conditions": doc})
+            self.assertEqual((got.status_code, got.json()["conditions"]["industry"]), (200, mine), version)
+        self.assertEqual(self.post("/api/conditions", {"conditions": {**OLD, "industry": {**mine, "kind": "맛집"}}}).status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

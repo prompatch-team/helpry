@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -1874,6 +1875,44 @@ class WaveAndOldCard(unittest.TestCase):
             self.assertIsNone(card["marks"]["tilde_per_100"])                 # 범위까지 센 옛 숫자는 모르는 것으로
         self.assertEqual(got["mixed"]["marks"]["tilde_per_100"], 50)           # 새로 센 카드의 숫자만
         self.assertNotIn("['태그'", read("voice.js"))
+
+
+class SplitLines(unittest.TestCase):
+    """한 문장을 여러 줄로 나눠 쓴 글은 줄을 이어서 세요 (2026-12-30 카티 결정). 모두 지어낸 글이에요."""
+
+    def cards(self, *texts):
+        got = run_js(("style.js",), "(texts => texts.map(t => Style.card([t])))(%s)" % json.dumps(texts, ensure_ascii=False))
+        if got is None:
+            self.skipTest("node 없음")
+        return got
+
+    def test_a_sentence_split_over_lines_and_blank_lines_is_one(self):
+        said = ["산책가방 하나 바꿨을 뿐인데 나가는 준비가 훨씬 짧아졌어요.", "주머니가 세 개라서 물통이랑 간식을 따로 넣을 수 있고, 어깨끈은 길이를 조절해서 저도 남편도 같이 써요.",
+                "비 오는 날에도 들고 나갔는데 안쪽은 하나도 안 젖었더라고요 ㅎㅎ", "찬물에 손으로 조물조물 -", "색도 너무 고움", "산책 자주 나가는 분께 추천 .ᐟ", "어깨끈 색만 고르면 끝 -", "재구매도 할래요"]
+        split = ("오늘은 강아지 산책가방 이야기\n\n🐶\n산책가방 하나 바꿨을 뿐인데\n나가는 준비가 훨씬\n\n짧아졌어요.\n\n주머니가 세 개라서\n물통이랑 간식을 따로\n넣을 수 있고,\n\n"
+                 "어깨끈은 길이를 조절해서\n저도 남편도 같이 써요.\n\n가볍고 튼튼한 겉감과 넉넉한 주머니 구성\n\n비 오는 날에도 들고 나갔는데\n안쪽은 하나도 안 젖었더라고요 ㅎㅎ\n\n"
+                 "1. 세탁은 이렇게\n\n찬물에 손으로 조물조물 -\n\n색도 너무 고움\n🐾\n산책 자주 나가는 분께\n추천 .ᐟ\n어깨끈 색만 고르면 끝 -\n재구매도 할래요\n\n#산책가방#강아지가방")
+        now, plain = self.cards(split, "\n\n".join(said))
+        self.assertEqual(now["sentences"], 8)                                  # 제목, 소제목, 번호 줄, 태그, 이모지 줄은 문장이 아니에요
+        for part in ("sentence_length", "tails", "endings"):
+            self.assertEqual(now[part], plain[part])
+        self.assertEqual(now["marks"]["favorite_emoji"], ["🐶", "🐾"])          # 이모지만 있는 줄의 이모지도 세요
+        self.assertEqual(now["marks"]["period_per_100"], 25)
+
+    def test_short_lines_that_end_their_sentence_stay_apart(self):
+        casual = "오늘 새로 생긴 빵집 갔어\n줄이 꽤 길더라\n소금빵은 진짜 바삭해\n\n커피는 그냥 그랬어\n근데 자리가 넓어서 좋아\n창가 자리가 제일 예뻐"
+        clipped = "새로 생긴 빵집 다녀옴\n줄 길었음\n소금빵 바삭함\n\n커피는 별로\n자리는 넓음\n\n재방문 의사 있음\n주차 편함"
+        polite = "점심에 다녀온 국수집이에요.\n\n양이 많아요\n면이 쫄깃해요\n김치도 직접 담근대요"
+        self.assertEqual([c["sentences"] for c in self.cards(casual, clipped, polite)], [6, 7, 4])
+
+    def test_long_lines_join_only_where_the_sentence_goes_on(self):
+        text = "[동네] 창가가 예쁜 찻집\n\n찻집 이름\n화~일 9:40 - 18:10\n\n창가 자리에 앉으니 골목이 한눈에 들어와서 한참 동안 바깥을 구경했고,\n\n따뜻한 유자차를 마시면서 책도 한 권 다 읽었습니다.\n다음에는 친구와 함께 와서 케이크도 먹어 보려고 해요"
+        self.assertEqual(self.cards(text)[0]["sentences"], 5)
+
+    def test_long_runs_do_not_stop_the_count(self):
+        begun = time.monotonic()
+        self.cards(*[run * 20000 + end for run in ("~", "✔️", " -", "#가", "가\n\n") for end in ("", "가")])
+        self.assertLess(time.monotonic() - begun, 10)
 
 
 class AdviceScreen(unittest.TestCase):

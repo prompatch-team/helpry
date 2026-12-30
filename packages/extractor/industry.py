@@ -52,6 +52,15 @@ def read(raw) -> dict | None:
     return {"kind": kind, "meet": meet, "by": "ai"} if isinstance(kind, str) and fits(kind, meet) else None
 
 
+SAY = {"visit": "직접 가는 곳", "ship": "받아서 쓰는 것", "online": "화면으로 보는 것"}
+
+
+def block(conditions: dict | None) -> list[str]:
+    """글 설계와 초안의 AI에 알려 줄 업종 한 줄. 업종을 모르는 옛 화면이면 빈 목록이에요."""
+    kind, meet = of(conditions)
+    return [f"<industry>\n{kind}, {SAY[meet]}\n</industry>"] if (conditions or {}).get("industry") else []
+
+
 def of(conditions: dict | None) -> tuple[str, str]:
     """조건 목록의 업종과 만나는 방법. 칸이 없으면(옛 화면, 못 찾은 가이드) "기타 · 방문"이에요."""
     got = (conditions or {}).get("industry")

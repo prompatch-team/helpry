@@ -6,7 +6,7 @@ import itertools
 import unittest
 from unittest import mock
 
-from packages.reader import inner_words, promreader, reader
+from packages.reader import inner_words, promreader, reader, slots
 from packages.reader import promreader_names as names
 from tests.reader.test_reader import GUIDE, Fake, answer, conds, run
 
@@ -36,11 +36,11 @@ class InnerWords(unittest.TestCase):
     def test_every_name_in_the_tables_is_sorted_into_a_list(self):
         """이름표나 블록을 새로 더하면 막을 말인지 흔한 말인지 꼭 정해야 해요. 안 정하면 여기서 실패해요."""
         table = {x for a in names.AXES.values() for k, v in a.items() for x in ([v] if k == "title" else [v[1]])} | set(inner_words.TYPE_NAMES)
-        industry = {n for _, _, story, criteria in [*promreader.INDUSTRY.values(), promreader.OTHER, promreader.OTHER_VISIT] for n, _ in [*story, *criteria]}
+        industry = {s.name for row in slots.SLOTS.values() for s in row}
         doc = conds("시장 백반 맛집")
         for read, time, cons, meet in itertools.product(("skim", "full"), ("now", "save"), (True, False), ("visit", "ship")):
             got = promreader.assemble({"kind": "음식점", "meet": meet, "claims": "none"}, {"shape": "story", "read": read, "time": time}, doc, {"first": "x"}, "", "", cons)
-            table |= {b["part"] for b in got["layout"] if not set(b["part"].split("·")) <= industry | {"받은 모습"}}
+            table |= {b["part"] for b in got["layout"] if not set(b["part"].split("·")) <= industry}
         lost = sorted(n for n in table if n not in inner_words.ORDINARY and not reader.find_inner(n))
         self.assertEqual(lost, [], "inner_words.py의 INNER나 ORDINARY에 넣어 주세요")
 
@@ -55,7 +55,7 @@ class InnerWords(unittest.TestCase):
     def test_reason_lines_of_every_type_use_plain_words(self):
         """코드가 쓰는 까닭 한 줄: 모든 갈래에 안쪽 말이 없어요."""
         said = set()
-        for kind, press, quote, ai in itertools.product(("음식점", "생활용품"), (False, True), (None, "q"),
+        for kind, press, quote, ai in itertools.product(("음식점", "생활·리빙"), (False, True), (None, "q"),
                                                         ({}, *(dict(zip(promreader.SIDES, pick)) for pick in itertools.product(*promreader.SIDES.values())))):
             doc = {"conditions": [], **({"campaign_type": "기자단"} if press else {})}
             said |= {a["say"] for a in promreader.axes({"kind": kind}, doc, {**ai, **({f"{k}_quote": quote for k in ai} if quote else {})})}
@@ -78,14 +78,13 @@ class InnerWords(unittest.TestCase):
     def test_what_is_left_after_the_second_call_is_left_out(self):
         """다시 불러도 남으면 코드가 그 항목을 빼요. 뻔한 말로 채우지 않아요 (2026-12-13 카티 결정). "못 넘은 기준"으로는 보이지 않아요."""
         person = {"who": "실속 쪽을 보는 사람", "situation": "끼니 말을 찾는", "when": "찾는 때에", "wants": "글 꼴이 맞는지", "alternative": "훑기 좋은 곳", "quote": ""}
-        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "대표 메뉴", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
+        order = [{"part": "한눈에 정리", "why": "훑기 쪽이라서예요"}, {"part": "대표 메뉴", "why": "고를 이유를 보여 줘요"}, {"part": "수업 방식", "why": "고를 이유를 보여 줘요"}, {"part": "마지막 느낌", "why": "블록이 끝나요"}]
         blank = {"who": "시장 구경 온 사람", "situation": "훑기 쪽을 찾는", "when": "주말 낮에", "wants": "혼자 먹기 편한지", "alternative": "분식집", "quote": ""}
         bad = answer(readers=[person, blank], reasons=[{"text": "쓰임 쪽이 좋은 반찬", "quote": ""}, {"text": "매일 새로 무친 반찬", "quote": ""}], order=order, title="시장 백반 맛집 훑기",
                      more_titles=["시장 백반 맛집 글 꼴 정하기", "시장 백반 맛집은 훑기 쪽일까요?"], first_lines=["읽는 법을 정리했어요."],
                      cover_photo="위치 한 줄이 보이는 장면", to_check=["shape 정하기", "백반 가격"])
         for meet in ("visit", "ship", "online"):
-            with mock.patch.object(promreader, "meet_of", lambda guide, m: m):
-                out = run(Fake({**bad, "meet": meet}))
+            out = run(Fake(bad), conditions={**conds("시장 백반 맛집"), "industry": {"kind": "교육·도서" if meet == "online" else "음식점", "meet": meet, "by": "ai"}})
             self.assertEqual(leaks(out, GUIDE), [], meet)
             self.assertIsNone(out["failed"])
             self.assertEqual([(r["who"], r["situation"]) for r in out["readers"]], [("시장 구경 온 사람", "")])      # 걸린 사람은 빼고, 꾸밈말만 걸렸으면 그 칸만 비워요

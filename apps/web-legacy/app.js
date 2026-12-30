@@ -128,6 +128,61 @@ function productNow() {
   if (saved && typeof saved.product === 'string') return saved.product;
   return typeof Draft === 'object' ? Draft.guessProduct(S.readGuide, S.doc) : '';
 }
+
+// ── 업종과 만나는 방법 (2026-12-30 카티 결정) ─────────────────────────────
+// 가이드를 읽을 때 AI가 같이 답하고, 블로거가 눌러서 바꿔요. 글 설계, 질문 창, 초안이 모두 이 값 하나를 써요. 낱말로 짐작하지 않아요.
+// 고른 값은 고친 값(edits)에 둬서 다시 분석해도 남아요 (withEdits). 바꾸는 것만으로는 AI를 부르지 않아요
+const KINDS = ['음식점', '카페·디저트', '식품', '뷰티·관리', '병원', '숙박·여행', '교육·도서', '생활·리빙', '가전·디지털', '패션·잡화', '육아·키즈', '반려동물', '기타'];      // packages/extractor/industry.py와 같아요 (시험이 대조해요)
+const MEETS = { visit: '방문', ship: '배송', online: '온라인' };
+const meetsOf = kind => (['병원', '숙박·여행'].includes(kind) ? ['visit'] : kind === '교육·도서' ? ['visit', 'ship', 'online'] : ['visit', 'ship']);
+const kindOk = x => !!x && KINDS.includes(x.kind) && meetsOf(x.kind).includes(x.meet);
+const industryNow = (doc = S.doc) => (doc && kindOk(doc.industry) ? doc.industry : null);
+async function pickIndustry() {
+  const was = industryNow();
+  let kind = was && was.kind, done = null;
+  const choice = (text, on, go) => h('button', { type: 'button', class: 'd-choice', 'aria-pressed': String(on), onclick: go }, text);
+  const how = h('div', { id: 'industry-meet' });
+  const drawHow = () => how.replaceChildren(...(kind && meetsOf(kind).length > 1 ? [h('p', { class: 'd-qsub', text: '어떻게 만나나요?' }),
+    h('div', { class: 'd-choices', role: 'group', 'aria-label': '만나는 방법' }, meetsOf(kind).map(m => choice(MEETS[m], !!was && was.kind === kind && was.meet === m, () => done({ kind, meet: m }))))] : []));
+  const kinds = h('div', { class: 'd-choices d-kinds', role: 'group', 'aria-label': '업종' }, KINDS.map(k => choice(k, k === kind, () => {
+    kind = k;
+    kinds.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === k)));
+    if (meetsOf(k).length === 1) return done({ kind: k, meet: meetsOf(k)[0] });
+    drawHow();
+    const first = how.querySelector('button');
+    first.focus();
+    first.scrollIntoView({ block: 'nearest' });
+  })));
+  drawHow();
+  const got = await modal({ id: 'industry-pick', title: '어떤 업종인가요?', body: [kinds, how], foot: false, over: true, onOpen: f => { done = f; } });
+  if (!got || (was && was.kind === got.kind && was.meet === got.meet)) return false;
+  S.edits = { ...S.edits, industry: got };
+  S.doc = withEdits(S.original);
+  S.readerRun = null;                                   // 받던 글 설계는 옛 업종의 것이라 버려요
+  const guide = S.readGuide;
+  if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+  return true;
+}
+// 업종 한 줄과 "바꾸기". changed: 바꾼 뒤에 할 일 (안 주면 화면을 다시 그려요)
+function industryRow(id, changed = () => { render(); if ($(id)) $(id).focus(); }) {
+  const now = industryNow();
+  return h('div', { class: 'd-kind' }, h('span', { text: now ? `업종: ${now.kind} · ${MEETS[now.meet]}` : '업종을 골라 주세요' }),
+    button(now ? '바꾸기' : '고르기', 'd-btn d-sec d-sm', async () => { if (await pickIndustry()) changed(); }, { id, 'aria-label': now ? '업종 바꾸기' : '업종 고르기' }));
+}
+// 받아 둔 글 설계가 지금 업종의 것인지. 업종을 모르는 옛 캠페인의 글 설계는 그대로 보여 줘요
+function readerFits() {
+  const now = industryNow(), was = ((S.reader && S.reader.result.promreader) || {}).industry;
+  return !now || !was || (was.kind === now.kind && was.meet === now.meet);
+}
+// 글 설계 자리에 보여 줄 한 줄과 단추: 업종을 몰라서 못 받았거나, 업종이 바뀌어 다시 받아야 할 때. 누를 때만 받아요
+function readerAsk() {
+  const run = S.readerRun, here = S.reader && S.reader.guide === readerGuide();
+  if (!S.doc || S.aiState === 'reading' || (run && run.state === 'busy') || (Draft.banned(S.doc) && !Draft.banAck() && !here)) return null;
+  const again = () => button(here || run ? '다시 받기' : '글 설계 받기', 'd-btn d-sec d-sm', () => autoReader(true), { id: 'reader-again' });
+  if (here) return readerFits() ? null : { text: '업종이 바뀌어서 글 설계를 다시 받아야 해요.', act: again() };
+  if (!industryNow()) return { text: '업종을 골라 주시면 글을 설계해요.', act: button('업종 고르기', 'd-btn d-sec d-sm', async () => { if (await pickIndustry()) render(); }, { id: 'reader-kind' }) };
+  return (S.edits || {}).industry ? { text: run ? run.text : '고른 업종으로 글을 설계해요.', act: again() } : null;
+}
 function setProduct(name, keep) {
   S.product = { guide: S.readGuide, name: String(name) };
   if (!keep || !VAULT || !S.campaign) return;
@@ -253,7 +308,7 @@ function campHead() {
   const c = VAULT && S.campaign && VAULT.get(S.campaign);
   if (!c) return null;
   return h('div', { class: 'camp-head', id: 'camp-head' },
-    h('div', { class: 'camp-top' }, h('p', { class: 'camp-name', text: c.name }), leftBadge(c.deadline)), VAULT.facts(c), VAULT.toolButtons(c));
+    h('div', { class: 'camp-top' }, h('p', { class: 'camp-name', text: c.name }), leftBadge(c.deadline)), industryRow('industry-change'), VAULT.facts(c), VAULT.toolButtons(c));
 }
 const leftBadge = day => {
   const left = Calendar.left(day);
@@ -620,6 +675,8 @@ function draftRequest() {
   return Reader.fromPaste('', S.draft);                 // 손으로 쓰거나 고친 글: 글자만으로 읽어요
 }
 
+// 넣어 둔 캠페인의 가이드를 다시 붙여 넣어 점검해도, 블로거가 고른 업종과 키워드는 그대로 둬요
+const keptEdits = guide => clone(((VAULT && VAULT.all().find(c => c.guide === guide)) || {}).edits || {});
 async function start() {
   S.error = null;
   needsOpen = false;
@@ -654,7 +711,8 @@ async function start() {
   if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped,
     scenario: got.scenario || S.scenario, extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, tipsOpen: false });
+    request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: keptEdits(guide), tipsOpen: false });
+  S.doc = withEdits(got.doc);
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
@@ -786,7 +844,7 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: produ
   redo: makeDraft,
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm)
-const confirmAt = { product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text), answered };
+const confirmAt = { doc: () => S.doc, industry: industryNow, industryRow, product: productNow, found: () => Draft.guessProduct(S.readGuide, S.doc), setProduct, words: () => wordsNow(), setWords: text => setWords(text), answered };
 const confirmAi = (notice = null) => Draft.confirm(S.doc, confirmAt, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
@@ -938,7 +996,8 @@ async function readRest(clock = null) {
 // 다시 받은 조건 목록에 블로거가 적은 직접 고른 키워드를 다시 넣어요. 가이드 숫자 고치기와 항목 빼기는 없앴어요 (2026-12-13 카티 결정.
 // 기기에 남은 옛 캠페인의 고친 숫자와 뺀 항목도 쓰지 않아요. 가이드에서 읽은 그대로예요)
 function withEdits(doc) {
-  const out = clone(doc);
+  const out = clone(doc), mine = (S.edits || {}).industry;
+  if (kindOk(mine)) out.industry = { kind: mine.kind, meet: mine.meet, by: 'blogger' };      // 블로거가 고른 업종이 먼저예요 (2026-12-30)
   for (const c of out.conditions) {
     const edit = (S.edits || {})[sig(c)];
     if (edit && edit.keywords && c.params.free === true) c.params.keywords = edit.keywords;
@@ -1000,7 +1059,7 @@ async function runJudge() {
   const asked = qualitative(mine.doc);
   S.judgeMsg = '';
   if (!S.ai || Api.mock || !asked.length) { markChanged(); keepLast(mine.result); render(); return; }
-  const key = JSON.stringify([mine.doc, mine.request]);
+  const key = JSON.stringify([mine.doc.conditions, mine.request]);      // 업종만 바꾼 것은 판단과 상관없어서 다시 묻지 않아요
   if (S.judged && S.judged.key === key) {
     mine.result = clone(S.judged.result);
     markChanged();
@@ -1283,7 +1342,11 @@ const READER_SAY = { busy: '글 설계를 만들고 있어요.', failed: '글 �
 function autoReader(making = false) {
   if (!S.doc || typeof Draft !== 'object' || !Api.readerOn()) return Promise.resolve(null);      // 예시 모드에서는 스위치 표시가 오지 않아요
   const guide = readerGuide();
-  if (S.reader && S.reader.guide === guide && !S.reader.old) return Promise.resolve(S.reader.result);
+  const here = !!S.reader && S.reader.guide === guide, fits = readerFits();
+  if (here && !S.reader.old && fits) return Promise.resolve(S.reader.result);
+  // 업종을 모르거나 받은 뒤에 업종이 바뀌었으면 저절로 받지 않아요 (2026-12-30). 단추나 "초안 만들기"를 눌렀을 때만 받고, 옛 업종의 설계는 쓰지 않아요
+  if (!making && ((here && !fits) || (!industryNow() && !Draft.banned(S.doc)))) return Promise.resolve(null);
+  if (here && !fits) S.reader = null;
   const last = S.readerRun && S.readerRun.guide === guide ? S.readerRun : null;
   if (last && last.state === 'busy') return last.promise;
   if (last && last.state === 'declined' && !Draft.banAck()) return Promise.resolve(null);
@@ -1322,7 +1385,7 @@ function aiReader(held = false) {
   const guide = readerGuide();
   if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null),
-    state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
+    state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null), ask: () => (Api.readerOn() ? readerAsk() : null),
     names: () => Api.readerNames(), open: held, postTitle: () => S.extra.title.trim(), titleNow: () => { const d = Draft.current(); return d ? Draft.titleText(d) : ''; },
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     // 조언(길이·반복)은 초안 화면에서만 보여 줘요

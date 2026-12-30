@@ -1,6 +1,7 @@
 """가이드를 읽을 때 업종과 만나는 방법도 같이 답해요 (2026-12-30 카티 결정). 지어낸 예시만 쓰고 AI를 부르지 않아요."""
 import json
 import os
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -37,6 +38,21 @@ class Industry(unittest.TestCase):
     def test_the_answer_does_not_change_the_conditions(self):
         plain = build()
         self.assertEqual({k: v for k, v in build(industry="식품", meet="배송").items() if k != "industry"}, plain)
+
+    def test_no_other_name_is_left_in_the_code(self):
+        """업종 이름을 열쇠로 쓰는 표와 화면의 단추가 모두 같은 13개예요 (2026-12-30). 하나라도 다르면 그 업종만 말없이 기본값이 돼요."""
+        from packages.draft import draft
+        from packages.reader import slots
+        tone = json.loads((ROOT / "packages/draft/ai_tone.json").read_text(encoding="utf-8"))
+        kinds = set(industry.KINDS)
+        self.assertEqual(set(draft.FIELDS) - kinds, set())
+        self.assertEqual(set(tone) - kinds, {"_about", "공통"})
+        self.assertEqual({k for k, _ in slots.SLOTS}, kinds)
+        app = (ROOT / "apps/web-legacy/app.js").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"'([^']+)'", re.search(r"const KINDS = \[(.*?)\];", app)[1]), list(industry.KINDS))
+        self.assertEqual({m[1]: m[0] for m in re.findall(r"(\w+): '([^']+)'", re.search(r"const MEETS = \{(.*?)\};", app)[1])}, industry.MEETS)
+        only, online = re.search(r"const meetsOf = kind => \(\[(.*?)\]\.includes\(kind\).*?kind === '(.*?)'", app).groups()
+        self.assertEqual((tuple(re.findall(r"'([^']+)'", only)), (online,)), (industry.VISIT_ONLY, tuple(industry.ONLINE)))
 
     def test_every_list_is_the_same_list(self):
         ask = OUTPUT_SCHEMA["properties"]

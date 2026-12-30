@@ -98,7 +98,7 @@ const PromPatchWeb = (() => {
     if (S.res) show('result', 'summary'); else show('input', 'draft');
   }
   function row(c) {
-    const s = stage(c), kind = (((c.reader || {}).promreader || {}).industry || {}).kind;
+    const s = stage(c), kind = ((c.edits || {}).industry || (c.doc || {}).industry || ((c.reader || {}).promreader || {}).industry || {}).kind;
     const tools = h('div', { class: 'd-row-tools', id: `tools-${c.id}`, hidden: true }, VAULT.tools(c));
     const more = h('button', { type: 'button', class: 'd-more', 'aria-label': `${c.name}: 마감일 고치기, 캘린더, 지우기`, 'aria-expanded': 'false', 'aria-controls': tools.id, onclick: () => {
       tools.hidden = !tools.hidden;
@@ -173,10 +173,10 @@ const PromPatchWeb = (() => {
       drafted ? button('만든 초안 보기', 'd-btn d-sec d-wide', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
         : S.draftStale && S.guide.trim() ? staleLine() : null);
     const title = text => h('h2', { class: 'd-h2', id: 'cond-title', text });
-    if (reading()) return card(loadNode('guide', { id: 'cond-title', title: '가이드를 분석하고 있어요', steps: ['가이드 읽기', '지킬 조건 찾기', '조건 정리하기'] }));
+    if (reading()) return card(loadNode('guide', { id: 'cond-title', title: '가이드를 분석하고 있어요', steps: ['가이드 읽기', '업종과 지킬 조건 찾기', '조건 정리하기'] }));
     if (why) return card(title('지킬 조건'), h('div', { class: 'd-read-fail', id: 'read-fail', role: 'alert' }, h('b', { text: '가이드를 분석하지 못했어요' }), h('p', { text: why }), h('p', { text: '"다시 분석"을 눌러 주세요.' })));
     if (!read) return card(title('지킬 조건'), h('div', { class: 'd-empty-cond' }, h('span', { class: 'd-ic' }, icon('sheet', 26)), '가이드 분석을 누르면', h('br'), '글에서 지킬 조건을 여기에 정리해요.'));
-    return card(h('div', { class: 'd-card-top' }, title(`지킬 조건 ${list.length}개`), h('span', { class: 'd-tags' }, ban ? h('span', { class: 'd-ban', text: 'AI 사용 금지' }) : null, h('span', { class: 'd-done-chip', text: '분석 끝' }))),
+    return card(industryRow('industry-change'), h('div', { class: 'd-card-top' }, title(`지킬 조건 ${list.length}개`), h('span', { class: 'd-tags' }, ban ? h('span', { class: 'd-ban', text: 'AI 사용 금지' }) : null, h('span', { class: 'd-done-chip', text: '분석 끝' }))),
       list.length ? h('div', { class: 'd-conds', id: 'read-conds' }, list.map(c => h('div', { class: 'd-cond' }, h('span', { text: condKind(c) }), h('span', { text: condText(c) }))))
         : h('p', { class: 'd-lead', text: '가이드에서 지킬 조건을 찾지 못했어요. 체험단 가이드가 맞는지 확인해 주세요.' }),
       h('p', { class: 'd-meta d-cond-note', text: '잘못 읽은 조건은 점검 결과의 "결과가 이상해요"로 알려 주세요.' }));

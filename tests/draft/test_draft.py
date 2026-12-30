@@ -904,7 +904,7 @@ class TitleHabit(unittest.TestCase):
         self.assertEqual([n["label"] for n in notes], ["제목 길이"])
         self.assertIn("40~56자", notes[0]["note"])
         self.assertEqual(notes[0]["group"], "advice")
-        self.assertIn("45~55자", draft.title_notes(short, self.DOC)[0]["note"])              # 카드가 없으면 업종 기본 틀
+        self.assertIn("45~55자", draft.title_notes(short, {**self.DOC, "industry": {"kind": "카페·디저트", "meet": "visit", "by": "ai"}})[0]["note"])              # 카드가 없으면 업종 기본 틀
         phrase = {**self.DOC, "conditions": self.DOC["conditions"] + [cond("r", "required_phrase", phrase="하늘계단 카페 후기", scope="title")]}
         self.assertEqual([n["label"] for n in draft.title_notes(short, phrase)], ["제목 길이"])     # 꼭 넣을 문구만으로는 제목을 정한 게 아니에요 (2026-12-10)
         self.assertEqual(draft.title_notes(short, self.DOC, guide_text="제목: 망원동 하늘계단 카페 후기"), [])     # 가이드가 제목을 정하면 말하지 않아요
@@ -1301,10 +1301,10 @@ class EnginesAgree(unittest.TestCase):
 
     def test_lesson_titles_use_the_same_length_as_the_rest(self):
         """교육 업종의 제목은 40~55자예요 (2026-12-13 카티 결정). 초안 지시문의 숫자도 업종마다 조언과 같아요. 지어낸 가이드예요."""
-        lesson = {"version": "0.4", "conditions": [{"id": "c1", "type": "required_phrase", "label": "꼭 넣을 말", "countable": True,
+        lesson = {"version": "0.6", "industry": {"kind": "교육·도서", "meet": "visit", "by": "ai"}, "conditions": [{"id": "c1", "type": "required_phrase", "label": "꼭 넣을 말", "countable": True,
                   "params": {"phrases": ["물레 수업"]}, "guide_quote": {"text": "물레 수업", "start": 0, "end": 5}}]}
         self.assertEqual(draft.title_goal(None, lesson, "원데이 물레 수업 안내"), (40, 55))
-        sizes = {name: size for name, _, size in draft.FIELDS}
+        sizes = {name: size for name, size in draft.FIELDS.values()}
         for line, size in (("교육: [분야]", sizes["교육"]), ("제품: [분야]", sizes["뷰티"]), ("그 밖: [분야]", draft.OTHER_LENGTH)):
             said = draft.SYSTEM_PROMPT.split(line)[1].split("\n")[0]
             self.assertTrue(said.endswith(f"{size[0]}~{size[1]}자."), said)
@@ -1705,7 +1705,7 @@ class Quality1210q(unittest.TestCase):
                                        ("전체가 이하", [one(max=3), one(min=1, subject="간판")], 3, {"간판": 1}), ("사진 조건 없음", [], 5, {})):
             for locked in ({}, {"order": True}):                    # 가이드가 글 차례를 정해서 글 꼴이 비어도 장수는 가요
                 doc = {"version": "0.4", "conditions": rows}
-                card = promreader.decide(doc, "", "물결 찻집", [], locked, "visit", "물소리가 나는 자리", "", {})
+                card = promreader.decide(doc, "", locked, "물소리가 나는 자리", "", {})
                 self.assertEqual((card["size"]["photos"], sum(s["count"] for s in card["shots"])), (want, want), name)
                 reader = {"who": "조용한 자리를 찾는 사람", "situation": "", "reasons": [], "order": [], "photos": card["size"]["photos"],
                           "layout": [{k: b[k] for k in ("part", "chars", "photos")} for b in card["layout"]], "shots": [{k: s[k] for k in ("scene", "count")} for s in card["shots"]]}
@@ -1753,13 +1753,12 @@ class Quality1210q(unittest.TestCase):
         doc = {"version": "0.4", "conditions": [cond("p", "photo_count", min=8)]}
         visit_only = {"들어가는 길", "가는 길", "자리", "계산", "위치 한 줄", "위치", "머문 시간"}
         for shape in ("story", "criteria"):
-            ind = promreader.industry("달빛역 국밥 배달 도시락", "달빛국밥", ["달빛역 국밥"], "ship")
-            self.assertEqual((ind["kind"], ind["meet"]), ("음식점", "ship"))
+            ind = {"kind": "음식점", "meet": "ship", "claims": "none"}
             out = promreader.assemble(ind, {"shape": shape, "time": "save", "read": "full"}, doc, {}, "", "")
             parts = [x["part"] for x in out["layout"]]
             self.assertFalse(visit_only & set(parts), (shape, parts))
-            self.assertIn("받은 모습", parts)
-            self.assertFalse([s for s in out["shots"] if s["scene"] in ("가게 앞과 입구", "앉은 자리와 둘레", "계산하는 곳")], out["shots"])
+            self.assertEqual("받은 모습" in parts, shape == "story")                       # 항목별로 쓰는 글에는 상자 여는 칸이 없어요
+            self.assertFalse([s for s in out["shots"] if s["scene"] in ("간판과 입구", "골목", "앉은 자리", "창가 자리", "메뉴판")], out["shots"])
             visit = promreader.assemble({**ind, "meet": "visit"}, {"shape": shape, "time": "now", "read": "full"}, doc, {}, "", "")
             self.assertIn("자리", [x["part"] for x in visit["layout"]])                       # 가서 쓰는 캠페인은 그대로예요
         self.assertIn("배달·택배로 받은 캠페인이면 가게 위치·가는 길 문장은 쓰지 마", draft.SYSTEM_PROMPT)
@@ -2295,7 +2294,7 @@ class Quality1210q(unittest.TestCase):
         "[출판사명]" 같은 자리는 이름이 아니라 ○○, "이에요"의 "이"는 조사가 아니고, 태그 줄은 키워드 몰림으로 세지 않고, 맛 말은 leaning에 안 걸려요."""
         from packages.reader import promreader
         press = {"version": "0.4", "campaign_type": "기자단", "conditions": [cond("p", "photo_count", min=4), cond("t", "title_keyword", keywords=["달빛역 국밥 후기"], pick="any")]}
-        ind = promreader.industry("달빛역 국밥 배달", "달빛국밥", [], "ship")
+        ind = {"kind": "음식점", "meet": "ship", "claims": "none"}
         parts = [x["part"] for x in promreader.assemble(ind, {"shape": "criteria", "time": "save", "read": "full"}, press, {}, "", "")["layout"]]
         self.assertNotIn("받은 모습", parts)
         made = draft.fill_fixed(draft.tidy({"title": "달빛역 국밥 후기, 단체석과 메뉴 소개", "blocks": [block("text", part("메뉴는 다섯 가지예요.", "example"))]}, press, None),
@@ -2347,12 +2346,7 @@ class Quality1210q(unittest.TestCase):
         for no in ("조식은 없어요.", "조식은 제공되지 않습니다.", "조식 미포함 객실이에요."):
             self.assertNotIn("아침", parts("이슬결 스테이 객실 후기. " + no, "숙박·여행"), no)
         self.assertIn("아침", parts("이슬결 스테이 객실 후기. 조식 뷔페를 드려요.", "숙박·여행"))
-        ind = promreader.industry("달빛 피부관리실 방문 시술 후기", "달빛 에스테틱", [], "visit")
-        self.assertEqual(ind["kind"], "시술·관리")
-        self.assertEqual(promreader.industry("네일 시술 후기", "달빛 네일", [], "visit")["kind"], "시술·관리")    # 이름이 화장품 낱말이어도 가서 받는 시술
-        for name in ("이슬결 두피 관리 샴푸", "이슬결 마사지 크림"):
-            self.assertEqual(promreader.industry("", name, [], "ship")["kind"], "화장품·뷰티", name)       # 받는 제품은 화장품 그대로
-        self.assertEqual(ind["claims"], "body")
+        ind = {"kind": "뷰티·관리", "meet": "visit", "claims": "body"}
         shots = promreader.assemble(ind, sides, doc, {}, "", "", True, "")["shots"]
         self.assertFalse([s for s in shots if "손등" in s["scene"] or "제형" in s["scene"]], shots)
 
@@ -2599,13 +2593,11 @@ class Quality1210q(unittest.TestCase):
     def test_delivery_guide_drops_visit_blocks_even_when_meet_says_visit(self):
         """배달 가이드는 "가서 씀"으로 와도 방문 블록과 가게 사진 자리를 빼요 (2026-12-10 2회차 #8)."""
         from packages.reader import promreader
-        guide = "달빛 반찬 정기 배송 체험단이에요. 배송 받으실 주소를 적어 주세요. 체험 일정은 플랫폼에서 확인해 주세요."
-        ind = promreader.industry(guide, "달빛 반찬", [], "visit")
-        self.assertEqual(ind["meet"], "ship")
-        self.assertEqual(promreader.industry("달빛식당 매장 방문 후기예요. 방문 뒤 배달로 받아도 돼요.", "달빛식당", [], "visit")["meet"], "visit")
+        guide = "달빛 반찬 정기 배송 체험단이에요. 매장 방문 후기도 좋아요. 주차는 건물 뒤예요."
+        ind = {"kind": "식품", "meet": "ship", "claims": "body"}
         sides = {"read": "full", "time": "save", "value": "worth", "shape": "story"}
         parts = [x["part"] for x in promreader.assemble(ind, sides, {"version": "0.4", "conditions": []}, {}, "", "", True, guide)["layout"]]
-        self.assertFalse(promreader.VISIT_ONLY & set(parts), parts)
+        self.assertFalse({"들어가는 길", "자리", "주문", "위치", "위치 한 줄", "가는 길"} & set(parts), parts)
 
     def test_memo_words_match_across_endings(self):
         """메모 낱말은 어미가 달라도 맞춰요 ("넉넉함"과 "넉넉하게", "있음"과 "있어서"). 메모 내용으로 쓴 문장에 [예시]가 남았어요 (2026-12-10 2회차 #3·#4).
@@ -2888,9 +2880,8 @@ class AiTone(unittest.TestCase):
     """#342 초안 AI 말투 줄이기: 피할 표현 목록 파일, 요청에 싣기, 걸린 수 세기."""
 
     def test_the_list_file_has_known_industries_and_no_repeats(self):
-        from packages.reader import promreader
-        kinds = {*promreader.INDUSTRY, promreader.OTHER[0]}
-        self.assertLessEqual(set(draft.TONE) - {"공통"}, kinds)
+        from packages.extractor import industry
+        self.assertLessEqual(set(draft.TONE) - {"공통"}, set(industry.KINDS))
         for kind, phrases in draft.TONE.items():
             self.assertTrue(all(isinstance(p, str) and p.strip() == p and p for p in phrases), kind)
             self.assertEqual(len(phrases), len(set(phrases)), kind)
@@ -2898,11 +2889,11 @@ class AiTone(unittest.TestCase):
                 self.assertFalse(set(phrases) & set(draft.TONE["공통"]), kind)      # 공통에 있으면 업종 목록에 또 두지 않아요
 
     def test_the_request_carries_common_and_industry_phrases(self):
-        body = draft.build_request(DOC, CARD, product="노을빛식당", guide_text="점심 메뉴와 식당 방문 후기를 써 주세요")["messages"][0]["content"]
+        body = draft.build_request({**DOC, "industry": {"kind": "음식점", "meet": "visit", "by": "ai"}}, CARD, product="노을빛식당", guide_text="청소기 후기를 써 주세요")["messages"][0]["content"]
         avoid = body.split("<avoid_phrases>")[1].split("</avoid_phrases>")[0]
         self.assertIn("한눈에 들어", avoid)
         self.assertIn("입안 가득", avoid)                    # 음식점 목록
-        self.assertNotIn("필수템", avoid)                    # 생활용품 목록은 안 실어요
+        self.assertNotIn("필수템", avoid)                    # 생활·리빙 목록은 안 실어요
         self.assertIn("<avoid_phrases>", draft.SYSTEM_PROMPT)
         self.assertIn("말투 카드가 먼저", draft.SYSTEM_PROMPT)
 

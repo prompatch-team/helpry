@@ -67,7 +67,7 @@ class LongTexts(unittest.TestCase):
             engine.check(CONDS, {**CHECK, "guide_text": text}, title_guide=text)
             ctx = reader.Ctx(CONDS, {"version": "0.2", "title": "동네 카페 후기", "guide_text": text})
             click_checks.recheck("동네 카페 후기", ctx)
-            promreader.meet_of(text, "visit")
+            promreader.candidates(CONDS, text, text[:2000])
             click_own._menus(text)
             draft.blank_facts("커피는 5,000원이에요", text)
             draft.same_price({"blocks": []}, text)

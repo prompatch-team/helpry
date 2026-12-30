@@ -250,12 +250,10 @@ class OwnWords(unittest.TestCase):
         self.assertEqual(flat, ["망원경으로 달을 봤어요.", "의자가 뒤로 젖혀져서 목이 편했어요.", "나올 때 별똥별을 봤어요.", "담날 아침에도 달이 생각났어요."])
 
     def test_a_used_product_has_no_visit_order(self):
+        """조건 목록의 업종 값만 봐요. 가이드나 답의 낱말은 보지 않아요 (2026-12-30 카티 결정)."""
         guide = "천문대 앞 가게에서 보내는 망원경을 써 보고 글을 써요"
-        self.assertEqual(draft.told_kind(need(), None, guide, "주말 오후에 다녀왔어요"), "visit")
-        for memo in ("일주일 안에 쓰기 시작했어요", "2주 안에 쓰기 시작했어요", "지난달부터 써 봤어요", "쓰기 시작한 때: 지난달", "쓴 사람: 이모"):
-            self.assertEqual(draft.told_kind(need(), None, guide, memo), "goods", memo)
-        self.assertEqual(draft.told_kind(need(), None, "별빛 펜션에서 1박 숙박하고 글을 써요", "주말 오후에 다녀왔어요"), "stay")      # 하루를 넘기면 날짜 차례예요
-        self.assertEqual(draft.told_kind(need(), None, "제품명: 달그락 집게\n글자 수 700자 이상", "손잡이가 길어요"), "goods")      # 어디서 만나는지 적지 않은 제품 가이드
+        for kind, meet, want in (("기타", "visit", "visit"), ("생활·리빙", "ship", "goods"), ("교육·도서", "online", "goods"), ("숙박·여행", "visit", "stay")):      # 하루를 넘기면 날짜 차례예요
+            self.assertEqual(draft.told_kind({**need(), "industry": {"kind": kind, "meet": meet, "by": "ai"}}, None, guide, "주말 오후에 다녀왔어요"), want, kind)
 
     def test_only_a_sentence_that_starts_at_home_is_a_home_story(self):
         """가게 이야기로 시작해 집까지 이어지는 문장은 집에 간 이야기가 아니에요 (2026-12-24 카티 결정)."""

@@ -8,12 +8,14 @@ import json
 import unittest
 
 from packages.draft import draft
-from packages.reader import promreader, reader
+from packages.reader import promreader, reader, slots
 from packages.reader.subengines.order import checks
 from tests.reader.test_reader import GUIDE, LOCKED, ROOT, Fake, answer, run
 
 CONDS = ROOT / "samples" / "reader" / "conditions"
-FOOD = json.loads((CONDS / "01-visit-food.json").read_text(encoding="utf-8"))        # 1,200자 · 사진 12장 · 지도는 글 하단
+FOOD = {**json.loads((CONDS / "01-visit-food.json").read_text(encoding="utf-8")), "industry": {"kind": "음식점", "meet": "visit", "by": "ai"}}        # 1,200자 · 사진 12장 · 지도는 글 하단
+
+LIVED = {s.name for s in slots.of("음식점", "visit")}
 
 
 def layout(out):
@@ -36,7 +38,7 @@ class Order(unittest.TestCase):
     def test_engine_five_order_is_used_when_every_part_is_there_and_the_lived_order_stays(self):
         """빠진 칸이 없고 겪은 차례 칸끼리 차례가 그대로면 엔진 5 차례예요. 초안이 받는 글 꼴(layout)과 화면의 글 차례가 같은 차례예요."""
         mid = middle(self.base)
-        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        lived = [p for p in mid if p in LIVED]
         other = [p for p in mid if p not in lived]
         self.assertIn(promreader.PRACTICAL, other)
         wanted = other[::-1] + lived                                     # 다른 칸을 앞으로 (겪은 차례 칸끼리는 그대로)
@@ -52,7 +54,7 @@ class Order(unittest.TestCase):
     def test_a_missing_part_is_put_back_after_its_part_in_the_layout_order(self):
         """엔진 5가 빠뜨린 칸은 코드가 기본 차례의 바로 앞 칸 뒤에 끼워 넣어요 (2026-12-13 카티 결정). 엔진 5가 낸 칸의 차례는 그대로예요."""
         mid = middle(self.base)
-        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        lived = [p for p in mid if p in LIVED]
         other = [p for p in mid if p not in lived]
         names = [p for p in other[::-1] + lived if p != promreader.PRACTICAL]
         before = mid[mid.index(promreader.PRACTICAL) - 1]
@@ -67,7 +69,7 @@ class Order(unittest.TestCase):
     def test_a_broken_lived_order_falls_back_to_the_layout_order(self):
         """겪은 차례 칸끼리 차례가 바뀌면 글 꼴 기본 차례예요."""
         mid = middle(self.base)
-        lived = [p for p in mid if p in dict(promreader.INDUSTRY["음식점"][2])]
+        lived = [p for p in mid if p in LIVED]
         names = [*lived[::-1], *[p for p in mid if p not in lived]]
         self.assertEqual(layout(run(Fake(ask(names)), conditions=FOOD)), self.base)
         self.assertEqual(checks.misfits(ask(names), reader.Ctx(FOOD, {"guide_text": GUIDE})), ["겪은 차례가 바뀜"])
@@ -108,8 +110,9 @@ class Order(unittest.TestCase):
         fake = Fake(ask([]))
         run(fake, conditions=FOOD)
         sent = fake.calls[0]["messages"][0]["content"]
-        story = " → ".join(n for n, _ in promreader.INDUSTRY["음식점"][2] if n not in promreader.OPTIONAL)
-        self.assertIn(f"겪은 차례 칸 (이 차례 그대로): 받은 모습 → {story}", sent)
+        story = " → ".join(s.name for s in slots.of("음식점", "visit") if not s.asked)
+        self.assertIn(f"업종 칸 (shape가 story면 이 차례 그대로, criteria면 옮겨도 돼): {story}", sent)
+        self.assertIn("<industry>\n음식점, 직접 가는 곳\n</industry>", sent)
         self.assertIn(promreader.PRACTICAL, sent)
         required = reader.AI_SCHEMA["required"]
         self.assertGreater(required.index("order"), required.index("time"))

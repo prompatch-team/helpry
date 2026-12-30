@@ -125,6 +125,16 @@ class Fill(unittest.TestCase):
         self.assertIn("예시", kinds)
         self.assertFalse(draft.short_text.same_story("문 앞에 풍경이 달려 있었어요.", "옆자리 손님이 말려 줬어요.", rows))
 
+    def test_a_scene_stays_in_its_place_when_an_answer_comes_late(self):
+        """뒤쪽 문단이 답으로 시작한다고 앞에 넣을 장면을 그 뒤로 몰지 않아요."""
+        row = lambda t, by: {"kind": "text", "text": t, "parts": [{"text": t, "from": [by], "example": by == "example"}]}
+        now = {"title": "", "blocks": [row("모래시계 공방은 접시를 굽는 곳이에요.", "guide"), row("골목 끝에 문이 있어요.", "example"), row("마당에 화분이 놓여 있어요.", "example"), row("물레가 빨리 돌았어요.", "memo"), row("다음에도 가고 싶어요.", "example")]}
+        more = {"paragraphs": [{"after": 1, "parts": [{"text": "담장 위로 감나무가 보여요.", "from": ["example"]}]}]}
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(more)), None)):
+            made = draft.grow(doc(500), None, now, "물레가 빨리 돌았어요.", "모래시계 공방", GUIDE, fill=True)
+        said = " / ".join(draft.unmark(b["text"]) for b in made["blocks"])
+        self.assertLess(said.index("감나무"), said.index("화분이"), said)
+
     def test_scenes_written_after_a_place_that_was_not_visited_go_too(self):
         block = [{"kind": "text", "text": "", "parts": [{"text": "걸어서 5분 거리에 연못이 있어요.", "from": ["guide"], "example": False}, {"text": "[예시] 물고기가 천천히 헤엄치고 있었어요.", "from": ["example"], "example": True}]}]
         self.assertEqual(draft.sift(block, block, "연못은 못 가 봤어요", "", doc()), ["물고기가 천천히 헤엄치고 있었어요."])

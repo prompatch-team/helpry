@@ -4627,7 +4627,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         rows, moved = own_text.rows_of(memo, False), {}
         text_at = [i for i in body if i < closing and not is_head_block(blocks[i])]
         first_last = lambda i, k: unmark(blocks[i]["parts"][k]["text"]) if blocks[i].get("parts") and blocks[i]["parts"][k].get("from") == ["memo"] else ""
-        opening = next((i + 1 for i in text_at if first_last(i, 0)), 0)      # 첫 이야기보다 앞에는 넣지 않아요
+        opening = next((i + 1 for i in text_at[:2] if first_last(i, 0)), 0)      # 첫 문단의 이야기보다 앞에는 넣지 않아요. 글 가운데서 답으로 시작하는 문단까지 보면 앞 칸의 장면이 모두 그 뒤로 몰려요 (2026-12-30)
         for at, paras in sorted(new.items()):
             at = max(at, opening)
             while (before := [i for i in text_at if i < at]) and (after := [i for i in text_at if i >= at]) and first_last(before[-1], -1) and first_last(after[0], 0) \

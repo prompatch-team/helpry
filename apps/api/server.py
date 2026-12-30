@@ -143,7 +143,9 @@ AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 # 오류 안내는 세 꼴이에요 (2026-12-13): 요청이 많을 때, 보낸 모양이 다를 때, AI가 답하지 않을 때
 BUSY = "요청이 많아요. 잠시 뒤에 다시 해 주세요."
-BROKEN = "문제가 생겼어요. 새로 고친 뒤 다시 해 주세요."
+BROKEN = "문제가 생겼어요. 새로 고친 뒤 다시 해 주세요."             # 보낸 모양이 달라요 (열어 둔 지 오래된 화면). 다시 눌러도 같아서 새로 고쳐야 해요
+CRASHED = "문제가 생겼어요. 잠시 뒤에 다시 해 주세요."               # 서버에서 난 오류 (2026-12-30. 새로 고치라고 하면 적던 것을 잃을 수 있어요)
+CRASHED_DRAFT = '문제가 생겼어요. "다시 만들기"를 눌러 주세요.'
 JUDGE_RETRY = "세부 항목을 확인하지 못했어요. 잠시 뒤에 다시 해 주세요"
 # AI 말투 초안 (2026-12-01 되살림. 로그인·플랜 없이 IP 한도로만 막아요): 한 번에 드는 돈이 커서 따로, 더 좁게 막아요. 셋 다 설정값이에요.
 DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나가 10분에 (만들기와 고치기를 따로 세요)
@@ -316,7 +318,7 @@ async def on_bad_body(request: Request, why: RequestValidationError):
 @app.exception_handler(Exception)
 async def on_crash(request: Request, why: Exception):
     log_event("error", kind=type(why).__name__, path=request.url.path)        # 오류 종류와 주소만. 내용은 남기지 않아요
-    return JSONResponse({"error": BROKEN}, status_code=500)
+    return JSONResponse({"error": CRASHED_DRAFT if request.url.path == "/api/draft" else CRASHED}, status_code=500)
 
 
 def quiet(handler):
@@ -328,8 +330,7 @@ def quiet(handler):
         except Problem:
             raise
         except Exception as why:        # 오류 종류와 주소만 남겨요. 오류 문장에는 받은 글이 섞여 있을 수 있어요
-            log_event("error", kind=type(why).__name__, path=request.url.path)
-            return JSONResponse({"error": BROKEN}, status_code=500)
+            return await on_crash(request, why)
     return wrapper
 
 

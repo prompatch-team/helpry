@@ -357,6 +357,15 @@ HARNESS = r"""
   const flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));      // 확장 저장소는 칸의 차례를 바꿔 돌려줘요
   vault.kept = { changed: Object.keys(saved).filter(k => flat(now[k]) !== flat(saved[k])), rows: rows().map(e => e.querySelector('.vault-name').textContent),
     made: PromPatchVault.made('ckeep01').memo, voices: PromPatchVoice.list().length, card: flat(PromPatchVoice.get()) === flat(saved['pp.style']) };
+  // 창 두 개 (2026-12-30): 다른 창의 패널이 저장소를 바꾼 뒤에 여기서 저장해도, 거기서 넣은 것은 남고 지운 것은 되살아나지 않아요
+  const two = (await chrome.storage.local.get(null)), other = { ...two[KEY].ckeep01, id: 'cother1', name: '다른 창 캠페인', guide: '다른 창 가이드' };
+  await chrome.storage.local.set({ [KEY]: { ckeep01: two[KEY].ckeep01, cother1: other }, 'pp.voices': [{ ...two['pp.voices'][0], id: '0000ffff' }] });
+  await during(Promise.all([PromPatchVault.edit('ckeep01', { deadline: '2099-02-02' }), PromPatchVoice.stack('국물이 진했어요. 반찬이 네 가지였어요. 천천히 먹었어요.')]));
+  const merged = await chrome.storage.local.get(null);
+  await chrome.storage.local.set({ [KEY]: { cother1: other } });
+  await during(PromPatchVault.edit('ckeep01', { deadline: '2099-03-03' }));
+  const after = await chrome.storage.local.get(null);
+  vault.shared = { both: Object.keys(merged[KEY]).sort(), day: merged[KEY].ckeep01.deadline, voices: merged['pp.voices'].map(x => x.id).slice(1), n: merged['pp.voices'].length, gone: Object.keys(after[KEY]) };
   await report({
     before, oldKeys, ...first, paste, vault, again,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
@@ -627,6 +636,7 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(vault["manual"], ["2099-01-05", "manual"])
         self.assertEqual(vault["dropped"], {"gone": True, "campaign": None, "guide": "", "view": "input"})
         self.assertEqual(vault["kept"], {"changed": [], "rows": ["남는 캠페인"], "made": "적은 답", "voices": 1, "card": True})
+        self.assertEqual(vault["shared"], {"both": ["ckeep01", "cother1"], "day": "2099-02-02", "voices": ["0000ffff"], "n": 2, "gone": ["cother1"]})      # 창 두 개
 
 
 # ── 사진 확인 브라우저 시험 ────────────────────────────────────────────────

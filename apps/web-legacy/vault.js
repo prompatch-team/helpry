@@ -4,8 +4,9 @@
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
 //   받은 글 설계(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워져요),
 //   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요),
-//   마지막으로 만든 초안 하나와 질문 창에 적은 답(memo. 2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워져요),
+//   마지막으로 만든 초안 하나와 질문 창에 적은 답(memo. 아직 초안을 만들지 않은 답은 asked. 2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워져요),
 //   마지막 점검 결과(check. 2026-12-18 카티 결정: 새로 고침해도 남게요. 캠페인과 같이 지워져요. 내 글 원문은 빼고, 우리 초안에서 온 글만 같이 둬요. 모양은 app.js의 checkKept가 봐요).
+//   분석이 끝나기 전의 가이드와 이름, 마감(pp.pending. 캠페인이 되면 지우고, 끝내지 못하면 하루 뒤에 지워요. 2026-12-30).
 // - 저장하지 않는 것: 내 글(제목·본문). "이 초안으로 점검"으로 온 글만 예외예요 (made의 edited, check의 mine).
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
@@ -17,43 +18,81 @@ const PromPatchVault = (() => {
   const KEEP_AFTER_DEADLINE = 14;     // 일. 수정 요청은 낸 뒤에 와서, 마감 뒤에도 잠깐 둬요 (우리 기준)
   const KEEP_WITHOUT_DEADLINE = 60;   // 일. 마감일을 모르는 캠페인은 넣은 날부터 (우리 기준)
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
-  let items = {};                     // id → 캠페인
+  // id → 캠페인. 저장할 때마다 저장소를 다시 읽고 바꾼 캠페인만 합쳐요 (store.js의 shared. 2026-12-30)
+  const box = Store.shared([KEY], got => got[KEY] || {}, all => ({ [KEY]: all }));
+  const gone = new Set();             // 여기서 보던 것인데 저장소에 없는 캠페인. 다른 탭(창)에서 지운 것이라 되살리지 않고 한 번만 알려요
+  const lost = id => { if (!gone.has(id)) { gone.add(id); if (Store.onFail) Store.onFail('다른 창에서 지운 캠페인이라 저장하지 않아요'); } };
+  const sameGuide = (all, guide) => Object.values(all).find(c => c.guide === guide);
+  // 캠페인 하나를 고쳐요. fn은 저장소에서 다시 읽은 캠페인을 받아요 (다른 탭이 고친 다른 칸은 그대로예요)
+  const change = (id, fn) => box.change(all => { if (all[id]) return { ...all, [id]: fn(all[id]) }; lost(id); return all; });
   let name = '', day = null, note = '', busy = null, failed = null;      // day: 아직 넣지 않은 캠페인의 마감 칸에서 직접 고른 날 (null이면 가이드에서 읽은 날). failed: 웹에서 분석하지 못한 가이드와 까닭
 
-  const save = () => Store.set({ [KEY]: items });
+  // 분석이 끝나기 전의 가이드, 이름, 마감 (2026-12-30): 새로 고쳐도 다시 보이게 잠깐 두고, 캠페인이 되면 지워요. 끝내지 못한 것은 하루 뒤에 지워요 (우리 기준).
+  // 번호(held)는 이 탭의 방문 기록에 있어서(app.js의 mark) 탭마다 자기 것만 다시 보여 줘요
+  const PENDING = 'pp.pending', PENDING_DAYS = 1;
+  const wait = Store.shared([PENDING], got => got[PENDING] || {}, all => ({ [PENDING]: Object.keys(all).length ? all : null }));
+  let held = '';
+  const newId = kind => kind + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const without = (all, out) => Object.fromEntries(Object.entries(all).filter(([id, x]) => !out(x, id)));
+  function hold() {
+    if (!held || (busy !== null && busy !== currentGuide())) held = newId('g');      // 앞의 가이드를 아직 분석하는 중이면 따로 둬요
+    const id = held, x = { guide: currentGuide(), name, day, at: Calendar.today() };
+    return wait.change(all => ({ ...all, [id]: x }));
+  }
+  function letGo(guide = null) {      // guide: 캠페인이 된 가이드. 안 주면 이 탭이 둔 것 (칸 비우기, 새 캠페인)
+    const id = held, out = (x, key) => (guide === null ? key === id : x.guide === guide);
+    if (Object.entries(wait.value).some(([key, x]) => out(x, key))) wait.change(all => without(all, out));
+    if (guide === null || !wait.value[held]) held = '';
+  }
+  // 다시 연 화면의 칸에 채울 가이드. 이름과 마감 칸도 채워요. 확장 패널은 닫았다 열면 번호를 몰라서 마지막 것을 써요. 다시 보내지는 않아요
+  function refill(id) {
+    const key = wait.value[id] ? id : Store.web ? '' : Object.keys(wait.value).pop() || '', x = wait.value[key];
+    if (!x || typeof x.guide !== 'string') return '';
+    held = key;
+    name = typeof x.name === 'string' ? x.name : '';
+    day = typeof x.day === 'string' ? x.day : null;
+    return x.guide;
+  }
   // 이 캠페인이 지워지는 날
   const dropDay = c => (c.deadline ? Calendar.addDays(c.deadline, KEEP_AFTER_DEADLINE) : Calendar.addDays(c.savedAt, KEEP_WITHOUT_DEADLINE));
-  const list = () => Object.values(items).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1);
+  const list = () => Object.values(box.value).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1);
   // "주요 항목 3~4개": 셀 수 있는 항목의 이름을 정해진 차례로
   const mainLabels = doc => doc.conditions.filter(c => c.countable && MAIN.includes(c.type))
     .sort((a, b) => MAIN.indexOf(a.type) - MAIN.indexOf(b.type)).slice(0, 4).map(c => c.label);
 
   // 저장소에서 읽고, 지울 날이 지난 캠페인을 지워요
   async function load(today = Calendar.today()) {
-    items = (await Store.get(KEY))[KEY] || {};
-    const old = Object.values(items).filter(c => dropDay(c) < today);
-    for (const c of old) delete items[c.id];
-    if (old.length) await save();
+    await Promise.all([box.load(), wait.load()]);
+    const old = c => dropDay(c) < today, stale = x => Calendar.addDays(x.at, PENDING_DAYS) < today;
+    if (Object.values(box.value).some(old)) await box.change(all => without(all, old));
+    if (Object.values(wait.value).some(stale)) await wait.change(all => without(all, stale));
   }
 
   // 읽은 가이드를 넣거나(새 캠페인), 같은 가이드가 있으면 그 캠페인을 고쳐요. now: app.js가 준 것 { guide, doc, form, full, edits, gone, last }
   async function keep(id, now) {
-    const old = items[id] || Object.values(items).find(c => c.guide === now.guide);
+    if (gone.has(id) && !sameGuide(box.value, now.guide)) return id;
     // 읽은 마감일이 이미 지울 날을 넘겼으면(옛 가이드, 잘못 읽은 날짜) 모르는 것으로 둬요. 넣자마자 지워지지 않게요
     const due = Calendar.deadline(now.guide);
-    const c = old || { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), savedAt: Calendar.today(),
+    const fresh = { id: newId('c'), savedAt: Calendar.today(), edits: {}, last: null,
       name: name.trim() || (now.doc && now.doc.product_name) || Calendar.nameOf(now.guide), deadlineFrom: 'guide',
       deadline: due && Calendar.addDays(due, KEEP_AFTER_DEADLINE) >= Calendar.today() ? due : null };
     // 이름 칸에 적은 이름이 있으면, 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 그 이름으로 바꿔요 (2026-12-11 카티 결정:
     // 가이드 첫 줄 이름이 남아서 보관함·대시보드에 적은 이름이 안 보였어요). 적은 이름은 한 번 쓰고 비워요.
     // 보관함에서 연 캠페인(id로 찾은 것)은 이름 칸이 없는 화면이라 바꾸지 않아요 (적어 두고 다른 캠페인을 열어 점검해도 그 이름이 그대로예요)
-    const opened = !!(id && items[id]);
+    const opened = !!(id && box.value[id]);
     const named = name.trim() && !opened ? { name: Array.from(name.trim()).slice(0, 30).join('') } : {};
     const dated = day !== null && !opened ? { deadline: day || null, deadlineFrom: 'manual' } : {};      // 마감 칸에서 직접 고른 날 (2026-12-16)
     if (!opened) { name = ''; day = null; }
-    items[c.id] = { ...c, ...now, ...named, ...dated };
-    await save();
-    return c.id;
+    let at = id;
+    await box.change(all => {
+      const old = all[id] || sameGuide(all, now.guide);      // 다른 탭에서 같은 가이드를 넣었으면 그 캠페인이에요
+      if (id && !old) { lost(id); return all; }
+      const c = old || fresh;
+      at = c.id;
+      return { ...all, [at]: { ...c, ...now, ...named, ...dated } };
+    });
+    if (now.guide) letGo(now.guide);
+    return at;
   }
 
   // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 ("초안 만들기"를 고르면 확인 창으로 이어요)
@@ -62,6 +101,7 @@ const PromPatchVault = (() => {
     const guide = currentGuide();
     if (busy === guide) return;
     if (!guide.trim()) { note = '가이드를 붙여 넣어 주세요.'; return render(); }
+    hold();
     busy = guide;
     failed = null;
     note = '';
@@ -77,20 +117,18 @@ const PromPatchVault = (() => {
       return render();
     }
     if (busy === guide) busy = null;
-    const known = Object.values(items).some(c => c.guide === guide);      // 다시 분석: 지난 상태와 고른 키워드는 그대로 둬요. 점검 결과(check)는 조건 번호가 바뀌어서 비워요
-    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, check: null, ...(known ? {} : { edits: {}, gone: [], last: null }) });
+    // 다시 분석: 지난 상태와 고른 키워드는 그대로 둬요. 점검 결과(check)는 조건 번호가 바뀌어서 비워요
+    const id = await keep(null, { guide, doc: got.doc, form: got.form, full, check: null });
     if (currentGuide() !== guide) return render();       // 그새 다른 캠페인으로 갔으면 넣어 두기만 해요
-    openSaved(items[id]);
+    openSaved(box.value[id]);
     if (typeof done === 'function') done();
   }
 
   // 우리가 만든 초안의 지문을 그 캠페인에 둬요. 숫자 모음만 받고 글은 받지 않아요. 캠페인과 같이 지워져요
   const PRINTS = 5;                   // 캠페인마다 최근 5개 (우리 기준)
   async function addPrint(id, print) {
-    const c = items[id];
-    if (!c || !Array.isArray(print) || !print.length) return;
-    items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };
-    await save();
+    if (!box.value[id] || !Array.isArray(print) || !print.length) return;
+    await change(id, c => ({ ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) }));
   }
 
   // 마지막으로 만든 초안과 적은 답을 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제)
@@ -110,38 +148,35 @@ const PromPatchVault = (() => {
     ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '',
       ...(typeof c.made.edited === 'string' && c.made.edited.trim() ? { edited: Array.from(c.made.edited).slice(0, EDITED_MAX).join('') } : {}) } : null);
   async function keepMade(id, result, memo) {
-    const c = items[id];
-    if (!c || !madeOk(result)) return;
-    const same = !!c.made && JSON.stringify(c.made.result.blocks) === JSON.stringify(result.blocks);
-    items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),
-      ...(c.check && !same ? { check: { ...c.check, old: true } } : {}) };      // old: 이 초안을 만들기 전에 점검한 결과예요 (app.js의 openSaved)
-    await save();
+    if (!box.value[id] || !madeOk(result)) return;
+    await change(id, ({ asked, ...c }) => {
+      const same = !!c.made && JSON.stringify(c.made.result.blocks) === JSON.stringify(result.blocks);
+      return { ...c, made: madeOf({ made: { result, memo, ...(same && c.made.edited ? { edited: c.made.edited } : {}) } }),
+        ...(asked && asked.memo !== memo ? { asked } : {}),      // asked: 질문 창에 적던 답 (app.js의 keepAsked). 이 초안을 만든 답이면 memo와 같아서 걷어요
+        ...(c.check && !same ? { check: { ...c.check, old: true } } : {}) };      // old: 이 초안을 만들기 전에 점검한 결과예요 (app.js의 openSaved)
+    });
   }
   async function keepEdited(id, text) {
-    const c = items[id];
-    if (!c || !c.made || typeof text !== 'string') return;
-    items[id] = { ...c, made: madeOf({ made: { ...c.made, edited: text } }) };
-    await save();
+    if (!box.value[id] || !box.value[id].made || typeof text !== 'string') return;
+    await change(id, c => (c.made ? { ...c, made: madeOf({ made: { ...c.made, edited: text } }) } : c));
   }
 
   async function remove(id) {
-    delete items[id];
-    await save();
+    gone.add(id);                       // 받던 글 설계 같은 늦은 저장이 와도 되살리지 않고, 여기서 지운 것이라 알리지도 않아요
+    await box.change(all => without(all, c => c.id === id));
     forgetSaved(id);
   }
 
   // 이름이나 마감일만 고쳐요 (화면은 부른 쪽이 다시 그려요)
   async function edit(id, patch) {
-    if (!items[id]) return;
-    items[id] = { ...items[id], ...patch };
-    await save();
+    if (id) await change(id, c => ({ ...c, ...patch }));
   }
 
   // 웹의 가이드 넣기 화면 (2026-12-16 시안): 이름 칸과 마감 칸. 넣어 둔 캠페인이면 바로 고치고, 아직이면 적어 뒀다가 넣을 때 써요
   const fieldsId = () => document.getElementById('guide-day');
   const guessed = () => Calendar.deadline(currentGuide()) || '';
   function fields(pickedId) {
-    const c = pickedId && items[pickedId];
+    const c = pickedId && box.value[pickedId];
     const input = h('input', { type: 'text', id: 'vault-name', class: 'd-inp', autocomplete: 'off', maxlength: '30', placeholder: '비우면 가이드 첫 줄' });
     const date = h('input', { type: 'date', id: 'guide-day', class: 'd-inp' });
     input.value = c ? c.name : name;
@@ -213,15 +248,15 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안, 점검 결과는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove, edit,
+    load, keep, hold, letGo, refill, held: () => held, fields, guessDay, READ_STEPS, tools, toolButtons, facts, keepNote, addPrint, keepMade, keepEdited, remove, edit,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
-    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 적은 답 { result, memo, edited? } (없거나 모양이 다르면 null)
-    prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
+    made: id => madeOf(box.value[id]),      // 그 캠페인에 둔 마지막 초안과 적은 답 { result, memo, edited? } (없거나 모양이 다르면 null)
+    prints: () => Object.values(box.value).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     reading: () => busy !== null && busy === currentGuide(),      // 분석하는 동안 다른 캠페인을 열면 그 화면은 막지 않아요
     failure: () => (failed && failed.guide === currentGuide() ? failed.text : ''),      // 지금 가이드를 분석하지 못한 까닭 (고치면 사라져요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
-    get: id => items[id] || null,
+    get: id => box.value[id] || null,
 
     // 처음 화면 맨 위: 넣어 둔 캠페인 목록
     view(pickedId) {

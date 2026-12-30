@@ -352,7 +352,7 @@
       await new Promise(r => setTimeout(r, 1200));
       ok('직접 넣은 글(초안에서 온 표시가 없는 글)은 고쳐도 다시 세지 않고 캠페인에 두지 않음', sent('/api/check') === checks0 + 1 && (!id || PromPatchVault.made(id).edited === body));
       Object.assign(S, was);
-      if (id) { delete PromPatchVault.get(id).made; await PromPatchVault.keep(id, {}); }      // 다른 시험에 남지 않게 지워요
+      if (id) await PromPatchVault.keep(id, { made: undefined });      // 다른 시험에 남지 않게 지워요
     }
     // 분석 전에 "초안 만들기"를 누르면 분석부터 하라고 알려요. 골라 둔 캠페인이 있을 때 가이드를 고쳐
     // 만들면 고친 가이드의 캠페인으로 만들고, 골라 둔 캠페인은 그대로예요. 초안과 글 설계는 지어낸 실패로 바꿔서 AI로 가지 않아요
@@ -389,6 +389,7 @@
       await toInput();                                     // 바로 앞 시험에서 연 캠페인 그대로예요 (가이드 칸에 다시 치면 캠페인이 풀려요)
       $('choose-draft').click();
       const made = await passAsk(() => !!$('draft-to-check'));
+      S.draft = '';                                        // 직접 넣은 글이 남아 있으면 먼저 물어요
       if (made) $('draft-to-check').click();
       await settle();
       const marked = !!S.fromDraft && S.fromDraft === S.campaign;
@@ -490,7 +491,17 @@
     type($('post-title'), '지어낸 제목');
     type($('draft'), '지어낸 내 글 한 줄');
     S.extra.photo = 5;
+    // 직접 넣은 원고는 저장하지 않아서, 사라지기 전에 한 번 물어요 (2026-12-30)
     $('clear-fields').click();
+    await until(() => !!$('leave-post'));
+    const warned = $('leave-post').textContent.includes('내 글은 저장하지 않아요') && $('draft').value === '지어낸 내 글 한 줄';
+    $('leave-post-cancel').click();
+    await settle();
+    ok('직접 넣은 원고가 있으면 "칸 비우기"와 "새 캠페인"이 먼저 묻고, "계속 쓰기"를 누르면 그대로임', warned && !$('leave-post') && $('draft').value === '지어낸 내 글 한 줄' && postUnsaved());
+    $('clear-fields').click();
+    await until(() => !!$('leave-post'));
+    $('leave-post-ok').click();
+    await settle();
     ok('"칸 비우기"를 누르면 내 글 칸(제목·본문)과 알고 있던 사진 수도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && S.extra.photo === null && !S.base);
     ok('말투 카드는 따로 쪽에 있고, 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
@@ -926,6 +937,24 @@
       // 조건이 적은 가이드처럼 메모가 한도를 넘으면 자르지 않고 막아요
       await toInput();
       Draft.forget();
+      // 적다 만 답 (2026-12-30): 창을 닫아도 그 캠페인에 남아서 다시 열면 그대로예요. 저장소에서 다시 읽어도 같아요
+      {
+        await PromPatchVault.edit(S.campaign, { asked: undefined });
+        await open();
+        const blank = $('draft-ask-moment').value === '';
+        type($('draft-ask-moment'), '적다 만 답이에요');
+        type($('draft-words'), '적다 만 검색어');
+        q('#draft-ask').dispatchEvent(new Event('close'));      // Esc로 닫으면 오는 신호예요
+        await settle();
+        await PromPatchVault.load();
+        const left = (PromPatchVault.get(S.campaign) || {}).asked || {}, words0 = wordsNow();
+        await open();
+        ok('질문 창에 적다가 닫아도 답과 검색어가 그 캠페인에 남아 다시 열면 그대로임. 지금 검색어는 초안을 만들 때까지 그대로임', blank && left.memo === '[첫 문단] 적다 만 답이에요' && left.words === '적다 만 검색어'
+          && words0 !== '적다 만 검색어' && $('draft-ask-moment').value === '적다 만 답이에요' && $('draft-words').value === '적다 만 검색어', JSON.stringify(left));
+        $('draft-ask-cancel').click();
+        await settle();
+      }
+      await PromPatchVault.edit(S.campaign, { asked: undefined });      // 적다 만 답이 있으면 그것부터 보여 줘서 비우고 봐요
       Draft.restore({ result: { title: '', blocks: [], examples: 0 }, memo: '가'.repeat(2990) }, true);
       await open();
       type($('draft-ask-0'), '나'.repeat(40));
@@ -936,8 +965,7 @@
       Api.draft = realDraft;
       S.doc.conditions = conds;
       Draft.forget();
-      const c = S.campaign && PromPatchVault.get(S.campaign);
-      if (c) { delete c.made; delete c.aiPrints; await PromPatchVault.keep(c.id, {}); }
+      if (S.campaign && PromPatchVault.get(S.campaign)) await PromPatchVault.keep(S.campaign, { made: undefined, aiPrints: undefined, asked: undefined });
       Draft.restore(null, true);
       render();
       await settle();
@@ -1328,6 +1356,7 @@
           const titled = $('draft-title-text').classList.contains('at-spot') && !spots('#draft-text') && a.getAttribute('aria-pressed') === 'false';
           $('at-list').click();
           ok('제목에 대한 알림은 제목 칸을 칠하고, "목록"을 누르면 표시를 걷고 그 항목으로 돌아감', titled && $('at-bar').hidden && !$('draft-title-text').classList.contains('at-spot') && document.activeElement === pick('제목 길이'));
+          S.draft = '';                                   // 직접 넣은 글이 남아 있으면 먼저 물어요
           $('draft-to-check').click();
           await settle();
           $('post-side-fold').click();                    // 좁은 화면에서는 펼쳐야 보여요
@@ -1538,7 +1567,65 @@
     await settle();
     ok('저장해 둔 캠페인, 만든 초안, 말투 카드는 새로 열어도 그대로 남음', Object.entries(stay).every(([k, v]) => localStorage.getItem(k) === JSON.stringify(v))
       && all('#vault-list [data-campaign]').map(e => e.dataset.campaign).join() === 'ckeep01' && PromPatchVault.made('ckeep01').memo === '적은 답' && VOICE.list().length === 1);
-    await Store.set({ 'pp.campaigns': null, 'pp.voices': null, 'pp.style': null });
+    // 다른 탭과 같이 쓰기 (2026-12-30): 저장소를 바로 고쳐서 다른 탭인 척해요
+    {
+      const disk = k => JSON.parse(localStorage.getItem(k)), put = (k, v) => localStorage.setItem(k, JSON.stringify(v)), mine = disk('pp.campaigns').ckeep01;
+      put('pp.campaigns', { ckeep01: { ...mine, product: '다른 탭에서 적은 이름' }, cother: { ...mine, id: 'cother', name: '다른 탭 캠페인', guide: '다른 탭 가이드' } });
+      await Promise.all([PromPatchVault.edit('ckeep01', { deadline: '2099-02-02' }), PromPatchVault.addPrint('ckeep01', [9])]);      // 잇따라 저장해도 하나가 사라지지 않아요
+      const both = disk('pp.campaigns'), merged = Object.keys(both).join() === 'ckeep01,cother' && both.ckeep01.deadline === '2099-02-02' && both.ckeep01.product === '다른 탭에서 적은 이름' && both.ckeep01.aiPrints.length === 2;
+      const { ckeep01: _, ...without } = both;
+      put('pp.campaigns', without);
+      if ($('store-fail')) $('store-fail').remove();
+      await PromPatchVault.edit('ckeep01', { deadline: '2099-03-03' });
+      const told = !!$('store-fail') && $('store-fail').textContent === '다른 창에서 지운 캠페인이라 저장하지 않아요';
+      await PromPatchVault.keep('ckeep01', { guide: mine.guide, doc: mine.doc });
+      ok('다른 탭에서 넣은 캠페인과 고친 칸은 남고, 다른 탭에서 지운 캠페인은 되살아나지 않으며 저장하지 않는다고 알림', merged && told && Object.keys(disk('pp.campaigns')).join() === 'cother' && !PromPatchVault.get('ckeep01'));
+      // 다른 탭이 지운 것을 먼저 읽어 들인 뒤에 저장해도 되살아나지 않아요 (지운 캠페인을 연 채 목록을 봤다가 점검한 때)
+      const c2 = { ...mine, id: 'copened', guide: '연 채로 둔 가이드' };
+      put('pp.campaigns', { ...disk('pp.campaigns'), copened: c2 });
+      await PromPatchVault.load();
+      put('pp.campaigns', { cother: disk('pp.campaigns').cother });
+      await PromPatchVault.load();
+      if ($('store-fail')) $('store-fail').remove();
+      const sameId = await PromPatchVault.keep('copened', { guide: c2.guide, doc: c2.doc });
+      await PromPatchVault.edit('copened', { asked: { memo: '답', words: '' } });
+      ok('다른 탭에서 지운 캠페인은 그새 목록을 다시 읽었어도 되살아나지 않고 알림이 뜸', sameId === 'copened' && Object.keys(disk('pp.campaigns')).join() === 'cother' && !!$('store-fail'));
+      put('pp.voices', [{ id: '0000ffff', guide: '', at: '2026-12-02', card }]);      // 다른 탭에서 0000abcd를 지우고 0000ffff를 쌓았어요
+      await VOICE.stack('국물이 진했어요. 반찬이 네 가지였어요. 천천히 먹었어요.');
+      ok('다른 탭에서 쌓은 말투 카드는 남고 지운 카드는 되살아나지 않음', disk('pp.voices').length === 2 && disk('pp.voices')[1].id === '0000ffff' && VOICE.list().length === 2);
+      // 분석이 끝나기 전의 가이드: 잠깐 두고, 캠페인이 되면 지워요. 하루가 지난 것도 지워요
+      const was = S.guide, today = Calendar.today();
+      S.guide = '지어낸 분석 중 가이드';
+      await PromPatchVault.hold();
+      const mark = PromPatchVault.held(), held = Object.values(disk('pp.pending'))[0].guide === S.guide, back = PromPatchVault.refill(mark) === S.guide && PromPatchVault.refill('없는 번호') === '';
+      await PromPatchVault.keep(null, { guide: S.guide, doc: mine.doc });
+      await settle();
+      const done = localStorage.getItem('pp.pending') === null && PromPatchVault.held() === '';
+      put('pp.pending', { gold: { guide: '옛 가이드', name: '', day: null, at: Calendar.addDays(today, -2) }, gnew: { guide: '어제 가이드', name: '', day: null, at: Calendar.addDays(today, -1) } });
+      await PromPatchVault.load();
+      ok('분석하는 동안의 가이드는 잠깐 두고 캠페인이 되면 지우며, 하루가 지나면 지움', held && back && done && Object.keys(disk('pp.pending')).join() === 'gnew');
+      S.guide = was;
+      // 새로 고침과 뒤로 가기: 방문 기록에는 화면 이름과 번호만 있고 주소는 그대로예요
+      const url = location.href, c = PromPatchVault.get('cother'), at = () => (history.state || {}).place || {};
+      openSaved(c, false);
+      const one = at();
+      show('input', 'voice');
+      const two = at();
+      await goTo(one);
+      const there = S.view === 'input' && S.pane === 'guide' && S.campaign === 'cother';
+      await goTo({ view: 'input', pane: 'guide', id: 'c없는번호', held: '' });
+      ok('방문 기록에는 화면 이름과 캠페인 번호만 적고 주소는 바꾸지 않으며, 그 기록으로 보던 캠페인을 다시 엶. 지운 캠페인이면 목록으로 감', there && S.pane === 'list' && location.href === url
+        && Object.keys(one).join() === 'view,pane,id,held' && one.id === 'cother' && two.pane === 'voice' && two.id === '' && !JSON.stringify(history.state).includes('다른 탭'), JSON.stringify([one, two]));
+      // 직접 넣은 원고가 있을 때만 나가기 전에 물어요
+      const kept0 = { ...c, check: { result: { results: [], principles: [], tips: [] }, mine: { draft_text: '초안에서 온 글', hashtags: [] } } };
+      Object.assign(S, { campaign: c.id, res: null });
+      ok('같은 캠페인을 다시 열어도 내 글 칸이 바뀌는 때는 먼저 묻는 길로 가고, 바뀌지 않는 때는 묻지 않음', clearsPost(kept0) && !clearsPost(c) && !clearsPost({ ...kept0, check: { ...kept0.check, mine: null } }));
+      const asks = text => { S.draft = text; const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); S.draft = ''; return e.defaultPrevented; };
+      ok('직접 넣은 원고가 있을 때만 새로 고치거나 닫기 전에 묻고, 원고는 저장소에 없음', asks('지어낸 원고예요') && !asks('') && !Object.values(localStorage).some(v => v.includes('지어낸 원고예요')));
+      startNew();
+      await settle();
+    }
+    await Store.set({ 'pp.campaigns': null, 'pp.voices': null, 'pp.style': null, 'pp.pending': null });
     await PromPatchVault.load();
     await VOICE.load();
     render();
@@ -2001,6 +2088,7 @@
         // 가이드 글을 달리해서 보관함에 따로 들어가요 (다른 시험의 캠페인에 초안이 남지 않게. 끝에 지워요)
         openSaved({ ...saved, id: 'cban11', guide: `${saved.guide}\n- 지어낸 금지 줄: 생성형 AI 쓰지 않기`, doc: { ...JSON.parse(JSON.stringify(saved.doc)), ai_ban: BAN },
           reader: { ...JSON.parse(JSON.stringify(fake)), reasons_thin: true } });
+        S.campaign = null;                                    // 저장소에 없는 번호로는 새로 넣지 않아서(다른 탭에서 지운 것으로 봐요) 새 캠페인으로 시작해요
         await check();
         await settle();
         let warns = 0;
@@ -2102,6 +2190,7 @@
           // 12/30 전에 저장한 "강아지가 써 봤어요"도 새 질문의 칩으로 이어져요
           const before = S.doc.industry;
           S.doc.industry = { kind: '반려동물', meet: 'ship', by: 'blogger' };
+          await VAULT.edit(S.campaign, { asked: undefined });
           Draft.restore({ result: { title: '', blocks: [] }, memo: '오늘 처음 써 봤어요\n강아지가 써 봤어요' }, true);
           $('choose-draft').click();
           await until(() => !!$('draft-ask'));
@@ -2133,6 +2222,7 @@
           await settle();
           Draft.forget();
           const fresh = !Draft.clinicAck();
+          await VAULT.edit(S.campaign, { asked: undefined });
           Draft.restore({ result: { title: '', blocks: [] }, memo }, true, true);
           const sentClinic = JSON.stringify(Draft.memoPart(S.doc)), sentCafe = JSON.stringify(Draft.memoPart({ industry: { kind: '카페·디저트', meet: 'visit' } }));
           ok('병원 안내는 질문보다 먼저 한 번만 뜨고 캠페인에 남으며, 병원이면 추천할 사람을 보내지 않음 (2026-12-30)', first && seen && once && fresh && Draft.clinicAck()
@@ -2190,8 +2280,7 @@
       }
       Api.readerOn = realOn;
     }
-    delete VAULT.get(saved.id).reader;                                         // 다른 시험에 남지 않게 지워요
-    await VAULT.keep(saved.id, {});
+    await VAULT.keep(saved.id, { reader: undefined });                         // 다른 시험에 남지 않게 지워요
     Object.assign(S, { reader: null, product: keptProduct });
     Api.readerOn = realOn;
     Api.reader = realReader;
@@ -2229,12 +2318,14 @@
     // 저장이 안 되면 멈추지 않고 한 줄만 알려요
     const put = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new Error('지어낸 저장 실패'); };
+    const product0 = VAULT.get(id).product;
     let threw = false;
-    try { await VAULT.keep(id, {}); } catch { threw = true; }
+    try { await VAULT.keep(id, { product: '못 쓴 이름' }); } catch { threw = true; }
     Storage.prototype.setItem = put;
-    ok('저장하지 못하면 화면은 그대로 두고 "이 기기에 저장하지 못했어요"만 알림', !threw && !!$('store-fail') && $('store-fail').textContent === '이 기기에 저장하지 못했어요' && S.view === 'result');
+    await VAULT.edit(id, { deadline: VAULT.get(id).deadline });      // 다음 저장 때 못 쓴 것도 같이 써요
+    ok('저장하지 못하면 화면은 그대로 두고 "이 기기에 저장하지 못했어요"만 알림', !threw && !!$('store-fail') && $('store-fail').textContent === '이 기기에 저장하지 못했어요' && S.view === 'result' && disk().includes('못 쓴 이름'));
     if ($('store-fail')) $('store-fail').remove();
-    await VAULT.keep(id, {});
+    await VAULT.keep(id, { product: product0 });
   }
   ok('고칠 것은 보이는 차례대로 1번부터 번호가 붙고 (남은 예시 문장은 번호 없이 맨 뒤), 글에 자리가 있으면 글에도 같은 번호가 붙음',
     all('#notes [data-key]').map(c => c.dataset.n).join() === fixNotes().map((x, i) => isExamples(x.r) ? undefined : i + 1).join() && all('#notes [data-key]').map(c => c.dataset.key).join() === fixNotes().map(x => keyOf(x.kind, x.r)).join()
@@ -2378,9 +2469,10 @@
     all('main [data-key] .pick, main summary, main button, main a').every(el => el.tabIndex >= 0));
 
   // ── 5. 다른 예시들 ──
-  $('reset').click();
-  await settle();
-  ok('새로 점검하면 두 칸이 비고 처음 화면으로', S.view === 'input' && $('guide').value === '' && $('draft').value === '');
+  // 직접 넣은 원고가 남아 있어서 먼저 물어요 (2026-12-30)
+  const anew = async () => { $('reset').click(); await settle(); const yes = $('leave-post-ok'); if (yes) yes.click(); await settle(); return !!yes; };
+  const askedFirst = await anew();
+  ok('새로 점검하면 원고가 사라진다고 먼저 묻고, 두 칸이 비고 처음 화면으로', askedFirst && S.view === 'input' && $('guide').value === '' && $('draft').value === '');
   await run('sample-1');
   ok('예시 1 (글만 붙여 넣은 원고): 안내 없이 고칠 곳 4개, 숫자를 이미 넣었으면 더 묻지 않음',
     !$('mock-banner') && $('summary').textContent === '4곳을 고치면 돼요' && !$('needs'));
@@ -2509,7 +2601,7 @@
   ok('가이드 항목을 빼거나 숫자를 고치는 단추가 없음 (2026-12-13 카티 결정)', !q('[data-remove], [data-edit], [data-delete], .edit-box'));
 
   // ── 마감일 ──
-  $('reset').click();
+  await anew();
   await settle();
   await run('sample-2');
   {
@@ -2528,7 +2620,7 @@
   // ── 나머지 조건을 읽지 못하면: 코드 결과는 그대로, "다시 시도" ──
   const realExtract = Api.extract;
   Api.extract = async (g, o) => { if (o && o.ai) throw new Error('시간이 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.'); return realExtract(g, o); };
-  $('reset').click();
+  await anew();
   await settle();
   await run('sample-2');
   ok('가이드의 나머지를 읽지 못하면 먼저 읽은 결과는 그대로 두고 "다시 시도"가 나옴', S.view === 'result' && S.aiState === 'failed'
@@ -2539,7 +2631,7 @@
   ok('다시 시도하면 나머지 조건을 이어 붙임', S.aiState === 'done' && !$('ai-failed') && S.doc.conditions.some(c => c.source !== 'rule'));
 
   // ── 발행된 글(보기 화면) 복사 (2026-11-29): 링크 카드는 "링크 카드 N개 (도메인)", 아래 태그가 접혀 있으면 태그를 직접 받아요 ──
-  $('reset').click();
+  await anew();
   await settle();
   const two = Api.scenarios.find(x => x.id === 'sample-2');
   type($('guide'), two.guide);
@@ -2564,7 +2656,7 @@
 
   // ── 결과 화면의 "초안 만들기" (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요. 처음 화면에는 "만든 초안 보기"가 생기고, 가이드를 고치면 한 줄을 남겨요 ──
   {
-    $('reset').click();
+    await anew();
     await settle();
     await run('sample-2');
     await settle();
@@ -2588,6 +2680,9 @@
     render();
     ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-open') && !!$('draft-stale'));
     $('clear-fields').click();
+    await settle();
+    $('leave-post-ok').click();                            // 직접 넣은 원고가 남아 있어서 먼저 물어요
+    await settle();
     type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
     await makeNow();
     ok('새 가이드를 분석하면 보관함에 넣고, 초안 만들기는 질문 창을 지난 뒤 초안 결과 화면을 보여 줌',

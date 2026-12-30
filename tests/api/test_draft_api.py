@@ -220,6 +220,12 @@ class DraftApi(ServerCase):
         self.assertIn('"first_lines": ["점심시간이 짧은 날 다녀왔어요."]', body)
         self.assertEqual(self.draft(reader={**reader, "first_lines": ["가", "나", "다"]}).status_code, 422)      # 두 줄까지
 
+    def test_a_crash_tells_to_make_again_not_to_reload(self):
+        """초안을 만들다 서버가 멈추면 새로 고치라고 하지 않아요. 새로 고치면 적던 것을 잃을 수 있어요 (2026-12-30)."""
+        with mock.patch.object(ai_draft, "left", side_effect=RuntimeError("지어낸 오류")):
+            r = self.draft()
+        self.assertEqual((r.status_code, r.json()["error"]), (500, '문제가 생겼어요. "다시 만들기"를 눌러 주세요.'))
+
     def test_the_removed_memo_rewrite_is_refused_before_the_ai(self):
         """메모로 다듬기는 없앴어요 (2026-12-18 카티 결정). 전에 열어 둔 화면이 fix 없이 지난 초안을 보내면 AI를 부르지 않고 새로 고치라고 알려요."""
         first = self.draft().json()

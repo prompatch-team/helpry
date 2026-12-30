@@ -2114,7 +2114,7 @@
         const before = count.reader, judged = count.judge;
         await autoReader();
         render();
-        const line = $('reader-hint').textContent === '업종이 바뀌어서 글 설계를 다시 받아야 해요.' && $('reader-again').textContent === '다시 받기' && !$('reader-who') && count.reader === before;
+        const line = $('reader-hint').textContent === '업종에 맞게 글 설계를 다시 받아야 해요.' && $('reader-again').textContent === '다시 받기' && !$('reader-who') && count.reader === before;
         await autoReader(true);
         await settle();
         const got = count.reader === before + 1 && readerFits() && !!$('reader-who') && !$('reader-again');

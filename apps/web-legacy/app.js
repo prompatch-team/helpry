@@ -179,7 +179,7 @@ function readerAsk() {
   const run = S.readerRun, here = S.reader && S.reader.guide === readerGuide();
   if (!S.doc || S.aiState === 'reading' || (run && run.state === 'busy') || (Draft.banned(S.doc) && !Draft.banAck() && !here)) return null;
   const again = () => button(here || run ? '다시 받기' : '글 설계 받기', 'd-btn d-sec d-sm', () => autoReader(true), { id: 'reader-again' });
-  if (here) return readerFits() ? null : { text: '업종이 바뀌어서 글 설계를 다시 받아야 해요.', act: again() };
+  if (here) return readerFits() ? null : { text: '업종에 맞게 글 설계를 다시 받아야 해요.', act: again() };
   if (!industryNow()) return { text: '업종을 골라 주시면 글을 설계해요.', act: button('업종 고르기', 'd-btn d-sec d-sm', async () => { if (await pickIndustry()) render(); }, { id: 'reader-kind' }) };
   return (S.edits || {}).industry ? { text: run ? run.text : '고른 업종으로 글을 설계해요.', act: again() } : null;
 }

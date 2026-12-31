@@ -233,6 +233,28 @@ class AnswerNotes(unittest.TestCase):
         self.assertEqual(self.notes([*TOLD], [("지난주에 갔던 모래시계 식당은 문 앞에 풍경이 달려 있었어요.", "memo")]), [])      # 소개 줄에 든 답
         self.assertEqual(self.notes([*TOLD], [], campaign_type="기자단"), [])
 
+    REWORDED = (("커피는 못마심", "커피는 못 마셨어요."), ("한 권은 동화이고 한 권은 만화책이에요", "한 권은 동화이고 한 권은 만화책입니다."), ("문 열자마자 강아지가 소리지름", "3시에 갔고 문을 열자마자 강아지가 소리를 질렀어요."),
+                ("처음엔 물을 너무 많이 넣음", "처음에는 물을 너무 많이 넣었어요."), ("의자가 높아서 다리 아픔", "의자가 높아서 다리가 아팠어요."), ("세번째부턴 한번에 됨", "세 번째부터는 한 번에 됐어요."),
+                ("앞 칸은 이미 찼고 한 칸만 남아 있었어요", "앞 칸은 이미 찼고 한 칸만 남아 있더라고요."), ("3년동안 한번도 안닦은거 들킴", "3년 동안 한 번도 안 닦은 걸 들켰어요."), ("가방 냄새 좀 났음", "가방 냄새가 조금 났는데 하루 뒀더니 빠졌어요."))
+
+    def test_an_answer_with_only_its_ending_or_spacing_changed_is_there(self):
+        """글에 들어간 답을 "넣지 못했어요"라고 알렸어요 (2026-12-31)."""
+        parts = [("문 앞에 풍경이 달려 있었어요.", "memo"), ("지난주에 다녀왔어요.", "memo")]
+        for told, text in self.REWORDED:
+            self.assertEqual(self.notes([*TOLD, told], [*parts, (text, "memo")]), [], told)
+        self.assertEqual(self.notes(["다녀온 때: 일요일 오전", "같이 간 사람: 동생", TOLD[1]], [parts[0], ("일요일 오전에 동생과 같이 다녀왔어요.", "memo")]), [])
+
+    def test_an_answer_that_is_really_missing_is_still_told(self):
+        """빠진 답과 뜻이 달라진 문장은 전처럼 알려요 (2026-12-31)."""
+        parts = [("문 앞에 풍경이 달려 있었어요.", "memo"), ("지난주에 다녀왔어요.", "memo")]
+        for told, _ in self.REWORDED:
+            self.assertEqual([n[0] for n in self.notes([*TOLD, told], parts)], ["넣지 못한 답"], told)
+        for told, text in (("커피는 못마심", "커피는 마셨어요."), ("커피를 마셨어요", "커피를 못 마셨어요."), ("커피를 마셨어요", "커피를 마시지 않았어요."), ("커피를 마셨어요", "친구가 커피를 마셨어요."),
+                           ("커피를 마셨어요", "커피를 마시려고 했어요."), ("귤을 세 개 샀어요", "귤을 두 개 샀어요."), ("앞 칸은 이미 찼어요", "뒤 칸은 이미 찼어요."), ("귤을 두 개 사서 하나는 남겼어요", "귤을 두 개 샀어요.")):
+            self.assertFalse(short.told_as(told, text), (told, text))
+        self.assertFalse(short.told_as("일요일 오전에 다녀왔어요", "일요일 오전에 삼촌과 같이 다녀왔어요.", "같이 간 사람: 동생"))
+        self.assertEqual([n[0] for n in self.notes([*TOLD, "커피는 못마심"], [*parts, ("커피는 마셨어요.", "memo")])], ["넣지 못한 답"])
+
     def test_a_guide_keyword_with_an_effect_word_is_not_an_effect(self):
         doc = {"conditions": [{"id": "c1", "type": "keyword_count", "countable": True, "params": {"keywords": ["진정 크림"], "min": 1}}]}
         parts = [("진정 크림을 밤마다 듬뿍 발랐습니다.", "memo")]

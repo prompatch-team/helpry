@@ -4088,7 +4088,7 @@ def answer_notes(draft: dict, conditions: dict, memo: str | None, product: str |
     rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind, clinic.on(conditions)))
     told = short_text.told_by(rows, texts, names, guide_text or "")
     for n, r in enumerate(rows):
-        if n in told or shown(r["said"]) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
+        if n in told or shown(r["said"]) or any(short_text.told_as(r["said"], t, memo) for t in texts) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
             continue
         if (at := places(draft, hit=lambda s: squash(r["said"]) in squash(s))):      # 문장으로 만들지 못해 [예시]로 둔 답
             out.append({"label": "문장으로 못 만든 답", "note": f"{quoted(r['said'])} 이 답은 [예시]로 뒀어요. 문장으로 고쳐 주세요.", **at})

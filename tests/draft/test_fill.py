@@ -85,7 +85,8 @@ class Fill(unittest.TestCase):
         wrong = [("커피를 마셨어요.", "example"), ("귤 화채를 세 그릇 먹었어요.", "example"), ("귤 화채를 두 그릇 먹었어요.", "memo"), ("문 앞에 풍경이 달려 있었어요.", "example"), ("주차비는 ○○이에요.", "example"), ("창가로 햇빛이 들어와요.", "example"), ("친구와 앉기 좋아요.", "example"), ("직원이 물을 가져다 줘요.", "example"), ("화채가 인기라고 해요.", "example"), ("더위가 한결 나아져요.", "example"), ("수저를 꺼내 닦았어요.", "example")]
         got, _ = run(doc(least), LONG, [*wrong, *((s, "memo") for s in SCENES)])
         said = [draft.unmark(p["text"]) for p in parts(got)]
-        self.assertEqual([t for t, _ in wrong if said.count(t) > (t[:-1] in SAID)], [])      # 답과 어긋나거나 되풀이한 말, 모르는 값, 날씨, 다른 사람, 남의 말, 좋아졌다는 말, 지난 일은 빼요
+        self.assertEqual([t for t, _ in wrong if t != "수저를 꺼내 닦았어요." and said.count(t) > (t[:-1] in SAID)], [])      # 답과 어긋나거나 되풀이한 말, 모르는 값, 날씨, 다른 사람, 남의 말, 좋아졌다는 말은 빼요
+        self.assertTrue(all(p["example"] for p in parts(got) if "수저를 꺼내" in p["text"]))      # 겪은 일로 쓴 문장은 [예시]로 두어요 (2026-12-30 카티 결정)
         self.assertEqual([p["text"] for p in parts(got) if draft.unmark(p["text"]) in SCENES and not p["example"]], [])      # AI가 답에서 왔다고 해도 [예시]예요
         self.assertTrue(any(s in said for s in SCENES))
         self.assertNotIn("unknown", got)
@@ -255,7 +256,7 @@ class Fill(unittest.TestCase):
         plain, _ = run(doc(), LONG, SCENES)
         c = doc(size(plain, doc()) - 10, None, key)                  # 글자 수는 찼는데 키워드가 모자라요
         got, fills = run(c, LONG, [*SCENES[:2], "귤빛 골목 끝에 우체통이 있어요.", *SCENES[2:]])
-        self.assertIn(draft.FILL_KEYWORDS, fills[0])
+        self.assertIn(draft.STORY_KEYWORDS, fills[0])
         self.assertEqual(draft.keyword_gaps(got, c), [])
         self.assertEqual(sum(p["example"] for p in parts(got)), 1)   # 키워드가 든 문장 하나만 남아요
         _, fills = run(c, LONG, ["귤빛 골목에서 커피를 마셨어요."])      # 어긋나서 빠지면 다음에는 하나 더 부탁해요

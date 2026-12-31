@@ -22,7 +22,7 @@ SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "�
 UNIT = r"(?:시간|주일|개월|번째|단계|가지|그릇|접시|조각|켤레|군데|바퀴|마리|자리|봉지|숟갈|스푼|[번개분명잔병주달일시살장곳박권벌층대석원판줄쪽칸팀모줌입년회차]|kg|cm|g|m|%)"
 COUNT = re.compile(rf"(?<![가-힣\d.])(\d+(?:\.\d+)?|{'|'.join(sorted(NUMBERS, key=len, reverse=True))}|[{''.join(SINO)}]+)\s?({UNIT})")
 COUNT_TAIL = r"(?:정도|쯤|씩|째|이나|나|만|에|로|과|와|은|는|이|가|을|를|도|의)*(?![가-힣])"
-SPANS = {"하루": "1일", "이틀": "2일", "사흘": "3일", "나흘": "4일", "닷새": "5일", "일주일": "1주", "이주일": "2주", "보름": "15일", "반나절": "0.5낮", "한나절": "1낮", "혼자": "1명",
+SPANS = {"하루": "1일", "이틀": "2일", "사흘": "3일", "나흘": "4일", "닷새": "5일", "엿새": "6일", "열흘": "10일", "일주일": "1주", "이주일": "2주", "보름": "15일", "반나절": "0.5낮", "한나절": "1낮", "혼자": "1명",
          "둘이": "2명", "둘이서": "2명", "셋이": "3명", "셋이서": "3명", "넷이": "4명", "넷이서": "4명", "절반": "0.5", "처음": "1번째", "첫": "1번째"}
 SPAN_TAIL = r"(?:쯤|동안|만에|만|째|간|이나|은|는|이라|이었[가-힣]*|에|에는|엔|부터|서|갔[가-힣]*)?"
 SPAN = re.compile(rf"(?<![가-힣])({'|'.join(sorted(SPANS, key=len, reverse=True))}){SPAN_TAIL}(?![가-힣])")
@@ -152,6 +152,19 @@ def _swapped_acts(text: str, said: str) -> bool:
         return False
     did = lambda p, ws: any(p == q and all(any(kin(w, y) for y in ys) for w in ws if not FREE.fullmatch(w)) for q, ys in theirs)
     return any(p and not did(p, ws) for p, ws in _acts(text))
+
+
+# 누구나 쓰는 작은 수: "한 입", "첫 입", "한 번 더", "한 조각씩". 답에 다른 수가 있어도 어긋난 것이 아니에요 (2026-12-30 카티 결정)
+SMALL = re.compile(r"(?<![가-힣])(?:한|첫|한두)\s?(?:입|모금|숟갈|숟가락|스푼|술|젓가락|조각|점|장|줄|쪽|칸|바퀴|군데|가지|번(?!째|만|에|도|은)(?:\s더(?![가-힣]))?)(?![가-힣]*째)")
+
+
+def _own_counts(text: str, said: str) -> str:
+    """text에서 said와 견줄 수가 아닌 것을 뺀 글: 누구나 쓰는 작은 수(SMALL)와, said에 같은 단위로 센 것이 없는 수예요."""
+    unit = lambda s: {re.sub(r"^[\d.]+", "", c) for c in counts(s)}
+    have, text = unit(said), SMALL.sub(" ", text)
+    for rx in (SPAN, COUNT):
+        text = rx.sub(lambda m: m[0] if unit(m[0]) & have else " ", text)
+    return text if "" in have else re.sub(r"\d[\d,.]*(?![\d,.]*\s?" + UNIT + ")", " ", text)
 
 
 def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole: bool = False, why: bool = False) -> str:
@@ -309,7 +322,7 @@ def _opposite(text: str, said: str, names: list[str]) -> bool:
 
 def against(text: str, rows: list[dict]) -> bool:
     """적은 답과 같은 이야기를 하면서 뜻이 다른 문장인지 ("커피는 못 마셨어요"라고 적었는데 "커피를 마셨어요")."""
-    return any(_opposite(text, r["said"], []) for r in rows if len(w := _content(text)) > 0 and _in(w, r["said"]) >= 0.5)
+    return any(_opposite(_own_counts(text, r["said"]), r["said"], []) for r in rows if len(w := _content(text)) > 0 and _in(w, r["said"]) >= 0.5)
 
 
 # ── [예시]에 쓸 수 있는 것 (2026-12-30 카티 결정) ──────
@@ -317,11 +330,12 @@ def against(text: str, rows: list[dict]) -> bool:
 # ponytail: 우리 기준 낱말로만 봐요. [예시]는 다시 채울 수 있어서, 애매하면 빼는 쪽이에요
 
 SKY = re.compile(r"햇[살빛볕님]|화창|맑[은았]\s?날|하늘|노을|구름|안개|날씨|우산|빗[소방물길]|소나기|장마|선선|쌀쌀|산들|그늘|(?<![가-힣])바람(?:이|도|을|에)?\s(?!막)|(?<![가-힣])비(?:가|도|를|는)?\s(?:오|와|왔|온|내[리려렸]|맞|그[치쳐친])|(?<![가-힣])눈(?:이|도|을)?\s(?:오[는던]|왔|내[리려렸]|쌓|맞)"
-                 r"|(?<![가-힣])해(?:가|는)\s(?:[가-힣]{1,3}\s)?(?:지|져|졌|진|질|뜨|떠|떴|넘|길|짧)|(?<![가-힣])달(?:이|은|을)\s(?:뜨|떠|떴|보|밝)|(?<![가-힣])별(?:이|은|을|빛[가-힣]*)\s|(?<![가-힣])(?:더운|추운|더워|추워|더웠|추웠)")
+                 r"|(?<![가-힣])해(?:가|는)\s(?:[가-힣]{1,3}\s){0,2}(?:지|져|졌|진|질|뜨|떠|떴|넘|길|짧)|(?<![가-힣])달(?:이|은|을)\s(?:뜨|떠|떴|보|밝)|(?<![가-힣])별(?:이|은|을|빛[가-힣]*)\s|(?<![가-힣])(?:더운|추운|더워|추워|더웠|추웠)")
 COMPANY = re.compile(r"(?<![가-힣])(?:남자친구|여자친구|친구|언니|오빠|누나|형|동생|엄마|아빠|어머니|아버지|부모님|남편|아내|신랑|와이프|아이|아기|아들|딸|조카|선배|후배|동료|동기|이모|삼촌|고모|할머니|할아버지|가족|일행)(?:들|분|네)?"
                      r"(?:은|는|이|가|을|를|도|와|과|랑|이랑|의|에게|께|께서|한테|하고|끼리)?(?![가-힣])|둘이|셋이|(?<![가-힣])(?:같이|함께)\s(?:간|가[는도서]|갔|먹|마[시셔]|앉|걸|온|오[는면]|왔|다녀)|(?<![가-힣])나눠\s(?:먹|마[시셔]|쓰|썼)|번갈아")
 STAFF = re.compile(r"(?<![가-힣])(?:직원|사장님|주인|선생님|강사님?|손님)(?:들|분)*(?:은|는|이|가|을|를|도|의|에게|께|께서|한테)?(?![가-힣])")      # 처음 초안의 "직원분이 친절했어요"는 바꿔 쓸 [예시]로 두고, 채운 문장에서만 빼요
-SPOKE = re.compile(r"[가-힣][다냐자라]고(?:도|는|요)?\s|[가-힣](?:대요|래요|냬요|재요|냐며|라며|다며)|[았었했였]대(?![가-힣])|(?<![가-힣])(?:말씀|대답|답[하했함해]|얘기|이야기|목소리|물어|물으|여쭤|들려[주줬])|(?:설명|추천|안내|소개)해\s?[주줬준]|알려\s?[주줬준]")
+SPOKE = re.compile(r"[가-힣][다냐자라]고(?:도|는|요)?\s|[가-힣](?:대요|래요|냬요|재요|냐며|라며|다며)|[았었했였]대(?![가-힣])|(?<![가-힣])(?:말씀|대답|답[하했함해]|얘기|이야기|목소리|물어|물으|여쭤|들려[주줬])|(?:설명|추천|안내|소개)해\s?[주줬준]|알려\s?[주줬준]|[다냐자라]는\s(?:말|말씀|이야기|얘기|소리)[을를이에도]?\s")
+CROWD = re.compile(r"(?<![가-힣])(?:사람|손님)(?:들)?(?:이|은|도|의|으로)?\s(?:얼굴|표정|웃음|꽤\s|제법\s|몇|많|적[었은어]|모여|모인|몰려|줄을|북적|보였|보이|바뀌|바뀔|채워)|(?<![가-힣])다들\s|북적|붐[비벼볐]")      # 답에 없는 다른 사람들 모습. 채운 문장에만 봐요 (2026-12-30)
 BETTER = re.compile(r"(?:좋아|나아|편해|편안해|수월해|쉬워|가벼워|부드러워|촉촉해|매끈해|밝아|맑아|깨끗해|개운해|따뜻해|시원해|든든해|또렷해|익숙해)(?:지|져|졌|집|진|질|짐)|줄어[들드듭든요]|(?<![가-힣])(?:한결|훨씬|덜)(?![가-힣])|(?<![가-힣])(?:기분|마음|만족|안심|걱정|부담)")      # 결과나 느낌이 좋아졌다는 말. 채운 문장에만 봐요
 
 THING = re.compile(r"(?<![가-힣])([가-힣]{1,10}?)(은|는|을|를|도|에|에는|에서|에서는|까지는|까지|만|이|가|로|으로|로는|으로는|와|과|랑|이랑|의)(?=\s)")
@@ -333,8 +347,11 @@ RELATED = (  # 하지 않은 것과 같이 나오는 말: 공연을 못 봤으�
 )
 SAFE_DENY = re.compile(r"(?:어렵|헷갈리|불편|부족|아깝|지루|복잡|번거롭|힘들|무겁)지\s?않|(?:부담|막힘|걱정|문제|무리|불편함?|아쉬움)[이은]?\s없")      # 나쁘지 않았다는 말은 있었던 일을 뒤집지 않아요
 LAST_DENY = re.compile(r"(?:(?<![가-힣])(?:안|못)(?!전|내|쪽|경|심|락)(?:\s[가-힣]+|[가-힣]{2,})|[가-힣](?:지[는도를]?|진|질)\s?(?:않|못)[가-힣]*|(?<![가-힣])없[가-힣]*|품절[가-힣]*)[.!~]*$")      # 문장이 하지 않았다는 말로 끝나는지
+THIS = re.compile(r"(?:이|그)(?:게|건|걸|것|거)(?:[은이을도]|가)?\s")      # 바로 앞 답을 가리키는 말로 시작하는 답
 FOLLOWS = re.compile(r"그(?:때|걸|게|런|\s)")      # 앞 문장을 가리키는 말로 시작하는 문장 ("그 모습만 봐도")
 COMMON = re.compile(r"(?:고르|고를|고른|골라|넣|담[으을아]|챙[기겨]|되|됩|돼|됨|크기|보[이여였니면고]|보|볼|본|봤|봐|앉|들어|나오|나가|나왔|놓|올[려라]|두|둬|더|먼저|한참|조금|천천히|바로|금방|생각|때|처음|하나|한번|있|좋|느낌|편|듯|정도)[가-힣]*")      # 장면이 달라도 자주 나오는 말 (alike)
+# 겪은 이야기면 어느 문장에나 나오는 말: "~겠다는 생각이 들었어요", "다음에는 다른 메뉴도", "한 모금 마시고". 이것만 같으면 같은 장면이 아니에요 (2026-12-30 카티 결정)
+USUAL = re.compile(r"(?:(?:들었|들어서|들기|싶|궁금|다음|다른|다르|다시|어떤|어떻게|얼마나|이번|시[키켜켰]|먹|마[시셔셨신]|맛|메뉴|음료|음식|가게|사람|분들|자리|모금|한두|반쯤|아침|점심|저녁|시간|대표|이름|나서|나니|나면|같[은이]|때문|제일|가장|계속|정말|잠깐|사진|찍)[가-힣]*|[한두세몇첫단입컵잔번장개]|입[을에은])")
 
 
 def told_things(rows: list[dict], names: list[str] = ()) -> set[str]:
@@ -374,6 +391,9 @@ def undone_things(rows: list[dict], names: list[str] = ()) -> set[str]:
 
     out, before, line = set(), set(), None
     for r in rows:
+        if _not_so(r["said"]) and not CONS.match(r["said"]):      # 맛과 느낌이 그렇지 않았다는 답은 물건 말고 그 맛을 막아요 (opposite_state)
+            before = of(r["said"]) or before
+            continue
         if r["line"] != line:
             before, line = set(), r["line"]
         parts = [r["said"]] if CONS.match(r["said"]) else [p for p in BREAK.split(r["said"]) if NOT_DONE.search(p) or re.search(r"[가-힣]만\s", p) and roles(p)]
@@ -381,6 +401,27 @@ def undone_things(rows: list[dict], names: list[str] = ()) -> set[str]:
             out |= set().union(*map(of, parts)) or of(r["said"]) or before
         before = of(r["said"]) or before
     return out
+
+
+# 맛과 느낌을 말하는 낱말끼리. "안 매웠음"이라고 적었으면 [예시]도 맵다고 하지 않아요 (2026-12-30 카티 결정. 전에는 그 음식을 말한 [예시]를 모두 뺐어요)
+# ponytail: 적어 둔 낱말만 알아요. 모르는 낱말은 전처럼 그 물건을 말한 [예시]를 모두 빼요
+TASTES = (r"맵|매[운웠워콤울]|얼큰|칼칼", r"(?<![진가공])짜(?![내리임증])|짠|짰|짭|간이\s?(?:세|셌|센)", r"(?<![가-힣])달(?=[았고지아게])|단맛|(?<![가-힣])단\s|달달|달콤", r"(?<![가-힣])시(?=[었고지])|신맛|시큼|새콤", r"쓴맛|쌉싸", r"느끼|기름[지진졌]", r"비리|비린|비렸",
+          r"질기|질긴|질겼", r"퍽퍽|뻑뻑|팍팍", r"자극", r"답답", r"무겁|무거|묵직", r"끈적|끈끈", r"옅|싱겁|싱거|밍밍|연해[지졌]", r"눅눅|흐물|물[러렀]", r"시끄|소란", r"어렵|어려|힘들|힘든")
+
+NO_SCENT = re.compile(r"([가-힣]{1,8})\s(맛|향|냄새)(?:이|가|은|는|도)?\s(?:[가-힣]{1,4}\s)?(?:안|못)\s?(?:났|나[고는서지]|남|느[꼈껴])")
+
+
+def _not_so(said: str) -> list[str]:
+    """그렇지 않았다고 적은 맛과 느낌의 낱말 묶음: "많이 맵지 않았음"이면 매운 쪽. 하지 않았거나 없었다는 말이 섞였으면 빈 목록이에요."""
+    denied = [m for m in DENY.finditer(said)]
+    hit = [s for m in denied for s in TASTES if re.match(rf"(?:안|못)?\s?(?:{s})", said[m.start():]) or re.search(rf"(?:{s})[가-힣]*\s?$", said[:m.start()])]
+    hit += [rf"{re.escape(m[1])}(?:\s?{m[2]}|[은는이가]\s(?:[가-힣]+\s)?(?:진하|진한|진했|또렷|강하|강한|강했))" for m in NO_SCENT.finditer(said)]      # "처음에는 귤 맛이 거의 안 났음"은 귤을 안 먹었다는 말이 아니에요. "귤 맛"과 "귤은 진하다"만 막아요
+    return hit if len(hit) >= len(denied) else []
+
+
+def opposite_state(text: str, rows: list[dict]) -> bool:
+    """그렇지 않았다고 적은 맛이나 느낌을 그렇다고 쓴 문장인지. "맵지 않았어요"처럼 같이 아니라고 한 말은 두어요."""
+    return any(re.search(s, text) and s not in _not_so(text) for r in rows for s in _not_so(r["said"]))
 
 
 NOT_DONE = re.compile(DENY.pattern + r"|잃어버|망가|고장|품절|닫았")
@@ -395,47 +436,63 @@ def says_again(text: str, others: list[str]) -> bool:
 
 
 def same_story(a: str, b: str, rows: list[dict]) -> bool:
-    """두 문장이 블로거가 한 줄에 이어 적은 이야기인지. 그 사이에는 [예시]를 끼우지 않아요."""
-    def line(s: str):
+    """두 문장이 블로거가 한 줄에 이어 적은 이야기인지, b가 바로 앞을 가리키는 말("이게 제일 기억에 남아요")로 시작하는지. 그 사이에는 [예시]를 끼우지 않아요."""
+    def lines(s: str) -> set:
         words = _content(s)
         best = max(rows, key=lambda r: sum(_in([w], r["said"]) for w in words), default=None)
-        return best["line"] if best and words and sum(_in([w], best["said"]) for w in words) * 2 > len(words) else None
-    return (at := line(a)) is not None and at == line(b)
+        out = {best["line"]} if best and words and sum(_in([w], best["said"]) for w in words) * 2 > len(words) else set()
+        return out | {r["line"] for r in rows if len(own_words := _content(r["said"])) > 1 and _in(own_words, s) >= 0.6}      # 답 둘을 이은 문장은 두 줄 모두예요
+    return bool(THIS.match(b)) or bool(lines(a) & lines(b))
 
 
-def clashes(text: str, rows: list[dict], names: list[str], things: set[str], retold: bool = True) -> bool:
-    """[예시]로 쓰지 않는 문장인지: 날씨, 다른 사람과 그 사람의 말, 하지 않았다는 말, things(하지 않았거나 아쉬웠던 것), 답과 반대이거나 답을 되풀이한 말 (retold=False면 되풀이는 봐줘요)."""
+SMELL = re.compile(r"([가-힣]{1,8})\s(?:향|냄새)(?=[이가은는부을도]|\s|$)")
+
+
+def clashes(text: str, rows: list[dict], names: list[str], things: set[str], retold: bool = True, called: list[str] | None = None) -> bool:
+    """[예시]로 쓰지 않는 문장인지: 날씨, 다른 사람과 그 사람의 말, 하지 않았다는 말, things(하지 않았거나 아쉬웠던 것), 답과 반대이거나 답을 되풀이한 말 (retold=False면 되풀이는 봐줘요).
+    called: 되풀이를 볼 때 뺄 이름 (메뉴 이름까지). 하지 않은 일을 볼 때는 메뉴 이름을 빼지 않아요."""
     bare = _no_names(text, names)
-    if SKY.search(bare + " ") or COMPANY.search(bare) or SPOKE.search(bare + " ") or LAST_DENY.search(text) and not SAFE_DENY.search(text) or touches(bare, things) or against(text, rows):
+    if SKY.search(bare + " ") or COMPANY.search(bare) or SPOKE.search(bare + " ") or LAST_DENY.search(text) and not SAFE_DENY.search(text) or touches(bare, things) or opposite_state(bare, rows) or against(text, rows):
         return True
-    words = _content(bare)
+    words = _not_name(_content(_no_names(text, called or names)), called or [])      # 메뉴 이름의 조각("귤 화채"의 화채)이 같다고 되풀이는 아니에요
+    if retold and set(SMELL.findall(text)) & {w for r in rows for w in SMELL.findall(r["said"])}:      # "귤 냄새부터 났음" 뒤의 "귤 향이 올라왔어요"
+        return True
+    bare_count = all(LIGHT.fullmatch(w) or counts(w) for w in words)      # "사흘 동안 써 봤어요"처럼 수만 말한 문장은 겹치는 낱말이 없어도 견줘요
     for r in rows:
         same = sum(_in([w], r["said"]) for w in words)
-        if retold and (same >= 3 or same >= 2 and same >= len(words) * 0.6) or same and counts(r["said"]) and counts(text) - counts(r["said"]):
+        if retold and (same >= 3 or same >= 2 and same >= len(words) * 0.6) or (same or bare_count) and counts(_own_counts(text, r["said"])) - counts(r["said"]):
             return True
     return False
 
 
 def _no_names(text: str, names: list[str]) -> str:
-    for n in sorted(filter(None, names), key=len, reverse=True):
-        text = text.replace(n, " ")
+    for n in sorted(filter(None, names), key=len, reverse=True):      # 메뉴 이름은 띄어쓰기를 뺀 채로 와요 (slots.dishes)
+        text = re.sub(r"\s?".join(map(re.escape, re.sub(r"\s", "", n))), " ", text)
     return text
 
 
+def _not_name(words: list[str], names: list[str]) -> list[str]:
+    """이름의 조각인 낱말을 빼요: "귤빛 화채"가 이름이면 "화채"가 같다고 같은 이야기는 아니에요 (2026-12-30. 이름은 전부터 빼고 셌어요)."""
+    whole = [re.sub(r"\s", "", n) for n in names if n]
+    return [w for w in words if not any(w in n or re.sub(r"(?:은|는|이|가|을|를|도|에|의|만|과|와|으로|로)$", "", w) in n for n in whole)]
+
+
 def alike(a: str, b: str, names: list[str] = ()) -> bool:
-    """두 문장이 같은 장면을 말하는지: 이름과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같거나, "물안개가 올라왔"처럼 같은 것을 같은 말로 맺을 때예요 (우리 기준)."""
+    """두 문장이 같은 장면을 말하는지: 이름(과 그 조각)과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같거나, "물안개가 올라왔"처럼 같은 것을 같은 말로 맺을 때예요 (우리 기준)."""
     def of(s: str) -> list[str]:
         out: list[str] = []
-        for w in _content(_no_names(s, names)):
-            if not COMMON.fullmatch(w) and not any(kin(w, o) for o in out):
+        for w in _not_name(_content(_no_names(s, names)), names):
+            if not COMMON.fullmatch(w) and not USUAL.fullmatch(w) and not any(kin(w, o) for o in out):
                 out.append(w)
         return out
     x, y = sorted((of(a), of(b)), key=len)
     if any(kin(x[i], y[j]) and kin(x[i + 1], y[j + 1]) for i in range(len(x) - 1) for j in range(len(y) - 1)):
         return True
     same = sum(any(kin(w, o) for o in y) for w in x)
-    ends = [w[-1] for w in (_content(_no_names(s, names)) for s in (a, b)) if w]
-    if len(ends) == 2 and not COMMON.fullmatch(ends[0]) and kin(*ends) and any(kin(w, o) and not kin(w, ends[0]) for w in x for o in y):
+    p, q = sorted((_content(_no_names(s, names)) for s in (a, b)), key=len)      # 흔한 말만으로도 거의 같은 문장: "대표 메뉴부터 시켜 보자는 생각이 들었어요"가 두 번
+    if len(p) > 3 and sum(any(kin(w, o) for o in q) for w in p) >= len(p) * 0.7:
+        return True
+    if x and y and kin(x[-1], y[-1]) and any(kin(w, o) and not kin(w, x[-1]) for w in x for o in y):
         return True
     return same >= 3 or same >= 2 and same * 2 > len(x)
 

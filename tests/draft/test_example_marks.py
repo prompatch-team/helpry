@@ -189,7 +189,7 @@ class PhotoNames(unittest.TestCase):
         """숙소의 "가는 길"에서 주소 한 줄만 쓰면 뒤의 세 자리가 "더 넣을 사진"이었어요 (2026-12-30 카티)."""
         said = lambda text, part: {"kind": "text", "text": text, "part": part, "parts": [{"text": text, "from": ["guide"], "example": False}]}
         photo = lambda: {"kind": "photo", "text": "[사진]", "parts": []}
-        for kind, want in (("숙박·여행", ["가는 길", "입구", "건물 바깥"]), ("음식점", ["더 넣을 사진"] * 3)):      # 이 업종에 없는 칸이면 전과 같아요
+        for kind, want in (("숙박·여행", ["가는 길", "입구", "건물 바깥"]), ("음식점", ["간판과 입구", "골목", "건물 바깥"])):      # 이 업종에 없는 칸이면 문단이 말한 칸(들어가는 길)의 이름이에요
             for campaign in (None, "기자단"):
                 made = {"blocks": [photo(), said("주소는 솔숲길 21이에요.", "가는 길"), photo(), photo(), photo()]}
                 draft.follow_layout(made, {"layout": [{"part": "가는 길"}]})
@@ -197,6 +197,54 @@ class PhotoNames(unittest.TestCase):
                 got = [b["text"].split(": ", 1)[-1].rstrip("]") for b in made["blocks"] if b["kind"] == "photo"][1:]
                 self.assertEqual(got, ["더 넣을 사진"] * 3 if campaign else want)
                 self.assertNotIn(draft.SLOT_MARK, str(draft.drop_wrap(made)))      # 표시는 밖으로 나가지 않아요
+
+    def test_a_name_says_what_to_shoot(self):
+        """앞 문단의 낱말만 떼어 온 "늦잠", "벽"과 키워드가 사진 이름이 됐어요 (2026-12-31 카티 결정)."""
+        said = "늦잠을 잤어요. 새벽을 좋아해요. 알람을 껐어요. 분홍색을 골랐어요. 막상 마당이 넓었어요. 등이 책상에 닿았어요. 호박죽을 먹었어요. 머그잔을 골랐어요."
+        names = draft.scenes_in(said, said)
+        for want in ("머그잔", "마당", "책상"):
+            self.assertIn(want, names)
+        for bad in ("늦잠", "새벽", "알람", "분홍색", "막상 마당", "등이 책상"):
+            self.assertNotIn(bad, names)
+        for name, ship, visit in (("협탁", "협탁 위에 둔 모습", "협탁이 보이는 모습"), ("벽", "벽 쪽에 둔 모습", "벽이 보이는 모습"), ("창가", "창가에 둔 모습", "창가 자리"), ("머그잔", "머그잔", "머그잔")):
+            self.assertEqual((draft.spot_scene(name, True), draft.spot_scene(name, False)), (ship, visit))
+
+    def test_a_keyword_or_the_product_alone_is_not_a_name(self):
+        word = {"type": "keyword_count", "params": {"keywords": ["솔빛 카페"], "min": 1}, "guide_quote": {"text": "솔빛 카페 1회"}}
+        blocks = [{"kind": "text", "text": said, "parts": [{"text": said, "from": ["memo"], "example": False}]} if said else {"kind": "photo", "text": "[사진]", "parts": []}
+                  for said in ("솔빛 카페를 찾았어요. 달잠 베개를 샀어요.", None, None, None)]
+        draft.name_photos(blocks, {"conditions": [word]}, product="달잠 베개")
+        got = " ".join(b["text"] for b in blocks if b["kind"] == "photo")
+        self.assertNotIn("솔빛 카페", got)
+        self.assertNotIn("베개", got)
+
+    def test_what_was_not_there_gets_no_photo(self):
+        self.assertEqual(draft.not_there("조립은 없었고 바로 썼어요. 들깨 수제비는 품절이라 못 먹었어요. 커피는 안 마셨어요. 쉴 의자가 없는 점이 아쉬워요."), {"조립", "들깨 수제비", "커피", "의자"})
+        self.assertEqual(draft.not_there("동생은 장갑을 안 꼈어요. 비 오는 날에는 안 갔어요. 바구니 없는 것만 남았어요. 요리를 못하는 사람에게 추천해요. 남편은 귀마개를 안 했어요."), set())
+        for scene, gone in (("조립하는 모습", True), ("들깨 수제비", True), ("얼큰 수제비", False), ("의자", True), ("의자 옆 화분", False)):
+            self.assertEqual(draft.was_gone(scene, {"조립", "들깨 수제비", "의자"}), gone, scene)
+        blocks = [{"kind": "text", "text": "상자에서 꺼내 바로 썼어요.", "parts": [{"text": "상자에서 꺼내 바로 썼어요.", "from": ["memo"], "example": False}]},
+                  {"kind": "photo", "text": "[사진]", "parts": []}, {"kind": "photo", "text": "[사진: 조립하는 모습]", "parts": []}]
+        draft.name_photos(blocks, {"conditions": []}, gone={"조립"})
+        self.assertNotIn("조립", blocks[2]["text"])
+
+    def test_the_first_photo_takes_the_core_part(self):
+        """첫 사진에 "대표로 쓸 사진"만 있으면 그 업종의 중심 칸에 있는 사진 이름을 붙여요. 업종을 모르거나 기자단이면 붙이지 않아요."""
+        from packages.reader import slots
+        core = next(s for s in slots.of("음식점", "visit") if s.core).shots
+        for campaign, kind, want in ((None, "음식점", True), ("기자단", "음식점", False), (None, None, False)):
+            blocks = [{"kind": "photo", "text": "[사진]", "parts": []}, {"kind": "text", "text": "토요일에 갔어요.", "parts": [{"text": "토요일에 갔어요.", "from": ["memo"], "example": False}]}]
+            draft.name_photos(blocks, {"conditions": [], "campaign_type": campaign, **({"industry": {"kind": kind, "meet": "visit", "by": "ai"}} if kind else {})})
+            self.assertEqual(blocks[0]["text"] == f"[사진 1: 대표로 쓸 사진 - {core[0]}]", want, blocks[0]["text"])
+
+    def test_the_part_a_paragraph_talks_about_names_its_photos(self):
+        """업종의 칸 표에 있는 이름이 문단의 낱말보다 먼저예요."""
+        from packages.reader import slots
+        said = "주차는 가게 앞에 했어요."
+        way = next(s for s in slots.of("음식점", "visit") if slots.heard(s.name, said) is not None)
+        blocks = [{"kind": "photo", "text": "[사진]", "parts": []}, {"kind": "text", "text": said, "parts": [{"text": said, "from": ["memo"], "example": False}]}, {"kind": "photo", "text": "[사진]", "parts": []}]
+        draft.name_photos(blocks, {"conditions": [], "industry": {"kind": "음식점", "meet": "visit", "by": "ai"}})
+        self.assertEqual(blocks[2]["text"], f"[사진 2: {way.shots[0]}]")
 
     def test_asked_photos_keep_their_count(self):
         asked = {"type": "photo_count", "params": {"min": 3, "subject": "가마"}, "guide_quote": {"text": "가마 사진 3장"}}

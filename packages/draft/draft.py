@@ -38,6 +38,7 @@ import time
 from packages.checker import engine as rules
 from packages.checker import phrases
 from packages.draft import clinic
+from packages.draft import layout
 from packages.draft import order as when_told
 from packages.draft import own as own_text
 from packages.draft import short as short_text
@@ -1459,14 +1460,19 @@ def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False, guid
     return count(draft)
 
 
+def over_most(draft: dict, conditions: dict) -> tuple[bool, list[list[str]]]:
+    """가이드 최대를 넘겼는지: 글자 수를 넘겼는지, 횟수를 넘긴 키워드."""
+    d, seen, least = body_chars(draft, conditions), keyword_counter(draft, conditions), {tuple(words): n for words, n, _ in keyword_items(conditions)}
+    many = [unit for words, pick, top in keyword_tops(conditions) if not chosen(words, least.get(tuple(words), 1), pick, top, seen) for unit in ([words] if pick == "sum" else [[w] for w in words]) if sum(seen(w) for w in unit) > top]
+    return any((d.chars if bare else d.chars_with_spaces) > top for top, bare in char_tops(conditions)), many
+
+
 def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
     """가이드 최대(글자 수, 키워드 횟수)를 넘긴 초안을 코드가 줄여요 (2026-12-29 카티 결정: 최대를 넘기지 않아요).
     지어낸 [예시] 문장부터 뒤에서 빼고, 그래도 넘으면 가이드 사실 문장을 빼요. 적은 답(답을 바꿔 써서 [예시]가 붙은 문장도), 꼭 넣을 문구, 협찬 문구, 소제목은 빼지 않아요.
     빼면 최소 글자 수나 가이드 키워드 횟수에 모자라게 되는 문장도 두어요. 더 뺄 것이 없으면 그대로 두고, 점검이 "○자 많아요"로 알려요."""
-    tops, words_top = char_tops(conditions), keyword_tops(conditions)
-    if not tops and not words_top:
+    if not char_tops(conditions) and not keyword_tops(conditions):
         return draft
-    least = {tuple(words): n for words, n, _ in keyword_items(conditions)}
     must = [p["phrase"] for c in conditions.get("conditions") or [] if c.get("type") == "required_phrase" and isinstance((p := c.get("params") or {}).get("phrase"), str) and p["phrase"].strip()]
     heads = lambda text: {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text)}
     told = [heads(s) for s in re.split(r"[.!?\n]", LEADS.sub("", memo or "")) if s.strip()]
@@ -1475,15 +1481,10 @@ def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
     size = lambda d, bare: d.chars if bare else d.chars_with_spaces
     lack = lambda: sum(k for _, k in keyword_gaps(draft, conditions))
 
-    def over() -> tuple[bool, list[list[str]]]:
-        d, seen = body_chars(draft, conditions), keyword_counter(draft, conditions)
-        many = [unit for words, pick, top in words_top if not chosen(words, least.get(tuple(words), 1), pick, top, seen) for unit in ([words] if pick == "sum" else [[w] for w in words]) if sum(seen(w) for w in unit) > top]
-        return any(size(d, bare) > top for top, bare in tops), many
-
     for wanted in (lambda p: p.get("example"), lambda p: p.get("from") == ["guide"]):
         kept: set[int] = set()                         # 빼면 모자라게 되어서 두는 문장
         for _ in range(sum(len(b.get("parts") or []) for b in draft["blocks"])):
-            long, many = over()
+            long, many = over_most(draft, conditions)
             if not long and not many:
                 break
             spots = [(len(b["parts"]) == 1, -i, -j) for i, b in enumerate(draft["blocks"]) if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b)
@@ -4318,10 +4319,12 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     if memo:
         keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
+    settle(draft, lambda: thin_out(draft, conditions))      # [예시]의 "조금·천천히·한참·생각보다"는 한 번만 (2026-12-31 카티 결정)
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29). 금액 표기와 사람을 고친 뒤에 세요
     follow_voice(draft, card, conditions)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
                 not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
+    settle(draft, lambda: lay_out(draft, conditions, guide_text))      # 사진을 그 이야기 옆에 두고 소제목을 넣어요 (2026-12-31 카티 결정)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
@@ -4395,6 +4398,33 @@ def keep_said(draft: dict, rows: list[dict], conditions: dict, card: dict | None
         draft.clear()
         draft.update(kept)
         last_call.failed = ("short", type(why).__name__)
+
+
+def settle(draft: dict, step) -> None:
+    """다 채운 초안을 다듬는 한 단계. 하다 잘못되면 하기 전의 초안 그대로예요."""
+    kept = copy.deepcopy(draft)
+    try:
+        step()
+        count(draft)
+    except Exception as why:
+        draft.clear()
+        draft.update(kept)
+        last_call.failed = last_call.failed or ("layout", type(why).__name__)
+
+
+def thin_out(draft: dict, conditions: dict) -> None:
+    need = length_need(conditions)
+    size = lambda: getattr(body_chars(draft, conditions), "chars" if need[1] is False else "chars_with_spaces")
+    floor = min(need[0], size()) if need else 0
+    layout.thin(draft, lambda: not need or size() >= floor)
+
+
+def lay_out(draft: dict, conditions: dict, guide_text: str | None) -> None:
+    from packages.reader import slots as table        # 서로 부르는 사이라 여기서 불러요
+    layout.photos_home(draft, conditions, table.of(*industry.of(conditions)))
+    kept = list(draft["blocks"])
+    if layout.heads(draft, conditions, guide_text or "") and any(over_most(draft, conditions)):      # 소제목까지 세어 가이드 최대를 넘기면 넣지 않아요
+        draft["blocks"] = kept
 
 
 def keep_people(draft: dict, memo: str, conditions: dict, guide_text: str | None, product: str | None, kind: str, sick: bool, last: bool = False) -> None:

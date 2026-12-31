@@ -3061,13 +3061,13 @@ def photo_scene(line: str) -> str:
 # 앞 문단에서 찍을 것을 찾는 말 (2026-12-22 카티 결정: 설명은 바로 앞 문단 내용과 맞게, 빈 자리는 없게).
 # ponytail: 낱말 목록이에요 (우리 기준). 목록에 없으면 "○○을/를"로 말한 것을 쓰고, 그것도 없으면 앞 장면을 다른 각도에서 찍게 해요
 SCENE_THING = (r"간판|입구|출입문|유리문|진열대|진열장|메뉴판|이름표|계산대|작업대|쟁반|계단|창가|테라스|루프탑|마당|정원|주차장|테이블|의자|소파|좌석|접시|그릇|냄비|불판|화덕|오븐"
-               r"|봉투|상자|택배|용기|뚜껑|펌프|파우치|가방|캐리어|선반|공책|교재|책상|자료|리포트|진단서|화면|거치대|충전기|지갑|조명|벽|화분|장작|건물")
+               r"|봉투|상자|택배|용기|뚜껑|펌프|파우치|가방|캐리어|선반|공책|교재|책상|자료|리포트|진단서|화면|거치대|충전기|지갑|조명|(?<!새)벽|화분|장작|건물")
 SCENE_MOD = r"(?:(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{2,8}) )?"
 SCENE_SEEN = re.compile(SCENE_MOD + rf"(?<![가-힣])([가-힣]{{0,3}}(?:{SCENE_THING}))(?=[은는이가을를에의도와과로만]|까지|부터|\s|[,.]|$)")
 SCENE_ONE = re.compile(SCENE_MOD + r"(?<![가-힣])(빵|컵|책|병|꽃|숲)(?=[은는이을도과에]?[\s,.])")      # 한 글자로 부르는 것
 SCENE_USED = re.compile(SCENE_MOD + r"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{2,8})[을를](?=[\s,.])")
 # 앞말이 꾸미는 이름이 아니라 이어 주는 말이면 떼요 ("앉아 메뉴판", "나온 컵"). 같은 말로 두 번 나왔으면("흙빛 간판") 이름으로 봐요
-MOD_END = re.compile(r"(?:[은는이가을를에의도와과로서고며던게히니면자아어여지나데라춰쯤만씩인께랑럼요다내해혀러워]|에서|부터|까지|마다|한테|이랑|하고|도록)$|^\d|^(?:한참|조금|다시|먼저|계속|모두|직접|처음|자꾸|그냥|제일|가장|저희|우리|주말|평일|오전|오후|아침|저녁|점심|잠시|대표)$")
+MOD_END = re.compile(r"(?:[은는이가을를에의도와과로서고며던게히니면자아어여지나데라춰쯤만씩인께랑럼요다내해혀러워]|에서|부터|까지|마다|한테|이랑|하고|도록)$|^\d|^(?:한참|조금|다시|먼저|계속|모두|직접|처음|자꾸|그냥|제일|가장|저희|우리|주말|평일|오전|오후|아침|저녁|점심|잠시|대표|막상|결국|비로소|이미|방금|드디어|역시|일단|따로|서로)$")
 NOT_THING = re.compile(r"(?:이야기|자세|가장자리|얘기|생각|설명|확인|연습|질문|답변|대답|걱정|느낌|기회|결론|근거|시간|방법|이유|필요|도움|준비|주문|예약|기분|운영|마음|고개|엄지|이마|얼굴|머리|머리카락|머릿결|손끝|두피|어깨|눈물|웃음"
                        r"|친구|가족|엄마|아빠|아버지|어머니|부모님|아이|아들|동생|남편|아내|사람|분들|선생님|사장님|직원분?|손님|하루|이틀|저녁|점심|아침|오전|오후|주말|냄새|소리|바람|분위기|하나|조각|정거장|부분|정도|사진|후기"
                        r"|포인트|단계|무게|크기|성능|기종|증상|수업|공부|단원|과정|내용|효과|문제|기준|비용|가격|금액|할인|혜택|재미|취향|추위|더위|양치|펌핑|출근|퇴근|여행|방문|서비스|부담|숙제|습관|평가|탈색|물기|공기|개념|원인|상담"
@@ -3075,6 +3075,16 @@ NOT_THING = re.compile(r"(?:이야기|자세|가장자리|얘기|생각|설명|�
                        r"|한참|요령|위치|발음|음성|억양|정보|안내|추천|체험|경험|항목|계획|고민|의견|반응|흐름|변화|계산|풀이|오기|산책|명상|낮잠|데이트|일정|동선|시간대|하룻밤|일주일|시기|계절|날씨|온도|속도|상태|방식|범위|조건|조절|조합|루틴|진도|시세|매매"
                        r"|인원|대수|연세|일행|숙박|시술|상담|세안|케어|관리|보습|혈색|생기|피로|촉촉함|여유|편의|한눈|눈길|근처|주변|이곳|여기|어디|전체|각도|실패|신호|문의|작업|행사|독해|주차"
                        r"|[받닫찮]|덧바|[떠어]오|(?:않은|한|는)지|[0-9]+위|[가-힣]+(?:하기|되기|보기|쓰기|읽기))$|^[0-9]+[가-힣]?$")      # 찍을 수 없는 말, 잘린 동사("안내받"), 숫자만 있는 말 (2026-12-29: 저장된 글에서 모았어요)
+# "○○을/를"로 말한 것 가운데 정말 찍을 수 있는 물건과 음식 (2026-12-31 카티 결정). 전에는 못 찍는 말만 막아서 "늦잠", "알람", "새벽", "분홍색"이 사진 이름이 됐어요.
+# ponytail: 끝말 목록이에요 (우리 기준). 목록에 없는 물건은 이름으로 쓰지 않고 업종 표의 사진 이름을 줘요
+SHOOTABLE = re.compile(r"(?:밥|국|탕|찌개|국물|(?:감자|부추|김치|해물|파|메밀|호박|녹두)전|전병|면|국수|수제비|만두|떡|떡볶이|찰떡|인절미|빵|케이크|와플|스콘|쿠키|타르트|파운드|마카롱|푸딩|빙수|아이스크림|초콜릿|사탕|에이드|라떼|커피|아메리카노|주스|우유"
+                       r"|(?:유자|보리|대추|녹|홍|생강|매실|전통)차|음료|디저트|김치|겉절이|나물|반찬|무침|생채|조림|볶음|튀김|구이|샐러드|카레|김밥|어묵|치즈|두부|누룽지|감자|고구마|버섯|호박|말랭이|고기|생선|새우|과일|귤|딸기|사과|수프|소스|고명"
+                       r"|이불|베개|방석|쿠션|담요|수건|커튼|매트|돗자리|가방|배낭|파우치|지갑|우산|신발|구두|운동화|양말|장갑|모자|목도리|겉옷|외투|원피스|앞치마|토시|액자|화분|안개꽃|꽃다발|엽서|책갈피|색종이|연필꽂이|도마|가위|칼|나무판|방패연"
+                       r"|키보드|노트북|태블릿|휴대폰|휴대전화|스피커|라디오|이어폰|케이블|충전선|건전지|손전등|리모컨|본체|받침대|발받침|덮개|커버|손잡이|단추|버튼|지퍼|버클|고리|페달|안장|자전거|텐트|장난감|돌돌이|젖병|귀마개|설명서|안내문"
+                       r"|주전자|물통|물병|물컵|보온병|텀블러|머그잔|찻잔|유리잔|그릇|뚝배기|솥|솥뚜껑|도시락통|숟가락|젓가락|포크|냅킨|봉지|열쇠|문패|대문|돌담|툇마루|창호문|난간|엘리베이터|장작불|모닥불|아궁이|물레|견본|완성품|공예품)$")
+# 혼자서는 무엇을 찍을지 모르는 자리 ("벽", "협탁"). 받아서 쓰는 글은 제품을 거기 둔 모습, 가는 글은 그 자리가 보이는 모습이에요
+SCENE_SPOT = re.compile(r"책상|식탁|협탁|탁자|선반|화장대|테이블|의자|소파|거치대|책장|서랍장|침대")
+SCENE_SIDE = re.compile(r"벽|현관|계단|조명|화면|좌석")
 SCENE_LOOSE = {"클로", "확대", "가까", "모습", "사진", "장면", "대표", "둘레", "전체", "다른", "각도", "메뉴", "이미", "구성", "처음", "받은", "먹는", "쓰는", "고르", "놓인"}
 NOT_SHOT = re.compile(r"NG|일절|금지|불가|않|\d$")      # 찍을 것이 아니라 막는 말이나 주소
 AGAIN_WAYS = ("다른 각도", "가까이에서", "옆에서")
@@ -3092,16 +3102,61 @@ def scene_told(scene: str, said: str) -> bool:
     return bool(keys) and sum(k in said for k in keys) * 2 >= len(keys)
 
 
+def can_shoot(head: str) -> bool:
+    """소제목을 사진 이름으로 써도 되는지. "새벽", "이동"처럼 찍을 것이 아닌 한 낱말과 "써 본 과정"은 안 돼요 (2026-12-31 카티 결정)."""
+    if re.search(rf"{SCENE_THING}|모습|장면", head) or SHOOTABLE.search(head):
+        return True
+    return " " in head.strip() and not NOT_THING.search(head.split()[-1])
+
+
+def spot_scene(name: str, shipped: bool) -> str:
+    """한 낱말로는 무엇을 찍을지 모르는 자리에 할 일을 붙여요: "협탁" → "협탁 위에 둔 모습" (2026-12-31 카티 결정)."""
+    if name in ("창가", "건물"):
+        return "건물 바깥" if name == "건물" else "창가에 둔 모습" if shipped else "창가 자리"
+    if shipped and SCENE_SPOT.fullmatch(name):
+        return f"{name} 위에 둔 모습"
+    if shipped and name in ("벽", "현관"):
+        return f"{name} 쪽에 둔 모습"
+    if SCENE_SPOT.fullmatch(name) and name != "침대" or SCENE_SIDE.fullmatch(name):
+        return f"{name}{own_text.josa(name, '이')} 보이는 모습"
+    return name
+
+
+# 없었거나 하지 않았다고 적은 것 ("조립은 없었고", "커피는 안 마셨어요", "의자가 없는 점"). "바구니 없는 것"과 "없는 사람"은 없었던 것을 말하는 문장이 아니에요
+NOT_HAD = re.compile(r"(?:([가-힣]{1,8})\s)?([가-힣]{2,8}?)(?:은|는|이|가|을|를|도)\s(?:(?:아예|전혀|하나도|거의|따로|집에|품절이라)\s)?"
+                     r"(?:없(?!는(?!\s?[점줄게]))|(?:안|못)\s?(?:했|하(?!는)|봤|찍|갔|가져|먹|마[시셨셔]|샀|사|시[키켰]|탔|타|들[러렀르])|(?:하|찍|가|먹|마시|사|시키|타|들르)지\s?(?:않|못))")
+WIDE_THING = re.compile(r"자리|사진|시간|사람|모습|느낌|생각|부분|정도|종류|메뉴|구성|크기|안내|필요")
+
+
+def not_there(memo: str | None) -> set[str]:
+    """답에 없었거나 하지 않았다고 적은 것의 이름. "들깨 수제비는 못 먹었어요"는 "들깨 수제비"라서 다른 수제비는 남아요.
+    다른 사람이 안 한 것("남편은 귀마개를 안 했어요")과 "비 오는 날에는 안 갔어요"는 넣지 않아요."""
+    out = set()
+    for mod, thing in NOT_HAD.findall(memo or ""):
+        if thing.endswith(("에", "로", "까지", "에서")) or re.search(r"[은는이가]$", mod) and mod not in ("저는", "나는", "우리는", "저희는"):
+            continue
+        noun = mod if mod and not MOD_END.search(mod) and not ends_verbal(mod) and (ord(mod[-1]) - 0xAC00) % 28 not in (4, 8, 16) else ""      # "앉을", "했음"은 이름이 아니에요
+        out.add(noun if WIDE_THING.fullmatch(thing) else f"{noun} {thing}".strip())
+    return {w for w in out if len(w) > 1}
+
+
+def was_gone(scene: str, gone: set[str]) -> bool:
+    """장면이 없었던 것을 찍는 것인지. "태블릿 끼우는 홈"은 홈을 찍는 것이라 태블릿이 없었어도 괜찮아요."""
+    words = scene.split()
+    seen = words if re.search(r"모습$|장면$", scene) else words[-1:]
+    return any(any(w.startswith(g.split()[-1]) for w in seen) and all(any(w.startswith(p) for w in words) for p in g.split()) for g in gone)
+
+
 def scenes_in(said: str, own: str) -> list[str]:
-    """문단에 나온 찍을 것 ("흙빛 간판", "유자차"). 눈에 보이는 물건·자리가 먼저, 그다음 겪은 일을 쓴 문장(own)에서 "○○을" 하고 말한 것이에요.
+    """문단에 나온 찍을 것 ("흙빛 간판", "유자차"). 눈에 보이는 물건·자리가 먼저, 그다음 겪은 일을 쓴 문장(own)에서 "○○을" 하고 말한 물건과 음식(SHOOTABLE)이에요.
     가이드에서 온 문장의 "○○을"은 보지 않아요 ("수고를 덜어 줘요"처럼 찍을 수 없는 말이 많아요)."""
     out = []
     for rx, text in ((SCENE_SEEN, said), (SCENE_USED, own), (SCENE_ONE, said)):
         for mod, thing in rx.findall(text):
-            if NOT_THING.search(thing) or ord(thing[-1]) in range(0xAC00, 0xD7A4) and (ord(thing[-1]) - 0xAC00) % 28 in (18, 20, 27):      # "맛있을", "없을", "내려놓을"은 물건이 아니에요
+            if rx is SCENE_USED and not SHOOTABLE.search(thing) or NOT_THING.search(thing) or ord(thing[-1]) in range(0xAC00, 0xD7A4) and (ord(thing[-1]) - 0xAC00) % 28 in (18, 20, 27):      # "맛있을", "없을", "내려놓을"은 물건이 아니에요
                 continue
             adnominal = bool(mod) and "가" <= mod[-1] <= "힣" and (ord(mod[-1]) - 0xAC00) % 28 in (4, 8)      # "나온", "교체할"
-            named = mod and not NOT_THING.search(mod) and not ends_verbal(mod) and (mod[-1] not in "는은을를께랑럼요다" and not NOT_THING.search(mod[:-1]) and text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
+            named = mod and not NOT_THING.search(mod) and not ends_verbal(mod) and (mod[-1] not in "는은을를이가께랑럼요다" and not NOT_THING.search(mod[:-1]) and text.count(f"{mod} {thing}") > 1 or not MOD_END.search(mod) and not adnominal)
             if named or thing != "자리":                  # "자리를 차지하지 않아서"의 자리만으로는 무엇을 찍을지 몰라요
                 out.append(f"{mod} {thing}" if named else thing)
     return list(dict.fromkeys(out))
@@ -3113,19 +3168,22 @@ def cover_scene(conditions: dict) -> str:
     return next((s for ln in rows if re.search(COVER_WORD, ln) and (s := photo_scene(ln)) and not re.search(COVER_WORD, s)), "")
 
 
-def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None) -> None:
+def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None, gone: set[str] = frozenset(), product: str | None = None) -> None:
     """사진 자리에 차례대로 번호를 붙이고, 장면이 빈 자리에 찍을 것을 적어요 (2026-12-10 카티 결정: "[사진 13]"만 있었어요).
     AI가 적은 장면도 바로 앞 문단과 맞지 않으면 비우고 다시 골라요 (2026-12-22 카티 결정). 고르는 차례: 앞 문단에 맞는 가이드의 사진 대상 → 바로 위 소제목
-    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 앞 문단에 나온 물건·자리 → 그 문단의 것을 다른 각도에서 한 번 더(같은 물건은 두 장까지) → 그 문단이 든 칸의 사진 이름(slots) → 앞 사진을 다른 각도에서 → "더 넣을 사진" (2026-12-29 카티 결정. 칸의 이름은 2026-12-30). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
-    첫 사진은 가이드가 정한 대표 사진이에요. 이미 쓴 장면은 다시 쓰지 않아요.
+    → 앞 문단에 맞는 찍을 사진(shots)과 비운 장면 → 그 문단이 든 칸의 사진 이름(slots) → 앞 문단에 나온 물건·자리 → 그 문단의 것을 다른 각도에서 한 번 더(같은 물건은 두 장까지) → 앞 사진을 다른 각도에서 → "더 넣을 사진" (2026-12-29 카티 결정. 칸의 이름은 2026-12-30). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
+    첫 사진은 가이드가 정한 대표 사진이에요. 찍을 것을 못 정했으면 중심 칸의 사진 이름이에요. 이미 쓴 장면은 다시 쓰지 않아요.
+    키워드나 제품·가게 이름뿐인 이름과, 답에 없었다고 적은 것(gone, not_there)은 쓰지 않아요 (2026-12-31 카티 결정). 가이드의 사진 대상은 그대로예요.
     장면 검사는 tidy와 같아요: 30자 안, 효능·평가 말 없이, 얼굴·피부·전후 장면은 가이드가 요구했을 때만."""
     subjects = [p.get("subject").strip() for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"
                 for p in [c.get("params") or {}] if isinstance(p.get("subject"), str) and p["subject"].strip()]
     told = [s.get("scene") if isinstance(s, dict) else s for s in shots or []]
     told = [" ".join(s.split()) for s in told if isinstance(s, str) and s.strip()]
     told = [s for s in (photo_scene(s) if SHOT_ORDER.search(s) else s for s in told) if s and not NOT_SHOT.search(s)]       # 기기에 남은 옛 추천에는 안내 말이 그대로 있어요
+    called = [re.sub(r"\s", "", w) for w in [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)]]
+    barred = lambda s: s not in subjects and (any(re.sub(r"\s", "", s) in w for w in called) or was_gone(s, gone))      # "통영 카페", "탁상시계"의 "시계"
     ok = lambda s: (len(s) <= 30 and not effect(s, clinic.on(conditions)) and not any(w in s for w in CLAIMS)
-                    and (s in subjects or not PRIVATE_SCENE.search(s)))
+                    and (s in subjects or not PRIVATE_SCENE.search(s)) and not barred(s))
     used: list[str] = []
     fresh = lambda s: s and ok(s) and not any(s in u or u in s for u in used)
     scene_of = lambda b: (((PHOTO_AT.match(b["text"].strip()) or re.match("", "")).groups() or [None])[0] or "").replace(MORE_PHOTO, "")
@@ -3138,25 +3196,32 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     before: dict[int, str] = {}
     mine = lambda b: " ".join(unmark(p["text"]) for p in b.get("parts") or [] if "guide" not in p["from"])
     lived: dict[int, str] = {}                        # 그 가운데 가이드에서 오지 않은 문장
-    said, own_said, fresh_text = "", "", True
+    paras: dict[int, list[str]] = {}                  # 그 문단들을 하나씩
+    said, own_said, fresh_text, run = "", "", True, []
     for b in blocks:
         if b["kind"] == "photo":
-            before[id(b)], lived[id(b)], fresh_text = said, own_said, True
+            before[id(b)], lived[id(b)], paras[id(b)], fresh_text = said, own_said, run, True
         elif b["kind"] == "text" and not (b.get("fixed") and (clear_disclosure(b["text"]) or not TAG.sub("", b["text"]).strip())):
             said, own_said, fresh_text = *((unmark(b["text"]), mine(b)) if fresh_text else (f'{said} {unmark(b["text"])}', f"{own_said} {mine(b)}")), False
+            run = [unmark(b["text"])] if said == unmark(b["text"]) else [*run, unmark(b["text"])]
     slots, planned = [b for b in blocks if b["kind"] == "photo"], len(told)
     whole = [b for b in blocks if b["kind"] == "text" and not b.get("fixed")]
     shown = scenes_in("\n".join(unmark(b["text"]) for b in whole), "\n".join(map(mine, whole))) if slots else []
+    shipped = industry.of(conditions)[1] == "ship"
+    shown = [spot_scene(s, shipped) for s in shown if not barred(s)]
     cover = cover_scene(conditions)
     if slots and cover and ok(cover):
         slots[0]["text"] = f"[사진: {cover}]"
     for k, b in enumerate(slots):                     # AI가 안내 말을 옮겨 적은 자리는 비워서 찍을 것을 받아요 (2026-12-22)
         scene = scene_of(b)
-        if SHOT_ORDER.search(scene):
+        bare = scene.removeprefix(COVER).removeprefix(" - ")
+        if SHOT_ORDER.search(scene) or bare and barred(bare) and bare != cover or not k and scene == COVER:
             b["text"] = "[사진]"
         elif k and scene and before[id(b)] and not any(shows_subject(scene, s) for s in subjects) and not scene_fits(scene, before[id(b)]):
             b["text"] = "[사진]"
             told.append(scene)
+        elif scene and bare not in subjects and spot_scene(bare, shipped) != bare:      # AI가 "벽"만 적은 자리
+            b["text"] = f'[사진: {scene.removesuffix(bare)}{spot_scene(bare, shipped)}]'
     for b in blocks:
         bare = scene_of(b).removeprefix(f"{COVER} - ") if b["kind"] == "photo" else ""
         if bare and bare not in subjects and same(bare) in seen:
@@ -3174,6 +3239,7 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     last = -1
     from packages.reader import slots as table        # 서로 부르는 사이라 여기서 불러요
     press, slot, names_of = conditions.get("campaign_type") == "기자단", "", {s.name: s.shots for s in table.of(*industry.of(conditions))}
+    core = next((s.shots for s in table.of(*industry.of(conditions)) if s.core), ()) if conditions.get("industry") and not press else ()
     placed: list[tuple[str, str]] = []                # 앞 사진 자리의 장면과 그 앞 문단
     for i, b in enumerate(blocks):
         slot = next((p[SLOT_MARK] for p in b.get("parts") or [] if p.get(SLOT_MARK)), slot)
@@ -3187,19 +3253,22 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             said = before[id(b)]
             head = next((x["text"] for x in reversed(blocks[:i]) if is_head_block(x)), "")
             must = [s for s in subjects if fresh(s)]
-            head = "" if NOT_SCENE.search(head) else unmark(head)
+            head = "" if NOT_SCENE.search(head) or not can_shoot(unmark(head)) else unmark(head)
             near = [s for s in must if shows_subject(said, s)]
-            here = [*(found := scenes_in(said, lived[id(b)])), *(s for s in shown if s in said and s not in found)]      # "호밀빵은 …"처럼 "을/를" 없이 나온 것도
-            picks = (must if empty <= len(must) else near) + [head] + [s for s in told if scene_told(s, said)] + here
+            here = [*(found := [spot_scene(s, shipped) for s in scenes_in(said, lived[id(b)]) if not barred(s)]), *(s for s in shown if s in said and s not in found)]      # "호밀빵은 …"처럼 "을/를" 없이 나온 것도
+            here = [s for s in here if ok(s) and not any(t != s and t.endswith(s) for t in here)]      # "유자에이드"가 있으면 "에이드"는 같은 것이에요
+            # 바로 앞 문단이 말한 칸 → 그 문단이 든 칸 → 더 앞 문단이 말한 칸. 업종을 모르면 든 칸만이에요
+            spoken = [sorted((n for n in names_of if table.heard(n, x) is not None), key=lambda n: table.heard(n, x)) for x in reversed(paras[id(b)])] if conditions.get("industry") else []
+            of_slot = [] if press else [s for x in dict.fromkeys([*(spoken[0] if spoken else ()), *table.pieces(slot), *(n for row in spoken[1:] for n in row)]) for s in names_of.get(x, ())]
+            picks = (must if empty <= len(must) else near) + [head] + [s for s in told if scene_told(s, said)] + (list(core) if n == 1 else of_slot) + here      # 첫 사진은 중심 칸의 이름이 먼저예요
             scene = next((s for s in picks if fresh(s)), "")
             if not scene:                             # 앞 문단에서 더 찍을 것이 없으면, 그 문단의 것을 다른 쪽에서 찍게 해요
                 # 그 문단에 나온 것과, 같은 문단에 붙은 앞 사진만이에요. 다른 문단의 물건을 끌어오지 않고, 같은 물건은 두 장까지예요 (2026-12-29 카티 결정)
                 def ways(xs) -> str:
                     whole_ = (re.sub(rf" (?:{'|'.join(AGAIN_WAYS)})$", "", x) for x in xs)
                     return next((s for x in whole_ if x and x not in (COVER, MORE_PHOTO) and len(x) <= 14 and not NOT_SHOT.search(x) and not any(shows_subject(x, s) for s in subjects)
-                                 and sum(base(u) == same(x) for u in used) < 2 and ok(s := f"{x} {AGAIN_WAYS[0]}") and s not in used), "")
+                                 and sum(base(u).endswith(same(x)) for u in used) < 2 and ok(s := f"{x} {AGAIN_WAYS[0]}") and s not in used), "")
                 scene = (ways([x for x in (again.get(id(b), ""), *here) if x in here or scene_fits(x, said)]) or next((s for s in [*must, *([] if said else told[last + 1:planned])] if fresh(s)), "")
-                         or next((s for x in table.pieces(slot) if not press for s in names_of.get(x, ()) if fresh(s)), "")
                          or ways([again.get(id(b), ""), *(s for s, at in reversed(placed) if at == said)]) or MORE_PHOTO)
             last = max(last, told_at(scene))
             empty -= 1
@@ -4246,7 +4315,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if memo:
         keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
     follow_voice(draft, card, conditions)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
-    name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"))      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
+    name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
+                not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)

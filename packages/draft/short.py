@@ -311,12 +311,12 @@ def _sound(s: str) -> str:
 SAID_END = re.compile(r"(?:이에요|예요|이었어요|였어요|입니다|(?:거든|더라고|네|지|[아어여])?요|습니다|음|다)$")
 SAID_GAP = "(?:" + "|".join(map(_sound, ("을", "를", "이", "가", "에", "은", "는", "도", "서"))) + r")?\s*"      # 사이에 끼어도 되는 조사와 띄어쓰기
 SAID_WITH = re.compile(r"([가-힣]+?)(?:이랑|랑|와|과|하고)\s(?:같이|함께)\s")
-SAID_NOT = re.compile(rf"(?:{'|'.join(map(_sound, ('으', '을', '는', '은')))}|t8|t4)?\s*(?:{_sound('지')}(?:{_sound('는')}|{_sound('도')})?\s*(?:{_sound('않')}|{_sound('못')}|{_sound('마')}|{_sound('말')})|{_sound('려')}|{_sound('고')}\s*{_sound('싶')}|{_sound('뻔')}|{_sound('면')})")
+SAID_DONE = re.compile(r"(?:(?<!까)요|죠|니다|[음함임됨]|(?<!려)고|[어아여해]서|니까|더니|는데|은데|던데|인데|지만|며)$")      # 답의 마지막 낱말이 이렇게 끝나야 그 일을 한 것이에요. "마실 수 없었어요", "마신 적이", "마시기로"는 아니에요
 
 
 def told_as(said: str, text: str, memo: str = "") -> bool:
     """답을 받침, 띄어쓰기, 조사, 끝맺음만 다듬어 쓴 문장인지 ("커피는 못마심"과 "커피는 못 마셨어요"). 답의 글자가 차례대로 다 있고, 사이에는 조사와 띄어쓰기,
-    다른 칸에 적은 "동생과 같이"만 끼어들 수 있어요. 앞에 다른 사람이 붙거나 뒤에서 뒤집으면("-지 않았어요", "-려고 했어요") 아니에요.
+    다른 칸에 적은 "동생과 같이"만 끼어들 수 있어요. 앞에 다른 사람이 붙거나 뒤에서 뒤집으면("마시지 않았어요", "마실 수 없었어요", "마시려고 했어요") 아니에요.
     ponytail: 낱말을 하나라도 바꿔 쓴 문장은 못 알아봐요. 그때는 전처럼 알려요"""
     said, text = _spell(said), _spell(text)
     text = SAID_WITH.sub(lambda m: "" if m[1] not in said and m[1] in memo else m[0], text)
@@ -336,7 +336,11 @@ def told_as(said: str, text: str, memo: str = "") -> bool:
     sound = "".join(map(_sound, text))
     for m in re.finditer(SAID_GAP.join(stem) + r"(?!\d)", sound):
         i = spots.get(m.start())
-        if i is None or i and text[i - 1].strip() or re.search(r"(?<![가-힣])[안못]\s*$", text[:i]) or SAID_NOT.match(sound, m.end()):
+        if i is None or i and text[i - 1].strip() or re.search(r"(?<![가-힣])[안못]\s*$", text[:i]):
+            continue
+        end = max(k for k in spots if k < m.end())
+        last, after = re.match(r"\S*", text[spots[end]:])[0], text[spots[end]:].split()[1:2]
+        if not SAID_DONE.search(last) or last.endswith("고") and after and after[0].startswith("싶"):
             continue
         before = [x for x in BREAK.split(text[:i]) if x and x.strip()]
         if not i or re.search(r"[고며서데만니]\s*$", text[:i]) or not before or not {p for p, _ in roles(before[-1])} - {p for p, _ in roles(said)}:

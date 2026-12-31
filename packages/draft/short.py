@@ -296,6 +296,58 @@ def told_by(rows: list[dict], texts: list[str], names: list[str], guide: str = "
     return out
 
 
+def _spell(s: str) -> str:
+    """붙이거나 줄여 적은 말을 한 가지로: "처음엔"은 "처음에는", "닦은 걸"은 "닦은 거"."""
+    s = re.sub(r"[^가-힣A-Za-z0-9\s]+", " ", s)
+    s = re.sub(r"[엔턴](?![가-힣])", lambda m: {"엔": "에는", "턴": "터는"}[m[0]], s)
+    s = re.sub(r"(?<![가-힣])([이그저]?)(?:걸|것|게)(?=[을이은도]?(?![가-힣]))", r"\1거", s)
+    return re.sub(r"(?<![가-힣])좀(?![가-힣])", "조금", s).strip()
+
+
+def _sound(s: str) -> str:
+    return re.sub(r"c18v1(?!\d)", "c18v0", "".join(_jamo(s)))      # "했"과 "함"은 같은 말이에요
+
+
+SAID_END = re.compile(r"(?:이에요|예요|이었어요|였어요|입니다|(?:거든|더라고|네|지|[아어여])?요|습니다|음|다)$")
+SAID_GAP = "(?:" + "|".join(map(_sound, ("을", "를", "이", "가", "에", "은", "는", "도", "서"))) + r")?\s*"      # 사이에 끼어도 되는 조사와 띄어쓰기
+SAID_WITH = re.compile(r"([가-힣]+?)(?:이랑|랑|와|과|하고)\s(?:같이|함께)\s")
+SAID_DONE = re.compile(r"(?:(?<!까)요|죠|니다|[음함임됨]|(?<!려)고|[어아여해]서|니까|더니|는데|은데|던데|인데|지만|며)$")      # 답의 마지막 낱말이 이렇게 끝나야 그 일을 한 것이에요. "마실 수 없었어요", "마신 적이", "마시기로"는 아니에요
+
+
+def told_as(said: str, text: str, memo: str = "") -> bool:
+    """답을 받침, 띄어쓰기, 조사, 끝맺음만 다듬어 쓴 문장인지 ("커피는 못마심"과 "커피는 못 마셨어요"). 답의 글자가 차례대로 다 있고, 사이에는 조사와 띄어쓰기,
+    다른 칸에 적은 "동생과 같이"만 끼어들 수 있어요. 앞에 다른 사람이 붙거나 뒤에서 뒤집으면("마시지 않았어요", "마실 수 없었어요", "마시려고 했어요") 아니에요.
+    ponytail: 낱말을 하나라도 바꿔 쓴 문장은 못 알아봐요. 그때는 전처럼 알려요"""
+    said, text = _spell(said), _spell(text)
+    text = SAID_WITH.sub(lambda m: "" if m[1] not in said and m[1] in memo else m[0], text)
+    body = SAID_END.sub("", said).split()
+    if len("".join(body)) < 4:
+        return False
+    stem = [_sound(c) for c in "".join(body)]
+    last = re.sub(r"^c11v[04]t20$", "", stem[-1])      # "높았"의 았
+    stem = stem[:-1] + [last] if last else stem[:-1]
+    stem[-1] = re.sub(r"(?<=v11)v20t20$|(?<=\d)v[04]t20$|(?<=v[04])t20$|t16$", "", stem[-1]) if not re.search(r"^c\d+v[04]t20$", stem[-1]) else stem[-1][:-3]
+    if stem[-1].endswith("v18"):                        # "소리지름"과 "질렀어요", "아픔"과 "아팠어요"
+        stem[-1] = "(?:t8)?" + stem[-1][:-3]
+    spots, at = {}, 0                                    # 소리의 자리 → 글의 자리
+    for i, c in enumerate(text):
+        spots[at] = i
+        at += len(_sound(c))
+    sound = "".join(map(_sound, text))
+    for m in re.finditer(SAID_GAP.join(stem) + r"(?!\d)", sound):
+        i = spots.get(m.start())
+        if i is None or i and text[i - 1].strip() or re.search(r"(?<![가-힣])[안못]\s*$", text[:i]):
+            continue
+        end = max(k for k in spots if k < m.end())
+        last, after = re.match(r"\S*", text[spots[end]:])[0], text[spots[end]:].split()[1:2]
+        if not SAID_DONE.search(last) or last.endswith("고") and after and after[0].startswith("싶"):
+            continue
+        before = [x for x in BREAK.split(text[:i]) if x and x.strip()]
+        if not i or re.search(r"[고며서데만니]\s*$", text[:i]) or not before or not {p for p, _ in roles(before[-1])} - {p for p, _ in roles(said)}:
+            return True
+    return False
+
+
 def near(row: dict, texts: list[str]) -> bool:
     """답을 다른 말로 쓴 문장이 있는지: 넣지 못했다고 알리기 전에 한 번 더 너그럽게 봐요 (소개 줄에 든 답, 둘로 나눠 쓴 답, 맞춤법만 고친 답)."""
     words = _content(row["said"], row["pick"])

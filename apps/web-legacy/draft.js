@@ -128,6 +128,16 @@ const Draft = (() => {
     return !banned(doc) ? '' : q ? `가이드 문장: "${q.text.trim()}"` : BAN_NO_QUOTE;
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
+  // "본문 복사"의 서식 (2027-01-01 카티 결정): 글자와 빈 줄은 textOf와 같고, 소제목은 굵고 크게, 사진·동영상·지도·링크 자리는 다른 색, [예시] 문장은 굵게.
+  // 적은 글의 <, >, &는 글자로만 들어가요. 문단 모양(ROW)은 reader.js의 COPIED와 같아요: 이 글을 내 글 칸에 다시 붙이면 글자만 읽어요
+  const ROW = '<p style="margin:0;padding:0">';
+  const plainHtml = text => text.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`).replace(/^ | (?= )| $/gm, '&#160;').replace(/\n/g, '<br>');
+  const htmlOf = draft => draft.blocks.map(b => {
+    if (b.kind !== 'text') return `${ROW}<span style="color:#1D5FBF">${plainHtml(b.text)}</span></p>`;
+    if (isHead(b)) return `${ROW}<b style="font-size:19px">${plainHtml(b.text)}</b></p>`;
+    const split = b.parts.map(p => p.text).join(' ') === b.text;
+    return ROW + (split ? b.parts.map(p => (p.example ? `<b>${plainHtml(p.text)}</b>` : plainHtml(p.text))).join(' ') : plainHtml(b.text)) + '</p>';
+  }).join(`${ROW}<br></p>`);
 
   // 알림이 말한 문장이 글의 어디인지 (2026-12-22 카티 결정). places: 서버가 알림마다 준 문장. → [[start, end]] 글에 나오는 차례.
   // 자리 번호가 아니라 글자로 찾아서 글을 고친 뒤에도 맞아요. 빈칸과 "[예시]"는 빼고 견주고, 더 긴 문장이나 태그의 일부는 아니에요
@@ -860,7 +870,7 @@ const Draft = (() => {
     const btn = button('본문 복사', cls, () => {
       const d = made.draft;
       tools.event('draft_copy');
-      tools.copy(textOf(d), btn, '복사했어요');
+      tools.copy(textOf(d), btn, '복사했어요', htmlOf(d));
       copied.textContent = AI_COPIED;
       const left = examplesOf(d);
       if (left) still.textContent = examplesLeft(left);
@@ -971,7 +981,7 @@ const Draft = (() => {
   }
 
   return { AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, guessProduct, productPart, memoPart, tripOf, asksOf, questions, banned, banReason, banOk: () => banOk,
-    banAck: () => banAck, clinicAck: () => clinicAck, answerNeed, textOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudgeOf, deedsOf, asksFor, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, clinicAck: () => clinicAck, answerNeed, textOf, htmlOf, todos, places, requestOf, confirm, warnBan, named: () => nameOk, askName, worded: () => wordsOk, nudgeOf, deedsOf, asksFor, make, view, checkView, checkCard, todoCard, reread, ghost, spotsIn, paint, wipe, copier, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안. 글 설계의 미리보기 줄이 따라가요 (2026-12-10)
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 적은 답, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요

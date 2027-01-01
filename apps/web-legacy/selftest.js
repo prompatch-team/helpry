@@ -1242,6 +1242,43 @@
         await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 본인 경험으로 바꿔 쓴 뒤 올려 주세요.')
         && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 본인 경험으로 바꿔 써 주세요.'
         && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
+      // 서식까지 복사하기 (2027-01-01 카티 결정): 글자는 전과 똑같고, 서식에는 글자와 단순한 태그만 들어가요
+      {
+        const run = document.execCommand, ex = (text, example) => ({ text, from: [example ? 'example' : 'memo'], example });
+        const odd = { blocks: [{ kind: 'text', text: '고른 <까닭>', parts: [{ text: '고른 <까닭>', from: ['head'], example: false }] },
+          { kind: 'text', text: '국물 & 면이 3<5였어요.  <b>진짜</b>예요. [예시] "한 그릇"을 비웠어요.', parts: [ex('국물 & 면이 3<5였어요.  <b>진짜</b>예요.'), ex('[예시] "한 그릇"을 비웠어요.', true)] },
+          { kind: 'photo', text: '[사진 1: 그릇 & 컵]', parts: [] }, { kind: 'map', text: '[지도]', parts: [] }, { kind: 'text', text: '#하나\n#둘', parts: [] }] };
+        const html = Draft.htmlOf(odd), doc = new DOMParser().parseFromString(html, 'text/html'), lines = [...doc.body.children];
+        const back = lines.map(p => { p.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return p.textContent; });
+        ok('서식 복사: 태그를 걷으면 글자 복사와 같고(문단 사이 빈 줄도), 적은 <, >, &는 글자로 남음',
+          back.map(t => (t === '\n' ? '' : t)).join('\n').replace(/\u00a0/g, ' ') === Draft.textOf(odd) && !lines.some(p => p.localName !== 'p'), html);
+        ok('서식 복사: 소제목은 굵고 크게, 사진·지도 자리는 다른 색, [예시] 문장만 굵게. 단순한 태그와 style뿐이고 주소·글꼴·서비스 이름은 없음',
+          lines[0].firstChild.localName === 'b' && lines[0].firstChild.getAttribute('style') === 'font-size:19px' && [4, 6].every(i => /^color:#\w{6}$/.test(lines[i].firstChild.getAttribute('style')))
+          && lines[2].querySelectorAll('b').length === 1 && lines[2].querySelector('b').textContent.startsWith('[예시]') && !lines[2].querySelector('b').textContent.includes('진짜')
+          && [...doc.body.querySelectorAll('*')].every(el => ['p', 'b', 'span', 'br'].includes(el.localName) && [...el.attributes].every(a => a.name === 'style'))
+          && !/https?:|url\(|font-family|helpry|script/i.test(html));
+        const again = Reader.fromPaste(html, Draft.textOf(odd)), bare = Reader.fromPaste('', Draft.textOf(odd));
+        ok('서식 복사: 복사한 초안을 내 글 칸에 다시 붙이면 글자만 붙인 것과 똑같이 읽음', JSON.stringify(again) === JSON.stringify(bare));
+        const btn = h('button', { text: '본문 복사' }), got = {};
+        try {
+          document.execCommand = () => {
+            const e = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+            document.dispatchEvent(e);
+            Object.assign(got, { plain: e.clipboardData.getData('text/plain'), html: e.clipboardData.getData('text/html'), stopped: e.defaultPrevented });
+            return true;
+          };
+          copied = '';
+          await copyText(Draft.textOf(odd), btn, '복사했어요', html);
+          const both = got.plain.replace(/\r\n/g, '\n') === Draft.textOf(odd) && got.plain.includes('\r') === /^Win/.test(navigator.platform) && got.html === html && got.stopped && copied === '' && btn.textContent === '복사했어요';
+          document.execCommand = () => false;
+          await copyText(Draft.textOf(odd), btn, '복사했어요', html);
+          const fell = copied === Draft.textOf(odd);
+          copied = '';
+          document.execCommand = () => { throw new Error('서식을 쓰면 안 돼요'); };
+          await copyText('제목만', btn, '복사했어요');
+          ok('서식 복사: 글자와 서식을 같이 넣고, 서식 복사가 안 되면 글자만. 제목과 태그 복사는 전처럼 글자만', both && fell && copied === '제목만');
+        } finally { document.execCommand = run; }
+      }
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
       // 답 고쳐서 다시 만들기 (2026-12-18 카티 결정): 적은 답으로 초안을 새로 만들어요. 지난 초안은 AI로 가지 않아요
       {

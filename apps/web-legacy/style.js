@@ -147,11 +147,12 @@ const Style = (() => {
       for (const w of s.split(/\s+/).map(hangul).filter(w => w.length >= 2 && w.length <= 6)) words[w] = (words[w] || 0) + 1;
     }
     const every = String(text || '').split('\n').map(l => l.trim()).filter(l => l && !PLACE.has(l)), lines = every.filter(l => LETTERS.test(l) && !TAGS_OR_LINK.test(l));
+    const own = lines.filter(l => !GIVEN.test(l));                              // 인사와 마무리는 협찬을 밝히는 줄을 건너뛰고 봐요
     const loose = every.filter(l => !LETTERS.test(l));                          // 이모지만 있는 줄: 문장으로는 안 세고 이모지는 세요
     for (const m of loose.join('').match(EMOJI) || []) emojis[m] = (emojis[m] || 0) + 1;
     const joined = [...all, ...loose].join('\n');
     return { sentences: all.length, ends, tails, emojis, words, lengths: all.map(s => Array.from(s).length), blocks: bs.map(b => b.length),
-      between: betweenPhotos(text), firstLine: lines[0] || '', lastLine: lines[lines.length - 1] || '',
+      between: betweenPhotos(text), firstLine: own[0] || '', lastLine: own[own.length - 1] || '',
       marks: { emoji: count(joined, EMOJI), laugh: count(joined, /ㅋ{2,}|ㅎ{2,}/g), exclaim: count(joined, /!/g), tilde: all.filter(waved).length, cry: count(joined, /[ㅠㅜ]+/g),
         period: all.filter(s => /\.$/.test(s.replace(EMOJI, '').trim())).length } };      // 마침표로 끝난 문장 수 (끝의 이모지는 떼고 봐요)
   }
@@ -242,6 +243,10 @@ const Style = (() => {
     return out;
   }
 
+  // 대가를 받았다고 밝히는 줄 (2027-01-01 카티 결정: 글마다 첫 줄에 있어도 인사나 마무리가 아니에요. 초안의 협찬 줄은 코드가 따로 넣어요)
+  const GIVEN = /(?:제공|지원|협찬|대여|원고료|수수료)\s*(?:을|를)?\s*받|(?:유료\s*)?광고(?:를|가)?\s*(?:포함|입니다|이에요|예요)|(?:협찬|체험단|서포터즈)(?:으로|로|을 통해|를 통해)?\s*(?:작성|선정|입니다|이에요|예요|글이|포스팅)/;
+  const greeting = line => (GIVEN.test(line || '') ? '' : cut(line, LINE));
+
   // 한도를 넘는 값은 잘라요. 블로거가 카드를 고친 뒤와, 초안 요청에 싣기 전에 한 번 더 거쳐요
   function clean(card) {
     const num = v => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : 0);
@@ -260,7 +265,7 @@ const Style = (() => {
         // 0.5까지의 카드는 물결표에 "10~21시" 같은 범위까지 세어서, 그 숫자는 모르는 것(null)으로 둬요
         // 2026-12-02 저녁: 마침표 습관과 본문(인사·마무리 줄 빼고) 이모지. 예전 카드에는 없어서 null로 둬요 (초안이 맞추지 않아요)
         period_per_100: m.period_per_100 == null ? null : num(m.period_per_100), emoji_body_per_100: m.emoji_body_per_100 == null ? null : num(m.emoji_body_per_100) },
-      phrases: list(card.phrases, PHRASES, PHRASE), opening: cut(card.opening, LINE), closing: cut(card.closing, LINE),
+      phrases: list(card.phrases, PHRASES, PHRASE), opening: greeting(card.opening), closing: greeting(card.closing),
       ...(cleanTitle(card.title) ? { title: cleanTitle(card.title) } : {}),
     };
   }

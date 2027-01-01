@@ -1488,6 +1488,18 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertNotIn("지어낸 글", got["words"])            # 저장한 것에 글이 없어요
         self.assertNotIn("다른 글", got["words"])
 
+    def test_a_sponsor_line_is_not_learned_as_a_greeting(self):
+        """협찬을 밝히는 줄은 글마다 맨 앞이나 맨 끝에 있어도 인사나 마무리로 두지 않아요 (2027-01-01 카티 결정). 보기는 모두 지어낸 것이에요."""
+        given = ["업체로부터 제품을 제공받아 작성했어요", "원고료를 받고 쓴 글이에요", "유료 광고 포함", "체험단으로 작성한 글입니다", "이 글은 협찬이에요"]
+        plain = ["협찬 문의는 쪽지로 주세요", "안녕하세요 달빛이에요", "체험단 신청은 처음이라 떨려요", "손님께 받은 질문이에요", "오늘도 읽어 주셔서 고마워요"]
+        got = run_js(("style.js",), "%s.map(t => { const c = Style.clean({ opening: t, closing: t }); return [c.opening, c.closing]; })" % json.dumps(given + plain, ensure_ascii=False))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertEqual(got, [["", ""]] * len(given) + [[t, t] for t in plain])
+        posts = ["원고료를 받고 쓴 글이에요\n안녕하세요 달빛이에요\n" + f"{d}에 국수를 먹었어요.\n따뜻해서 좋았어요.\n오늘도 읽어 주셔서 고마워요" for d in ("아침", "점심", "저녁")]
+        card = run_js(("style.js",), "Style.card(%s)" % json.dumps(posts, ensure_ascii=False))
+        self.assertEqual((card["opening"], card["closing"]), ("안녕하세요 달빛이에요", "오늘도 읽어 주셔서 고마워요"))
+
     def test_merge_weights_by_sentences(self):
         a = {"made_from": 1, "sentences": 30, "endings": [{"form": "요", "share": 1}], "tails": [], "sentence_length": {"median": 20},
              "marks": {"emoji_per_100": 10, "laugh_per_100": 0, "exclaim_per_100": 0, "favorite_emoji": ["😊"]}, "phrases": [], "opening": "", "closing": ""}

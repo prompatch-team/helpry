@@ -4337,7 +4337,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
                 not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     settle(draft, lambda: lay_out(draft, conditions, guide_text))      # 사진을 그 이야기 옆에 두고 소제목을 넣어요 (2026-12-31 카티 결정)
-    follow_voice(draft, None, conditions, memo, product, last=True)      # 때와 사람 문장의 꼴 (2027-01-01)
+    follow_voice(draft, card, conditions, memo, product, last=True, guide_text=guide_text)      # 때와 사람 문장의 꼴, 이어진 "~했어요" (2027-01-01)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
@@ -4455,8 +4455,9 @@ def keep_people(draft: dict, memo: str, conditions: dict, guide_text: str | None
         last_call.failed = last_call.failed or ("people", type(why).__name__)
 
 
-def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | None = None, product: str | None = None, last: bool = False) -> None:
-    """말투 카드를 따르게 다듬어요 (voice.py). last면 때와 사람 문장의 꼴만 바꿔요. 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
+def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | None = None, product: str | None = None, last: bool = False,
+                 guide_text: str | None = None) -> None:
+    """말투 카드를 따르게 다듬어요 (voice.py). last면 때와 사람 문장의 꼴과, 이어진 "~했어요"만 바꿔요. 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
         size = lambda bare: getattr(body_chars(draft, conditions), "chars" if bare else "chars_with_spaces")
@@ -4466,6 +4467,8 @@ def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | N
         fits = lambda: all(low <= size(bare) <= top for bare, low, top in rooms)
         if last:
             voice.trip(draft, memo, product, guide_wording(conditions), fits)
+            if conditions.get("campaign_type") != "기자단":      # 겪은 글만
+                voice.turns(draft, card, guide_wording(conditions), fits, lambda text: tells_new_fact(unmark(text), [], guide_text))
         else:
             voice.follow(draft, card, guide_wording(conditions), fits, memo, product)
         count(draft)

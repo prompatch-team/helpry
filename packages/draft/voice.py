@@ -1,4 +1,4 @@
-"""다 만든 초안을 말투 카드의 문단 길이, 끝맺음, 이모지에 맞춰요 (2026-12-30 카티 결정). 카드가 없으면 아무것도 하지 않아요.
+"""다 만든 초안을 말투 카드의 문단 길이, 끝맺음, 이모지에 맞춰요 (2026-12-30 카티 결정). 카드가 없으면 이어진 "~했어요"만 나눠요 (turns).
 
 AI에 카드의 숫자를 알려 줘도 문장이 모두 "~어요"로 왔어요. 끝맺음만 바꾸고 나머지 글자는 그대로 둬서, 숫자·"안/못"·누가 했는지는 달라지지 않아요.
 """
@@ -155,6 +155,84 @@ def emoji(draft: dict, card: dict, fixed: list[str], fits=lambda: True) -> None:
     for k, p in enumerate(good[:room]):
         if not _swap(draft, p, f"{p['text'].rstrip()} {ours[k % len(ours)]}", fits):
             break
+
+
+# 보고, 맛보고, 느낀 것을 말하는 줄기 (우리 기준 낱말). 여기 있는 말로 끝난 문장만 "~더라고요"로 바꿔요. 여러 뜻인 말("달다", "짜다", "적다", "차다")은 넣지 않아요
+# ponytail: 목록에 적은 말만 알아요. 모르는 말은 그대로 둬요
+FELT_HA = ("편|불편|신기|고소|담백|진|연|든든|시원|따뜻|따끈|쫄깃|바삭|촉촉|말랑|폭신|푹신|단단|튼튼|묵직|깨끗|조용|한적|아늑|넉넉|푸짐|간단|간편|편리|깔끔|선명|또렷|뽀송|은은|향긋|짭짤|매콤|새콤|달콤|달달|심심|답답|"
+           "두툼|부족|충분|비슷|환|포근|상쾌|개운|얼얼|칼칼|구수|느끼|눅눅|퍽퍽|아담|독특|친절|고슬고슬|보들보들|꼬들꼬들|큼직|널찍|딱딱|쌉싸름|상큼|산뜻|싱싱|신선|미지근").split("|")
+FELT_B = "맵|쉽|어렵|무겁|가볍|뜨겁|차갑|두껍|어둡|가깝|부드럽|귀엽|즐겁|아쉽|싱겁|미끄럽|매끄럽|시끄럽|번거롭|새롭|자연스럽".split("|")
+FELT = "좋|괜찮|많|작|길|짧|높|낮|넓|좁|밝|얇|크|예쁘|빠르|느리|맛있|맛없|재미있|재밌|똑같|힘들".split("|")
+SAW = ({own._past(s): s for s in FELT} | {f"{s}했어요": f"{s}하" for s in FELT_HA} | {own._past(s[:-1] + own._make(*own._split(s[-1])[:2]) + "우"): s for s in FELT_B}
+       | {"느껴졌어요": "느껴지"})      # "~해졌어요"는 끝난 일이라 "~해지더라고요"로 바꾸면 늘 그렇다는 말이 돼요
+CALM = {f"{s}{'하' if s in FELT_HA else ''}지" for s in (*FELT, *FELT_HA, *FELT_B)}      # "어렵지 않았어요"
+# 앞말까지 봐야 본 것인지 아는 말: (앞말, 끝, 줄기)
+SAW_AFTER = ((re.compile(r"것 $"), "같았어요", "같"), (re.compile(r"\d\s?(?:분|시간|초)(?:쯤|정도)? $|(?:^|\s)[가-힣]+ (?:분|시간)(?:쯤|정도)? $"), "걸렸어요", "걸리"), (re.compile(r"(?:기대|도움)[이가] $"), "됐어요", "되"),
+             (re.compile(r"소리[가도] (?:\S+ )?$"), "들렸어요", "들리"), (re.compile(r"[이가도] (?:\S+ )?$"), "보였어요", "보이"), (re.compile(r"배가 $"), "불렀어요", "부르"),
+             (re.compile(r"(?:냄새|향|향기|소리|맛|윤기)[이가도] (?:\S+ )?$"), "났어요", "나"), (re.compile(r"(?:간이|입에) (?:딱 |잘 )?$"), "맞았어요", "맞"))
+OTHERS = re.compile(r"(?:^|\s)(?:주|하|오)셨어요$")      # 높여 말한 남의 일. "마셨어요"는 내가 한 일이에요
+# "화분이 있었어요"처럼 눈에 보인 것. 내 사정("약속이 있었어요")과 하던 일("앉아 있었어요", "들어가 있었어요", "같이 있었어요")은 아니에요
+# ponytail: 물건 이름인지는 글자로만 봐요. 두 글자가 안 되는 말("문이")과 "~도"는 놓쳐요
+THERE = re.compile(r"(?:^|\s)([가-힣]{2,})(?<!같)(?<!많)(?<!깊)(?<!높)[이가] (?:(\S+) )?([있없])었어요$")
+GOING = re.compile(r"(?:들어|돌아|올라|내려|걸어|찾아|따라|건너|다녀|놀러|보러|먹으러)$")
+MINE = re.compile(r"(?:시간|약속|관심|경험|적|일|계획|생각|마음|자신|자신감|걱정|예정|기억|고민|여유|용기|추억|느낌|기분|기운|사람|아이|아들|딸|동생|언니|누나|오빠|남편|아내|친구|엄마|아빠|가족|이모|고양이|강아지|수|줄|필요|일정|수업|회의|말|이유|까닭|알레르기|비염|통증|두통|상처|습관|버릇|취미|우리|저희)$")
+AT_HOME = re.compile(r"(?<![가-힣])(?:집에(?:는|도|서)?|(?:우리|저희|저|나)(?:는|도|랑|한테)?|제|내|제가|내가)(?![가-힣])")
+LAID = ("달려", "걸려", "놓여", "쌓여", "열려", "적혀", "붙어", "켜져", "꺼져", "깔려", "담겨", "비어", "들어", "쓰여", "그려져", "남아")
+DOING = re.compile(r"(?:[아어여워와해려켜져혀쳐겨가나서내]|고)$")
+TURNED = re.compile(r"(?:더라(?:고|구)요|네요)[^가-힣]*$")
+TURN_RUN, TURN_GAP = 3, 6                 # 같은 끝이 이만큼 넘게 이어진 곳에서만 바꾸고, 카드가 없으면 여섯 문장에 한 번까지예요 (2027-01-01 카티 결정)
+
+
+def saw(text: str) -> str | None:
+    """"국물이 진했어요." → "국물이 진하더라고요.". 보고, 맛보고, 느낀 것이고 바꿀 말이 하나로 정해질 때만이에요. 끝말 앞은 그대로예요."""
+    body = re.sub(r"[.!~ ]+$", "", text)
+    if not body.endswith("어요") or "추천" in body or "권하" in body:
+        return None
+    last = body.rsplit(None, 1)[-1]
+    head, stem = body[:-len(last)], SAW.get(last)
+    if last == "않았어요" and head.split()[-1:] and head.split()[-1] in CALM:
+        stem = "않"
+    if last == "컸어요" and re.search(r"(?:많이|훌쩍|쑥|아이[가는도]?|아기[가는도]?) ", head):      # 자랐다는 말이에요
+        return None
+    if not stem:
+        stem = next((s for before, past, s in SAW_AFTER if last == past and before.search(head)), None)
+    if not stem and (m := THERE.search(body)) and not MINE.search(m[1]) and not GOING.search(m[1]) and not AT_HOME.search(body) and (not m[2] or m[2] in LAID or not DOING.search(m[2])):
+        stem = m[3]
+    if stem and re.search(r"[을를]\s(?:\S+\s)?$", head):        # "비를 맞았어요", "크기를 작게 …"처럼 무엇을 한 말일 수 있어요
+        return None
+    if not stem and OTHERS.search(body):
+        stem = last[:-3] + "시"
+    return f"{head}{stem}더라고요{text[len(body):]}" if stem else None
+
+
+def turns(draft: dict, card: dict | None, fixed: list[str], fits=lambda: True, told=lambda text: False) -> None:
+    """"~했어요"가 세 문장 넘게 이어진 곳에서 본 것과 느낀 것을 "~더라고요"로 끝내요 (2027-01-01 카티 결정). 문장은 잇지 않고 끝말만 바꿔요.
+    말투 카드가 있으면 카드에 "~고요"가 있을 때만 그 비율까지, 없으면 여섯 문장에 한 번까지예요. "~네요"는 쓰지 않아요: "냄새가 났네요"처럼 나중에 깨달은 말이 돼요. told: 가이드의 사실을 말한 문장인지 (바꾸지 않아요)."""
+    from packages.draft import draft as base
+    parts = [p for b in own._bodies(draft) for p in b["parts"] if p.get("from") != ["head"]]
+    polite = lambda p: p["text"].rstrip(" .!~").endswith("어요") and base.is_past(p["text"])
+    room, gap = len(parts), TURN_GAP
+    if card:
+        share = sum(e.get("share") or 0 for e in card.get("endings") or [] if str(e.get("form")).endswith("고요"))
+        room = round(share * len(parts)) - sum(bool(TURNED.search(p["text"])) for p in parts)
+        gap = max(2, round(1 / share)) if share else 0
+    if sum(p["text"].rstrip(" .!?~").endswith("요") for p in parts) * 2 < len(parts):      # "했다"체, "했음"체 글
+        return
+    for i, p in enumerate(parts) if gap else ():
+        if room <= 0:
+            return
+        if not polite(p) or any(TURNED.search(q["text"]) for q in parts[max(0, i - gap + 1):i + gap]):
+            continue
+        a = b = i
+        while a and polite(parts[a - 1]):
+            a -= 1
+        while b + 1 < len(parts) and polite(parts[b + 1]):
+            b += 1
+        if b - a < TURN_RUN or a == i or "guide" in p["from"] or p["from"] == ["style"] or told(p["text"]):      # 이어진 첫 문장은 그대로 둬요
+            continue
+        made = saw(p["text"])
+        if made and not any(w in p["text"] and w not in made for w in (f.rstrip(" .!") for f in fixed)) and _swap(draft, p, made, fits):
+            room -= 1
 
 
 def follow(draft: dict, card: dict | None, fixed: list[str], fits=lambda: True, memo: str | None = None, product: str | None = None) -> None:

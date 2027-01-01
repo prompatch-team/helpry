@@ -1381,7 +1381,7 @@ def join_pairs(draft: dict, rows: list[dict], hand: Hand, conditions: dict, prod
 
 # 본인이 한 일이 아니라고 볼 수 있는 줄기 (우리 기준 낱말): 상태, 저절로 된 일, 높여 말한 남의 행동. "잘라 먹더라고요"처럼 본인이 한 일에 붙지 않게요
 SEEN_STEM = re.compile(r"(?:있|없|않|되|같|시|(?<![던만])지|보이|걸리|물리|열리|잠기|끊기|비치|부르|좋|괜찮|편하|신기하|고소하|심심하|답답하|따뜻하|달콤하|담백하|진하|많|작|길|짧)$")
-SEEN_MAX = 2                               # 말투 카드가 없을 때 한 초안의 "~더라고요" (우리 기준)
+SEEN_MAX = 2                               # 말투 카드가 없을 때 AI가 고른 것으로 바꾸는 "~더라고요" (우리 기준). 글이 길면 voice.turns가 더 바꿔요
 
 
 def _saw(text: str) -> str | None:
@@ -1400,12 +1400,12 @@ def vary(draft: dict, hand: Hand, card: dict | None) -> None:
     parts = [p for b in _bodies(draft) for p in b["parts"]]
     share = sum(e["share"] for e in (card or {}).get("endings") or [] if e["form"] in ("고요", "라고요", "더라고요"))
     room = (round(share * len(parts)) if card else SEEN_MAX) - sum("더라고요" in p["text"] for p in parts)
-    seen, last = hand.joined()[1], -9
+    seen, gap = hand.joined()[1], 4 if card else 6
     for i, p in enumerate(parts):
-        if room <= 0 or i - last < 4 or not seen & set(p.get("rows", [p.get("row")])[-1:]) or not all(0 <= k < len(parts) and base.is_past(parts[k]["text"]) for k in (i - 1, i, i + 1)):
+        if room <= 0 or any("더라고요" in q["text"] for q in parts[max(0, i - gap + 1):i + gap]) or not seen & set(p.get("rows", [p.get("row")])[-1:]) or not all(0 <= k < len(parts) and base.is_past(parts[k]["text"]) for k in (i - 1, i, i + 1)):
             continue
         if made := _saw(p["text"]):
-            p["text"], room, last = made, room - 1, i
+            p["text"], room = made, room - 1
 
 
 # ── 끝 문단 ───────────────────────────────────────────

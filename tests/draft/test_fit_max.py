@@ -47,7 +47,7 @@ class FitMax(unittest.TestCase):
         rows = answer(20)
         rows["blocks"].insert(9, block("text", part("창가 자리에서 호수가 보였어요.", "memo"), part("직원분이 담요를 가져다줬어요.", "memo")))
         out, _ = made(rows, doc, memo)
-        for line in memo.splitlines():
+        for line in ("창가 자리에서 호수가 보이더라고요.", "직원분이 담요를 가져다줬어요."):      # 이어진 "~했어요"라서 본 것의 끝말만 바뀌어요 (2027-01-01)
             self.assertIn(line, text(out))
 
     def test_an_answer_told_in_other_words_is_not_cut_either(self):

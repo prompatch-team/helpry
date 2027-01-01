@@ -105,7 +105,7 @@ class ShortSaid(unittest.TestCase):
         with mock.patch.object(draft, "where_to_join", lambda rows: {n: "는데" for n, r in enumerate(rows) if r["said"] == "카페에 갔어요."}) as _:
             got = flat(made(told, OPEN, ai))
             self.assertIn("카페에 갔는데 고양이가 있었어요.", got)
-            self.assertIn("감자전은 바삭했어요.", got)                                         # 이은 문장이 잇달아 나오지 않아요
+            self.assertIn("감자전은 바삭하더라고요.", got)                                     # 이은 문장이 잇달아 나오지 않아요. 네 문장이 이어져서 끝말만 바뀌어요 (2027-01-01)
             self.assertIn("감자전은 바삭했고 둘이 나눠 먹었어요.", flat(made(told, OPEN, ai[2:], ai[:1], ai[1:2])))      # 같은 말로 시작하면 AI가 고르지 않아도
         with mock.patch.object(draft, "where_to_join", side_effect=ValueError):
             self.assertIn("고양이가 있었어요.", flat(made(told, OPEN, ai)))

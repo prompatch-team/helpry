@@ -251,6 +251,58 @@ class MostChars(unittest.TestCase):
         self.assertGreater(self.make(None, MIXED, more=more, pad=pad)[1], 1000)
         self.assertLessEqual(self.make(1000, MIXED, more=more, pad=pad)[1], 1000)
 
+class Turns(unittest.TestCase):
+    """"~했어요"가 세 문장 넘게 이어진 곳에서 본 것과 느낀 것만 "~더라고요"로 (2027-01-01 카티 결정)."""
+
+    def test_only_what_was_seen_or_felt_turns(self):
+        for before, after in (("국물이 진했어요.", "국물이 진하더라고요."), ("만두는 매웠어요.", "만두는 맵더라고요."), ("창가에 화분이 있었어요.", "창가에 화분이 있더라고요."), ("벽에 그림이 걸려 있었어요!", "벽에 그림이 걸려 있더라고요!"),
+                              ("점원분이 물을 가져다 주셨어요.", "점원분이 물을 가져다 주시더라고요."), ("생각보다 어렵지 않았어요.", "생각보다 어렵지 않더라고요."), ("10분쯤 걸렸어요.", "10분쯤 걸리더라고요."), ("숨 쉬기 안 답답했어요.", "숨 쉬기 안 답답하더라고요."),
+                              ("입구에서 고소한 냄새가 났어요.", "입구에서 고소한 냄새가 나더라고요."), ("간이 잘 맞았어요.", "간이 잘 맞더라고요."), ("배가 불렀어요.", "배가 부르더라고요."), ("[예시] 접기 쉬웠어요.", "[예시] 접기 쉽더라고요.")):
+            self.assertEqual(voice.saw(before), after)
+        for mine in ("칼국수를 주문했어요.", "창가에 앉았어요.", "차를 마셨어요.", "문을 열었어요.", "김치는 먹지 않았어요.", "친구를 불렀어요.", "감기에 걸렸어요.", "비를 딱 맞았어요.", "빵을 크게 썰었어요.", "리본을 달았어요.",
+                     "창가에 앉아 있었어요.", "2층에 올라가 있었어요.", "안에 들어가 있었어요.", "밤에 잠깐 나가 있었어요.", "친구랑 같이 있었어요.", "저도 거기 있었어요.", "카페에도 있었어요.", "약속이 있었어요.", "수업이 있었어요.", "집에도 화분이 있었어요.",
+                     "아이가 많이 컸어요.", "피부가 촉촉해졌어요.", "할머니가 돌아가셨어요.", "친구에게 추천하기 좋았어요.", "국물이 진해요.", "국물이 진했다.", "국물이 진했음.", "국물이 진했습니다."):
+            self.assertIsNone(voice.saw(mine), mine)
+
+    def test_at_most_one_in_six_and_never_side_by_side(self):
+        d = doc(*[[part(f"종이 {n}번은 부드러웠어요."), part(f"[예시] 상자 {n}번은 가벼웠어요.", "example")] for n in range(15)])
+        voice.turns(d, None, [])
+        at = [n for n, t in enumerate(texts(d)) if "더라고요" in t]
+        self.assertEqual(len(at), 5)
+        self.assertTrue(all(b - a >= 6 for a, b in zip(at, at[1:])))
+        self.assertEqual([re.findall(r"\d+", t) for t in texts(d)], [[str(n // 2)] for n in range(30)])
+
+    def test_short_runs_facts_wording_and_recommending_stay(self):
+        for d in (doc([part("종이가 부드러웠어요."), part("색이 진했어요."), part("상자가 가벼웠어요."), part("지우개는 말랑해요.")]),
+                  doc([part(t, "guide") for t in ("종이가 부드러웠어요.", "색이 진했어요.", "상자가 가벼웠어요.", "뚜껑이 단단했어요.")]),
+                  doc([part(t) for t in ("종이를 샀어요.", "연필을 골랐어요.", "친구에게 추천하기 좋았어요.", "줄이 길었어요.", "차를 마셨어요.")])):
+            was = texts(d)
+            voice.turns(d, None, ["줄이 길었어요."])
+            self.assertEqual(texts(d), was)
+        d = doc([part(t) for t in ("종이를 샀어요.", "뚜껑이 단단했어요.", "연필을 골랐어요.", "색이 진했어요.", "차를 마셨어요.")])
+        voice.turns(d, None, [], told=lambda text: "뚜껑" in text)
+        self.assertEqual([t for t in texts(d) if "더라고요" in t], ["색이 진하더라고요."])
+
+    def test_the_card_decides(self):
+        lines = [part(t) for n in range(5) for t in (f"종이 {n}번은 부드러웠어요.", f"상자 {n}번을 열었어요.")]
+        for share, most in ((0, 0), (0.1, 1), (0.3, 2)):
+            d = doc(copy.deepcopy(lines))
+            voice.turns(d, {"endings": [{"form": "어요", "share": 1 - share}] + [{"form": "고요", "share": share}] * bool(share)}, [])
+            self.assertEqual(sum("더라고요" in t for t in texts(d)), most)
+
+    def test_other_ways_of_ending_stay(self):
+        for end in ("다", "음"):
+            d = doc([part(f"연필 {n}자루를 골랐{end}.") for n in range(6)], [part(t) for t in ("종이를 샀어요.", "색이 진했어요.", "줄이 길었어요.", "뚜껑이 단단했어요.")])
+            was = texts(d)
+            voice.turns(d, None, [])
+            self.assertEqual(texts(d), was)
+
+    def test_a_long_answer_ends_quickly(self):
+        for text in ("가" * 20000 + "이 있었어요.", "화분이 " * 5000 + "있었어요.", "소리가 " * 5000 + "들렸어요.", "진했어요 " * 5000):
+            at = time.perf_counter()
+            voice.saw(text)
+            self.assertLess(time.perf_counter() - at, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

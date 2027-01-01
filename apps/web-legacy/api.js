@@ -36,6 +36,16 @@ const Api = (() => {
     if (!res.ok) throw Object.assign(new Error(data.error || (path === 'draft' ? '문제가 생겼어요. "다시 만들기"를 눌러 주세요.' : '문제가 생겼어요. 잠시 뒤에 다시 해 주세요.')), { status: res.status }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
+  // 초안과 글 설계는 요청마다 임의의 번호(ticket)를 붙여요. 기다리다 끊겨서 같은 것을 다시 보내면 서버가 만들던 것을 돌려줘요 (2027-01-01).
+  // 번호는 이 화면의 메모리에만 있고, 답을 받으면 버려서 다시 만들기는 늘 새로 만들어요
+  const tickets = {};
+  async function made(path, payload, wait) {
+    const text = JSON.stringify(payload);
+    if (!tickets[path] || tickets[path].text !== text) tickets[path] = { text, ticket: crypto.randomUUID ? crypto.randomUUID() : undefined };
+    const mine = tickets[path], data = await post(path, { ...payload, ticket: mine.ticket }, wait);
+    if (tickets[path] === mine) delete tickets[path];
+    return data;
+  }
 
   return {
     mock: !live,
@@ -96,7 +106,7 @@ const Api = (() => {
     // 가이드 항목과 말투 카드(적었으면 메모도)가 AI 서비스로 가요. 내 글과 본인 글 원문은 보내지 않아요. 예시 모드에는 AI가 없어요
     async draft(doc, request) {
       if (!live) throw new Error('체험용 예시에서는 초안을 만들 수 없어요.');
-      return post('draft', { conditions: doc, request }, 90000);
+      return made('draft', { conditions: doc, request }, 90000);
     },
 
     // 제목 다시 점검 (2026-12-06 밤): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로만 다시 봐요.
@@ -124,7 +134,7 @@ const Api = (() => {
     },
     async reader(doc, request) {
       if (!live) throw new Error('체험용 예시에서는 글 설계를 받을 수 없어요.');
-      return post('reader', { conditions: doc, request }, 60000);
+      return made('reader', { conditions: doc, request }, 60000);
     },
 
     // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요

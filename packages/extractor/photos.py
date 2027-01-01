@@ -148,8 +148,11 @@ def build_request(prompt: str, schema: dict, pictures: list[dict], tail: str = "
     }
 
 
+WITHIN = 50      # 화면은 사진 확인을 60초까지 기다려요 (초)
+
+
 def call_llm(request: dict) -> tuple[dict, dict | None]:
-    return client.call(request)
+    return client.call({**request, "within": WITHIN})
 
 
 def _numbers(value, sent: set[int]) -> list[int]:

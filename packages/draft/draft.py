@@ -4176,12 +4176,12 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         except Exception as why:                         # 다듬지 못해도 초안은 만들어요 (2026-12-24 카티 결정)
             last_call.failed = ("hand", type(why).__name__)
     try:
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
+        data, usage = call_llm({**build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text), "within": max(1, until - time.monotonic())})
     except client.AIError as why:
         if why.code != client.AI_REFUSAL or name == FALLBACK_MODEL:
             raise
         name = FALLBACK_MODEL                           # 거절하면 작은 모델로 한 번 더 (2026-11-29 카티 결정)
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
+        data, usage = call_llm({**build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text), "within": max(1, until - time.monotonic())})
     last_call.usage, last_call.model = usage, name
     # 블로거가 고른 추천 제목이 초안 제목이에요 (2026-12-06 밤 카티 결정. 고르지 않으면 화면이 첫째를 실어요). 처음 만들 때만이고,
     # 가이드가 제목을 정했으면 쓰지 않아요. 초안 제목의 코드 검사(tidy)와 초안 점검은 이 제목으로 그대로 거쳐요
@@ -4246,12 +4246,14 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
     filled = near and bool(length_need(conditions))      # 최소 글자 수가 있으면 이어 쓰기 대신 아래의 채우기가 글자 수와 키워드를 채워요. 이어 쓰기는 지난 일을 지어내요 (2026-12-30 카티 결정)
     for only_keywords in () if filled else (False, True):
+        if until - time.monotonic() < FILL_LEAST:
+            break
         # 답을 넉넉히 적었으면 아직 안 쓴 가이드 사실이 있을 때만 이어 써요. 그것도 없으면 짧은 글 그대로예요 (2026-12-22 카티 결정)
         short = not only_keywords and length_short(draft, conditions, near) and (not own or unused_facts(draft, guide_text, sick))
         if not (short or keyword_gaps(draft, conditions)):
             break
         try:
-            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, only_keywords=only_keywords)
+            draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, only_keywords=only_keywords, wait=until - time.monotonic())
             if own:
                 drop_told_twice(draft, names)      # 키워드를 넣어 다시 쓴 문장을 앞의 문장과 바꿔요
                 count(draft)
@@ -4268,7 +4270,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             draft, last_call.failed = kept, ("finish", type(why).__name__)
         last_call.hand = hand.usage
     if few:
-        keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join)      # 이어 쓴 문단의 문장도
+        keep_said(draft, said_rows, conditions, card, said_names, guide_text, ask=where_to_join if until - time.monotonic() > own_text.HAND_SECONDS else None)      # 이어 쓴 문단의 문장도. 시간이 모자라면 묻지 않고 잇지 않아요
     # 답을 얼마나 적었든 가이드 최소 글자 수는 채워요. 모자란 키워드도 같이 채워요 (2026-12-29 카티 결정). 끝맺음을 맞추면 글자 수가 달라져서 먼저 맞추고 세요
     own_text.match_ends(draft, card, guide_wording(conditions))
     calm()                                               # 떼면 글자 수가 달라질 수 있어서 이것도 세기 전에
@@ -4283,11 +4285,14 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     lacks = lambda d: below_least(d, conditions) or bool(keyword_gaps(d, conditions))
     for turn in range(FILL_TIMES if near and length_need(conditions) else 0):      # 모자라면 채우고, 맞지 않는 [예시]를 빼고, 그래서 또 모자라면 다시 채워요
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}
-        if until - time.monotonic() < FILL_LEAST:
+        room = until - time.monotonic() >= FILL_LEAST + CHECK_LEAST      # 채우고 확인할 시간이 있어요
+        if turn and not room:                            # 처음에는 시간이 없어도 첫 초안의 [예시]를 한 번 확인해요 (아래 drop_odd)
             break
-        if lacks(draft):
+        before, grew = (copy.deepcopy(draft), len(unknown)), room and lacks(draft)
+        late = lambda: grew and until - time.monotonic() < FILL_LEAST      # 채운 문장을 확인할 시간이 없어요
+        if grew:
             try:
-                draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True, wait=until - time.monotonic(), avoid=avoid,
+                draft = grow(conditions, card, draft, memo, product, guide_text, reader, model=name, fill=True, wait=until - CHECK_LEAST - time.monotonic(), avoid=avoid,
                              looks=turn >= STORY_TIMES or until - time.monotonic() < STORY_LEAST)      # 겪은 이야기로 채우고도 모자라면 모습과 순서로 (2026-12-30 카티 결정)
             except Exception:                            # 못 채워도 지금까지의 초안은 그대로예요
                 break
@@ -4300,10 +4305,15 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             avoid += when_told.one_whom(draft) + when_told.in_order(draft, own_text.rows_of(memo, False, sick=sick), kind_told) + when_told.not_tasted(draft)
         avoid += when_told.told_facts(draft, [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)])
         try:
-            avoid += drop_odd(draft, memo, guide_text, name, max(FILL_LEAST, until - time.monotonic()))
-        except Exception:                                # 묻지 못하면 채운 그대로예요
-            pass
+            avoid += drop_odd(draft, memo, guide_text, name, max(CHECK_LEAST, until - time.monotonic()))
+        except Exception:                                # 묻지 못하면 채운 그대로예요. 시간이 다 됐으면 확인하지 못한 문장을 채우기 전으로 되돌려요 (2027-01-01 카티 결정)
+            if late():
+                draft, unknown = before[0], unknown[:before[1]]
+                break
         total = add_usage(total, last_call.usage)
+        if sick and late():
+            draft, unknown = before[0], unknown[:before[1]]
+            break
         if sick:
             asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid, old))
         drop_extra(draft, conditions, old)
@@ -4885,6 +4895,7 @@ def drop_odd(draft: dict, memo: str | None, guide_text: str | None, model: str, 
     return [unmark(p["text"]) for p in odd]
 
 
+CHECK_LEAST = 8          # 채운 문장이 사실과 맞는지 물을 시간으로 남겨 두는 초 (우리 기준). 확인하지 못할 문장은 처음부터 받지 않아요
 FILL_TIMES = 4           # 최소를 채우려고 더 부르는 수의 끝 (우리 기준)
 FILL_UNTIL = 75          # 초안을 시작하고 이 초 안에만 채워요. 화면(api.js)은 초안을 90초까지 기다려서, 넘기면 초안을 통째로 잃어요 (2026-12-29 카티 결정)
 FILL_MORE, FILL_SPARE = 2, 150      # 빠질 문장을 생각해서 이만큼 곱하고 더해 부탁해요. 남으면 drop_extra가 빼요 (우리 기준)

@@ -14,9 +14,11 @@ PromReader(독자 유형)와 글 꼴 조립은 packages/reader/promreader.py예�
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from packages.checker import engine as rules
@@ -441,11 +443,28 @@ OWN_ASK = ("readers의 첫째: 가이드가 읽을 사람을 직접 정했으면
            "\"아이와 앉을 수 있어요\" 같은 가게의 사실은 읽을 사람을 정한 것이 아니야.\n")
 
 
+UNTIL = 50               # 글 설계는 이 초 안에 끝내요. 화면(api.js)은 60초를 기다려요 (2027-01-01 카티 결정: 화면이 먼저 포기하지 않게)
+AGAIN_LEAST = 10         # 남은 시간이 이 초보다 적으면 다시 부르지 않고 첫 답을 써요 (우리 기준)
+
+
 def ask(ctx: Ctx, model: str, fix: list[str] | None = None) -> tuple[dict, dict | None]:
+    """ctx.end까지만 기다려요. 다시 부를 때(fix) 시간이 모자라거나 못 받으면 첫 답을 그대로 돌려줘요 (2027-01-01 카티 결정)."""
+    wait = ctx.end - time.monotonic()
+    if fix and wait < AGAIN_LEAST:
+        return copy.deepcopy(ctx.first), None
     # 1500에서 답이 잘렸어요 (2026-12-10 감사: 실제 가이드 하나는 1,535 토큰). 추천 제목 넷과 모든 단계가 들어갈 만큼이에요
-    data, usage = call_llm({"model": model, "max_tokens": 2500, "system": client.cached_system(SYSTEM),
+    request = {"model": model, "max_tokens": 2500, "system": client.cached_system(SYSTEM),
                      "messages": [{"role": "user", "content": user_message(ctx, fix)}], "thinking": draft.thinking_off(model),
-                     "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": AI_SCHEMA}}})
+                     "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": AI_SCHEMA}}, "within": max(1, wait)}
+    try:
+        data, usage = call_llm(request)
+    except client.AIError as why:
+        if not fix:
+            raise
+        last_call.failed = last_call.failed or ("again", why.code)
+        return copy.deepcopy(ctx.first), None
+    if not fix:
+        ctx.first = copy.deepcopy(data)
     return data, usage
 
 
@@ -557,10 +576,10 @@ def say(problem: str) -> str:
     return next((text for needle, text in SAY if needle in problem), "추천 기준을 다 넘지 못했어요")
 
 
-def small(texts_: list[str]) -> dict[str, str]:
+def small(texts_: list[str], wait: float = 15) -> dict[str, str]:
     """병원 글에 막는 토막을 작은 AI가 고른 것. 못 받으면 코드의 무늬만으로 이어 가요."""
     try:
-        got, usage = clinic.ask(texts_, call_llm, draft.own_text.HAND_MODEL)
+        got, usage = clinic.ask(texts_, call_llm, draft.own_text.HAND_MODEL, max(1, min(15, wait)))
         last_call.small = add_usage(last_call.small, usage)
         return got
     except Exception as why:
@@ -582,9 +601,12 @@ def worth_asking(left: list[str], data: dict, ctx: Ctx) -> bool:
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 쓰기 어려울 만큼 코드 검사에 걸리면 (worth_asking) 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
     last_call.title, last_call.failed, last_call.small = None, None, None
+    end = time.monotonic() + UNTIL
+    left_time = lambda: end - time.monotonic()
     if clinic.on(conditions) and req.get("memo"):
         req = {**req, "memo": clinic.lines(req["memo"], small([draft.LEADS.sub("", x) for x in req["memo"].splitlines()]), clinic.names(conditions, req.get("product_name")))[0]}
     ctx = Ctx(conditions, req)
+    ctx.end = end
     name = model_name(model)
     titles = None
     if not ctx.locked["title"] and draft.own_words(ctx.conditions, ctx.memo):      # 적은 답으로 짓는 제목은 엔진과 같이 불러요 (2026-12-23 카티 결정)
@@ -598,19 +620,19 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     mine: list[str] = []
     if titles:
         try:
-            mine, last_call.title = titles.result(timeout=click_own.SECONDS)
+            mine, last_call.title = titles.result(timeout=max(0.1, min(click_own.SECONDS, left_time())))
         except Exception as why:                           # 못 받아도 엔진의 제목으로 이어 가요
             last_call.failed = ("title", type(why).__name__)
     data = click_own.put_first(data, mine)
     if ctx.sick:
-        ctx.flagged = small([ctx.without_names(t) for _, t in texts(data, ctx)])
+        ctx.flagged = small([ctx.without_names(t) for _, t in texts(data, ctx)], left_time())
     left, tries, other = problems(data, ctx), 1, None
     if worth_asking(left, data, ctx):
         again, more = ask(ctx, name, left)
         again = click_own.put_first(again, mine)
         usage, tries = add_usage(usage, more), 2
         if ctx.sick:
-            ctx.flagged |= small([ctx.without_names(t) for _, t in texts(again, ctx)])
+            ctx.flagged |= small([ctx.without_names(t) for _, t in texts(again, ctx)], left_time())
         left_again = problems(again, ctx)
         other = again
         if len(left_again) <= len(left):

@@ -893,6 +893,26 @@ class ReaderSwitch(unittest.TestCase):
         self.assertIn("askSwitch();", read("app.js"))
 
 
+class SameRequestAgain(unittest.TestCase):
+    """기다리다 끊겨서 같은 것을 다시 보내면 같은 번호를, 답을 받은 뒤나 다른 글이면 새 번호를 붙여요 (2027-01-01 카티 결정)."""
+
+    def test_the_ticket_stays_until_an_answer_comes(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node가 없어요")
+        code = ("globalThis.location = { protocol: 'http:' }; const sent = []; let down = true;"
+                "globalThis.fetch = async (url, opt) => { sent.push([url, JSON.parse(opt.body).ticket]); if (down) throw new TypeError('끊김'); return { ok: true, json: async () => ({}) }; };\n"
+                + read("mock-data.js") + "\n" + read("api.js")
+                + "\n(async () => { const go = (name, memo) => Api[name]({}, { memo }).catch(() => {});"
+                " await go('draft', '가'); await go('draft', '가'); down = false; await go('draft', '가'); await go('draft', '가'); down = true; await go('draft', '가'); await go('draft', '나');"
+                " await go('reader', '가'); await go('reader', '가'); return sent; })().then(v => process.stdout.write(JSON.stringify(v)));")
+        done = subprocess.run([node, "-"], input=code.encode("utf-8"), capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        t = [ticket for _, ticket in json.loads(done.stdout.decode("utf-8"))]
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f-]{32,64}", x) for x in t))
+        self.assertEqual([t.index(x) for x in t], [0, 0, 0, 3, 4, 5, 6, 6])
+
+
 class ReaderCardLines(unittest.TestCase):
     """글 설계 카드의 줄: 읽을 사람 한 줄, 복사하는 미리보기, 직접 확인할 것 한 장 (results.js)."""
 
@@ -1544,7 +1564,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id), typeof c.words === 'string', c.clinic === true); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
-        self.assertIn("return post('draft', { conditions: doc, request }, 90000);", api)
+        self.assertIn("return made('draft', { conditions: doc, request }, 90000);", api)
         self.assertIn("credentials: 'omit'", api)                                                       # 쿠키를 싣지 않아요 (로그인이 없어요)
 
     def test_stored_names_and_the_privacy_page(self):

@@ -4,6 +4,7 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 2026-12-05에 tests/reader/test_reader.py에서 옮겼어요. 가짜 답과 돌리는 함수는 그 파일 것을 같이 써요.
 """
 import unittest
+from unittest import mock
 
 from packages.draft import draft, own as own_text
 from packages.reader import reader
@@ -288,6 +289,23 @@ class Click(unittest.TestCase):
         last = measure.measure(SAMPLES / "answers")[-1]
         self.assertTrue(last.startswith("click 맞물림: 사례 5개"), last)
         self.assertIn("가설 깨진 말 0개", last)
+
+    def test_the_first_answer_is_kept_when_asking_again_fails_or_there_is_no_time(self):
+        """다시 부르다 끊기거나 시간이 없으면 첫 답으로 이어 가요 (2027-01-01 카티 결정)."""
+        few, calls = answer(more_titles=["점심시간이 짧은 직장인의 시장 백반 맛집"]), []
+
+        def broken(request):
+            calls.append(request)
+            if len(calls) > 1:
+                raise reader.client.AIError(reader.client.AI_TIMEOUT, "지어낸 시간 초과")
+            return few, None
+        out = run(broken)
+        self.assertEqual((len(calls), len(out["click"]["titles"]), reader.last_call.failed), (2, 2, ("again", "AI_TIMEOUT")))
+        self.assertTrue(all(0 < r["within"] <= reader.UNTIL for r in calls))
+        once = Fake(few)
+        with mock.patch.object(reader, "AGAIN_LEAST", reader.UNTIL + 1):
+            self.assertEqual(len(run(once)["click"]["titles"]), 2)
+        self.assertEqual(len(once.calls), 1)
 
 
 class MadeTitle(unittest.TestCase):

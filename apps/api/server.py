@@ -24,15 +24,20 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
+import contextlib
 import functools
+import hashlib
 import itertools
 import json
 import os
+import re
 import tempfile
 import threading
 import time
+from concurrent.futures import Future
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -246,6 +251,7 @@ class Limiter:
         self.per_ip, self.per_day = per_ip, per_day      # 숫자, 또는 숫자를 돌려주는 함수
         self.lock = threading.Lock()
         self.by_ip: dict[str, list[float]] = {}
+        self.returned: dict[str, list[float]] = {}        # 우리 쪽 오류로 돌려준 때
         self.day, self.count = "", 0
 
     def allow(self, ip: str, now: float | None = None) -> bool:
@@ -253,7 +259,7 @@ class Limiter:
         per_ip = self.per_ip() if callable(self.per_ip) else self.per_ip
         per_day = self.per_day() if callable(self.per_day) else self.per_day
         with self.lock:
-            today = time.strftime("%Y-%m-%d", time.gmtime(now))
+            today = time.strftime("%Y-%m-%d", time.gmtime(now + 9 * 3600))      # 하루는 한국 시간 자정에 바뀌어요 (2027-01-01 카티 결정)
             if today != self.day:
                 self.day, self.count = today, 0
             recent = [t for t in self.by_ip.get(ip, []) if now - t < WINDOW]
@@ -264,7 +270,74 @@ class Limiter:
             self.count += 1
             if len(self.by_ip) > 5000:      # 오래된 IP 기록은 지워요
                 self.by_ip = {k: v for k, v in self.by_ip.items() if v and now - v[-1] < WINDOW}
+                self.returned = {k: v for k, v in self.returned.items() if v and now - v[-1] < WINDOW}
             return True
+
+    def give_back(self, ip: str, now: float | None = None) -> None:
+        """우리 쪽 오류로 실패한 요청을 블로거가 쓴 횟수에서 빼요 (2027-01-01 카티 결정). 돌려주는 횟수에도 끝이 있어요.
+        서버 전체의 하루 횟수는 돌려주지 않아요 (실패해도 돈이 들었을 수 있어요)."""
+        now = time.time() if now is None else now
+        per_ip = self.per_ip() if callable(self.per_ip) else self.per_ip
+        with self.lock:
+            returned = [t for t in self.returned.get(ip, []) if now - t < WINDOW]
+            if self.by_ip.get(ip) and len(returned) < per_ip:
+                self.by_ip[ip].pop()
+                returned.append(now)
+            self.returned[ip] = returned
+
+
+class Again:
+    """기다리다 끊긴 요청을 같은 화면이 다시 보내면, 새로 만들지 않고 만드는 중이거나 방금 만든 것을 돌려줘요 (2027-01-01 카티 결정).
+
+    - 화면이 그 요청에 붙인 임의의 번호(ticket)와 보낸 내용이 모두 같을 때만이에요. 번호는 화면의 메모리에만 있어서 다른 사람의 결과와 섞이지 않아요.
+      번호가 없거나 모양이 다르면 나누지 않아요. 내용만 같은 것도 나누지 않아요.
+    - 메모리에만 두고 KEEP초 뒤에 지워요. 실패한 것은 바로 지워요. 번호와 내용은 파일이나 기록에 남기지 않아요.
+    ponytail: 서버 한 대의 메모리예요. 여러 대면 다른 서버로 간 요청은 새로 만들어요."""
+    KEEP = 60
+
+    def __init__(self):
+        self.lock, self.jobs = threading.Lock(), {}
+
+    @staticmethod
+    def key(route: str, data: dict) -> tuple | None:
+        ticket = data.get("ticket")
+        if not isinstance(ticket, str) or not re.fullmatch(r"[0-9a-f-]{32,64}", ticket):
+            return None
+        return route, ticket, hashlib.sha256(json.dumps([data.get("conditions"), data.get("request")], sort_keys=True).encode()).hexdigest()
+
+    def find(self, key) -> Future | None:
+        with self.lock:
+            return self.jobs.get(key) if key else None
+
+    def drop(self, key) -> None:
+        with self.lock:
+            self.jobs.pop(key, None)
+
+    async def run(self, key, work) -> dict:
+        job = Future()
+        job.set_running_or_notify_cancel()                 # 기다리던 화면이 끊겨도 취소되지 않아요
+        with self.lock:
+            old = self.jobs.setdefault(key, job) if key else job
+        if old is not job:
+            return await asyncio.wrap_future(old)
+
+        def go() -> None:
+            try:
+                made = work()
+            except BaseException as why:
+                self.drop(key)
+                job.set_exception(why)
+                return
+            job.set_result(made)
+            if key:
+                later = threading.Timer(self.KEEP, self.drop, (key,))
+                later.daemon = True
+                later.start()
+        await _in_thread(go)
+        return job.result()
+
+
+again = Again()
 
 
 def new_limiters() -> dict[str, Limiter]:
@@ -369,6 +442,17 @@ def client_ip(request: Request) -> str:
 
 def allow(name: str, request: Request) -> bool:
     return limiters[name].allow(client_ip(request))
+
+
+@contextlib.contextmanager
+def counted(name: str, request: Request):
+    """AI를 부르는 일이 우리 쪽 오류로 끝나면 블로거가 쓴 횟수에서 빼요. AI가 글을 보고 거절한 것은 빼지 않아요."""
+    try:
+        yield
+    except Exception as why:
+        if getattr(why, "code", None) != ai_client.AI_REFUSAL:
+            limiters[name].give_back(client_ip(request))
+        raise
 
 
 def tokens(usage, model: str | None = None) -> dict:
@@ -488,7 +572,8 @@ async def api_extract(request: Request):
     try:
         # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
         # 토큰 수는 부른 스레드에서 읽어요 (last_call)
-        doc, dropped, usage = await _in_thread(lambda: (*ai_extract.extract(guide, form=form), ai_extract.last_call.usage))
+        with counted("extract", request):
+            doc, dropped, usage = await _in_thread(lambda: (*ai_extract.extract(guide, form=form), ai_extract.last_call.usage))
     except ai_extract.ExtractError as why:
         log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
         if why.code == ai_client.AI_NO_KEY:
@@ -605,7 +690,8 @@ async def api_judge(request: Request):
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
-        judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
+        with counted("judge", request):
+            judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
     except ai_client.AIError as why:
         log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{JUDGE_RETRY}.") from None
@@ -674,6 +760,9 @@ async def api_draft(request: Request):
     - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
     """
     data = await body(request)
+    key = again.key("draft", data)
+    if held := again.find(key):
+        return await asyncio.wrap_future(held)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
     if isinstance(req, dict):                                       # 이미 깔린 확장은 없앤 칸(글 길이 고르기, 더 길게 쓰기)을 실을 수 있어요. 막지 않고 버려요 (2026-12-13)
@@ -731,11 +820,14 @@ async def api_draft(request: Request):
         require_shape("draft-result", made)
         return made
 
-    try:
-        return await _in_thread(work)
-    except ai_client.AIError as why:
-        log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
+    def told() -> dict:                            # 오류도 여기서 화면 문구로 바꿔요. 다시 보낸 요청도 같은 답을 받아요
+        try:
+            with counted("draft", request):
+                return work()
+        except ai_client.AIError as why:
+            log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
+            raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
+    return await again.run(key, told)
 
 
 @app.post("/api/title-check")
@@ -778,6 +870,9 @@ async def api_reader(request: Request):
     if not reader_on():
         raise Problem(404, "없는 주소예요.")
     data = await body(request)
+    key = again.key("reader", data)
+    if held := again.find(key):
+        return await asyncio.wrap_future(held)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
     require_shape("reader-request", req)
@@ -813,11 +908,14 @@ async def api_reader(request: Request):
         require_shape("reader-result", made)
         return made
 
-    try:
-        return await _in_thread(work)
-    except ai_client.AIError as why:
-        log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
+    def told() -> dict:                            # 오류도 여기서 화면 문구로 바꿔요. 다시 보낸 요청도 같은 답을 받아요
+        try:
+            with counted("reader", request):
+                return work()
+        except ai_client.AIError as why:
+            log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
+            raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
+    return await again.run(key, told)
 
 
 @app.post("/api/event")
@@ -869,15 +967,18 @@ async def api_photos(request: Request):
     started = time.perf_counter()
     try:
         if stage == "find":
-            found, info = await _in_thread(ai_photos.find, pictures)
+            with counted("photos", request):
+                found, info = await _in_thread(ai_photos.find, pictures)
             out["flagged"], out["tips"] = photos.flagged(found, pictures, MAX_READ_PICTURES), photos.tips(found)
         elif stage == "read":
-            readings, info = await _in_thread(ai_photos.read, pictures)
+            with counted("photos", request):
+                readings, info = await _in_thread(ai_photos.read, pictures)
             out["principles"], out["results"] = photos.disclosure_patch(conditions, req, pictures, readings)
         else:
             # 글자 협찬 문구가 있어 협찬 그림을 따로 읽지 않는 글이면, 배너 항목의 협찬 글자도 이 요청에서 같이 받아요 (AI를 더 부르지 않아요)
             readings = [] if photos.banner_in_show(conditions, req) else None
-            found, info = await _in_thread(lambda: ai_photos.show(pictures, conditions, readings=readings))
+            with counted("photos", request):
+                found, info = await _in_thread(lambda: ai_photos.show(pictures, conditions, readings=readings))
             out["results"] = photos.subject_patch(asked, found) + ([] if readings is None else photos.banner_patch(conditions, req, pictures, readings))
     except ai_client.AIError as why:
         log_event("photos_error", stage=stage, pictures=count, code=why.code, ai_ms=ms(started))

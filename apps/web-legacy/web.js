@@ -421,4 +421,5 @@ for (const [name, go] of [['open-dashboard', showDashboard], ['open-voice', () =
 // 개인정보 처리방침의 "시작하기"와 꼬리말 링크(index.html#campaigns, #voice-card)로 오면 그 화면을 바로 열어요
 document.addEventListener('DOMContentLoaded', () => {
   if (!(history.state || {}).place && ['#campaigns', '#voice-card'].includes(location.hash)) document.querySelector(`.l-foot a[href="${location.hash}"]`).click();
+  if (location.hash === '#get-ext') openExtension();      // 확장의 "새 버전이 있어요"에서 왔어요
 });

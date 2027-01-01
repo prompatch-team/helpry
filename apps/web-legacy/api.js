@@ -16,6 +16,7 @@ const Api = (() => {
   // 독자 엔진 스위치 (#155): 서버가 켜 두었으면 가이드 읽기 답에 표시가 와요. 따로 묻는 요청은 없어요. 예시 모드에서는 늘 꺼져 있어요
   // readerSeen: 가이드 읽기나 점검 답을 한 번이라도 받았는지. 받았는데 표시가 없으면 서버가 꺼 둔 거예요 (모르는 것과 달라요)
   let readerOn = false, readerSeen = false;
+  let extension = '';          // 서버가 내려주는 확장의 판 (2027-01-01). 확장 패널만 봐요
   let readerNames = null;      // PromReader 이름표 (2026-12-06): 서버가 health 답에 같이 줘요. 저장된 추천에 지금 이름을 다시 붙일 때 써요 (results.js의 renamed)
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
   // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요. payload가 null이면 아무것도 싣지 않은 GET이에요 (health만)
@@ -120,6 +121,7 @@ const Api = (() => {
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,
     readerNames: () => readerNames,
+    extension: () => extension,
     readerOff: () => readerSeen && !readerOn,      // 서버 답이 꺼져 있다고 알려 줬을 때만 참 (아직 답이 없으면 거짓)
     // 화면을 처음 열 때 한 번, 독자 엔진 스위치만 물어요 (2026-12-05 카티 결정). 다시 연 캠페인은 가이드를 다시 읽지 않아서 표시가 오지 않거든요.
     // 글을 보내지 않고 AI도 부르지 않아요. 못 닿으면 모르는 채로 두고 알리지 않아요. 예시 모드에서는 묻지 않아요
@@ -129,6 +131,7 @@ const Api = (() => {
         const got = await post('health', null, 15000);
         readerSeen = true;
         if (got.reader === true) readerOn = true;
+        if (typeof got.extension === 'string') extension = got.extension;
         if (got.promreader && typeof got.promreader === 'object') readerNames = got.promreader;
       } catch { /* 모르는 채로 둬요 (전과 같아요) */ }
     },

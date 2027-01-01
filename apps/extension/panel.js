@@ -20,6 +20,14 @@ function grabEditor(doc = document) {
 }
 
 const Panel = {
+  // 서버가 내려주는 판이 이 확장보다 새것이면 한 줄로 알려요 (2027-01-01). 판을 모르면 알리지 않아요
+  newer(latest, mine = chrome.runtime.getManifest().version) {
+    const [a, b] = [latest, mine].map(v => String(v || '').split('.').map(Number)), at = [0, 1, 2].find(i => (a[i] || 0) !== (b[i] || 0));
+    const yes = at !== undefined && (a[at] || 0) > (b[at] || 0);
+    document.getElementById('new-version').hidden = !yes;
+    return yes;
+  },
+
   NOT_EDITOR: '글쓰기 화면을 찾지 못했어요. 네이버 블로그 글쓰기 화면을 연 탭에서 눌러 주세요.',
 
   // 편집 화면에서 읽은 서식 → { html, title, tags }. DOMParser로 분석만 해요 (화면에 넣지 않아서 사진을 불러오지 않아요).
@@ -58,3 +66,5 @@ const PromPatchSource = () => Panel.read();
 // "웹에서 열기": 누르면 웹 화면을 새 탭으로 열어요 (패널의 가이드나 글을 싣지 않아요)
 const openWeb = document.getElementById('open-web');
 if (openWeb) openWeb.href = PROMPATCH_SERVER + '/';
+const getNew = document.getElementById('get-new');
+if (getNew) getNew.href = PROMPATCH_SERVER + '/#get-ext';      // 받는 창에 바꾸는 법이 있어요

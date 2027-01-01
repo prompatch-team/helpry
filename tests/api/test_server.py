@@ -34,6 +34,7 @@ from packages.extractor import judge as ai_judge
 from packages.reader import reader as ai_reader
 from tests.extractor.test_extract import as_llm_output, said
 from packages.checker import engine
+from apps.extension import make
 from apps.api import events
 
 server = None
@@ -578,7 +579,7 @@ class Privacy(ServerCase):
         # 켜져 있으면 PromReader 이름표도 같이 줘요 (2026-12-06 카티 결정): 화면이 저장된 옛 추천에 지금 이름을 다시 붙여요. AI를 부르지 않아요
         with mock.patch.dict("os.environ", {server.READER_ENV: "1"}):
             got = self.client.get("/api/health").json()
-            self.assertEqual(sorted(got), ["ok", "promreader", "reader"] if server.AI_READY else ["ok", "reader"])
+            self.assertEqual(sorted(got), ["extension", "ok", "promreader", "reader"] if server.AI_READY else ["extension", "ok", "reader"])
             self.assertEqual((got["ok"], got["reader"]), (True, True))
         if server.AI_READY:
             from packages.reader import promreader_names as names
@@ -600,7 +601,18 @@ class Privacy(ServerCase):
         self.assertEqual(self.client.get("/assets/promreader/GHWV.png").status_code, 404)      # 옛 글자나 목록 밖 이름은 없어요
         self.assertEqual(self.client.get("/assets/promreader/GHWV.png").headers["cache-control"], "no-store")
         with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
-            self.assertEqual(self.client.get("/api/health").content, b'{"ok":true}')
+            self.assertEqual(self.client.get("/api/health").json(), {"ok": True, "extension": make.VERSION})
+            with mock.patch.object(server, "EXT_READY", False):
+                self.assertEqual(self.client.get("/api/health").content, b'{"ok":true}')
+
+    def test_an_old_extension_is_told_to_get_the_new_one(self):
+        """모양이 다르거나 없어진 주소를 부르면, 확장에는 다시 받으라고 알려요. 되는 요청은 옛 확장이어도 막지 않아요."""
+        old, web = {"origin": "chrome-extension://abcdefghijklmnop"}, {"origin": "http://testserver"}
+        for path, sent in (("/api/check", {"conditions": {"version": "0.0"}, "request": {}}), ("/api/gone", {})):
+            self.assertEqual(self.client.post(path, json=sent, headers=old).json()["error"], server.OLD_EXTENSION, path)
+            self.assertEqual(self.client.post(path, json=sent, headers=web).json()["error"], server.BROKEN, path)
+        good = {k: json.loads((ROOT / "packages/contracts" / f"{n}.example.json").read_text(encoding="utf-8")) for k, n in (("conditions", "conditions"), ("request", "check-request"))}
+        self.assertEqual(self.client.post("/api/check", json=good, headers=old).status_code, 200)
 
 
 @needs_server

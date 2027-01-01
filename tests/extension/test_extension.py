@@ -322,6 +322,24 @@ HARNESS = r"""
   await settle(() => S.res !== seen && S.view === 'result' && !S.judging);
   Panel.read = readNow;
   Object.assign(again, { reads, text: S.res.request.draft_text.includes('새로 고친 줄') });
+  // 글을 옮기면 (2027-01-01): 앞 글의 제목과 결과 화면에서 적은 값은 남지 않고, 같은 글이면 적은 것이 남아요
+  const line = (t, n) => Array.from({ length: n }, (_, i) => `<p class="se-text-paragraph"><span class="__se-node">${t} ${i}번째 이야기예요.</span></p>`).join('');
+  const postOf = (title, body) => async () => Panel.clean({ title: title ? DATA.title.replace(DATA.titleText, title) : DATA.emptyTitle, body: `<div class="se-main-container">${body}</div>` });
+  const soup = line('국물이 맑고 반찬이 정갈했던 점심', 6), lamp = line('책상 위에 둔 조명이 밝아서 좋았던 저녁', 6), moved = [];
+  const readNext = async (title, body) => { Panel.read = postOf(title, body); await readPost(); const r = finalRequest(); moved.push([r.title, r.tag_area, S.extra.video, S.extra.map]); };
+  await readNext('국밥 먹은 날', soup);
+  await readNext('', lamp);                                                   // 제목이 빈 다른 글
+  Object.assign(S.extra, { title: '적은 제목', tags: '#조명', video: 2, map: true });
+  await readNext('', lamp + line('한 줄 더 쓴', 1));                          // 같은 글을 조금 고쳐 다시 점검
+  await readNext('', soup);                                                   // 또 다른 글
+  await readNext('국밥 먹은 날', soup);
+  await readNext('', soup);                                                   // 같은 글에서 제목을 지웠어요: 읽었던 제목은 적은 것이 아니에요
+  Panel.read = readNow;
+  const notice = { now: !$('new-version').hidden, server: Api.extension(), mine: chrome.runtime.getManifest().version, link: new URL($('get-new').href).hash,
+    told: [['0.3.0', '0.2.0'], ['0.10.0', '0.9.0'], ['1.0.0', '0.9.9'], ['0.2.0', '0.2.0'], ['0.1.9', '0.2.0'], ['', '0.2.0']].map(v => Panel.newer(...v)) };
+  Panel.newer(Api.extension());
+  // 옛 확장처럼 지금과 다른 모양으로 보내면 다시 받으라고 알려요. 되는 요청은 그대로 돼요
+  const old = await Api.check({ version: '0.0' }, {}).then(() => '', why => why.message);
   // 보관함 4: 마감일을 직접 고르고, 지워요
   show('input');
   vault.picked = [PromPatchVault.get(mine.id).deadline, PromPatchVault.get(mine.id).deadlineFrom];
@@ -367,7 +385,7 @@ HARNESS = r"""
   const after = await chrome.storage.local.get(null);
   vault.shared = { both: Object.keys(merged[KEY]).sort(), day: merged[KEY].ckeep01.deadline, voices: merged['pp.voices'].map(x => x.id).slice(1), n: merged['pp.voices'].length, gone: Object.keys(after[KEY]) };
   await report({
-    before, oldKeys, ...first, paste, vault, again,
+    before, oldKeys, ...first, paste, vault, again, moved, notice, old,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
     useAi: aiDefault, real, grabbed,
@@ -580,6 +598,11 @@ class InBrowser(unittest.TestCase):
         self.assertRegex(got["summary"], SUMMARY)
         self.assertEqual(got["edit"], "고치고 다시 점검")
         self.assertEqual(got["again"], {"bar": True, "narrow": True, "onTop": True, "reads": 1, "text": True})
+        self.assertEqual(got["moved"], [["국밥 먹은 날", None, None, None], [None, None, None, None], ["적은 제목", ["#조명"], 2, True],
+                                        [None, None, None, None], ["국밥 먹은 날", None, None, None], [None, None, None, None]])
+        self.assertEqual(got["notice"], {"now": False, "server": make.VERSION, "mine": make.VERSION, "link": "#get-ext", "told": [True, True, True, False, False, False]})
+        self.assertEqual(got["old"], server.OLD_EXTENSION)
+        self.assertIsNone(got["request"]["tag_area"])             # 태그 칸은 읽지 못했다고 알려요
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
             self.assertEqual(got["request"].get(key), got["paste"].get(key), key)
@@ -637,6 +660,81 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(vault["dropped"], {"gone": True, "campaign": None, "guide": "", "view": "input"})
         self.assertEqual(vault["kept"], {"changed": [], "rows": ["남는 캠페인"], "made": "적은 답", "voices": 1, "card": True})
         self.assertEqual(vault["shared"], {"both": ["ckeep01", "cother1"], "day": "2099-02-02", "voices": ["0000ffff"], "n": 2, "gone": ["cother1"]})      # 창 두 개
+
+
+UPGRADE = r"""
+(async () => {
+  const report = data => fetch(PROMPATCH_SERVER + '/out', { method: 'POST', body: JSON.stringify(data) });
+  try {
+    if (chrome.runtime.getManifest().version === '0.1.0') await chrome.storage.local.set(SAVED);
+    await Api.health();
+    await Promise.all([PromPatchVault.load(), PromPatchVoice.load()]);
+    await new Promise(r => setTimeout(r, 300));
+    const all = await chrome.storage.local.get(Object.keys(SAVED)), row = PromPatchVault.get('ckeep01');
+    await report({ version: chrome.runtime.getManifest().version, id: chrome.runtime.id, all, name: row && row.name, memo: (PromPatchVault.made('ckeep01') || {}).memo, voices: PromPatchVoice.list().length,
+      notice: document.getElementById('new-version') ? !document.getElementById('new-version').hidden : null });
+  } catch (why) { await report({ error: String(why && why.stack || why) }); }
+})();
+"""
+
+
+class Upgrade(unittest.TestCase):
+    """쓰던 폴더에 새 버전을 덮어써도 캠페인과 말투 카드가 남아요 (2027-01-01). 크롬이 폴더 자리로 정하는 번호가 그대로인지도 봐요."""
+
+    def test_saved_things_stay_after_the_folder_is_replaced(self):
+        browser = find_browser()
+        if not browser:
+            self.skipTest("엣지나 크로미움을 찾지 못했어요. EDGE 환경 변수에 경로를 넣으면 돌려요")
+        guide = (ROOT / "samples/guide-sample.md").read_text(encoding="utf-8")
+        saved = {"pp.campaigns": {"ckeep01": {"id": "ckeep01", "guide": guide, "name": "남는 캠페인", "deadline": "2099-01-05", "deadlineFrom": "manual", "savedAt": "2026-12-20",
+                                              "doc": json.loads((ROOT / "packages/contracts/conditions.example.json").read_text(encoding="utf-8")), "full": True, "edits": {}, "last": None, "product": "",
+                                              "made": {"result": {"title": "지어낸 제목", "examples": 0, "progress": {}, "blocks": [{"kind": "memo", "text": "지어낸 글", "parts": [{"text": "지어낸 글"}]}]}, "memo": "적은 답"}}},
+                 "pp.voices": [{"id": "0000abcd", "guide": "", "at": "2026-12-01", "card": {"version": "0.6", "made_from": 1, "sentences": 3, "endings": [{"form": "요", "share": 1}], "marks": {}}}]}
+        box, arrived = {}, threading.Event()
+
+        class Stub(http.server.BaseHTTPRequestHandler):
+            def answer(self, data: bytes):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self.answer(json.dumps({"ok": True, "extension": make.VERSION}).encode())
+
+            def do_POST(self):
+                sent = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.path == "/out":
+                    box[len(box)] = json.loads(sent)
+                    arrived.set()
+                self.answer(b"{}")
+
+            def log_message(self, *args):
+                pass
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, socketserver.ThreadingTCPServer(("127.0.0.1", 0), Stub) as live:
+            threading.Thread(target=live.serve_forever, daemon=True).start()
+            base = Path(tmp).resolve()
+            for version in ("0.1.0", make.VERSION):
+                with mock.patch.object(make, "VERSION", version):
+                    out = make.build(f"http://127.0.0.1:{live.server_address[1]}", base / "dist").with_suffix("")      # 같은 폴더를 새로 채워요
+                (out / "upgrade.js").write_text(f"const SAVED = {json.dumps(saved, ensure_ascii=False)};{UPGRADE}", encoding="utf-8")
+                page = (out / "panel.html").read_text(encoding="utf-8")
+                (out / "panel.html").write_text(page.replace("</body>", '<script src="upgrade.js"></script></body>'), encoding="utf-8")
+                arrived.clear()
+                folder = str(out).encode("utf-16-le" if os.name == "nt" else "utf-8")
+                ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(folder).hexdigest()[:32])
+                shown = run_until(browser, base / "profile", out, ext_id, "panel.html", arrived, 30)
+                (base / "profile" / "DevToolsActivePort").unlink(missing_ok=True)
+            live.shutdown()
+        self.assertEqual(len(box), 2, shown[-400:])
+        old, new = box[0], box[1]
+        self.assertEqual((old.get("version"), new.get("version")), ("0.1.0", make.VERSION), (old.get("error"), new.get("error")))
+        self.assertEqual((old["notice"], new["notice"]), (True, False))                      # 옛 판에서만 "새 버전이 있어요"
+        self.assertEqual(new["id"], old["id"])
+        self.assertEqual(new["all"], old["all"])
+        self.assertEqual((new["name"], new["memo"], new["voices"]), ("남는 캠페인", "적은 답", 1))
 
 
 # ── 사진 확인 브라우저 시험 ────────────────────────────────────────────────

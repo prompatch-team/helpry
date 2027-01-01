@@ -1339,7 +1339,8 @@ def _linked(a: str, b: str, how: str) -> str | None:
 
 
 def join_pairs(draft: dict, rows: list[dict], hand: Hand, conditions: dict, product: str | None, names: list[str]) -> None:
-    """바로 이웃한 답 둘을 한 문장으로 이어요. 어디를 이을지는 AI가 고르고, 잇는 것은 코드예요. 셋은 잇지 않고, 이은 문장이 잇달아 나오지도 않게 해요."""
+    """바로 이웃한 답 둘을 한 문장으로 이어요. 어디를 이을지는 AI가 고르고, 잇는 것은 코드예요. 셋은 잇지 않고, 이은 문장이 잇달아 나오지도 않게 해요.
+    때와 사람을 합치는 것만 빼고, 칸(line)이 다른 답은 잇지 않아요 (2027-01-01 카티 결정)."""
     how = hand.joined()[0]
     for b in _bodies(draft):
         i, just = 0, False
@@ -1347,7 +1348,7 @@ def join_pairs(draft: dict, rows: list[dict], hand: Hand, conditions: dict, prod
             p, q = b["parts"][i:i + 2]
             n, text = p.get("row"), None
             if n is not None and q.get("row") == n + 1 and not p.get("met") and not q.get("met"):
-                text = _when_who(p["text"], q["text"]) if rows[n]["pick"] and rows[n + 1]["pick"] else _linked(p["text"], q["text"], how[n]) if n in how and not just else None
+                text = _when_who(p["text"], q["text"]) if rows[n]["pick"] and rows[n + 1]["pick"] else _linked(p["text"], q["text"], how[n]) if n in how and not just and rows[n]["line"] == rows[n + 1]["line"] else None
             if text:
                 before = _lacks(draft, rows, conditions, product, names)
                 b["parts"][i:i + 2] = [{**p, "text": text, "rows": [n, n + 1]}]

@@ -512,6 +512,24 @@ class InPlace(unittest.TestCase):
         self.assertTrue(all(sum(own._share(s, t) >= 0.85 for s in self.ROWS[4:7]) <= 2 for t in lines), lines)
         self.assertEqual(sum("동생은 파랑 골라서" in t and "유약은" in t for t in self.lines(blocks, join={at["유약은"]: "고"})), 0)      # 60자를 넘어요
 
+    def boxes(self, gap):
+        first, second = "앞치마를 파란색으로 골랐어요.", "창밖에 감나무가 서 있었어요."
+        lines = self.lines([written("주말 오전에 다녀왔어요."), written(first, second)], memo=f"주말 오전에 다녀왔어요\n{first}{gap}{second}", join={1: "는데"})
+        return [t in lines for t in ("앞치마를 파란색으로 골랐는데 창밖에 감나무가 서 있었어요.", first, second)]
+
+    def test_answers_from_two_boxes_are_not_joined(self):
+        """AI가 이을 곳으로 골라도 칸이 다른 두 답은 잇지 않아요 (2027-01-01 카티 결정)."""
+        self.assertEqual(self.boxes("\n"), [False, True, True])
+
+    def test_answers_from_one_box_are_still_joined(self):
+        self.assertEqual(self.boxes(" "), [True, False, False])
+
+    def test_when_and_who_still_become_one_line(self):
+        """다녀온 때와 같이 간 사람은 칸이 달라도 한 문장이에요."""
+        memo = "일요일 오후에 다녀왔어요\n언니와 같이 갔어요\n앞치마를 파란색으로 골랐어요."
+        lines = self.lines([written("일요일 오후에 다녀왔어요.", "언니와 같이 갔어요."), written("앞치마를 파란색으로 골랐어요.")], memo=memo)
+        self.assertIn("일요일 오후에 언니와 같이 다녀왔어요.", lines)
+
     def test_words_that_repeat_or_turn_the_story_are_not_joined(self):
         for a, b in (("창가가 다 차서 15분쯤 기다렸어요.", "기다리는 동안 책을 읽었어요."), ("귤을 샀어요.", "저녁엔 불을 피웠어요."), ("덜 미끄러졌어요.", "다만 자꾸 내려왔어요."),
                      ("남은 양이 보여요.", "거울 문에 걸렸어요."), ("급하게 받았어요.", "넉넉히 눌렀거든요."), ("두 번 꺾였는데 찾았어요.", "문이 컸어요.")):

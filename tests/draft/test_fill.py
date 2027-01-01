@@ -256,12 +256,16 @@ class Fill(unittest.TestCase):
         self.assertEqual([p for p in parts(got) if p["example"]], [])
 
     def test_a_late_first_answer_is_returned_without_filling(self):
-        """첫 초안이 늦게 오면 채우지 않고 그때까지의 초안을 줘요. 첫 부름에도 남은 시간이 실려요 (2027-01-01 카티 결정)."""
+        """첫 초안이 늦게 오면 채우지 않고 그때까지의 초안을 줘요. 그래도 [예시]는 한 번 확인해요 (2027-01-01 카티 결정)."""
         plain, _ = run(doc(), LONG, SCENES)
-        clock = [0]
-        got, fills = run(doc(size(plain, doc()) + 200), LONG, SCENES, clock=clock, takes=(70, 8, 2))
-        self.assertEqual((clock[0], fills, mine(got)), (70, [], mine(plain)))
-        self.assertTrue(got["blocks"][0].get("fixed"))
+        for first in (70, 74):
+            clock, checks = [0], []
+            with mock.patch.object(draft, "drop_odd", lambda *a: checks.append(a[4]) or []):
+                got, fills = run(doc(size(plain, doc()) + 200), LONG, SCENES, clock=clock, takes=(first, 8, 2))
+            self.assertEqual((clock[0], fills, mine(got)), (first, [], mine(plain)))
+            self.assertEqual(checks, [draft.CHECK_LEAST])
+            self.assertLess(first + checks[0], 90)
+            self.assertTrue(got["blocks"][0].get("fixed"))
 
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)

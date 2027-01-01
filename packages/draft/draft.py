@@ -4284,9 +4284,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     lacks = lambda d: below_least(d, conditions) or bool(keyword_gaps(d, conditions))
     for turn in range(FILL_TIMES if near and length_need(conditions) else 0):      # 모자라면 채우고, 맞지 않는 [예시]를 빼고, 그래서 또 모자라면 다시 채워요
         old = {p["text"] for b in draft["blocks"] for p in b.get("parts") or []}
-        if until - time.monotonic() < FILL_LEAST + CHECK_LEAST:
+        room = until - time.monotonic() >= FILL_LEAST + CHECK_LEAST      # 채우고 확인할 시간이 있어요
+        if turn and not room:                            # 처음에는 시간이 없어도 첫 초안의 [예시]를 한 번 확인해요 (아래 drop_odd)
             break
-        before, grew = (copy.deepcopy(draft), len(unknown)), lacks(draft)
+        before, grew = (copy.deepcopy(draft), len(unknown)), room and lacks(draft)
         late = lambda: grew and until - time.monotonic() < FILL_LEAST      # 채운 문장을 확인할 시간이 없어요
         if grew:
             try:
@@ -4303,7 +4304,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             avoid += when_told.one_whom(draft) + when_told.in_order(draft, own_text.rows_of(memo, False, sick=sick), kind_told) + when_told.not_tasted(draft)
         avoid += when_told.told_facts(draft, [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words)])
         try:
-            avoid += drop_odd(draft, memo, guide_text, name, max(FILL_LEAST, until - time.monotonic()))
+            avoid += drop_odd(draft, memo, guide_text, name, max(CHECK_LEAST, until - time.monotonic()))
         except Exception:                                # 묻지 못하면 채운 그대로예요. 시간이 다 됐으면 확인하지 못한 문장을 채우기 전으로 되돌려요 (2027-01-01 카티 결정)
             if late():
                 draft, unknown = before[0], unknown[:before[1]]

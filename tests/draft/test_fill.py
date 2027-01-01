@@ -66,6 +66,13 @@ mine = lambda d: [p["text"] for p in parts(d) if p["from"] == ["memo"] and not p
 
 
 class Fill(unittest.TestCase):
+    def test_the_phrases_to_avoid_go_with_every_fill(self):
+        _, fills = run(doc(3000), LONG, SCENES)
+        self.assertTrue(fills)
+        for ask in fills:
+            self.assertIn("생각이 들었", ask.split("<avoid_phrases>")[1].split("</avoid_phrases>")[0])
+            self.assertNotIn("생각이 들", ask.split("</avoid_phrases>")[1])              # 지시문이 그 말을 시키지 않아요
+
     def test_a_long_answer_reaches_the_least_and_keeps_every_answer(self):
         plain, none = run(doc(), LONG, SCENES)
         self.assertEqual(none, [])                                   # 가이드에 최소가 없으면 채우지 않아요

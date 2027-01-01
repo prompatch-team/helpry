@@ -125,6 +125,31 @@ THIN = {"조금": r"(?!더|덜|씩|만|뒤|후|전|지나|있|남|모자|부족|
         "한참": r"(?!을|이|은|동안|뒤|후|전|지나|걸|있|만|더|떨어|멀)", "생각보다": r"(?!는|도|더|덜)"}
 
 
+# "~다는 생각이 들었어요"를 같은 뜻의 짧은 말로: 앞말에 맞는 것만. 맞는 것이 없으면 그대로 둬요 (2027-01-01 카티 결정)
+THOUGHT = re.compile(r"생각[이도] (?:들[었어]|듭|듦|든)")
+THOUGHT_TO = ((re.compile(r"싶다는 생각이 들(?=었|어서)"), "싶"), (re.compile(r"것 같다는 생각이 들었"), "것 같았"), (re.compile(r"것 같다는 생각이 들어서"), "것 같아서"),
+              (re.compile(r"(?<=[다자])는 생각이 들(?=었|어서)"), " 싶"), (re.compile(r"(?<=까) 하는 생각이 들(?=었|어서)"), " 싶"), (re.compile(r"(?<=이라)는 생각이 들었"), "고 생각했"))
+
+
+def one_thought(draft: dict, fits) -> int:
+    """[예시]의 "생각이 들었다"를 글에 한 번만 남겨요. 적은 답에 있으면 [예시]에는 남기지 않아요."""
+    n, parts = 0, [p for b in own._bodies(draft) for p in b["parts"]]
+    seen = any(THOUGHT.search(p["text"]) for p in parts if not p.get("example"))
+    for p in (p for p in parts if p.get("example") and THOUGHT.search(p["text"])):
+        old = p["text"]
+        new = next((to.sub(by, old, count=1) for to, by in THOUGHT_TO if to.search(old)), old) if seen else old
+        seen = True
+        if new != old:
+            p["text"] = new
+            own._sync(draft)
+            if fits():
+                n += 1
+            else:
+                p["text"] = old
+                own._sync(draft)
+    return n
+
+
 def thin(draft: dict, fits) -> int:
     """[예시]의 "조금, 천천히, 한참, 생각보다"를 글에 한 번만 남겨요. 적은 답과 가이드 문장은 그대로 두고 세기만 해요. fits: 빼도 가이드 글자 수가 맞는지."""
     base, n = _base(), 0

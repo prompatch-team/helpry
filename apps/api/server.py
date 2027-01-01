@@ -125,6 +125,7 @@ MAX_FEEDBACK_ITEMS = 40   # "결과가 이상해요" 한 번에 고를 수 있�
 FEEDBACK_REASONS = ("verdict", "advice", "other")      # 판정이 틀렸어요, 조언이 안 맞아요, 기타
 FEEDBACK_KEEP_DAYS = 183   # "결과가 이상해요" 기록은 6개월 동안만 둬요 (apps/web-legacy/privacy.html)
 WINDOW = 600              # 한도를 세는 시간 (초)
+SWEEP = 5                 # 이 초마다 WINDOW가 지난 IP 기록을 지워요 (우리 기준)
 
 
 def env_number(name: str, default: int, allow_zero: bool = False) -> int:
@@ -268,10 +269,17 @@ class Limiter:
                 return False
             self.by_ip[ip] = recent + [now]
             self.count += 1
-            if len(self.by_ip) > 5000:      # 오래된 IP 기록은 지워요
-                self.by_ip = {k: v for k, v in self.by_ip.items() if v and now - v[-1] < WINDOW}
-                self.returned = {k: v for k, v in self.returned.items() if v and now - v[-1] < WINDOW}
             return True
+
+    def sweep(self, now: float | None = None) -> None:
+        """10분이 지난 IP 기록을 지워요. 요청이 더 오지 않아도 sweeping이 불러요 (2027-01-01 카티 결정: 안내에 10분만 저장한다고 적었어요)."""
+        now = time.time() if now is None else now
+        with self.lock:
+            for kept in (self.by_ip, self.returned):
+                for ip in list(kept):
+                    kept[ip] = [t for t in kept[ip] if now - t < WINDOW]
+                    if not kept[ip]:
+                        del kept[ip]
 
     def full(self) -> bool:
         """서버 전체의 하루 횟수를 다 썼는지. 막힌 까닭이 한 사람의 횟수인지 모두의 횟수인지 기록에 남겨요."""
@@ -363,11 +371,20 @@ def new_limiters() -> dict[str, Limiter]:
 limiters = new_limiters()
 
 
+async def sweeping() -> None:
+    while True:
+        for limit in list(limiters.values()):
+            limit.sweep()
+        await asyncio.sleep(SWEEP)
+
+
 @contextlib.asynccontextmanager
 async def alive(app: FastAPI):
-    """서버가 켜져 있는 동안 팀 디스코드 알림을 켜 둬요 (apps/api/alerts.py)."""
+    """서버가 켜져 있는 동안 팀 디스코드 알림을 켜 두고(apps/api/alerts.py), 10분이 지난 IP 기록을 지워요."""
     alerts.start()
+    sweep = asyncio.create_task(sweeping())
     yield
+    sweep.cancel()
     alerts.stop()
 
 

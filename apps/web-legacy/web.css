@@ -85,7 +85,7 @@
 .landing .l-shot-top.l-shot-top { min-height:64px; box-sizing:border-box; border-bottom:1px solid #E5E8EB; padding:0 28px; display:flex; align-items:center; justify-content:space-between; gap:16px }
 .landing .l-shot-crumb.l-shot-crumb { display:flex; align-items:center; gap:10px; font-size:14px; color:#6B7280; line-height:1 }
 .landing .l-shot-name.l-shot-name { color:#191F28; font-size:16px }
-.landing .l-shot-due.l-shot-due { display:inline-flex; align-items:center; gap:4px; height:28px; padding:0 12px; border-radius:999px; background:#FFF7F0; font-size:13px; color:#4E5968 }
+.landing .l-shot-due.l-shot-due { display:inline-flex; flex:none; white-space:nowrap; align-items:center; gap:4px; height:28px; padding:0 12px; border-radius:999px; background:#FFF7F0; font-size:13px; color:#4E5968 }
 .landing .l-shot-days.l-shot-days { color:#C2410C; font-size:14px }
 .landing .l-shot-steps.l-shot-steps { list-style:none; margin:0; padding:0; display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:700 }
 .landing .l-step-done.l-step-done { display:flex; align-items:center; gap:6px; color:#0B7A3E }

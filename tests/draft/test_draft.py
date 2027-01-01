@@ -517,14 +517,14 @@ class Make(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(DOC, CARD)
         # 초안을 만드는 부름은 한 번이에요. 글자 수가 모자라면 이어 쓰기를 한 번 더 불러요 (2026-12-11)
-        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls if r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA], [True, False, False, False, False])      # 키워드만 채우는 이어 쓰기 (2026-12-11), 그래도 최소 글자 수에 못 미치면 두 번까지 더 (2026-12-29)
+        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls if r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA], [True] + [False] * 7)      # 그 뒤는 모두 이어 쓰기예요. 많이 모자라면 겪은 이야기는 한 번에 둘로 나눠요 (2027-01-01)
         texts = [b["text"] for b in got["blocks"]]
         parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
         self.assertIn(EX + "라떼가 고소했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
-        self.assertEqual((draft.last_call.usage, draft.last_call.model), ({"input_tokens": 90, "output_tokens": 45}, "claude-sonnet-5-5"))      # 채우기 넷과 맞지 않는 [예시]를 묻는 넷까지 더한 토큰 수
+        self.assertEqual((draft.last_call.usage, draft.last_call.model), ({"input_tokens": 120, "output_tokens": 60}, "claude-sonnet-5-5"))      # 채우기 일곱과 맞지 않는 [예시]를 묻는 넷까지 더한 토큰 수
 
     def test_refusal_falls_back_to_haiku_once(self):
         """초안 요청을 거절하면 Haiku로 한 번 더 불러요. 다른 오류는 넘기지 않아요."""
@@ -2086,7 +2086,7 @@ class Quality1210q(unittest.TestCase):
 
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(doc, None, memo=memo)
-        self.assertEqual(sum(r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA for r in calls), 5)      # 초안 한 번 + 최소 채우기 네 번 (그래도 모자라요)
+        self.assertEqual(sum(r["output_config"]["format"]["schema"] is not draft.ODD_SCHEMA for r in calls), 8)      # 초안 한 번 + 최소 채우기 네 번 (셋은 둘로 나눠요. 그래도 모자라요)
         self.assertNotIn("다음에도 오고 싶어요", calls[1]["messages"][0]["content"].split("<previous>")[0])
         flat = [(b["kind"], [draft.unmark(p["text"]) for p in b["parts"]]) for b in got["blocks"]]
         self.assertTrue(got["blocks"][0].get("fixed"))                                   # 맨 위 협찬 줄은 코드가 넣어요

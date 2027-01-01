@@ -155,8 +155,8 @@ class Fill(unittest.TestCase):
         got, fills = run(doc(size(plain, doc()) + 400), LONG, [SCENES[0], SCENES[3], *again])
         said = [draft.unmark(p["text"]) for p in parts(got)]
         self.assertEqual([t for t in again if t in said], [])
-        self.assertEqual(len(fills), draft.FILL_TIMES)                # 모자라도 정해진 횟수까지만 불러요
-        self.assertIn(again[0], fills[1][fills[1].index("<dropped>"):fills[1].index("</dropped>")])
+        self.assertEqual(len(fills), draft.FILL_TIMES + draft.STORY_TIMES)      # 모자라도 정해진 횟수까지만 불러요. 겪은 이야기는 한 번에 둘로 나눠요
+        self.assertIn(again[0], fills[2][fills[2].index("<dropped>"):fills[2].index("</dropped>")])
         self.assertIn("커피", fills[0][fills[0].index("<not_done>"):fills[0].index("</not_done>")])
 
     def test_the_same_thing_told_with_the_same_ending_goes_and_so_does_a_repeated_fact(self):
@@ -191,8 +191,8 @@ class Fill(unittest.TestCase):
         self.assertNotIn(scenes[0], texts)
         self.assertIn(fact, texts)
         self.assertEqual(sum(LONG[0] in t for t in texts), 1)
-        if len(fills) > 1:
-            self.assertIn(scenes[0], fills[1])
+        if len(fills) > 2:
+            self.assertIn(scenes[0], fills[2])
         self.assertIn(scenes[0], [draft.unmark(p["text"]) for p in parts(run(doc(500), LONG, [(fact, "guide"), *scenes], odd="끊김")[0])])      # 묻지 못하면 채운 그대로
 
     def test_a_guide_fact_only_this_sentence_tells_is_not_dropped(self):
@@ -273,7 +273,34 @@ class Fill(unittest.TestCase):
     def test_a_failed_fill_keeps_the_draft(self):
         plain, _ = run(doc(), LONG, SCENES)
         got, fills = run(doc(size(plain, doc()) + 200), LONG, SCENES, fail=True)
-        self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
+        self.assertEqual((len(fills), mine(got)), (2, mine(plain)))      # 둘로 나눈 요청이 모두 끊겼어요
+
+    def test_a_large_gap_is_asked_in_two_halves(self):
+        """많이 모자라면 쓸 칸을 나눠 둘을 같이 부르고, 하나가 끊기면 받은 것만 써요 (2027-01-01 카티 결정)."""
+        plain, _ = run(doc(), LONG, SCENES)
+        asks = lambda short: run(doc(size(plain, doc()) + short), LONG, SCENES)[1]
+        for half, text in zip(draft.FILL_HALVES, asks(draft.HALF_LEAST + 50)):
+            self.assertIn(half, text)
+        self.assertFalse(any(h in t for t in asks(40)[:1] for h in draft.FILL_HALVES))      # 조금 모자라면 전처럼 하나예요
+        para, use = lambda t: {"after": 1, "parts": [{"text": t, "from": ["example"]}]}, {"input_tokens": 1, "output_tokens": 2}
+
+        def send(broken):
+            def one(half):
+                if half in broken:
+                    raise TimeoutError
+                return {"paragraphs": [para(f"{half}")]}, use
+            return one
+        both, used = draft.send_halves(send(()))
+        self.assertEqual(([p["parts"][0]["text"] for p in both["paragraphs"]], used), (["0", "1"], {"input_tokens": 2, "output_tokens": 4}))
+        for half in (0, 1):
+            self.assertEqual(draft.send_halves(send((half,))), ({"paragraphs": [para(f"{1 - half}")]}, use))
+        self.assertRaises(TimeoutError, draft.send_halves, send((0, 1)))
+
+    def test_a_filled_line_does_not_pick_another_best(self):
+        """답에서 제일을 꼽았으면 채운 [예시]가 다른 것을 꼽지 않아요 (2027-01-01)."""
+        row = lambda: [{"kind": "text", "text": "", "parts": [{"text": "가장 오래 기억에 남는 건 창가 자리예요.", "from": ["example"], "example": True}]}]
+        for memo, gone in (("귤 화채가 제일 기억에 남아요", 1), ("귤 화채를 먹었어요", 0)):
+            self.assertEqual(len(draft.sift(row(), [], memo, "", doc())), gone, memo)
 
     def test_no_fill_starts_when_the_screen_is_about_to_stop_waiting(self):
         plain, _ = run(doc(), LONG, SCENES)

@@ -111,17 +111,17 @@ class Click(unittest.TestCase):
 
     def test_one_of_the_three_titles_is_a_question_and_a_missing_one_is_only_asked_again(self):
         """추천 제목 셋 가운데 하나는 질문·의문형이에요 (2026-12-06 밤 카티 결정): 가이드에 있는 사실을 물음으로 바꿔요.
-        없으면 까닭을 붙여 한 번 다시 부르고, 그래도 없으면 받은 제목을 그대로 써요 (못 넘은 기준으로 적지 않아요)."""
+        없는 것만으로는 다시 부르지 않고 받은 제목을 그대로 써요 (2027-01-01. 못 넘은 기준으로 적지 않아요). 다른 까닭으로 다시 부를 때는 같이 말해요."""
         self.assertIn("more_titles의 마지막 제목만 질문형으로 쓰고", prompt.RULE)
         plain = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
         asked = [plain[0], "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?"]
-        fake = Fake(answer(more_titles=plain), answer(more_titles=asked))
+        fake = Fake(answer(more_titles=[plain[0], plain[0]]), answer(more_titles=asked))      # 쓸 제목이 둘뿐이라 다시 불러요
         out = run(fake)
         self.assertIn("more_titles의 마지막 title은 질문형으로 써 주세요", fake.calls[1]["messages"][0]["content"])
         self.assertEqual(([t["text"] for t in out["click"]["titles"]][-1], out["failed"]), (asked[1], None))
         still = Fake(answer(more_titles=plain), answer(more_titles=plain))
         out = run(still)
-        self.assertEqual((len(still.calls), len(out["click"]["titles"]), out["failed"], out["hypothesis"]["links"]["facts"]), (2, 3, None, "ok"))
+        self.assertEqual((len(still.calls), len(out["click"]["titles"]), out["failed"], out["hypothesis"]["links"]["facts"]), (1, 3, None, "ok"))
         ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE})
         self.assertEqual(checks.check_question(answer(), ctx), [])                      # 제목 하나뿐인 옛 답은 보지 않아요
         self.assertEqual(checks.check_question(answer(more_titles=asked), ctx), [])
@@ -237,7 +237,10 @@ class Click(unittest.TestCase):
 
     def test_preview_without_the_reason_is_asked_again_then_kept(self):
         """#180 (2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 고를 이유 낱말이 없으면 한 번 다시 불러요. 그래도 없으면 받은 줄을 써요 (안내 문장으로 채우지 않아요, 2026-12-13)."""
-        bare = answer(first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."])
+        seen = Fake(answer(first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."]))      # 그 이유가 제목에 보이면 다시 부르지 않아요 (2027-01-01)
+        run(seen)
+        self.assertEqual(len(seen.calls), 1)
+        bare = answer(title="시장 백반 맛집 점심 후기", first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."])
         fake = Fake(bare)
         out = run(fake)
         self.assertEqual(len(fake.calls), 2)

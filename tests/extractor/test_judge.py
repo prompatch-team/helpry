@@ -177,6 +177,28 @@ class Client(unittest.TestCase):
                 with self.assertRaises(ImportError):
                     client.call({})
 
+    def test_all_tries_end_within_one_limit(self):
+        """다시 부르는 것까지 정한 시간 안에 끝내요 (2027-01-01 카티 결정: 화면이 먼저 포기하지 않게)."""
+        def run(code, takes, env="", **more):
+            now, waits = [0.0], []
+
+            def once(request):
+                waits.append(request["timeout"])
+                self.assertNotIn("within", request)
+                now[0] += min(takes, request["timeout"])
+                raise client.AIError(code, "지어낸 오류")
+            clock = mock.Mock(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+            with mock.patch.object(client, "call_once", once), mock.patch.object(client, "time", clock), mock.patch.object(client, "RETRIES", 1), mock.patch.dict(os.environ, {client.TIMEOUT_ENV: env}):
+                self.assertRaises(client.AIError, client.call, {"model": "x", **more})
+            return len(waits), now[0]
+        self.assertEqual(run(client.AI_TIMEOUT, 999), (1, 60))                       # 같은 시간이 남지 않았으면 다시 부르지 않아요 (또 끊기고 돈만 들어요)
+        self.assertEqual(run(client.AI_TIMEOUT, 999, within=50), (1, 50))
+        self.assertEqual(run(client.AI_TIMEOUT, 999, env="5"), (2, 11))
+        self.assertEqual(run(client.AI_5XX, 45, within=50), (1, 45))
+        self.assertEqual(run(client.AI_5XX, 1)[0], 2)
+        self.assertEqual(run(client.AI_REFUSAL, 1)[0], 1)
+        self.assertEqual(run(client.AI_TIMEOUT, 999, timeout=5), (1, 5))              # timeout을 실은 작은 부름은 한 번이에요
+
     def test_timeout_from_env(self):
         for value, want in (("", 60.0), ("5", 5.0), ("0", 60.0), ("많이", 60.0)):     # 기본 60초 (2026-11-27)
             with mock.patch.dict(os.environ, {client.TIMEOUT_ENV: value}):

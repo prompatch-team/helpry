@@ -25,6 +25,7 @@ def run(conditions, answers, scenes, card=None, fail=False, odd=(), clock=None, 
     def fake(request):
         ask, use = request["messages"][0]["content"], {"input_tokens": 1, "output_tokens": 1}
         if request["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA:
+            assert 0 < request["within"] <= draft.FILL_UNTIL
             clock[0] += takes[0]
             return {"title": "모래시계 식당 후기", "blocks": [{"kind": "text", "parts": [{"text": s + ".", "from": ["memo"]}]} for s in answers]}, use
         if request["output_config"]["format"]["schema"] is draft.ODD_SCHEMA:
@@ -238,20 +239,29 @@ class Fill(unittest.TestCase):
         self.assertNotIn(SCENES[0], [draft.unmark(p["text"]) for p in parts(got)])
 
     def test_a_late_check_still_gives_the_draft_while_the_screen_waits(self):
-        """확인이 늦어도 채운 초안이 화면이 기다리는 90초 안에 나와요. 시간이 다 되면 더 채우지 않아요 (2026-12-30 카티)."""
+        """확인이 늦어도 화면이 기다리는 90초 안에 초안이 나와요. 확인하지 못한 [예시]는 빼고, 채우기 전의 초안을 돌려줘요 (2027-01-01 카티 결정. 12/30에는 확인하지 못한 것도 뒀어요)."""
         plain, _ = run(doc(), LONG, SCENES)
         c = doc(size(plain, doc()) + 40)
-        for takes in ((40, 8, 0), (60, 14, 0)):                       # 둘째는 채우고 나면 1초만 남아요
+        for takes in ((40, 8, 0), (60, 14, 0)):                       # 둘째는 채울 시간이 확인할 시간을 빼고 7초예요
             clock = [0]
             got, fills = run(c, LONG, SCENES, odd="늦음", clock=clock, takes=takes)
             self.assertLess(clock[0], 90)
             self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
-            self.assertGreaterEqual(size(got, c), c["conditions"][0]["params"]["min"])
+            self.assertEqual([p for p in parts(got) if p["example"]], [])
+            self.assertTrue(got["blocks"][0].get("fixed"))                # 협찬 줄 같은 코드의 일은 다 되어 있어요
         clock = [0]                                                   # 답이 늦게 와서 채운 것을 다 뺐는데 다시 채울 시간이 없어요
         got, fills = run(c, LONG, SCENES, odd=SCENES, clock=clock, takes=(60, 8, 20))
         self.assertLess(clock[0], 90)
         self.assertEqual((len(fills), mine(got)), (1, mine(plain)))
         self.assertEqual([p for p in parts(got) if p["example"]], [])
+
+    def test_a_late_first_answer_is_returned_without_filling(self):
+        """첫 초안이 늦게 오면 채우지 않고 그때까지의 초안을 줘요. 첫 부름에도 남은 시간이 실려요 (2027-01-01 카티 결정)."""
+        plain, _ = run(doc(), LONG, SCENES)
+        clock = [0]
+        got, fills = run(doc(size(plain, doc()) + 200), LONG, SCENES, clock=clock, takes=(70, 8, 2))
+        self.assertEqual((clock[0], fills, mine(got)), (70, [], mine(plain)))
+        self.assertTrue(got["blocks"][0].get("fixed"))
 
     def test_the_most_is_not_passed(self):
         plain, _ = run(doc(), LONG, SCENES)

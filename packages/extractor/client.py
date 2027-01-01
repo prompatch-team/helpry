@@ -1,8 +1,8 @@
 """AI API를 부르는 곳은 이 파일 하나예요 (조건 뽑기와 정성 판단이 같이 써요).
 
-- 시간 제한: 기본 20초, .env의 PROMPATCH_AI_TIMEOUT(초)으로 바꿔요.
+- 시간 제한: 한 번에 기본 60초, .env의 PROMPATCH_AI_TIMEOUT(초)으로 바꿔요. 다시 부르는 것까지 모두 WITHIN초 안에 끝내요. 요청에 within(초)을 실으면 그 시간이에요 (2027-01-01 카티 결정: 화면이 먼저 포기하지 않게).
 - 요청에 timeout(초)을 실으면 그 시간까지만 기다리고 다시 부르지 않아요 (적은 답 다듬기, 답으로 짓는 제목. 2026-12-23).
-- 재시도: 1회. 시간 초과, 연결 오류, 429, 5xx는 SDK가 한 번 더 불러요.
+- 재시도: 1회. 시간 초과, 연결 오류, 429, 5xx는 시간이 남았으면 한 번 더 불러요.
 - 프롬프트 캐싱: system 지침에 cache_control을 붙여요. 응답의 cache_read_input_tokens를 usage에 담아요.
 - 실패하면 이유 코드(AI_*)를 단 AIError를 내요. 메시지에 가이드·원고 글을 넣지 않아요.
 """
@@ -11,10 +11,13 @@ from __future__ import annotations
 import collections
 import json
 import os
+import time
 
 TIMEOUT_ENV = "PROMPATCH_AI_TIMEOUT"
 DEFAULT_TIMEOUT = 60.0          # 2026-11-27 실제 시험: 20초면 실제 가이드 조건 뽑기의 절반쯤이 끊겼어요
 RETRIES = 1
+WITHIN = 80                     # 다시 부르는 것까지 모두 (초). 화면(api.js)은 90초를 기다려요
+AGAIN_LEAST, AGAIN_AFTER = 8, 1      # 남은 시간이 이 초보다 적으면 다시 부르지 않고, 다시 부르기 전에 이만큼 쉬어요 (우리 기준)
 
 # 이유 코드. 기록에는 이 코드만 남겨요.
 AI_TIMEOUT = "AI_TIMEOUT"          # 시간 초과
@@ -89,15 +92,31 @@ def usage_of(response) -> dict | None:
 
 def call(request: dict) -> tuple[dict, dict | None]:
     """Messages API를 한 번(실패하면 한 번 더) 불러 JSON 응답과 토큰 수를 돌려줘요."""
+    end = time.monotonic() + request.get("within", WITHIN)
+    request = {k: v for k, v in request.items() if k != "within"}
+    if "timeout" in request:
+        return call_once(request)
+    for turn in range(RETRIES + 1):
+        wait = max(1, min(timeout(), end - time.monotonic()))
+        try:
+            return call_once({**request, "timeout": wait})
+        except AIError as why:
+            again = why.code in (AI_TIMEOUT, AI_CONNECTION, AI_5XX) or why.status == 429
+            if not again or turn == RETRIES or end - time.monotonic() < (wait if why.code == AI_TIMEOUT else AGAIN_LEAST):      # 늦어서 끊긴 것은 같은 시간이 남았을 때만. 아니면 또 끊기고 돈만 들어요
+                raise
+            time.sleep(AGAIN_AFTER)
+
+
+def call_once(request: dict) -> tuple[dict, dict | None]:
     if not any(os.environ.get(name, "").strip() for name in KEY_ENVS):
         # 키가 없으면 SDK가 알아보기 어려운 오류(TypeError)를 내서, 부르기 전에 이유 코드로 멈춰요
         raise AIError(AI_NO_KEY, "AI 키가 없어요. .env의 ANTHROPIC_API_KEY를 확인해 주세요")
     import anthropic   # 테스트는 여기까지 오지 않아서, SDK 없이도 돌아가요
 
     try:
-        response = anthropic.Anthropic(timeout=timeout(), max_retries=0 if "timeout" in request else RETRIES).messages.create(**request)
+        response = anthropic.Anthropic(max_retries=0).messages.create(**request)
     except anthropic.APITimeoutError as e:
-        raise AIError(AI_TIMEOUT, f"AI 응답이 {request.get('timeout') or timeout():.0f}초 안에 오지 않았어요") from e
+        raise AIError(AI_TIMEOUT, f"AI 응답이 {request['timeout']:.0f}초 안에 오지 않았어요") from e
     except anthropic.AuthenticationError as e:
         raise AIError(AI_4XX, "API 키가 맞지 않아요. .env의 ANTHROPIC_API_KEY를 확인해 주세요", 401) from e
     except anthropic.NotFoundError as e:

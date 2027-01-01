@@ -478,9 +478,24 @@ const mayLeave = () => {
 };
 addEventListener('beforeunload', e => { if (postUnsaved()) e.preventDefault(); });
 
-async function copyText(text, btn, done) {
+// html을 주면 글자와 서식을 같이 복사해요 (2027-01-01 카티 결정). 붙여 넣는 곳이 서식을 못 받으면 글자만 들어가고, 서식 복사가 안 되는 브라우저면 글자만 복사해요
+function copyBoth(text, html) {
+  let put = false;
+  const fill = e => {
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', /^Win/.test(navigator.platform) ? text.replace(/\n/g, '\r\n') : text);      // writeText가 윈도에서 넣는 줄바꿈과 같게
+    e.clipboardData.setData('text/html', html);
+    put = true;
+  };
+  document.addEventListener('copy', fill, { once: true });
+  const ok = document.execCommand('copy');
+  document.removeEventListener('copy', fill);
+  return ok && put;
+}
+
+async function copyText(text, btn, done, html = '') {
   let ok = true;
-  try { await navigator.clipboard.writeText(text); }
+  if (!html || !copyBoth(text, html)) try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = h('textarea', { class: 'offscreen' });
     ta.value = text;

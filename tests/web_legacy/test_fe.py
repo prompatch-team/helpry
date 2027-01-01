@@ -1165,7 +1165,9 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn(mark, self.got["text"])
         shown = read("draft.js")
         self.assertNotIn("aiTextOf", shown)                                                    # 표시 줄을 끼워 넣던 코드는 없어요
-        self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 초안 글 그대로 복사해요
+        self.assertIn("tools.copy(textOf(d), btn, '복사했어요', htmlOf(d));", shown)           # 초안 글 그대로, 서식도 같이 복사해요 (2027-01-01)
+        row = re.search(r"const ROW = ('[^']+');", shown).group(1)
+        self.assertIn(f"COPIED: {row},", read("reader.js"))                                      # 다시 붙여 넣은 초안을 알아보는 문단 모양
         self.assertEqual(shown.count("button('본문 복사',"), 1)                                  # 복사 단추는 하나이고 아래 막대에 있어요 (2026-12-16)
         self.assertIn("made ? Draft.copier(tools,", read("app.js"))
         self.assertIn("copied.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요

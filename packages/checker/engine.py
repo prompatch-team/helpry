@@ -1212,9 +1212,9 @@ def disclosure_hits(d: Draft, guide_phrases: list[str], use_terms: bool) -> list
         hits += [body_span(s, e) for s, e in phrase_spans(d.text, phrase)]
     if use_terms:
         for term in phrases.DISCLOSURE_TERMS:
-            if d.title is not None and term in d.title:
+            if d.title is not None and any(not phrases.denied(d.title, s + len(term)) for s in find_all(d.title, term)):
                 hits.append(span("title", 0, len(d.title)))
-            hits += [body_span(*d.sentence_at(s)) for s in find_all(d.text, term)]
+            hits += [body_span(*d.sentence_at(s)) for s in find_all(d.text, term) if not phrases.denied(d.text, s + len(term))]
     return ordered(hits)
 
 
@@ -1315,6 +1315,16 @@ OWN_WORDS_NOTE = "협찬 문구를 못 찾았어요. 다른 말로 밝혔는지 
 MAYBE_SAID = re.compile(r"광고|유료|대가|무상|후원|스폰서|무료로\s*(?:받|제공|이용|체험)|무료\s*체험|(?<![A-Za-z])(?:AD|PPL)(?![A-Za-z])|sponsored", re.I)
 
 
+# 협찬을 밝히는 자리에 그냥 받았거나 불러서 갔다는 말만 있을 때 (2027-01-01 카티 결정)
+GIVEN_NOTE = "협찬인지 분명하지 않아요. 원고료나 제품 제공처럼 받은 것을 분명히 적었는지 확인해 주세요"
+
+
+def maybe_given(d: Draft) -> list[dict]:
+    """제목과 본문 첫 문단의 "무료로 받아서", "업체에서 초대해 주셔서" 자리."""
+    return [span("title", *m.span()) for m in phrases.MAYBE_GIVEN.finditer(d.title or "")] \
+        + [body_span(*m.span()) for m in phrases.MAYBE_GIVEN.finditer(d.text) if d.in_first_para(m.start())]
+
+
 def own_words(c: dict) -> bool:
     quotes = [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]
     return any(isinstance(q, dict) and isinstance(q.get("text"), str) and OWN_WORDS.search(q["text"]) for q in quotes)
@@ -1365,6 +1375,9 @@ def rule_disclosure(c, p, d):
         return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요. {TITLE_UNKNOWN}")
     if not phrase and own_words(c) and MAYBE_SAID.search(" ".join(x for x in (d.title, d.text) if x)):
         return result(c, "hold", OWN_WORDS_NOTE)
+    given = maybe_given(d)
+    if not phrase and given:
+        return result(c, "hold", GIVEN_NOTE, given[:1])
     note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else "협찬 문구를 넣어 주세요"
     if alone:
         note += f". {BADGE_UNSEEN}"
@@ -1406,6 +1419,16 @@ HOLD_NOTES["banned_terms"] = BAN_CONTENT_NOTE
 # AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)은 아래 unverified()가 봐요
 
 
+def cons_result(c, d):
+    """부정을 막은 가이드: 분명하게 나쁜 평가가 있으면 고칠 것, 애매하면 자리만 보여 주고 직접 확인할 것 (2027-01-01 카티 결정)."""
+    sure, maybe = phrases.cons_said(d.text)
+    if sure:
+        return result(c, "missing", f"가이드가 막은 부정적인 말이 {len(sure)}곳 있어요. 빼거나 바꿔 주세요", [body_span(*s) for s in sure])
+    if maybe:
+        return result(c, "hold", f"아쉬운 말로 보이는 곳이 {len(maybe)}곳 있어요. 그대로 둬도 되는지 확인해 주세요", [body_span(*s) for s in maybe])
+    return result(c, "hold", NO_CONS_NOTE)
+
+
 def rule_hold(c, p, d):
     """셀 수 없는 조건(outside_draft, judgment, 낱말 없는 banned_terms): 판단 보류."""
     if c.get("type") == "judgment" and p.get("about") == "photo":
@@ -1419,8 +1442,9 @@ def rule_hold(c, p, d):
         return result(c, "hold", p["question"])
     if c.get("type") == "judgment":
         said = [s for s in (c.get("label"), p.get("question")) if isinstance(s, str)]
-        if any(phrases.NO_CONS.search(s) for s in said):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
-            return result(c, "hold", NO_CONS_NOTE)
+        told = (c.get("guide_quote") or {}).get("text") or ""
+        if any(phrases.NO_CONS.search(s) for s in said) or re.search(r"긍정|비방", c.get("label") or "") and phrases.NO_CONS.search(told):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
+            return cons_result(c, d)
         if c.get("label") == BAN_CONTENT_LABEL:
             return result(c, "hold", BAN_CONTENT_NOTE)
         if lines := phrases.missions(c):                      # 묶은 미션: 무엇을 볼지 줄마다 적어요. 쓴 줄을 빼는 것은 글 AI(packages/extractor/judge.py)가 본 뒤예요
@@ -1730,6 +1754,9 @@ def p1(conds, d):
         return principle("p1", label, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
         return principle("p1", label, "hold", f"본문에서 협찬 표시를 못 찾았어요. {TITLE_UNKNOWN}")
+    given = maybe_given(d)
+    if given:
+        return principle("p1", label, "hold", GIVEN_NOTE, given[:1])
     return principle("p1", label, "missing",
                      f"협찬 표시를 넣어 주세요. {BADGE_UNSEEN}")
 
@@ -2016,6 +2043,14 @@ def p11(conds, d):
         return None
     return principle("p11", "직접 샀다는 말", "hold",
                      f"직접 샀다는 말이 {len(spans)}곳 있어요. 돌려받는 캠페인이라 협찬 표시와 맞는지 확인해 주세요", spans)
+
+
+def p12(d):
+    """병이나 증상이 나았다는 말 (2027-01-01 카티 결정). 블로거가 겪은 일일 수 있어서 늘 판단 보류예요. 없으면 결과에 넣지 않아요."""
+    spans = [span("title", *m.span()) for m in phrases.HEALED.finditer(d.title or "")] + [body_span(*m.span()) for m in phrases.HEALED.finditer(d.text)]
+    if not spans:
+        return None
+    return principle("p12", "효능으로 읽히는 말", "hold", f"병이나 증상이 나았다는 말이 {len(spans)}곳 있어요. 이대로 써도 되는지 확인해 주세요", spans)
 
 
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
@@ -2554,6 +2589,9 @@ def check(conditions: dict, request: dict, title_guide: str | None = None) -> di
     bought = p11(conds, d)
     if bought:                                        # 돌려받는 캠페인의 글에 직접 샀다는 말이 있을 때만 (없으면 결과가 지금과 같아요)
         principles.append(bought)
+    healed = p12(d)
+    if healed:                                        # 병이나 증상이 나았다는 말이 있을 때만 (없으면 결과가 지금과 같아요)
+        principles.append(healed)
     if d.flat:
         flat_holds(conds, results, principles, d)
     # 링크 위치처럼 여러 항목이 같은 위치 객체를 나눠 쓰기도 해요. 객체마다 한 번만 바꿔요.

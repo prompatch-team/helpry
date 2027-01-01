@@ -242,7 +242,7 @@ def made_title(ctx: common.Ctx) -> list[dict]:
             texts.append(f"{name}{tail}, {did}{asked}")
     at = zlib.crc32(f"{name}\n{memo}".encode()) % len(texts)
     # AI가 적은 서브 키워드(data)로는 보지 않아요: "주말 오전 후기"처럼 AI가 고른 말이 우리가 만든 제목까지 막았어요
-    ok = lambda text: (name or asked) and not (common.bad_words(text, ctx) or title_problem(text, {}, ctx) or draft.title_banned(text, ctx.conditions))
+    ok = lambda text: (name or asked) and not (common.bad_words(text, ctx) or title_problem(text, {}, ctx) or draft.barred(text, ctx.conditions, "title"))
     return [{"text": text, "marks": []} for text in texts[at:] + texts[:at] if ok(text)][:1]
 
 
@@ -397,7 +397,7 @@ def recommended(data: dict, ctx: common.Ctx, fair=None) -> list[dict]:
         # 끝에 괄호나 구분 기호로 덧붙인 키워드는 떼요 (2026-12-11 카티 결정. 떼도 메인 키워드가 모두 있을 때만)
         text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx), ctx.conditions)
         if (not text or common.bad_words(text, ctx) or stranger(text, ctx) or too_many(text) or title_problem(text, data, ctx)
-                or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
+                or draft.barred(text, ctx.conditions, "title")      # 가이드의 금지어, 다른 가게와 견주는 말 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or unfit(text, ctx)               # 안내 말, 낚시성 말, 답과 다른 내용 (2026-12-22 카티 결정)
                 or fair and not fair(text, ctx)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
@@ -554,7 +554,7 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
 
 def passes(text: str, data: dict, ctx: common.Ctx) -> bool:
     """코드가 차례를 바꾼 제목도 추천 제목의 검사를 지나는지."""
-    return not (common.bad_words(text, ctx) or stranger(text, ctx) or too_many(text) or title_problem(text, data, ctx) or draft.title_banned(text, ctx.conditions)
+    return not (common.bad_words(text, ctx) or stranger(text, ctx) or too_many(text) or title_problem(text, data, ctx) or draft.barred(text, ctx.conditions, "title")
                 or unfit(text, ctx) or tacked(text, ctx) or stuck(text, ctx))
 
 

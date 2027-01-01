@@ -290,7 +290,14 @@ def effect(text: str, sick: bool = False) -> bool:
 
 # 몸이 바뀌었다는 말 (2026-12-10 감사 #25). 효능처럼 읽혀서 예시 문장으로는 쓰지 않아요. 메모·가이드 문장은 그대로 둬요 (블로거가 겪은 일이에요)
 BODY_CHANGE = re.compile(r"(?:몸|어깨|다리|목)[이가]? ?(?:한결 ?|훨씬 ?)?가벼워|[붓부]기가 ?(?:빠|가라앉|줄)|혈색이 ?(?:돌|좋아)"
-                         r"|피부결이 ?(?:좋아|매끈|부드러워)|노폐물|디톡스|혈액 ?순환")
+                         r"|피부결이 ?(?:좋아|매끈|부드러워)|노폐물|디톡스|혈액 ?순환"
+                         # 병이나 증상이 나았다는 말 (2027-01-01 카티 결정)
+                         r"|(?:당뇨|고혈압|비염|변비|불면증|감기|디스크|두통|통증|생리통|위염|무좀|가려움(?:증)?)(?:이|가|도|은|는|까지)? ?(?:(?:싹|다|많이|확|금방|바로|거의|정말|훨씬|조금) ?){0,2}"
+                         r"(?:나았|나아졌|없어졌|사라졌|가라앉았|줄었|줄어들었|좋아졌)|(?:머리|머리카락)(?:이|가|도)? ?(?:훨씬 ?|확실히 ?|많이 ?)?덜 ?빠[져졌지]")
+# 다른 가게와 견주는 말 (2027-01-01 카티 결정: 제목과 [예시]에 쓰지 않아요). 가게를 뜻하는 말이 있을 때만이에요: "생각보다", "다른 메뉴보다"는 괜찮아요.
+# ponytail: 낱말 무늬라서 가게를 가리키지 않고 견준 말("이만한 데가 없어요")은 못 봐요
+SHOP_VERSUS = re.compile(r"(?:(?:다른|딴|여느|어느|어떤|웬만한|근처|주변|동네|옆|경쟁|기존|유명한) ?(?:[가-힣]{1,6} )?[가-힣]{0,4}(?:가게|식당|음식점|집|카페|매장|숙소|호텔|펜션|미용실|공방|학원|업체|브랜드|곳|데)(?:들)?|타사(?: ?제품)?)"
+                         r"(?:에서|에)? ?(?:(?:먹던|먹은|먹어 ?본|가 ?본|산|사던|파는) ?)?(?:것|거)?(?:보다|[과와]는? ?(?:달리|다르게|비교)|이?랑은? ?(?:달리|다르게|비교)|에 ?비해|하고 ?비교)")
 # 직원 태도와 매장 분위기를 평가하는 말 (#292 카티 결정: 가게 모습이라 지어내지 않고 ○○로 비워요). 누구·어디(STORE_WHO)와 평가(STORE_SAY)가 한 문장에 같이 있으면 그 말이에요.
 # 메모·가이드 문장과 빈칸이 든 문장은 그대로 둬요. ponytail: 낱말 무늬라서 돌려 말한 것("들어서자마자 마음이 놓였어요")은 못 잡아요
 # 매장 모습·분위기는 [예시]로 써도 돼요 (#342 카티 결정 12/19: 지어내기를 막으니 예시가 "~했어요"뿐이었어요). 직원 태도만 막아요
@@ -2007,6 +2014,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 out.append({"text": sentence, "from": ["guide"], "example": False})      # 이름과 키워드만으로 소개한 첫 줄, 다녀왔다고만 한 줄
             elif own:
                 continue                              # 답에도 가이드에도 없는 장면 (2026-12-22 카티 결정). 빠진 답은 tell_rest가 적은 그대로 넣어요
+            elif barred(sentence, conditions):
+                continue                              # 점검에서 걸릴 [예시]는 미리 빼요 (2027-01-01 카티 결정)
             else:
                 out.append({"text": EXAMPLE_MARK + habit(sentence), "from": ["example"], "example": True})
         # 소제목은 어디에 있든 한 줄짜리 문단으로 떼요 (2026-12-02 첫머리, 2026-12-10 앞 문단 끝에 붙은 소제목도)
@@ -4195,6 +4204,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     musts = title_needs(conditions, product)
     if used_pick and not (not has_musts(picked, musts) and isinstance(data.get("title"), str) and has_musts(data["title"], musts)):
         data["title"] = picked.strip()
+    chosen = used_pick and data["title"] == picked.strip()
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, data.get("title") == str(picked or "").strip() != "")
     last_call.moved = follow_layout(tidied, reader)      # 문단 차례를 글 꼴 차례로 (#292). 칸 이름 표시도 여기서 지워요
@@ -4223,6 +4233,11 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     given = given_title(conditions, guide_text)
     if given:
         draft["title"] = given           # 가이드가 정한 제목은 글자 그대로, 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 "[성수]"를 붙였어요)
+    elif not (locked or sick or chosen) and barred(unmark(draft["title"]), conditions, "title"):      # 블로거가 고른 제목은 바꾸지 않아요
+        was = draft["title"]
+        draft["title"] = clear_title(was, conditions, product, lambda s: barred(s, conditions, "title"), "소개" if conditions.get("campaign_type") == "기자단" else "후기")
+        if was.startswith(EXAMPLE_MARK) and draft["title"] in was:
+            draft["title"] = EXAMPLE_MARK + draft["title"]
     one_address(draft, guide_text)
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))                # 같은 금액은 가이드·메모의 표기로 (#292)
     calm = lambda: own_text.waves(draft, card, guide_wording(conditions), not given and not locked)      # 물결표는 카드가 쓰는 만큼만 (2026-12-30)
@@ -4372,10 +4387,8 @@ def drop_claims(draft: dict, conditions: dict, product: str | None, wait: float 
             b["text"] = " ".join(p["text"] for p in b["parts"])
     if avoid is not None:
         avoid += [unmark(p["text"]) for p in gone]
-    if title and bad(title[0]):                          # 쉼표로 나눈 토막 가운데 걸린 것만 빼고, 키워드가 빠지면 키워드와 이름으로 지어요
-        musts = title_needs(conditions, product)
-        rest = ", ".join(x.strip() for x in unmark(draft["title"]).split(",") if not bad(bare(x)))
-        draft["title"] = rest if len(rest) > 7 and has_musts(rest, musts) and not bad(bare(rest)) else " ".join(dict.fromkeys([*(g[0] for g in musts), *([product.strip()] if product else []), "다녀온 기록"]))
+    if title and bad(title[0]):
+        draft["title"] = clear_title(draft["title"], conditions, product, lambda s: bad(bare(s)), "다녀온 기록")
     draft["blocks"] = [b for b in draft["blocks"] if b.get("kind") != "text" or b.get("fixed") or b.get("parts")]
     drop_empty_heads(draft)
     return usage
@@ -5099,19 +5112,27 @@ def same_price(draft: dict, *sources: str | None, keep: list[str] | tuple = ()) 
     return changed
 
 
-def title_banned_rows(title: str, conditions: dict, text: str = "") -> list[dict]:
-    """가이드의 금지어·쓰면 안 되는 표기가 제목에 걸린 점검 결과 줄들. 점검기의 판정을 그대로 써요 (2026-12-02 밤)."""
+def barred(text: str, conditions: dict, field: str | None = None) -> bool:
+    """지어낸 문장이나 제목(field="title")에 두지 않는 말인지 (2027-01-01 카티 결정): 몸이 나았다는 말, 다른 가게와 견주는 말, 점검기가 고칠 것으로 볼 금지어."""
+    rest = without_guide_terms(text, conditions)
+    return bool(BODY_CHANGE.search(rest) or SHOP_VERSUS.search(rest) or title_banned_rows(text if field else "", conditions, "" if field else text, field))
+
+
+def clear_title(title: str, conditions: dict, product: str | None, bad, tail: str) -> str:
+    """쉼표로 나눈 토막 가운데 걸린 것만 빼고, 키워드가 빠지면 키워드와 이름으로 지어요."""
+    musts = title_needs(conditions, product)
+    rest = ", ".join(x.strip() for x in unmark(title).split(",") if not bad(x))
+    return rest if len(rest) > 7 and has_musts(rest, musts) and not bad(rest) else " ".join(dict.fromkeys([*(g[0] for g in musts), *([product.strip()] if product else []), tail]))
+
+
+def title_banned_rows(title: str, conditions: dict, text: str = "", field: str | None = "title") -> list[dict]:
+    """가이드의 금지어·쓰면 안 되는 표기가 제목(field가 None이면 본문)에 걸린 점검 결과 줄들. 점검기의 판정을 그대로 써요 (2026-12-02 밤)."""
     ids = {c.get("id") for c in conditions.get("conditions") or [] if c.get("type") in ("banned_terms", "exact_phrase")}
     if not ids:
         return []
     draft = {"title": title, "blocks": [{"kind": "text", "text": text, "parts": [{"text": text, "from": ["example"], "example": False}]}]}
     return [r for r in rules.check(conditions, to_request(draft, conditions=conditions))["results"]
-            if r["condition_id"] in ids and r["status"] == "missing" and any(s.get("field") == "title" for s in r["draft_spans"])]
-
-
-def title_banned(title: str, conditions: dict, text: str = "") -> bool:
-    """가이드의 금지어·쓰면 안 되는 표기가 제목에 있는지 (독자 엔진의 추천 제목도 같이 봐요, 2026-12-06 밤)."""
-    return bool(title_banned_rows(title, conditions, text))
+            if r["condition_id"] in ids and r["status"] == "missing" and any(s.get("field") == field for s in r["draft_spans"])]
 
 
 def without_guide_terms(title: str, conditions: dict) -> str:

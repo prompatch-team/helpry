@@ -4,13 +4,14 @@ AI API를 부르지 않아요. 글은 모두 지어낸 것이에요.
 """
 import calendar
 import json
+import random
 import threading
 import time
 import unittest
 from unittest import mock
 
 from tests.api import test_draft_api as draft_api, test_reader_api as reader_api
-from tests.api.test_server import ServerCase, captured, needs_server, server
+from tests.api.test_server import ServerCase, TestClient, captured, needs_server, server
 
 ai_client, ai_draft, ai_reader = server.ai_client, server.ai_draft, server.ai_reader
 TICKET = "0" * 32
@@ -110,6 +111,36 @@ class Waiting(ServerCase):
         at = lambda text: calendar.timegm(time.strptime(text, "%Y-%m-%d %H:%M")) - 9 * 3600
         limit = server.Limiter(100, 1)
         self.assertEqual([limit.allow("x", at(t)) for t in ("2027-01-01 23:59", "2027-01-02 00:01", "2027-01-02 09:01", "2027-01-03 00:00")], [True, True, False, True])
+
+    def test_ip_records_go_away_without_another_request(self):
+        """10분이 지나면 요청이 더 오지 않아도 IP 기록이 지워져요 (2027-01-01 카티 결정)."""
+        limit = server.Limiter(5, 100)
+        limit.allow("192.0.2.1", 1000)
+        limit.give_back("192.0.2.1", 1000)
+        limit.allow("192.0.2.2", 1300)
+        limit.sweep(1000 + server.WINDOW)
+        self.assertEqual((list(limit.by_ip), limit.returned), (["192.0.2.2"], {}))
+        with mock.patch.object(server, "WINDOW", 0.2), mock.patch.object(server, "SWEEP", 0.05), mock.patch.object(server, "limiters", server.new_limiters()), \
+                TestClient(server.app) as client:                 # with로 열면 서버가 켜질 때 하는 일도 해요
+            client.post("/api/check", json={})
+            self.assertTrue(server.limiters["check"].by_ip)
+            until = time.monotonic() + 5
+            while server.limiters["check"].by_ip and time.monotonic() < until:
+                time.sleep(0.05)
+            self.assertEqual(server.limiters["check"].by_ip, {})
+
+    def test_clearing_records_does_not_change_what_is_blocked(self):
+        pick, swept, plain = random.Random(7), server.Limiter(3, 400), server.Limiter(3, 400)
+        now, got = 1_800_000_000.0, []
+        for _ in range(3000):
+            now += pick.choice((1, 20, 150, 700))
+            ip, back = f"192.0.2.{pick.randrange(4)}", pick.random() < 0.2
+            swept.sweep(now)
+            got.append(swept.allow(ip, now))
+            self.assertEqual(got[-1], plain.allow(ip, now))
+            if back:
+                swept.give_back(ip, now), plain.give_back(ip, now)
+        self.assertEqual(set(got), {True, False})
 
     def test_two_requests_at_once_keep_their_own_values(self):
         """둘이 AI를 기다리는 때가 겹쳐도 글, 답 길이, 쓴 양이 서로 섞이지 않아요."""

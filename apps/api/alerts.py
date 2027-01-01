@@ -38,13 +38,12 @@ KINDS = {
     "crash": ("서버에서 오류가 났어요", "블로거의 요청 하나가 실패했어요. 서버 기록에서 같은 시각의 줄을 봐 주세요."),
     "cut": ("시간이 다 돼서 끊겼어요", "AI가 제시간에 답하지 않아서 결과를 주지 못했어요."),
     "no_title": ("제목이 없는 초안이 나갔어요", "블로거가 제목을 직접 적어야 해요."),
-    "no_titles": ("추천 제목이 모두 버려졌어요", "AI가 준 제목이 우리 검사를 하나도 지나지 못했어요."),
-    "short": ("초안이 가이드의 최소 글자 수보다 짧아요", "블로거가 더 적어야 해요. 자주 오면 채우기를 살펴봐 주세요."),
-    "keyword": ("꼭 넣을 키워드가 모자란 초안이 나갔어요", "블로거가 키워드를 더 넣어야 해요."),
     "empty": ("본문이 빈 초안이 나갔어요", "블로거가 쓸 글이 없는 초안을 받았어요."),
     "no_notice": ("협찬 표시가 빠진 초안이 나갔어요", "공정위 문구가 글 맨 앞에 없어요. 바로 살펴봐 주세요."),
     "day_full": ("오늘 쓸 수 있는 횟수를 모두 썼어요", "지금은 아무도 이 기능을 쓸 수 없어요. 밤 12시에 다시 열려요."),
 }
+# 바로 보내지 않고 하루 요약에만 넣는 일 (2027-01-01 카티 결정: 자주 생길 수 있어요)
+DAILY = {"no_titles": "추천 제목이 모두 버려졌어요", "short": "초안이 가이드의 최소 글자 수보다 짧아요", "keyword": "꼭 넣을 키워드가 모자란 초안이 나갔어요"}
 # 기능 이름: 기록의 route, 또는 주소 /api/ 뒤의 말
 FEATURES = {"draft": "초안 만들기", "reader": "글 설계", "extract": "가이드 읽기", "rules": "가이드 읽기", "recorded": "가이드 읽기", "conditions": "가이드 항목 바로잡기",
             "check": "점검", "judge": "점검", "judge_ai": "AI로 확인하기", "photos": "사진 확인", "title_check": "제목 다시 보기", "feedback": "결과가 이상해요", "extension": "확장 프로그램 받기"}
@@ -132,7 +131,7 @@ class Desk:
         lines = [f"📋 **어제({month}월 {day}일) 헬프리**", f"만든 초안: {self.made}개", f"실패한 초안: {self.failed}개"]
         if self.took:
             lines.append(f"초안에 걸린 시간(가운데값): {round(statistics.median(self.took) / 1000)}초")
-        lines += [f"- {KINDS[k][0]}: {n}번" for k, n in self.seen.most_common()] or ["이상한 일은 없었어요."]
+        lines += [f"- {DAILY.get(k) or KINDS[k][0]}: {n}번" for k, n in self.seen.most_common()] or ["이상한 일은 없었어요."]
         if time.gmtime(self.since + 9 * 3600)[:3] == self.day:
             lines.append(f"서버가 {clock_text(self.since)}에 켜져서 그 뒤의 일만 셌어요.")
         return "\n".join(lines)
@@ -158,6 +157,8 @@ class Desk:
     def alert(self, kind: str, feature: str | None, ai_ms: int | None) -> None:
         now = self.clock()
         self.seen[kind] += 1
+        if kind in DAILY:
+            return
         if slot := self.open.get((kind, feature)):
             slot[1:] = [slot[1] + 1, now]
             return

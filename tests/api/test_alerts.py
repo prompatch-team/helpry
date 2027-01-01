@@ -92,8 +92,8 @@ class Words(unittest.TestCase):
                 ({"event": "ai_error", "route": "extract", "code": "AI_NO_KEY"}, "no_key", "가이드 읽기"), ({"event": "photos_error", "stage": "find", "code": "AI_4XX"}, "blocked", "사진 확인"),
                 ({"event": "error", "kind": "KeyError", "path": "/api/title-check"}, "crash", "제목 다시 보기"), ({"event": "error", "kind": "KeyError", "path": "/extension.zip"}, "crash", "기타"),
                 ({"event": "bad_shape", "what": "draft-result", "at": "title"}, "crash", "초안 만들기"), ({"event": "ai_error", "route": "draft", "code": "AI_TIMEOUT", "ai_ms": 92_400}, "cut", "초안 만들기"),
-                ({"event": "ai_error", "route": "reader", "code": "AI_TIMEOUT", "ai_ms": 50_000}, "cut", "글 설계"), ({"event": "reader", "no_titles": True}, "no_titles", "글 설계"),
-                *(({"event": "draft", k: True, "ai_ms": 61_000}, k, "초안 만들기") for k in alerts.IN_DRAFT), ({"event": "limited", "route": "draft", "day": True}, "day_full", "초안 만들기"),
+                ({"event": "ai_error", "route": "reader", "code": "AI_TIMEOUT", "ai_ms": 50_000}, "cut", "글 설계"),
+                *(({"event": "draft", k: True, "ai_ms": 61_000}, k, "초안 만들기") for k in alerts.IN_DRAFT if k not in alerts.DAILY), ({"event": "limited", "route": "draft", "day": True}, "day_full", "초안 만들기"),
                 ({"event": "photos_error", "code": "LIMITED", "day": True}, "day_full", "사진 확인")):
             self.setUp()
             (text,) = self.take(**record)
@@ -101,6 +101,17 @@ class Words(unittest.TestCase):
             self.assertEqual(text.splitlines()[:4], [f"⚠️ **{title}**", means, f"기능: {feature}", "시각: 1월 1일 09:00"], record)
             self.assertEqual("걸린 시간: " in text, kind == "cut" or record["event"] == "draft", record)
             self.assertEqual([(e["event"], e["kind"], e["sent"]) for e in self.logs], [("alert", kind, True)])      # 기록만 보고도 알 수 있어요
+
+    def test_common_shortfalls_wait_for_the_daily_summary(self):
+        """글자 수·키워드 모자람과 추천 제목 버림은 바로 보내지 않아요 (2027-01-01 카티 결정)."""
+        for record in ({"event": "draft", "ai_ms": 60_000, "short": True, "keyword": True}, {"event": "draft", "ai_ms": 60_000, "short": True}, {"event": "reader", "no_titles": True}):
+            self.assertEqual((self.take(**record), self.logs), ([], []), record)
+        (text,) = self.take(event="draft", ai_ms=60_000, short=True, no_title=True)      # 같이 생긴 다른 일은 바로예요
+        self.assertIn(alerts.KINDS["no_title"][0], text)
+        self.clock.now += 86_400
+        self.tick()
+        for kind, n in (("short", 3), ("keyword", 1), ("no_titles", 1)):
+            self.assertIn(f"- {alerts.DAILY[kind]}: {n}번", self.said[-1])
 
     def test_ordinary_things_are_quiet(self):
         for record in ({"event": "draft", "ai_ms": 1000, "short": False, "no_title": False}, {"event": "reader", "no_titles": False}, {"event": "limited", "route": "draft", "day": False},
@@ -149,7 +160,7 @@ class Words(unittest.TestCase):
         self.assertGreater(len(self.said), 5)
         for word in (SECRET, "솔바람", "98765", "43210", "203.0", "cost", "AI_"):
             self.assertNotIn(word, text)
-        allowed = [*(x for row in alerts.KINDS.values() for x in row), *alerts.FEATURES.values(), "기타", "기능", "마지막 시각", "시각", "걸린 시간", "앞 알림 뒤로", "더 있었어요", "어제", "헬프리", "만든 초안", "실패한 초안",
+        allowed = [*(x for row in alerts.KINDS.values() for x in row), *alerts.DAILY.values(), *alerts.FEATURES.values(), "기타", "기능", "마지막 시각", "시각", "걸린 시간", "앞 알림 뒤로", "더 있었어요", "어제", "헬프리", "만든 초안", "실패한 초안",
                    "이상한 일은 없었어요", "초안에 걸린 시간(가운데값)", "서버가", "에 켜져서 그 뒤의 일만 셌어요", "월", "일", "번", "개", "초"]
         for word in sorted(allowed, key=len, reverse=True):
             text = text.replace(word, " ")
@@ -168,7 +179,7 @@ class Words(unittest.TestCase):
         self.assertEqual(len(self.said), said)
         self.clock.now += 1                                          # 한국 시간 밤 12시
         self.tick()
-        self.assertEqual(self.said[-1].splitlines(), ["📋 **어제(1월 1일) 헬프리**", "만든 초안: 3개", "실패한 초안: 2개", "초안에 걸린 시간(가운데값): 60초", f"- {alerts.KINDS['short'][0]}: 1번", f"- {alerts.KINDS['cut'][0]}: 1번",
+        self.assertEqual(self.said[-1].splitlines(), ["📋 **어제(1월 1일) 헬프리**", "만든 초안: 3개", "실패한 초안: 2개", "초안에 걸린 시간(가운데값): 60초", f"- {alerts.DAILY['short']}: 1번", f"- {alerts.KINDS['cut'][0]}: 1번",
                                                        f"- {alerts.KINDS['crash'][0]}: 1번", "서버가 1월 1일 09:00에 켜져서 그 뒤의 일만 셌어요."])
         self.clock.now += 86_400                                     # 아무 일도 없던 날은 보내지 않아요
         self.tick()

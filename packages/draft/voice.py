@@ -59,6 +59,60 @@ def whom(draft: dict, memo: str | None, product: str | None, fixed: list[str], f
             at += 1
 
 
+# 때와 사람을 말하는 문장의 꼴 (2027-01-01 카티 결정: 글마다 "주말 오전에 친구와 같이 다녀왔어요"로 열려서 나란히 놓으면 똑같았어요). 뜻은 모두 같고, 새 사실이나 느낌은 없어요
+TAIL = r"(어요|습니다|음|다)(?![가-힣])"
+BE = {"어요": ("이에요", "예요"), "습니다": ("입니다", "입니다"), "음": ("임", "임"), "다": ("이다", "다")}
+WHEN_VERB = r"(?P<verb>써 봤|먹어 봤|썼|먹었|들었)"
+NOUN_OF = {"써 봤": "써 본", "먹어 봤": "먹어 본", "썼": "쓴", "먹었": "먹은", "들었": "들은", "다녀왔": "다녀온", "묵었": "묵은"}
+START_OF = {"써 봤": "써 보기", "먹어 봤": "먹어 보기", "썼": "쓰기", "먹었": "먹기", "들었": "듣기"}
+
+
+def _trip_shapes(line: str, who: str, text: str) -> tuple[str, list[str]] | None:
+    """(문장에서 바꿀 앞부분, 같은 뜻의 꼴들). line은 때를 말한 답 한 줄, who는 같이 간 사람 ("친구와 같이", "혼자"). 꼴의 첫째는 지금 그대로예요."""
+    batchim = lambda w: bool(_coda(w[-1]))
+    if (m := re.fullmatch(r"(.+)에 (다녀왔|묵었)어요[.]?", line)) and who:
+        at, verb = m.groups()
+        side = re.escape(re.sub(r" (?:같이|함께)$", "", who))
+        if not (t := re.match(rf"({re.escape(at)}에 ({side}(?: 같이| 함께)?) {verb}){TAIL}", text)):
+            return None
+        whom_, end = t.group(2), t.group(3)
+        return t.group(0), [t.group(0), f"{whom_} {at}에 {verb}{end}", *([f"{at}, {whom_} {verb}{end}"] if " " in at else []),
+                            f"{whom_} {NOUN_OF[verb]} 건 {at}{'이었' if batchim(at) else '였'}{end}"]
+    if not (t := re.match(rf"{re.escape(re.sub('어요[.]?$', '', line))}{TAIL}", text)):
+        return None
+    end, be = t.group(1), lambda w: w + BE[t.group(1)][not batchim(w)]
+    if m := re.fullmatch(rf"(.+)부터 {WHEN_VERB}어요[.]?", line):
+        made = [f"{NOUN_OF[m['verb']]} 건 {be(m.group(1) + '부터')}", f"{START_OF[m['verb']]} 시작한 건 {be(m.group(1))}"]
+    elif m := re.fullmatch(r"(.+) 안에 (쓰기|듣기) 시작했어요[.]?", line):
+        made = [f"{m.group(2)} 시작한 지 {m.group(1)}{'이' if batchim(m.group(1)) else '가'} 안 됐{end}"]
+    elif m := re.fullmatch(rf"오늘 처음 {WHEN_VERB}어요[.]?", line):
+        made = [f"{NOUN_OF[m['verb']]} 건 오늘이 {be('처음')}"]
+    elif m := re.fullmatch(rf"한 달 넘게 {WHEN_VERB}어요[.]?", line):
+        made = [f"{NOUN_OF[m['verb']]} 지 한 달이 넘었{end}"]
+    else:
+        return None
+    return t.group(0), [t.group(0), *made]
+
+
+def reshaped(said: str, texts: list[str]) -> bool:
+    """때를 말한 답이 다른 꼴로 글에 있는지 ("한 달 안에 쓰기 시작했어요" → "쓰기 시작한 지 한 달이 안 됐어요"). 넣은 답을 못 넣었다고 알리지 않게요."""
+    return any(shape in t for end in BE if (got := _trip_shapes(said, "", re.sub("어요[.]?$", end, said))) for shape in got[1] for t in texts)
+
+
+def trip(draft: dict, memo: str | None, product: str | None, fixed: list[str], fits=lambda: True) -> None:
+    """때와 사람을 말하는 문장을 몇 가지 꼴로 나눠요. 질문 창이 만든 문장과 글자가 같은 답 한 줄일 때만이고, 같은 답이면 늘 같은 꼴이에요.
+    앞 단계가 이 문장을 보고 사진 이름과 문단을 정해서, 맨 마지막에 불러요."""
+    lines = [r["said"] for r in own.rows_of(memo, False) if r["pick"]]
+    who = next((m.group(1) for ln in lines if (m := re.fullmatch(r"(\S[^.!?]*(?:같이|함께)|혼자) 갔어요[.]?", ln))), "")
+    for p in [p for b in own._bodies(draft) for p in b["parts"] if p.get("from") == ["memo"] and not p.get("example")]:
+        if got := next((g for ln in lines if (g := _trip_shapes(ln, who, p["text"]))), None):
+            old, shapes = got
+            text = shapes[zlib.crc32(f"{memo}\n{product or ''}".encode()) % len(shapes)] + p["text"][len(old):]
+            if text != p["text"] and not any(w in p["text"] and w not in text for w in fixed):
+                _swap(draft, p, text, fits)
+            return
+
+
 def _swap(draft: dict, p: dict, text: str, fits) -> bool:
     """문장을 바꾸고, 가이드 글자 수를 벗어나면 되돌려요 (2026-12-30 카티 결정: "~습니다"와 이모지는 글을 늘려요)."""
     old, p["text"] = p["text"], text

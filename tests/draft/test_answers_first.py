@@ -103,6 +103,7 @@ class Moment(unittest.TestCase):
     NAME = "솔방울 베이커리 카페"
     MEMO = "다녀온 때: 주말 오전\n같이 간 사람: 동생\n첫 문단에 쓸 경험: 빵을 자르자마자 무화과 향이 확 올라왔어요"
     INTRO, WHEN, SCENE = "빵을 자르는 순간 무화과 향이 확 퍼지던 곳, 솔방울 베이커리 카페예요.", "주말 오전에 동생과 다녀왔어요.", "빵을 자르자마자 무화과 향이 확 올라왔어요."
+    TOLD = "동생과 주말 오전에 다녀왔어요."      # 때와 사람 문장은 답마다 정해진 꼴로 바뀌어요 (voice.trip)
     BREAD = "[예시] 무화과 깜빠뉴를 골랐어요."
 
     def make(self, blocks, guide="솔방울 베이커리 카페 체험단", memo=MEMO, doc=NONE):
@@ -114,7 +115,7 @@ class Moment(unittest.TestCase):
     def test_intro_line_then_when_and_the_scene_stays_in_its_paragraph(self):
         bread = block("text", part("무화과 깜빠뉴를 골랐어요.", "example"), part(self.SCENE, "memo"))
         texts, asked = self.make([block("text", part(self.INTRO, "memo"), part(self.WHEN, "memo")), bread])
-        self.assertEqual(texts, [f"{self.INTRO} {self.WHEN}", f"{self.BREAD} {self.SCENE}"])      # 소개 줄에 [예시]가 없고, 장면은 되풀이로 빠지지 않아요
+        self.assertEqual(texts, [f"{self.INTRO} {self.TOLD}", f"{self.BREAD} {self.SCENE}"])      # 소개 줄에 [예시]가 없고, 장면은 되풀이로 빠지지 않아요
         self.assertIn(draft.MOMENT_RULE, asked)
         self.assertLessEqual(set(re.findall(r'"([^"]+)"', draft.MOMENT_RULE)), {draft.MOMENT_LEAD, "memo"})      # 지시문에 베낄 보기 문장이 없어요
         # 끝이 바뀐 낱말("켜자"와 "켜는", "물들었어요"와 "물드는")도 답의 말이에요. 제품도 같아요
@@ -148,17 +149,17 @@ class Moment(unittest.TestCase):
     def test_the_scene_does_not_come_before_when_and_who(self):
         """AI가 전처럼 겪은 순간을 맨 앞에 써도 언제·누구와 줄 뒤로 가요."""
         texts, _ = self.make([block("text", part(self.SCENE, "memo"), part(self.WHEN, "memo")), block("text", part("무화과 깜빠뉴를 골랐어요.", "example"))])
-        self.assertEqual(texts, [f"{self.WHEN} {self.SCENE}", self.BREAD])
+        self.assertEqual(texts, [f"{self.TOLD} {self.SCENE}", self.BREAD])
         texts, _ = self.make([block("text", part(self.INTRO, "memo"), part(self.SCENE, "memo"), part(self.WHEN, "memo"))])
-        self.assertEqual(texts, [f"{self.INTRO} {self.WHEN} {self.SCENE}"])
+        self.assertEqual(texts, [f"{self.INTRO} {self.TOLD} {self.SCENE}"])
 
     def test_a_scene_the_ai_left_out_goes_after_the_second_line(self):
         first = block("text", part(self.INTRO, "memo"), part(self.WHEN, "memo"), part("가게를 찾고 있었어요.", "example"))
-        self.assertEqual(self.make([first])[0], [f"{self.INTRO} {self.WHEN} {self.SCENE} [예시] 가게를 찾고 있었어요."])
+        self.assertEqual(self.make([first])[0], [f"{self.INTRO} {self.TOLD} {self.SCENE} [예시] 가게를 찾고 있었어요."])
         alone = "첫 문단에 쓸 경험: 빵을 자르자마자 무화과 향이 확 올라왔어요"      # 언제·누구와를 적지 않았으면 둘째 줄 뒤, 한 줄뿐이면 그 뒤
         self.assertEqual(self.make([block("text", part("가게를 찾고 있었어요.", "example"))], memo=alone)[0], [f"[예시] 가게를 찾고 있었어요. {self.SCENE}"])
         own = "이 글은 업체로부터 빵을 제공받아 작성한 후기예요."      # AI가 따로 쓴 협찬 줄 문단은 첫 문단이 아니에요
-        self.assertEqual(self.make([block("text", part(own, "guide")), first])[0][-1], f"{self.INTRO} {self.WHEN} {self.SCENE} [예시] 가게를 찾고 있었어요.")
+        self.assertEqual(self.make([block("text", part(own, "guide")), first])[0][-1], f"{self.INTRO} {self.TOLD} {self.SCENE} [예시] 가게를 찾고 있었어요.")
 
     def test_the_guide_first_paragraph_wins(self):
         first = block("text", part("가게를 찾고 있었어요.", "example"))
@@ -221,7 +222,7 @@ class Phrase(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", lambda r: ({"title": "빵집", "blocks": blocks}, None)):
             made = draft.make({**self.DOC, "suggested_chars": 1}, None, memo=Moment.MEMO, product=self.NAME, guide_text="솔방울 베이커리 카페 체험단")
         texts = [b["text"] for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed")]
-        self.assertEqual(texts[0], f"{Moment.INTRO} {Moment.WHEN}")
+        self.assertEqual(texts[0], f"{Moment.INTRO} {Moment.TOLD}")
         self.assertEqual(texts[1], f"[예시] 무화과 깜빠뉴를 골랐어요. {self.SAID} {Moment.SCENE}")
 
 

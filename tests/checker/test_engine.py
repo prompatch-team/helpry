@@ -437,6 +437,23 @@ class RuleTable(unittest.TestCase):
 class AnswerKeyRules(unittest.TestCase):
     """정답지 03~07의 "세는 규칙 메모"에서 정한 세 가지 (2026-11-26, 카티 결정)."""
 
+    def test_tags_the_extension_cannot_see_are_left_to_check(self):
+        """확장은 발행 창의 태그 칸을 못 읽어요(tag_area가 null). 빠졌다고 하지 않고 확인해 달라고 해요 (2027-01-01 카티 결정)."""
+        two = {"tags": ["#달빛국밥", "#달빛역"], "pick": "each"}
+        unread = lambda text, **more: req(text, tag_area=None, **more)
+        for params, r, note in (
+                (two, unread("글"), f"#달빛국밥, #달빛역 태그는 {engine.TAG_AREA_CHECK}"),
+                (two, unread("글 #달빛역", hashtags=["#달빛역"]), f"#달빛국밥 태그는 {engine.TAG_AREA_CHECK}"),
+                ({**two, "pick": "any"}, unread("글"), f"태그 1개를 더 {engine.TAG_AREA_CHECK}. 고를 태그: #달빛국밥, #달빛역"),
+                ({"min": 5}, unread("글 #달빛역", hashtags=["#달빛역"]), f"본문의 태그는 1개예요 (가이드 5개 이상). {engine.TAG_AREA_CHECK}")):
+            got = one("hashtag", params, r)
+            self.assertEqual((got["status"], got["note"]), ("hold", note))
+        # 본문에 다 있거나, 블로거가 태그를 적었거나, 확장이 아니면 전과 같아요
+        self.assertEqual(one("hashtag", two, unread("글 #달빛국밥 #달빛역", hashtags=["#달빛국밥", "#달빛역"]))["status"], "kept")
+        self.assertEqual(one("hashtag", two, req("글", hashtags=["#달빛역"], tag_area=["#달빛역"]))["status"], "missing")
+        self.assertEqual(one("hashtag", two, req("글", tag_area=[]))["status"], "missing")
+        self.assertEqual(one("hashtag", two, req("글"))["status"], "missing")
+
     def test_body_hashtag_and_url_lines_are_counted(self):
         """글자 수 기준(2026-11-27): 본문 글 블록에 직접 쓴 해시태그 줄과 주소 줄도 세요. 자리 표시 줄은 빼요."""
         url = "https://example.invalid/shop"

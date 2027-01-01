@@ -21,6 +21,7 @@ paths:
                 required: [ok]
                 properties:
                   ok: {type: boolean}
+                  extension: {type: string, description: 지금 내려주는 크롬 확장의 버전}
                   reader: {type: boolean}
                   promreader: {type: object}
   /api/extract:

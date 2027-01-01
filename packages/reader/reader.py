@@ -175,6 +175,7 @@ class _Last(threading.local):
     tries = 0
     small: dict | None = None          # 병원 글을 확인한 작은 AI의 토큰 수 (small)
     title: dict | None = None          # 적은 답으로 제목을 지은 부름의 토큰 수 (click.own.MODEL)
+    no_titles = False                  # AI가 준 추천 제목이 하나도 남지 않았는지 (그래도 코드가 만든 제목이 있을 수 있어요)
     failed: tuple[str, str] | None = None     # 적은 답으로 제목을 짓다 난 오류 (단계, 오류 종류). 오류 문장에는 답이 섞일 수 있어서 담지 않아요
 
 
@@ -600,7 +601,7 @@ def worth_asking(left: list[str], data: dict, ctx: Ctx) -> bool:
 
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     """AI를 한 번 부르고, 쓰기 어려울 만큼 코드 검사에 걸리면 (worth_asking) 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
-    last_call.title, last_call.failed, last_call.small = None, None, None
+    last_call.title, last_call.failed, last_call.small, last_call.no_titles = None, None, None, False
     end = time.monotonic() + UNTIL
     left_time = lambda: end - time.monotonic()
     if clinic.on(conditions) and req.get("memo"):
@@ -638,7 +639,9 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
         if len(left_again) <= len(left):
             other, data, left = data, again, left_again
     last_call.usage, last_call.model, last_call.tries = usage, name, tries
-    return build(icp_checks.fill(click_checks.pooled(data, other, ctx), other, ctx), ctx, left, name)
+    made = build(icp_checks.fill(click_checks.pooled(data, other, ctx), other, ctx), ctx, left, name)
+    last_call.no_titles = ctx.no_titles
+    return made
 
 
 # 단계 이름과, 그 단계의 코드 검사를 알아보는 낱말 (서브 엔진 하나만 재 보는 subengines/__main__.py가 써요)

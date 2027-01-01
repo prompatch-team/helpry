@@ -563,6 +563,7 @@ def build(data: dict, ctx: common.Ctx) -> dict:
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     from . import own                              # own이 이 파일을 불러서 여기서 불러요
     found = [] if ctx.locked["title"] else recommended(data, ctx, own.fair if draft.own_words(ctx.conditions, ctx.memo) else None)
+    ctx.no_titles = not found and not ctx.locked["title"]      # 아래에서 코드가 제목을 만들어 채워도 AI의 제목은 모두 버려진 것이에요 (서버 기록)
     if found and draft.own_words(ctx.conditions, ctx.memo):
         found = own.turned(found, data, ctx)
     titles = offered(found) or ([*made_title(ctx), *found] if titles_of(data) and not ctx.locked["title"] else [])      # 보통 제목이 하나도 안 남으면 코드가 하나 만들어요

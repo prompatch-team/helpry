@@ -15,7 +15,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - GET  /extension.zip  크롬 확장 zip (apps/extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
 지키는 것 (.claude/claude-security-guidance.md)
-- 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요 (packages.extractor.client.call). 네이버나 체험단 플랫폼에 접속하지 않아요.
+- 서버가 밖으로 보내는 요청은 둘뿐이에요: AI API(packages.extractor.client.call)와 팀 디스코드 알림(apps/api/alerts.py. 종류와 횟수만). 블로그나 체험단 사이트에는 접속하지 않아요.
 - 받은 가이드·원고 글은 점검에만 쓰고, 파일·DB·로그에 남기지 않아요. 오류가 나도 오류 종류만 남겨요.
 - "판정이 틀렸어요"는 동의한 경우에만, 조건 이름과 판정만 저장해요.
 - 사진 확인으로 받은 사진과 AI가 거기서 읽은 글자도 남기지 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
@@ -46,7 +46,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
 from packages.checker import engine, limits, photo_rules as photos
-from apps.api import recorded
+from apps.api import alerts, recorded
 from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -273,6 +273,10 @@ class Limiter:
                 self.returned = {k: v for k, v in self.returned.items() if v and now - v[-1] < WINDOW}
             return True
 
+    def full(self) -> bool:
+        """서버 전체의 하루 횟수를 다 썼는지. 막힌 까닭이 한 사람의 횟수인지 모두의 횟수인지 기록에 남겨요."""
+        return self.count >= (self.per_day() if callable(self.per_day) else self.per_day)
+
     def give_back(self, ip: str, now: float | None = None) -> None:
         """우리 쪽 오류로 실패한 요청을 블로거가 쓴 횟수에서 빼요 (2027-01-01 카티 결정). 돌려주는 횟수에도 끝이 있어요.
         서버 전체의 하루 횟수는 돌려주지 않아요 (실패해도 돈이 들었을 수 있어요)."""
@@ -357,7 +361,17 @@ def new_limiters() -> dict[str, Limiter]:
 
 
 limiters = new_limiters()
-app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@contextlib.asynccontextmanager
+async def alive(app: FastAPI):
+    """서버가 켜져 있는 동안 팀 디스코드 알림을 켜 둬요 (apps/api/alerts.py)."""
+    alerts.start()
+    yield
+    alerts.stop()
+
+
+app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None, lifespan=alive)
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
@@ -556,7 +570,7 @@ async def api_extract(request: Request):
     if data.get("ai") is False:
         # 나눠 보여 주기 1단계: AI 없이 코드가 고정 칸에서 읽은 조건만 바로 돌려줘요 (AI를 부르지 않아서 점검 한도로 세요)
         if not allow("check", request):
-            log_event("limited", route="rules")
+            log_event("limited", route="rules", day=limiters["check"].full())
             raise Problem(429, BUSY)
         def read() -> dict:
             started = time.perf_counter()
@@ -566,7 +580,7 @@ async def api_extract(request: Request):
             return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
         return await _in_thread(read)
     if not allow("extract", request):
-        log_event("limited", route="extract")
+        log_event("limited", route="extract", day=limiters["extract"].full())
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
@@ -590,7 +604,7 @@ async def api_extract(request: Request):
 def recorded_extract(request: Request, guide: str) -> dict:
     """저장된 응답 모드: 예시 가이드의 조건 목록을 그대로 돌려줘요. AI를 부르지 않아서 점검 한도로 세요."""
     if not allow("check", request):
-        log_event("limited", route="recorded")
+        log_event("limited", route="recorded", day=limiters["check"].full())
         raise Problem(429, BUSY)
     doc = recorded.conditions(guide)
     if doc is None:
@@ -617,7 +631,7 @@ async def api_conditions(request: Request):
     AI를 부르지 않고, 받은 것을 저장하거나 기록하지 않아요. 점검과 같은 한도를 써요."""
     data = await body(request)
     if not allow("check", request):
-        log_event("limited", route="conditions")
+        log_event("limited", route="conditions", day=limiters["check"].full())
         raise Problem(429, BUSY)
     conditions = data.get("conditions")
     require_shape("conditions", conditions)
@@ -632,7 +646,7 @@ async def api_conditions(request: Request):
 async def api_check(request: Request):
     data = await body(request)
     if not allow("check", request):
-        log_event("limited", route="check")
+        log_event("limited", route="check", day=limiters["check"].full())
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
@@ -658,7 +672,7 @@ async def api_judge(request: Request):
     """
     data = await body(request)
     if not allow("check", request):      # 정적 분석도 서버 일이라 /api/check와 같은 한도를 먼저 세요
-        log_event("limited", route="judge")
+        log_event("limited", route="judge", day=limiters["check"].full())
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
@@ -686,7 +700,7 @@ async def api_judge(request: Request):
     if not ask:
         return result
     if not allow("judge", request):
-        log_event("limited", route="judge_ai")
+        log_event("limited", route="judge_ai", day=limiters["judge"].full())
         raise Problem(429, BUSY)
     started = time.perf_counter()
     try:
@@ -726,9 +740,9 @@ def require_lengths(req: dict) -> None:
         raise Problem(413, f"가이드가 너무 길어요. {MAX_GUIDE:,}자까지 돼요.")
 
 
-def photo_refused(stage, count, code: str, status: int, message: str = PHOTO_FAILED) -> Problem:
+def photo_refused(stage, count, code: str, status: int, message: str = PHOTO_FAILED, **more) -> Problem:
     """사진 확인을 하지 않는 이유를 코드로만 남겨요 (사진 수, 오류 종류). 받은 것은 적지 않아요."""
-    log_event("photos_error", stage=stage if isinstance(stage, str) else None, pictures=count, code=code)
+    log_event("photos_error", stage=stage if isinstance(stage, str) else None, pictures=count, code=code, **more)
     return Problem(status, f"{message}.")
 
 
@@ -785,7 +799,7 @@ async def api_draft(request: Request):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
     if not allow("draft", request):
-        log_event("limited", route="draft")
+        log_event("limited", route="draft", day=limiters["draft"].full())
         raise Problem(429, BUSY)
     started = time.perf_counter()
 
@@ -808,6 +822,10 @@ async def api_draft(request: Request):
         made.pop("unknown", None)                      # 위의 left에 옮겨 적었어요
         made["advice"] = ai_draft.advice(result, made)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
         made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
+        # 나가면 안 되는 초안인지 참·거짓으로만 남겨요. 참이면 팀에 알려요 (apps/api/alerts.py)
+        lacks = {"no_title": not made["title"].strip(), "empty": not any(p["text"].strip() for b in made["blocks"] if b["kind"] == "text" and not b.get("fixed") for p in b.get("parts") or []),
+                 "short": ai_draft.below_least(made, conditions), "keyword": bool(ai_draft.keyword_gaps(made, conditions)),
+                 "no_notice": any(p["rule_id"] == "p1" and p["status"] != "kept" and p["note"] != engine.GUIDE_BOTTOM for p in result["principles"])}      # 글만 보는 점검은 협찬 표시가 없어도 "직접 확인할 것"이라고 해요
         cost = ai_client.cost_krw(ai_draft.last_call.usage, ai_draft.last_call.model or "")
         if ai_draft.last_call.hand:                         # 적은 답을 다듬은 부름의 비용도 더해요 (2026-12-23)
             cost = round((cost or 0) + sum(ai_client.cost_krw(u, m) or 0 for m, u in ai_draft.last_call.hand.items()), 3)
@@ -815,7 +833,7 @@ async def api_draft(request: Request):
             log_event("fallback", route="draft", step=ai_draft.last_call.failed[0], kind=ai_draft.last_call.failed[1])
         # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 셀 수 없는 조건 판단 모델의 값으로 계산해요)
         log_event("draft", ai_ms=took, **{**tokens(ai_draft.last_call.usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
-                  blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
+                  blocks=len(made["blocks"]), examples=made["examples"], tone_hits=made.get("tone_hits", 0), past_run=made.get("past_run", 0), **lacks, memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
                   items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
         require_shape("draft-result", made)
         return made
@@ -841,7 +859,7 @@ async def api_title_check(request: Request):
     """
     data = await body(request)
     if not allow("check", request):
-        log_event("limited", route="title_check")
+        log_event("limited", route="title_check", day=limiters["check"].full())
         raise Problem(429, BUSY)
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
@@ -888,7 +906,7 @@ async def api_reader(request: Request):
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
     if not allow("reader", request):
-        log_event("limited", route="reader")
+        log_event("limited", route="reader", day=limiters["reader"].full())
         raise Problem(429, BUSY)
     started = time.perf_counter()
 
@@ -903,7 +921,7 @@ async def api_reader(request: Request):
         if ai_reader.last_call.failed:                      # 적은 답으로 제목을 짓지 못해 엔진의 제목만 준 것. 단계와 오류 종류만 남겨요 (2026-12-24)
             log_event("fallback", route="reader", step=ai_reader.last_call.failed[0], kind=ai_reader.last_call.failed[1])
         log_event("reader", ai_ms=took, **{**tokens(ai_reader.last_call.usage), "cost_krw": cost}, model=made["model"],
-                  tries=ai_reader.last_call.tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
+                  tries=ai_reader.last_call.tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None, no_titles=ai_reader.last_call.no_titles,
                   guide_chars=len(guide_text), memo_chars=len(req.get("memo") or ""), readers=len(made["readers"]), reasons=len(made["reasons"]))
         require_shape("reader-result", made)
         return made
@@ -944,7 +962,7 @@ async def api_photos(request: Request):
     """
     data = await body(request, MAX_PHOTO_BODY)
     if not allow("check", request):
-        raise photo_refused(data.get("stage"), None, "LIMITED", 429)
+        raise photo_refused(data.get("stage"), None, "LIMITED", 429, day=limiters["check"].full())
     require_shape("photo-request", data)
     stage, pictures = data["stage"], data["pictures"]
     count = len(pictures)
@@ -963,7 +981,7 @@ async def api_photos(request: Request):
     if stage == "show" and not asked:
         return out                                                  # 물을 사진 내용 항목이 없으면 AI를 부르지 않아요
     if not allow("photos", request):
-        raise photo_refused(stage, count, "LIMITED", 429)
+        raise photo_refused(stage, count, "LIMITED", 429, day=limiters["photos"].full())
     started = time.perf_counter()
     try:
         if stage == "find":
@@ -1028,6 +1046,7 @@ async def api_feedback(request: Request):
     if any(not isinstance(x, dict) or x.get("kind") not in ("condition", "principle", "tip") or x.get("status") not in ("kept", "missing", "hold") for x in items):
         raise Problem(422, BROKEN)
     if not limiters["feedback"].allow(client_ip(request)):
+        log_event("limited", route="feedback", day=limiters["feedback"].full())
         raise Problem(429, BUSY)
     if FEEDBACK_FILE.exists() and FEEDBACK_FILE.stat().st_size > MAX_FEEDBACK_BYTES:
         log_event("error", kind="FEEDBACK_FULL", path="/api/feedback")
@@ -1091,7 +1110,7 @@ def extension_download(request: Request):
     if not EXT_READY:
         raise Problem(404, "없는 주소예요.")
     if not limiters["download"].allow(client_ip(request)):
-        log_event("limited", route="extension")
+        log_event("limited", route="extension", day=limiters["download"].full())
         raise Problem(429, BUSY)
     try:
         data = extension_zip(public_server(request))

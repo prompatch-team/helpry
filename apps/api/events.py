@@ -13,6 +13,7 @@ import re
 import sys
 import time
 
+listener = None      # 기록을 같이 듣는 함수 하나 (apps/api/alerts.py가 서버가 켜질 때 넣어요). 거른 기록만 받아요
 SAFE = re.compile(r"[A-Za-z0-9_.:/\-]{0,80}")      # 이유 코드, 주소 경로, 오류 종류 이름만 통과
 
 
@@ -36,6 +37,8 @@ def log_event(name: str, **fields) -> None:
     record = {"event": _clean(name), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     record.update({k: _clean(v) for k, v in fields.items() if SAFE.fullmatch(k)})
     _write(json.dumps(record, ensure_ascii=False, sort_keys=True))
+    if hear := listener:      # 서버가 꺼지며 비우는 순간에도 괜찮게 한 번만 읽어요
+        hear(record)
 
 
 def ms(started: float) -> int:

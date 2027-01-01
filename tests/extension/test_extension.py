@@ -1194,6 +1194,32 @@ class PhotoMarks(unittest.TestCase):
         self.assertIn("id: mark(same(i) ? `${address[i]}|${around(el)}|${i}` : address[i]),", code)
 
 
+class NarrowScreen(unittest.TestCase):
+    """띄어쓰기 없이 긴 이름·키워드가 320·360·390 폭에서 화면 밖으로 나가지 않고, 짧은 이름표는 쪼개지지 않아요 (2027-01-01). 글은 지어낸 것이에요."""
+
+    def test_long_words_stay_inside(self):
+        browser = find_browser()
+        if not browser:
+            self.skipTest("크로미움 계열 브라우저가 없어요")
+        css = "".join((ROOT / "apps/web-legacy" / f).read_text(encoding="utf-8") for f in ("style.css", "web.css", "design.css"))
+        word = "새봄맞이해오름마을느티나무골목모래알카페체험단모집공고"
+        body = (f'<div class="d-cols d-cols-guide"><section class="d-card"><div class="d-fields"><label class="d-field">캠페인 이름<input class="d-inp" value="{word}"></label>'
+                f'<label class="d-field">리뷰 마감<input type="date" class="d-inp"></label></div><textarea class="d-gtext">{word}</textarea><div class="d-last"><span class="d-chip2"><span class="d-no">1</span>필수 키워드 {word} 5회 이상</span><span class="d-chip">{word} {word}</span></div><p class="d-lead">{word}</p></section></div>'
+                f'<main class="landing"><div class="l-shot-crumb"><b class="l-shot-name">{word}</b><span class="l-shot-due">마감까지 <b class="l-shot-days">3일</b></span></div></main>')
+        inside = json.dumps(f'<!doctype html><meta charset="utf-8"><style>{css}</style><body>{body}</body>', ensure_ascii=False).replace("</", "<\\/")
+        script = f"""const out = {{}}; let left = 3;
+for (const w of [320, 360, 390]) {{ const f = document.createElement('iframe'); f.style.cssText = `width:${{w}}px;height:800px;border:0`; f.srcdoc = {inside};
+  f.onload = () => {{ const d = f.contentDocument, due = d.querySelector('.l-shot-due'), r = d.createRange(); r.selectNodeContents(due.firstChild);
+    out[w] = [d.documentElement.scrollWidth - w, r.getClientRects().length, d.querySelector('[type=date]').clientWidth > 150,
+      [...d.querySelectorAll('.d-chip2, .d-chip')].every(c => c.scrollHeight <= c.clientHeight)];
+    if (!--left) fetch('/out', {{ method: 'POST', body: JSON.stringify(out) }}); }}; document.body.append(f); }}"""
+        got, shown = page_result(browser, f'<!doctype html><meta charset="utf-8"><body><script>{script}</script>')
+        self.assertIsNotNone(got, shown[-400:])
+        for width, (over, lines, roomy, tall) in got.items():
+            self.assertLessEqual(over, 0, width)
+            self.assertEqual((lines, roomy, tall), (1, True, True), width)
+
+
 class PanelLooks(unittest.TestCase):
     """2026-12-02 카티 결정: 확장 패널도 웹의 새 디자인(짙은 초록 계열, 흰 둥근 카드)으로. 기능·차례·문구는 그대로예요."""
 

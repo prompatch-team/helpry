@@ -4321,7 +4321,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
     settle(draft, lambda: thin_out(draft, conditions))      # [예시]의 "조금·천천히·한참·생각보다"는 한 번만 (2026-12-31 카티 결정)
     fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29). 금액 표기와 사람을 고친 뒤에 세요
-    follow_voice(draft, card, conditions)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
+    follow_voice(draft, card, conditions, memo, product)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
                 not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     settle(draft, lambda: lay_out(draft, conditions, guide_text))      # 사진을 그 이야기 옆에 두고 소제목을 넣어요 (2026-12-31 카티 결정)
@@ -4441,7 +4441,7 @@ def keep_people(draft: dict, memo: str, conditions: dict, guide_text: str | None
         last_call.failed = last_call.failed or ("people", type(why).__name__)
 
 
-def follow_voice(draft: dict, card: dict | None, conditions: dict) -> None:
+def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | None = None, product: str | None = None) -> None:
     """말투 카드를 따르게 다듬어요 (voice.py). 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
@@ -4449,7 +4449,7 @@ def follow_voice(draft: dict, card: dict | None, conditions: dict) -> None:
         rooms = [(bare, 0, max(top, size(bare))) for top, bare in char_tops(conditions)]      # 끝맺음과 이모지로 가이드 최대를 넘거나 최소 밑으로 내려가지 않게 (2026-12-30 카티 결정)
         if need := length_need(conditions):
             rooms.append((need[1] is False, min(need[0], size(need[1] is False)), float("inf")))
-        voice.follow(draft, card, guide_wording(conditions), lambda: all(low <= size(bare) <= top for bare, low, top in rooms))
+        voice.follow(draft, card, guide_wording(conditions), lambda: all(low <= size(bare) <= top for bare, low, top in rooms), memo, product)
         count(draft)
     except Exception as why:
         draft.clear()

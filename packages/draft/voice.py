@@ -6,6 +6,7 @@ AI에 카드의 숫자를 알려 줘도 문장이 모두 "~어요"로 왔어요.
 from __future__ import annotations
 
 import re
+import zlib
 
 from packages.draft import own, short
 from packages.draft.own import M, _coda
@@ -34,6 +35,28 @@ def paragraphs(draft: dict, card: dict) -> None:
             out.append(b)
     draft["blocks"] = out
     base.split_paragraphs(draft, card)
+
+
+# 질문 창의 "누구에게 추천하고 싶나요?" 단추 (apps/web-legacy/draft.js의 fans와 같아요. 테스트가 대조해요)
+FANS = ("혼자 쉬고 싶은 사람", "사진 찍기 좋아하는 사람", "데이트 장소 찾는 사람", "아이와 갈 곳 찾는 사람", "처음 써 보는 사람", "선물을 고르는 사람", "간편한 것을 찾는 사람",
+        "가족과 같이 쓸 사람", "처음 배우는 사람", "혼자 공부하는 사람", "퇴근 뒤에 배우는 사람", "짧게 듣고 싶은 사람", "조용히 쉬고 싶은 사람", "연인과 갈 곳 찾는 사람",
+        "혼자 먹는 사람", "간식을 찾는 사람", "가족과 같이 먹을 사람", "혼자 배우고 싶은 사람", "친구와 같이 배울 사람", "아이와 배울 곳 찾는 사람", "처음 키우는 사람",
+        "여럿을 키우는 사람", "뛰어놀 곳을 찾는 사람", "같이 쉬고 싶은 사람")
+CHOSEN = re.compile(rf"^((?:{'|'.join(FANS)})에게 (?:[^.!?]{{1,40}}[을를] )?)추천(해요|합니다|함|한다)(?![가-힣])")
+WHOM_ENDS = {"해요": ("추천해요", "추천하고 싶어요", "권하고 싶어요"), "합니다": ("추천합니다", "추천하고 싶습니다", "권하고 싶습니다"),
+             "함": ("추천함", "추천하고 싶음", "권하고 싶음"), "한다": ("추천한다", "추천하고 싶다", "권하고 싶다")}
+
+
+def whom(draft: dict, memo: str | None, product: str | None, fixed: list[str], fits=lambda: True) -> None:
+    """단추로 고른 추천할 사람 문장의 끝말을 셋으로 나눠요 (2027-01-01 카티 결정). 직접 적은 문장은 그대로 둬요. 같은 답이면 늘 같은 끝말이에요."""
+    lines, at = [ln.strip() for ln in (memo or "").splitlines()], zlib.crc32(f"{product or ''}\n{memo or ''}".encode())
+    for p in [p for b in own._bodies(draft) for p in b["parts"]]:
+        m = CHOSEN.match(p["text"]) if p.get("from") == ["memo"] and not p.get("example") else None
+        if not m or m.group(1).split("에게 ")[0] + "에게 추천해요" not in lines:
+            continue
+        text = m.group(1) + WHOM_ENDS[m.group(2)][at % 3] + p["text"][m.end():]
+        if text == p["text"] or not any(w in p["text"] and w not in text for w in fixed) and _swap(draft, p, text, fits):      # 키워드 "○○ 추천"을 깨지 않게
+            at += 1
 
 
 def _swap(draft: dict, p: dict, text: str, fits) -> bool:
@@ -81,8 +104,9 @@ def emoji(draft: dict, card: dict, fixed: list[str], fits=lambda: True) -> None:
             break
 
 
-def follow(draft: dict, card: dict | None, fixed: list[str], fits=lambda: True) -> None:
-    """말투 카드의 문단 → 끝맺음 → 이모지 차례로 맞춰요. 글을 다 만든 뒤에 한 번만 불러요. fits: 글자 수가 가이드에 맞는지."""
+def follow(draft: dict, card: dict | None, fixed: list[str], fits=lambda: True, memo: str | None = None, product: str | None = None) -> None:
+    """추천하는 문장의 끝말을 나누고, 말투 카드의 문단 → 끝맺음 → 이모지 차례로 맞춰요. 글을 다 만든 뒤에 한 번만 불러요. fits: 글자 수가 가이드에 맞는지."""
+    whom(draft, memo, product, fixed, fits)
     if card:
         paragraphs(draft, card)
         endings(draft, card, fixed, fits)

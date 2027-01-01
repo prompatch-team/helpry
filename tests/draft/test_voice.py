@@ -67,6 +67,55 @@ class MixedCard(unittest.TestCase):
             self.assertLess(time.perf_counter() - start, 2, text[:5])
 
 
+class ForWhom(unittest.TestCase):
+    """단추로 고른 추천할 사람 문장의 끝말 셋 (2027-01-01 카티 결정)."""
+    CHIP = "혼자 쉬고 싶은 사람에게 추천해요"
+
+    def ended(self, memo, text=None, card=None, fixed=(), fits=lambda: True):
+        d = doc([part(text or memo.splitlines()[-1] + ".")])
+        voice.follow(d, card, list(fixed), fits, memo, "달그락")
+        return texts(d)[0], d
+
+    def test_the_buttons_on_the_screen_are_the_same(self):
+        from pathlib import Path
+        js = (Path(voice.__file__).parents[2] / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
+        self.assertEqual({x for row in re.findall(r"fans: \[([^\]]+)\]", js) for x in re.findall(r"'([^']+)'", row)}, set(voice.FANS))
+
+    def test_three_endings_and_the_same_answer_keeps_its_own(self):
+        memos = [f"컵을 {n}개 만들었어요\n{self.CHIP}" for n in range(1, 30)]
+        got = [self.ended(m)[0] for m in memos]
+        self.assertEqual(got, [self.ended(m)[0] for m in memos])
+        self.assertEqual(set(got), {f"혼자 쉬고 싶은 사람에게 {end}" for end in ("추천해요.", "추천하고 싶어요.", "권하고 싶어요.")})
+        told = lambda d, m: [n for n in draft.answer_notes(d, {"campaign_type": "체험", "conditions": []}, m, "달그락") if self.CHIP in n["note"]]
+        for m, t in zip(memos, got):                     # 다른 끝말도 넣은 답으로 봐요. 문장이 정말 없으면 알려요
+            self.assertEqual(told(self.ended(m)[1], m), [], t)
+            self.assertEqual(len(told(doc([part(m.splitlines()[0] + ".")]), m)), 1)
+
+    def test_two_chosen_people_end_differently(self):
+        memo = f"{self.CHIP}\n사진 찍기 좋아하는 사람에게 추천해요"
+        d = doc([part(ln + ".") for ln in memo.splitlines()])
+        voice.follow(d, None, [], memo=memo, product="달그락")
+        self.assertEqual(len({t.split("에게 ")[1] for t in texts(d)}), 2)
+
+    def test_the_card_ending_stays(self):
+        for now, ends in (("추천한다.", {"추천한다.", "추천하고 싶다.", "권하고 싶다."}), ("추천합니다.", {"추천합니다.", "추천하고 싶습니다.", "권하고 싶습니다."}), ("추천함", {"추천함", "추천하고 싶음", "권하고 싶음"}), ("돌담길 공방을 추천해요. 🌿", {f"돌담길 공방을 {e}해요. 🌿" for e in ("추천",)} | {f"돌담길 공방을 {e}하고 싶어요. 🌿" for e in ("추천", "권")})):
+            got = {self.ended(f"컵을 {n}개 만들었어요\n{self.CHIP}", f"혼자 쉬고 싶은 사람에게 {now}")[0].split("에게 ")[1] for n in range(1, 30)}
+            self.assertEqual(got, ends)
+        said = [f"컵을 {n}개 만들었어요" for n in range(1, 30)]
+        mixed = {"tails": [{"form": "다", "share": 0.6}, {"form": "요", "share": 0.4}], "endings": [{"form": "니다", "share": 0.6}], "marks": {}}
+        got = {self.ended(f"{s}\n{self.CHIP}", card=mixed)[0].split("에게 ")[1] for s in said}      # 끝맺음을 비율대로 바꾸는 다듬기까지 지난 뒤에도
+        self.assertEqual(got, {"추천합니다.", "추천하고 싶습니다.", "권하고 싶습니다."})
+
+    def test_what_the_blogger_wrote_and_fixed_words_stay(self):
+        for n in range(1, 30):
+            for line in ("비 오는 날 좋아하는 사람에게 추천해요", "혼자 쉬고 싶은 사람에게 추천해요 진짜로요"):      # 단추에 없는 사람, 더 적은 줄
+                self.assertEqual(self.ended(f"컵을 {n}개 만들었어요\n{line}")[0], line + ".")
+            self.assertEqual(self.ended(f"컵을 {n}개 만들었어요\n저는 {self.CHIP}", self.CHIP + ".")[0], self.CHIP + ".")      # 문장 속에 직접 적었어요
+            memo = f"컵을 {n}개 만들었어요\n{self.CHIP}"
+            self.assertEqual(self.ended(memo, fixed=["사람에게 추천"])[0][:len("혼자 쉬고 싶은 사람에게 추천")], "혼자 쉬고 싶은 사람에게 추천")
+            self.assertEqual(self.ended(memo, fits=lambda: False)[0], self.CHIP + ".")
+
+
 class KeptAnswers(unittest.TestCase):
     def test_an_answer_that_leans_on_the_one_before_stays_next_to_it(self):
         told = ("다녀온 때: 지난주", "귤 화채는 차가웠음. 얼음이 컸음", "유자를 썰어서 차를 끓였음. 보리차보다 연했음")

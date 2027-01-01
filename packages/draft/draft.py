@@ -4316,6 +4316,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             break
         if sick:
             asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid, old))
+        drop_same(draft, conditions)                     # 남는 문장을 빼기 전에: 겹친 것부터 빼야 다른 이야기가 남아요
         drop_extra(draft, conditions, old)
         if not lacks(draft):
             break
@@ -4814,7 +4815,8 @@ def sift(new: list[dict], blocks: list[dict], memo: str | None, product: str | N
                     told.append(text)
                 continue
             if (again or but_ending(text) in back and not tells_new_fact(text, told, guide_text) or lost and (short_text.LINKED.match(text) or short_text.FOLLOWS.match(text)) or short_text.clashes(text, rows, names, undone, p is not lead, called) or not fill and missed and past
-                    or fill and (BLANK_MARK in text or press and past or short_text.BETTER.search(text) or short_text.STAFF.search(text) or short_text.CROWD.search(text) or short_text.TOP.search(text) and short_text.TOP.search(memo or "") or set(NUMBER.findall(text)) - numbers)):
+                    or fill and (BLANK_MARK in text or press and past or short_text.BETTER.search(text) or short_text.STAFF.search(text) or short_text.CROWD.search(text) or short_text.TOP.search(text) and short_text.TOP.search(memo or "") or set(NUMBER.findall(text)) - numbers
+                             or short_text.made_counts(text, f"{guide_text or ''}\n{memo or ''}"))):
                 gone.append(text)
                 lost = True
                 continue
@@ -4839,15 +4841,35 @@ def drop_extra(draft: dict, conditions: dict, old: set[str]) -> None:
         for p in reversed(b.get("parts") or []) if b.get("kind") == "text" and not b.get("fixed") else ():
             if not p.get("example") or p["text"] in old:
                 continue
-            after = next((unmark(q["text"]) for q, r in zip(b["parts"][1:], b["parts"]) if r is p), "")
-            if short_text.LINKED.match(after) or short_text.FOLLOWS.match(after):      # 뒤 문장이 이 문장을 받아요
-                continue
-            parts, gaps = b["parts"], sum(n for _, n in keyword_gaps(draft, conditions))
-            b["parts"] = [q for q in parts if q is not p]
-            b["text"] = " ".join(q["text"] for q in b["parts"])
-            if length_short(draft, conditions, True) or below_least(draft, conditions) or sum(n for _, n in keyword_gaps(draft, conditions)) > gaps:
-                b["parts"], b["text"] = parts, " ".join(q["text"] for q in parts)
+            _spare(draft, conditions, b, p)
     # 다 빈 문단은 부르는 쪽(make)이 지워요
+
+
+def _spare(draft: dict, conditions: dict, b: dict, p: dict) -> bool:
+    """[예시] p를 문단 b에서 빼요. 뒤 문장이 p를 받거나, 빼면 가이드 글자 수나 키워드에 모자라면 그대로 둬요."""
+    after = next((unmark(q["text"]) for q, r in zip(b["parts"][1:], b["parts"]) if r is p), "")
+    if short_text.LINKED.match(after) or short_text.FOLLOWS.match(after):
+        return False
+    parts, gaps = b["parts"], sum(n for _, n in keyword_gaps(draft, conditions))
+    b["parts"] = [q for q in parts if q is not p]
+    b["text"] = " ".join(q["text"] for q in b["parts"])
+    if length_short(draft, conditions, True) or below_least(draft, conditions) or sum(n for _, n in keyword_gaps(draft, conditions)) > gaps:
+        b["parts"], b["text"] = parts, " ".join(q["text"] for q in parts)
+        return False
+    return True
+
+
+def drop_same(draft: dict, conditions: dict) -> None:
+    """채우기를 둘로 나눠 받으면 서로 못 보고 같은 이야기를 써요. 무엇을 고른 이야기는 [예시]에 한 번만, 같은 물건에 같은 일을 한 [예시]도 앞의 하나만 남겨요 (2027-01-01 카티 결정)."""
+    seen: list[str] = []
+    for b in draft["blocks"]:
+        for p in list(b.get("parts") or []) if b.get("kind") == "text" and not b.get("fixed") else ():
+            if not p.get("example"):
+                continue
+            text = unmark(p["text"])
+            again = lambda s: short_text.CHOSE.search(text) and short_text.CHOSE.search(s) or EXPERIENCE.search(text) and EXPERIENCE.search(s) and short_text.same_deed(text, s)
+            if not (any(again(s) for s in seen) and _spare(draft, conditions, b, p)):
+                seen.append(text)
 
 
 # 채운 [예시]가 사실이나 서로와 맞는지 AI에 한 번 물어요 (2026-12-30: 둥근 방석인데 "네 귀퉁이를 맞춰요", 바닥이 미끄럼 방지 천인데 "가끔 뒤집어 줘요"). 낱말로는 못 가려요.

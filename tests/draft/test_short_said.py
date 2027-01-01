@@ -64,7 +64,7 @@ class ShortSaid(unittest.TestCase):
 
     def test_when_and_with_whom_come_back_in_one_line(self):
         got = flat(made(["다녀온 때: 지난주", "같이 간 사람: 동생", *TOLD[1:]], [("지난주 주말에 동생과 같이 다녀와서 즐거웠어요.", "example")], OPEN))
-        self.assertEqual(got[0], "지난주에 동생과 같이 다녀왔어요.")
+        self.assertEqual(got[0], "동생과 같이 지난주에 다녀왔어요.")      # 때와 사람 문장은 답마다 정해진 꼴이에요 (voice.trip)
         self.assertEqual(sum("동생" in t for t in got), 1)
 
     def test_an_answer_split_in_two_is_already_told(self):

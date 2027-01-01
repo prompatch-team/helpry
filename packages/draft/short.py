@@ -158,6 +158,21 @@ def _swapped_acts(text: str, said: str) -> bool:
 SMALL = re.compile(r"(?<![가-힣])(?:한|첫|한두)\s?(?:입|모금|숟갈|숟가락|스푼|술|젓가락|조각|점|장|줄|쪽|칸|바퀴|군데|가지|번(?!째|만|에|도|은)(?:\s더(?![가-힣]))?)(?![가-힣]*째)")
 
 
+# 한글로 쓴 수: "오 분쯤", "두어 번", "이틀". 채운 [예시]에 답과 가이드에 없는 수를 지어내지 않게요 (2027-01-01 카티 결정).
+# "한 번, 한 입, 하나, 두 번째"는 흔한 말이라 보지 않아요. "한"은 시간, 주, 달을 셀 때만이에요
+SPELLED = re.compile(rf"(?<![가-힣])(?:(?:두어|두세|서너|너덧|네댓|네다섯|대여섯|예닐곱|두|세|네|다섯|여섯|일곱|여덟|아홉|열한|열두|열|스무)\s?(?!번째){UNIT}|(?:한두|한)\s?(?:시간|주일|개월|달|주)"
+                     r"|(?:[이삼사오육칠팔구]?십[일이삼사오육칠팔구]?|[삼사오육칠팔])\s?(?:분|초|일|개월|년)|(?<!하루 )이틀|사흘|나흘|닷새|엿새|열흘|보름|일주일|이주일|반나절|한나절)"
+                     r"(?=(?:정도|쯤|씩|째|이나|나|만|에|로|과|와|은|는|이|가|을|를|도|의|간|동안|부터|까지)*(?![가-힣]))")
+
+
+def made_counts(text: str, source: str) -> list[str]:
+    """text에 한글로 쓴 수 가운데 source(답과 가이드)에 없는 것. "3분"과 "삼 분"은 같은 수예요. 단위를 모르는 수("2종")도 있는 것으로 보는데, 시간은 "10~15분"처럼 이어 적은 것만이에요."""
+    have, flat = counts(source), re.sub(r"\s", "", source)
+    loose = lambda n, unit: n in have and (not re.fullmatch(r"시간|개월|[분초일주달년낮]", unit) or bool(re.search(rf"(?<!\d){re.escape(n)}[~∼-]\d", flat)))
+    known = lambda s: re.sub(r"\s", "", s) in flat or bool(got := counts(s)) and all(c in have or loose(*re.match(r"([\d.]+)(.*)", c).groups()) for c in got)
+    return [m[0] for m in SPELLED.finditer(text) if not known(m[0])]
+
+
 def _own_counts(text: str, said: str) -> str:
     """text에서 said와 견줄 수가 아닌 것을 뺀 글: 누구나 쓰는 작은 수(SMALL)와, said에 같은 단위로 센 것이 없는 수예요."""
     unit = lambda s: {re.sub(r"^[\d.]+", "", c) for c in counts(s)}
@@ -402,6 +417,27 @@ SAFE_DENY = re.compile(r"(?:어렵|헷갈리|불편|부족|아깝|지루|복잡|
 LAST_DENY = re.compile(r"(?:(?<![가-힣])(?:안|못)(?!전|내|쪽|경|심|락)(?:\s[가-힣]+|[가-힣]{2,})|[가-힣](?:지[는도를]?|진|질)\s?(?:않|못)[가-힣]*|(?<![가-힣])없[가-힣]*|품절[가-힣]*)[.!~]*$")      # 문장이 하지 않았다는 말로 끝나는지
 THIS = re.compile(r"(?:이|그)(?:게|건|걸|것|거)(?:[은이을도]|가)?\s")      # 바로 앞 답을 가리키는 말로 시작하는 답
 FOLLOWS = re.compile(r"그(?:때|걸|게|런|\s)")      # 앞 문장을 가리키는 말로 시작하는 문장 ("그 모습만 봐도")
+# 무엇을 고른 이야기: "칼국수로 정했어요", "이걸 먼저 고르기로 했어요" (2027-01-01 카티 결정: [예시]에 한 번만)
+CHOSE = re.compile(r"(?<![가-힣])(?:결)?정(?:했|하기로)|고르기로|골랐|선택했|시키기로")
+DEED_SKIP = re.compile(r".*(?:에|에서|에는|에서는|으로|(?<!기)로|(?<![았었했렀])을|를|이|도|의|와|과|만|쪽|부터)|때는?|더|덜|많이|조금|좀|살짝|잠깐|다시|또|금방|먼저|한참|천천히|바로|다|한|두|번|몇|하나|직접|꼭|꾹|[한두]?\s?(?:모금|입|숟갈|조각)씩?")
+
+
+def _deeds(s: str) -> list[tuple[set[str], str, str]]:
+    """(무엇, 조사, 그것에 한 일): "본체를 받침대에 올려 두고" → 본체, 를, 올려. "국물 색부터"는 국물과 색 둘 다예요."""
+    words, out = re.sub(r"(?<=[가-힣])을 때", " 때", re.sub(r"[^가-힣A-Za-z0-9\s]", " ", s)).split(), []      # "잡을 때"의 을은 조사가 아니에요
+    for i, w in enumerate(words):
+        if (m := re.fullmatch(r"([가-힣]+)(을|를|부터)", w)) and not NO_THING.fullmatch(m[1]):
+            before = {words[i - 1]} if m[2] == "부터" and i and not DEED_SKIP.fullmatch(words[i - 1]) else set()
+            out.append(({m[1]} | before, m[2], next((x for x in words[i + 1:i + 5] if not DEED_SKIP.fullmatch(x)), "")))
+    return out
+
+
+def same_deed(a: str, b: str) -> bool:
+    """같은 물건에 같은 일을 한 두 문장인지: "국물 색부터 살펴봤어요"와 "국물부터 떠서 맛봤어요", "본체를 받침대에 올렸다가"와 "본체를 받침대에 올려 두고" (우리 기준)."""
+    thing = lambda m, n: kin(m, n) or len(min(m, n, key=len)) > 1 and (m.endswith(n) or n.endswith(m))      # "가운데"와 "한가운데"
+    return any(x & y if p == q == "부터" else v and w and any(thing(m, n) for m in x for n in y) and kin(v, w) for x, p, v in _deeds(a) for y, q, w in _deeds(b))
+
+
 COMMON = re.compile(r"(?:고르|고를|고른|골라|넣|담[으을아]|챙[기겨]|되|됩|돼|됨|크기|보[이여였니면고]|보|볼|본|봤|봐|앉|들어|나오|나가|나왔|놓|올[려라]|두|둬|더|먼저|한참|조금|천천히|바로|금방|생각|때|처음|하나|한번|있|좋|느낌|편|듯|정도)[가-힣]*")      # 장면이 달라도 자주 나오는 말 (alike)
 # 겪은 이야기면 어느 문장에나 나오는 말: "~겠다는 생각이 들었어요", "다음에는 다른 메뉴도", "한 모금 마시고". 이것만 같으면 같은 장면이 아니에요 (2026-12-30 카티 결정)
 USUAL = re.compile(r"(?:(?:들었|들어서|들기|싶|궁금|다음|다른|다르|다시|어떤|어떻게|얼마나|이번|시[키켜켰]|먹|마[시셔셨신]|맛|메뉴|음료|음식|가게|사람|분들|자리|모금|한두|반쯤|아침|점심|저녁|시간|대표|이름|나서|나니|나면|같[은이]|때문|제일|가장|계속|정말|잠깐|사진|찍)[가-힣]*|[한두세몇첫단입컵잔번장개]|입[을에은])")

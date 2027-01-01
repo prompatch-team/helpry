@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from packages.draft import draft
+from packages.draft import draft, short
 
 GUIDE = "모래시계 식당 체험단\n- 귤 화채는 6,000원이에요."
 SAID = ["문 앞에 풍경이 달려 있었어요", "커피는 못 마셨어요", "귤 화채를 두 그릇 먹었어요"]
@@ -64,6 +64,45 @@ def take_out(d, text):
 parts = lambda d: [p for b in d["blocks"] if b["kind"] == "text" and not b.get("fixed") for p in b["parts"]]
 size = lambda d, c: draft.body_chars(d, c).chars_with_spaces
 mine = lambda d: [p["text"] for p in parts(d) if p["from"] == ["memo"] and not p["example"]]
+
+
+class TwoHalves(unittest.TestCase):
+    """채우기를 둘로 나눠 받아서 겹친 이야기와 한글로 쓴 지어낸 수 (2027-01-01 카티 결정). 글은 모두 지어냈어요."""
+
+    def left(self, *said, conditions=None):
+        made = {"title": "", "blocks": [{"kind": "text", "text": " ".join(x), "parts": [{"text": draft.EXAMPLE_MARK + s, "from": ["example"], "example": True} for s in x]} for x in said]}
+        draft.drop_same(made, conditions or {"conditions": []})
+        return [[p["text"][len(draft.EXAMPLE_MARK):] for p in b["parts"]] for b in made["blocks"]]
+
+    def test_a_choice_and_the_same_deed_are_told_once(self):
+        first, plain = "차림표를 보다가 메밀국수로 정했어요.", "그릇이 묵직해서 두 손으로 들었어요."
+        self.assertEqual(self.left([first, plain], ["대표 메뉴라서 그걸 먼저 고르기로 했어요."], ["남색과 밤색 중에 밤색을 골랐어요."]), [[first, plain], [], []])
+        for a, b in (("국수가 나오자 국물 색부터 살펴봤어요.", "그릇을 당겨서 국물부터 한 숟갈 떠서 맛봤어요."), ("본체를 받침대에 올렸다가 내려 봤습니다.", "본체를 받침대에 올려 두고 단추를 찾아봤습니다."),
+                     ("흙 가운데를 잡는 데 힘이 들어갔어요.", "한가운데를 잡을 때 손이 떨렸어요.")):
+            self.assertEqual(self.left([a, plain], [b]), [[a, plain], []], b)
+
+    def test_another_thing_another_deed_or_advice_stays(self):
+        for a, b in (("본체를 받침대에서 떼어 봤습니다.", "본체를 한참 들여다봤습니다."), ("국물부터 맛봤어요.", "면부터 건져 먹었어요."), ("보관 자리를 고정했어요.", "그릇을 골랐어요."),
+                     ("높이를 먼저 보면 됩니다.", "자리마다 높이를 보면 됩니다.")):
+            self.assertEqual(self.left([a], [b]), [[a], [b]])
+
+    def test_it_stays_when_the_guide_needs_it_or_the_next_line_leans_on_it(self):
+        a, b = "차림표를 보다가 메밀국수로 정했어요.", "국물이 궁금해서 온메밀로 정했어요."
+        least = {"conditions": [{"id": "c1", "type": "length", "label": "글자 수", "countable": True, "params": {"min": 30}}]}
+        word = {"conditions": [{"id": "c1", "type": "keyword_count", "label": "키워드", "countable": True, "params": {"keywords": ["온메밀"], "min": 1, "pick": "any", "scope": "body"}}]}
+        for doc_ in (least, word):
+            self.assertEqual(self.left([a], [b], conditions=doc_), [[a], [b]])
+        self.assertEqual(self.left([a], [b, "그래도 냉메밀이 아른거렸어요."]), [[a], [b, "그래도 냉메밀이 아른거렸어요."]])
+
+    def test_a_spelled_out_number_needs_a_source(self):
+        source = "담장 한 바퀴 5분, 조명 2종, 이용 10~15분. 세 번 저었어요. 닷새 썼어요"
+        for made in ("돌아오는 데 육 분쯤 걸렸어요.", "두어 번 흔들어 봤어요.", "한두 시간 더 말렸어요.", "한 달쯤 지났어요.", "아홉 번을 세어 봤어요.", "이틀 뒤에 다시 열었어요.", "삼십 분쯤 기다렸어요."):
+            self.assertTrue(short.made_counts(made, source), made)
+        for fine in ("오 분쯤 걸렸어요.", "두 가지 조명이 있어요.", "십 분쯤 앉아 있었어요.", "3번 저었어요.", "닷새째예요.", "한 번 더 봤어요.", "한 입 먹었어요.", "하나를 집었어요.", "두 번째 입이 더 좋았어요.", "두 손으로 들었어요.",
+                     "짐은 구석에 뒀어요.", "이곳이에요.", "이번에는 앉아 봤어요.", "신발을 벗어 둘 자리예요.", "천장이 높아요.", "하루 이틀 쓸 물건이 아니에요.", "한 조각씩 먹었어요."):
+            self.assertEqual(short.made_counts(fine, source), [], fine)
+        new = [{"kind": "text", "text": "", "parts": [{"text": s, "from": ["example"], "example": True} for s in ("담을 따라 육 분쯤 걸었어요.", "문고리가 반들반들했어요.")]}]
+        self.assertEqual(draft.sift(new, [], None, "", {"conditions": []}, guide_text=source), ["담을 따라 육 분쯤 걸었어요."])
 
 
 class Fill(unittest.TestCase):

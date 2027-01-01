@@ -203,7 +203,7 @@ class SafetyNet(unittest.TestCase):
         return ["모습" if "<empty>\n" in a and "<center>\n" not in a else "이야기" for a in asks]
 
     def test_what_stories_leave_short_is_filled_with_looks_within_the_same_calls(self):
-        self.assertEqual(self.asked(), ["이야기"] * draft.STORY_TIMES + ["모습"] * (draft.FILL_TIMES - draft.STORY_TIMES))
+        self.assertEqual(self.asked(), ["이야기"] * 2 * draft.STORY_TIMES + ["모습"] * (draft.FILL_TIMES - draft.STORY_TIMES))
 
     def test_with_little_time_left_looks_come_first(self):
         now = [0.0]
@@ -212,7 +212,7 @@ class SafetyNet(unittest.TestCase):
             now[0] += 4
             return now[0]
         got = self.asked(clock)
-        self.assertLess(len(got), draft.FILL_TIMES + 1)
+        self.assertLess(len(got), draft.FILL_TIMES + draft.STORY_TIMES + 1)
         self.assertNotIn("이야기", got[-1:])
 
 

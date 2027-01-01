@@ -381,7 +381,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
     out += click_checks.check_title_and_cover(data, ctx)
     for r in [*readers, *reasons]:
         q = (r.get("quote") or "").strip()
-        if q and not in_guide(q, ctx.guide):
+        if q and not in_guide(q, ctx.guide) and not in_guide(q, ctx.memo):      # 적은 답을 옮긴 것도 사실이에요 (2027-01-01)
             out.append(f"{FACT}quote에 가이드에 없는 문장을 댔어요. 가이드 글자 그대로 옮기거나 빈 문자열로 두세요")
             break
     out += click_checks.check_keyword(data, ctx)
@@ -568,8 +568,19 @@ def small(texts_: list[str]) -> dict[str, str]:
         return {}
 
 
+def worth_asking(left: list[str], data: dict, ctx: Ctx) -> bool:
+    """다시 부를 만큼 틀렸는지 (2027-01-01 카티 결정: 더 빨리). 질문형 제목이 없는 것만으로는 부르지 않아요 (다시 불러도 거의 안 생겨요).
+    미리보기에 고를 이유가 없는 것도, 그 이유가 추천 제목에 보이면 부르지 않아요. 맨 앞 이유에 근거가 없으면 전처럼 다시 불러요."""
+    reasons = usp_checks.build(data, ctx)
+    lead, preview = lead_reason(reasons), click_checks.check_preview_reason(data, ctx, reasons)
+    question = click_checks.check_question(data, ctx)
+    if any(p not in question and p not in preview for p in left) or left and (not lead or lead["source"] == "guess"):
+        return True
+    return bool(preview) and not stems(click_checks.click_text(click_checks.build(data, ctx)), ctx) & stems(lead["text"], ctx)
+
+
 def make(conditions: dict, req: dict, model: str | None = None) -> dict:
-    """AI를 한 번 부르고, 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
+    """AI를 한 번 부르고, 쓰기 어려울 만큼 코드 검사에 걸리면 (worth_asking) 까닭을 붙여 한 번만 더 불러요. 나은 쪽으로 결과를 만들어요."""
     last_call.title, last_call.failed, last_call.small = None, None, None
     if clinic.on(conditions) and req.get("memo"):
         req = {**req, "memo": clinic.lines(req["memo"], small([draft.LEADS.sub("", x) for x in req["memo"].splitlines()]), clinic.names(conditions, req.get("product_name")))[0]}
@@ -594,7 +605,7 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     if ctx.sick:
         ctx.flagged = small([ctx.without_names(t) for _, t in texts(data, ctx)])
     left, tries, other = problems(data, ctx), 1, None
-    if left:
+    if worth_asking(left, data, ctx):
         again, more = ask(ctx, name, left)
         again = click_own.put_first(again, mine)
         usage, tries = add_usage(usage, more), 2

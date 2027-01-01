@@ -81,9 +81,9 @@ def same(a: dict, b: dict) -> bool:
     return len(x & y) / len(x | y) >= SAME
 
 
-def who_guess(text: str, ctx: common.Ctx) -> str | None:
-    """가이드에 없는 나이·성별 말 (가이드에 적혀 있으면 써도 돼요)."""
-    return next((m.group() for m in common.WHO_WORDS.finditer(text or "") if m.group() not in ctx.guide), None)
+def who_guess(text: str, ctx: common.Ctx, told: str = "") -> str | None:
+    """가이드에 없는 나이·성별 말 (가이드에 적혀 있으면 써도 돼요). told: 적힌 말을 더 써도 되는 글."""
+    return next((m.group() for m in common.WHO_WORDS.finditer(text or "") if m.group() not in ctx.guide and m.group() not in told), None)
 
 
 def named(data: dict) -> list[dict]:
@@ -103,7 +103,7 @@ def check_who(readers: list[dict], ctx: common.Ctx) -> list[str]:
     """읽을 사람에 든 가이드에 없는 나이·성별 말."""
     out = []
     for r in readers:
-        if any(who_guess(r.get(k) or "", ctx) for k in ("who", "situation", "when", "wants")):
+        if any(who_guess(r.get(k) or "", ctx, ctx.memo) for k in ("who", "situation", "when", "wants")):
             out.append(f"{common.FACT}readers에 가이드에 없는 나이·성별 말이 있어요: 상황으로 다시 써 주세요")
             break
     return out
@@ -131,7 +131,7 @@ def build(data: dict, ctx: common.Ctx) -> list[dict]:
         if not isinstance(r, dict) or not (r.get("who") or "").strip():
             continue
         item = {k: ctx.blank(common.cut(r.get(k), 60 if k in ("who", "when", "alternative") else 80)) for k in ("who", "situation", "when", "wants", "alternative")}
-        if any(common.bad_words(v, ctx, k in common.READER_SIDE) for k, v in item.items()) or any(who_guess(item[k], ctx) for k in ("who", "situation", "when", "wants")):
+        if any(common.bad_words(v, ctx, k in common.READER_SIDE) for k, v in item.items()) or any(who_guess(item[k], ctx, ctx.memo) for k in ("who", "situation", "when", "wants")):
             continue
         q = (r.get("quote") or "").strip()
         good = bool(q) and common.in_guide(q, ctx.guide) and about_reader(item, q)     # 인용이 그 사람을 말할 때만 가이드 근거예요

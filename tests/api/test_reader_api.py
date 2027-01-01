@@ -79,6 +79,12 @@ class ReaderApi(ServerCase):
             self.assertEqual([(e["route"], e["step"], e["kind"]) for e in logs.events if e["event"] == "fallback"], [("reader", "title", "KeyError")])
             self.assertNotIn(SECRET, "\n".join(logs.output))
 
+    def test_a_typed_person_to_recommend_goes_as_a_sentence(self):
+        self.assertEqual(self.ask(memo="이런 사람에게 추천해요: 창밖 보기 좋아하는 사람").status_code, 200)
+        ask = self.calls[0]["messages"][0]["content"]
+        self.assertIn("창밖 보기 좋아하는 사람에게 추천해요", ask)
+        self.assertNotIn("이런 사람에게 추천해요:", ask)
+
     def test_ai_ban_needs_the_warning_first(self):
         banned = json.loads(json.dumps(DOC))
         banned["ai_ban"] = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}

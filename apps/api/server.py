@@ -679,6 +679,8 @@ async def api_draft(request: Request):
     if isinstance(req, dict):                                       # 이미 깔린 확장은 없앤 칸(글 길이 고르기, 더 길게 쓰기)을 실을 수 있어요. 막지 않고 버려요 (2026-12-13)
         req = {k: v for k, v in req.items() if k not in ("size", "grow")}
     require_shape("draft-request", req)
+    if req.get("memo"):
+        req["memo"] = ai_draft.own_text.for_whom(req["memo"])      # 직접 적은 추천할 사람을 문장으로. 뒤의 모든 단계가 같은 답을 봐요 (2027-01-01 카티 결정)
     if req.get("previous") and not req.get("fix"):                  # 없앤 "메모로 다듬기" (2026-12-18)
         raise Problem(422, BROKEN)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
@@ -779,6 +781,8 @@ async def api_reader(request: Request):
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions)
     require_shape("reader-request", req)
+    if req.get("memo"):
+        req["memo"] = ai_draft.own_text.for_whom(req["memo"])      # 직접 적은 추천할 사람을 문장으로. 뒤의 모든 단계가 같은 답을 봐요 (2027-01-01 카티 결정)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 초안과 같은 길이로 (api_draft)
     require_small(conditions)
     conditions = limits.settle(conditions)

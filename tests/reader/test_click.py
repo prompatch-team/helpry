@@ -287,6 +287,37 @@ class Click(unittest.TestCase):
         self.assertIn("가설 깨진 말 0개", last)
 
 
+class MadeTitle(unittest.TestCase):
+    """AI 제목이 모두 버려졌을 때 코드가 만드는 제목의 틀 (2027-01-01 카티 결정). 이름과 답은 모두 지어냈어요."""
+    def made(self, memo, word="돌담길 공방", name="달그락"):      # 저장된 답마다 다른 틀이 나와서, 답을 여러 개 바꿔 가며 봐요
+        return checks.made_title(reader.Ctx(conds(word), {"guide_text": GUIDE, "product_name": name, "memo": memo}))[0]["text"]
+
+    def test_four_forms_and_the_same_answers_give_the_same_title(self):
+        memos = [f"{when}에 다녀왔어요\n{who} 같이 갔어요" for when in ("평일 오전", "평일 오후", "주말 오전", "주말 오후") for who in ("친구와", "가족과", "연인과", "아이와")]
+        got = [self.made(m) for m in memos]
+        self.assertEqual(got, [self.made(m) for m in memos])
+        forms = {t.replace(m.split("에 다녀")[0] + " " + m.splitlines()[1].split()[0], "때와 사람") for m, t in zip(memos, got)}
+        self.assertEqual(forms, {"때와 사람 다녀온 달그락 후기, 돌담길 공방 찾는 분께", "돌담길 공방 찾는다면, 때와 사람 다녀온 달그락 후기",
+                                 "돌담길 공방 달그락, 때와 사람 다녀온 후기", "달그락 후기, 때와 사람 다녀온 돌담길 공방"})
+
+    def test_without_when_and_who_the_title_still_reads(self):
+        got = {self.made(f"컵을 {n}개 만들었어요") for n in range(1, 40)}
+        self.assertEqual(got, {"달그락 후기, 돌담길 공방 찾는 분께", "돌담길 공방 찾는다면, 달그락 후기", "돌담길 공방 달그락 후기", "돌담길 공방, 달그락 후기"})
+
+    def test_a_dish_is_not_visited_and_words_do_not_double(self):
+        got = {self.made(f"주말 오전에 다녀왔어요\n국물을 {n}번 떠먹었어요", "돌담길 국밥", "국밥집 두레솥") for n in range(1, 40)}
+        self.assertEqual(got, {"주말 오전 다녀온 국밥집 두레솥 후기, 돌담길 국밥 찾는 분께", "돌담길 국밥 찾는다면, 주말 오전 다녀온 국밥집 두레솥 후기"})
+        got = {self.made(f"감자를 {n}개 쪘어요", "햇감자", "별밭 감자") for n in range(1, 40)}
+        self.assertEqual(got, {"별밭 감자 후기, 햇감자 찾는 분께", "햇감자 찾는다면, 별밭 감자 후기"})
+
+    def test_a_notice_goes_last_for_a_short_answer_too(self):
+        ctx = reader.Ctx(conds("돌담길 공방"), {"guide_text": GUIDE, "product_name": "달그락", "memo": "주말 오전에 다녀왔어요"})
+        plain = ["돌담길 공방에서 접시 고른 날", "돌담길 공방 창가 자리 물레 앞"]
+        for end in ("정리", "기록", "이야기", "기록이에요", "이야기예요", "정리했어요", "정리해 봤어요"):
+            got = [t["text"] for t in checks.recommended({"title": f"돌담길 공방 컵 모양 {end}", "more_titles": plain}, ctx)]
+            self.assertEqual(got, [*plain, f"돌담길 공방 컵 모양 {end}"])
+
+
 class Unfit1222(unittest.TestCase):
     """답과 다른 내용, 안내 말, 낚시성 말이 든 추천 제목은 버려요 (2026-12-22 카티 결정). 제목과 답은 지어낸 것이에요."""
 
@@ -342,7 +373,7 @@ class Unfit1222(unittest.TestCase):
     def test_one_title_is_made_from_the_answers(self):
         lure = answer(title="시장 백반 맛집, 모르면 아쉬운 점심")
         got = run(Fake(lure, lure), product_name="노을빛백반", memo=self.MEMO)["click"]
-        self.assertEqual([t["text"] for t in got["titles"]], ["주말 오후 언니와 다녀온 노을빛백반 후기, 시장 백반 맛집 찾는 분께"])
+        self.assertEqual([t["text"] for t in got["titles"]], ["노을빛백반 후기, 주말 오후 언니와 다녀온 시장 백반 맛집"])
 
 
 class FewTitles1217(unittest.TestCase):
@@ -389,7 +420,7 @@ class FewTitles1217(unittest.TestCase):
 
     def test_a_question_never_becomes_the_first_title(self):
         got, out, fake = self.titles([self.vague, self.fact])
-        made = f"물빛공방 후기, {self.a}과 {self.b} 찾는 분께"
+        made = f"{self.a}과 {self.b} 찾는다면, 물빛공방 후기"
         self.assertEqual((len(fake.calls), got), (2, [made, self.fact]))                 # 코드가 만든 보통 제목이 첫째예요 (2026-12-22)
         self.assertEqual(out["click"]["title"]["text"], made)
         # 길이가 맞는 것이 질문형뿐이면 길이가 벗어난 보통 제목을 첫째에 둬요
@@ -619,7 +650,7 @@ class LivedTitles(unittest.TestCase):
         got = checks.build({"title": bad[0], "more_titles": [good[0], *bad[1:3]]}, ctx)["titles"]
         self.assertEqual([t["text"] for t in got], [good[0]])
         made = checks.build({"title": bad[0], "more_titles": list(bad[1:4])}, ctx)["titles"]      # 하나도 안 남으면 이름, 키워드, 고른 때와 사람으로만
-        self.assertEqual([t["text"] for t in made], ["주말 오전 동생과 다녀온 달그락 후기, 흙빛동 공방 찾는 분께"])
+        self.assertEqual([t["text"] for t in made], ["흙빛동 공방 찾는다면, 주말 오전 동생과 다녀온 달그락 후기"])
 
     def test_what_someone_else_did_is_not_told_as_the_bloggers(self):
         memo = self.MEMO + ("\n동기가 흙을 더 사겠다고 했는데 팔이 떨려서 컵을 떨어뜨렸어요. 선배는 옆에서 유약을 세 번 발랐어요. 뒤에서 보던 초등학생이 손 말고 발로 돌리라고 알려 줬어요. "

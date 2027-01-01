@@ -175,6 +175,13 @@ const PromPatchVault = (() => {
   // 웹의 가이드 넣기 화면 (2026-12-16 시안): 이름 칸과 마감 칸. 넣어 둔 캠페인이면 바로 고치고, 아직이면 적어 뒀다가 넣을 때 써요
   const fieldsId = () => document.getElementById('guide-day');
   const guessed = () => Calendar.deadline(currentGuide()) || '';
+  // 마감 칸과, 가이드에서 마감일을 못 찾았을 때의 한 줄 (2027-01-01 카티 결정: 헷갈리면 비워 두고 골라 달라고 해요)
+  function dayField(date) {
+    const ask = h('span', { class: 'hint', id: 'guide-day-ask', text: '마감일을 골라 주세요' }), tell = () => { ask.hidden = !!date.value || !currentGuide().trim(); };
+    date.addEventListener('change', tell);
+    tell();
+    return h('label', { class: 'd-field' }, '리뷰 마감', date, ask);
+  }
   function fields(pickedId) {
     const c = pickedId && box.value[pickedId];
     const input = h('input', { type: 'text', id: 'vault-name', class: 'd-inp', autocomplete: 'off', maxlength: '30', placeholder: '비우면 가이드 첫 줄' });
@@ -188,11 +195,14 @@ const PromPatchVault = (() => {
       await edit(c.id, { deadline: date.value || null, deadlineFrom: 'manual' });
       render();
     });
-    return h('div', { class: 'd-fields', id: 'guide-fields' }, h('label', { class: 'd-field' }, '캠페인 이름', input), h('label', { class: 'd-field' }, '리뷰 마감', date));
+    return h('div', { class: 'd-fields', id: 'guide-fields' }, h('label', { class: 'd-field' }, '캠페인 이름', input), dayField(date));
   }
   // 가이드를 고치면 마감 칸도 그 가이드에서 읽은 날로 (직접 고른 날이 있으면 그대로)
   function guessDay() {
-    if (fieldsId() && day === null) fieldsId().value = guessed();
+    if (!fieldsId()) return;
+    if (day === null) fieldsId().value = guessed();
+    const ask = document.getElementById('guide-day-ask');
+    if (ask) ask.hidden = !!fieldsId().value || !currentGuide().trim();
   }
   // 가이드를 읽는 동안의 로딩 (확장의 "내 캠페인에 넣기" 아래와 점검 결과 위. 웹의 "가이드 분석"은 web.js)
   const READ_STEPS = ['가이드 읽기', '지킬 항목 찾기', '항목 정리하기'];
@@ -278,7 +288,7 @@ const PromPatchVault = (() => {
       const date = h('input', { type: 'date', id: 'guide-day', class: 'title-input' });
       date.value = day !== null ? day : guessed();
       date.addEventListener('change', () => { day = date.value; });
-      return h('div', { class: 'vault-save' }, input, h('label', { class: 'd-field' }, '리뷰 마감', date),
+      return h('div', { class: 'vault-save' }, input, dayField(date),
         button('내 캠페인에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy !== null }),
         busy ? loadNode('vault', { id: 'vault-note', title: '가이드를 분석하고 있어요', small: true, tag: 'p', steps: READ_STEPS })
           : h('p', { class: 'hint', id: 'vault-note', role: 'status', text: note }));

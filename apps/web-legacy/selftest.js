@@ -1259,6 +1259,7 @@
           && !/https?:|url\(|font-family|helpry|script/i.test(html));
         const again = Reader.fromPaste(html, Draft.textOf(odd)), bare = Reader.fromPaste('', Draft.textOf(odd));
         ok('서식 복사: 복사한 초안을 내 글 칸에 다시 붙이면 글자만 붙인 것과 똑같이 읽음', JSON.stringify(again) === JSON.stringify(bare));
+        ok('서식 복사: 에디터를 거쳐 온 글이면 우리 문단 모양이 남아 있어도 서식으로 읽음', Reader.fromPaste(`<div class="se-component se-text"><div class="se-module se-module-text">${html}</div></div>`, Draft.textOf(odd)).request.input_mode === 'html');
         const btn = h('button', { text: '본문 복사' }), got = {};
         try {
           document.execCommand = () => {

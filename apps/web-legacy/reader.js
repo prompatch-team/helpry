@@ -6,13 +6,14 @@
 'use strict';
 
 const Reader = {
-  // "본문 복사"로 복사한 초안의 문단 (draft.js의 ROW와 같아요). 사진은 자리 글자뿐이라 서식으로 읽으면 "사진 0장"이 돼요. 그래서 글자만 읽어요 (2027-01-01)
+  // "본문 복사"로 복사한 초안의 문단 (draft.js의 ROW와 같아요). 사진은 자리 글자뿐이라 서식으로 읽으면 "사진 0장"이 돼요. 그래서 글자만 읽어요 (2027-01-01).
+  // 에디터를 거쳐 온 글에는 class나 그림이 있어서 전처럼 서식으로 읽어요
   COPIED: '<p style="margin:0;padding:0">',
   // 클립보드의 서식과 글 → { request, info } 또는 { error: 블로거에게 보여 줄 이유 }
   // info: 점검 요청에는 없는 화면용 정보 (서식일 때만). 아래 태그가 접혀 일부만 왔는지, 링크 카드 수와 도메인
   fromPaste(html, plainRaw) {
     const plain = zw(plainRaw || '').replace(/\r\n?/g, '\n').trim();
-    let r = html && html.trim() && !(plain && html.includes(Reader.COPIED) && !/<img\b/i.test(html)) ? analyze(html) : null;
+    let r = html && html.trim() && !(plain && html.includes(Reader.COPIED) && !/<img\b|<[^<>]*\sclass=/i.test(html)) ? analyze(html) : null;
     if (r && !r.draft) r = null;
     if (!r && !plain) return { error: '클립보드에 글이 없어요. 에디터에서 다시 복사해 주세요.' };
     const request = r ? toRequest(r) : toTextRequest(plain);

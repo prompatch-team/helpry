@@ -1468,9 +1468,9 @@ def over_most(draft: dict, conditions: dict) -> tuple[bool, list[list[str]]]:
     return any((d.chars if bare else d.chars_with_spaces) > top for top, bare in char_tops(conditions)), many
 
 
-def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
+def fit_max(draft: dict, conditions: dict, memo: str | None = None, guide_text: str | None = None) -> dict:
     """가이드 최대(글자 수, 키워드 횟수)를 넘긴 초안을 코드가 줄여요 (2026-12-29 카티 결정: 최대를 넘기지 않아요).
-    지어낸 [예시] 문장부터 뒤에서 빼고, 그래도 넘으면 가이드 사실 문장을 빼요. 적은 답(답을 바꿔 써서 [예시]가 붙은 문장도), 꼭 넣을 문구, 협찬 문구, 소제목은 빼지 않아요.
+    지어낸 [예시] 문장부터 뒤에서 빼고, 그래도 넘으면 가이드 사실 문장(글에 한 번뿐인 사실을 말한 [예시]도)을 빼요. 적은 답(답을 바꿔 써서 [예시]가 붙은 문장도), 꼭 넣을 문구, 협찬 문구, 소제목은 빼지 않아요.
     빼면 최소 글자 수나 가이드 키워드 횟수에 모자라게 되는 문장도 두어요. 더 뺄 것이 없으면 그대로 두고, 점검이 "○자 많아요"로 알려요."""
     if not char_tops(conditions) and not keyword_tops(conditions):
         return draft
@@ -1482,7 +1482,7 @@ def fit_max(draft: dict, conditions: dict, memo: str | None = None) -> dict:
     size = lambda d, bare: d.chars if bare else d.chars_with_spaces
     lack = lambda: sum(k for _, k in keyword_gaps(draft, conditions))
 
-    for wanted in (lambda p: p.get("example"), lambda p: p.get("from") == ["guide"]):
+    for wanted in (lambda p: p.get("example") and not only_told(draft, p, guide_text), lambda p: p.get("example") or p.get("from") == ["guide"]):
         kept: set[int] = set()                         # 빼면 모자라게 되어서 두는 문장
         for _ in range(sum(len(b.get("parts") or []) for b in draft["blocks"])):
             long, many = over_most(draft, conditions)
@@ -4316,8 +4316,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
             break
         if sick:
             asked = add_usage(asked, drop_claims(draft, conditions, product, until - time.monotonic(), avoid, old))
-        drop_same(draft, conditions)                     # 남는 문장을 빼기 전에: 겹친 것부터 빼야 다른 이야기가 남아요
-        drop_extra(draft, conditions, old)
+        drop_same(draft, conditions, guide_text)                     # 남는 문장을 빼기 전에: 겹친 것부터 빼야 다른 이야기가 남아요
+        drop_extra(draft, conditions, old, guide_text)
         if not lacks(draft):
             break
     if whole and lacks(draft) and not lacks(whole[0]):   # 비슷한 [예시]를 뺀 자리를 못 채웠으면 빼기 전으로: 지키던 가이드 숫자를 잃지 않아요
@@ -4332,7 +4332,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if memo:
         keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
     settle(draft, lambda: thin_out(draft, conditions))      # [예시]의 "조금·천천히·한참·생각보다"는 한 번만 (2026-12-31 카티 결정)
-    fit_max(draft, conditions, memo)              # 가이드 최대를 넘겼으면 (2026-12-29). 금액 표기와 사람을 고친 뒤에 세요
+    fit_max(draft, conditions, memo, guide_text)              # 가이드 최대를 넘겼으면 (2026-12-29). 금액 표기와 사람을 고친 뒤에 세요
     follow_voice(draft, card, conditions, memo, product)      # 문장을 빼고 채우는 일이 다 끝난 뒤에 말투 카드의 문단·끝맺음·이모지로 (2026-12-30)
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
                 not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
@@ -4593,15 +4593,15 @@ def unused_facts(draft: dict, guide_text: str | None, sick: bool = False) -> lis
 
 def tells_new_fact(text: str, others: list[str], guide_text: str | None) -> bool:
     """이 문장이 글의 다른 문장(others)에는 없는 가이드 사실을 말하는지 (2026-12-30 카티 결정: AI가 맞지 않는다고 골라도 이런 [예시]는 빼지 않아요).
-    한 줄에 묶인 사실("평일 12:00~22:30, 주말 10:00~20:00")은 쉼표로 나눠서 견줘요. 숫자나 "없다"가 다르거나 옆 사실의 말이 섞이면("평일 10:00~20:00") 그 사실이 아니에요."""
+    한 줄에 묶인 사실("평일 12:00~22:30, 주말 10:00~20:00", "걸이 있음 (나사는 없음)")은 쉼표와 괄호로 나눠서 견줘요. 숫자나 "없다"가 다르거나 옆 사실의 말이 섞이면("평일 10:00~20:00") 그 사실이 아니에요."""
     if EXPERIENCE.search(WHILE_DOING.sub("", text)) or short_text.COMPANY.search(text):
         return False
     told = lambda want, words: len(want & words) >= len(want) * OWN_TOLD
     post, rows = [content_words(t) for t in others], [f["text"] for f in facts.guide_facts(guide_text)] + facts.intro_lines(guide_text)
-    bits = [(content_words(x), x, content_words(r)) for r in rows for x in re.split(r",\s+", r) if not TOPIC_LINE.fullmatch(x)]
+    bits = [(content_words(x), x, content_words(r)) for r in rows for x in re.split(r",\s+|\s*[()]\s*", r) if x and not TOPIC_LINE.fullmatch(x)]
     one = lambda s: [want for want, x, row in bits if len(want) > 1 and told(want, said := content_words(s)) and own_text._figures(s) <= own_text._figures(x)
                      and bool(DENIES.search(s)) == bool(DENIES.search(x)) and not any(w in said for w in row - want if not w.isdigit())]
-    hits = [one(s) for s in re.split(r",\s+|(?<=[고며])\s+", text)]
+    hits = [one(s) for s in re.split(r",\s+|(?<=[고며])(?<![다라]고)\s+", text)]
     return all(hits) and any(not any(told(want, w) for w in post) for got in hits for want in got)
 
 
@@ -4835,20 +4835,25 @@ def below_least(draft: dict, conditions: dict) -> bool:
     return bool(need) and (size.chars if need[1] is False else size.chars_with_spaces) < need[0]
 
 
-def drop_extra(draft: dict, conditions: dict, old: set[str]) -> None:
+def drop_extra(draft: dict, conditions: dict, old: set[str], guide_text: str | None = None) -> None:
     """채우고 남는 [예시]를 뒤에서부터 빼요: 필요한 것보다 많이 채우지 않아요. old: 채우기 전부터 있던 문장."""
     for b in reversed(draft["blocks"]):
         for p in reversed(b.get("parts") or []) if b.get("kind") == "text" and not b.get("fixed") else ():
             if not p.get("example") or p["text"] in old:
                 continue
-            _spare(draft, conditions, b, p)
+            _spare(draft, conditions, b, p, guide_text)
     # 다 빈 문단은 부르는 쪽(make)이 지워요
 
 
-def _spare(draft: dict, conditions: dict, b: dict, p: dict) -> bool:
-    """[예시] p를 문단 b에서 빼요. 뒤 문장이 p를 받거나, 빼면 가이드 글자 수나 키워드에 모자라면 그대로 둬요."""
+def only_told(draft: dict, p: dict, guide_text: str | None) -> bool:
+    """글에 한 번뿐인 가이드 사실을 말한 문장인지 (2027-01-01 카티 결정: 겹친 [예시]를 빼다가 가이드 사실이 같이 빠지지 않게)."""
+    return tells_new_fact(unmark(p["text"]), [unmark(q["text"]) for b in draft["blocks"] if b.get("kind") == "text" for q in b.get("parts") or [] if q is not p], guide_text)
+
+
+def _spare(draft: dict, conditions: dict, b: dict, p: dict, guide_text: str | None = None) -> bool:
+    """[예시] p를 문단 b에서 빼요. 뒤 문장이 p를 받거나, 글에 한 번뿐인 가이드 사실이거나, 빼면 가이드 글자 수나 키워드에 모자라면 그대로 둬요."""
     after = next((unmark(q["text"]) for q, r in zip(b["parts"][1:], b["parts"]) if r is p), "")
-    if short_text.LINKED.match(after) or short_text.FOLLOWS.match(after):
+    if short_text.LINKED.match(after) or short_text.FOLLOWS.match(after) or only_told(draft, p, guide_text):
         return False
     parts, gaps = b["parts"], sum(n for _, n in keyword_gaps(draft, conditions))
     b["parts"] = [q for q in parts if q is not p]
@@ -4859,7 +4864,7 @@ def _spare(draft: dict, conditions: dict, b: dict, p: dict) -> bool:
     return True
 
 
-def drop_same(draft: dict, conditions: dict) -> None:
+def drop_same(draft: dict, conditions: dict, guide_text: str | None = None) -> None:
     """채우기를 둘로 나눠 받으면 서로 못 보고 같은 이야기를 써요. 무엇을 고른 이야기는 [예시]에 한 번만, 같은 물건에 같은 일을 한 [예시]도 앞의 하나만 남겨요 (2027-01-01 카티 결정)."""
     seen: list[str] = []
     for b in draft["blocks"]:
@@ -4868,7 +4873,7 @@ def drop_same(draft: dict, conditions: dict) -> None:
                 continue
             text = unmark(p["text"])
             again = lambda s: short_text.CHOSE.search(text) and short_text.CHOSE.search(s) or EXPERIENCE.search(text) and EXPERIENCE.search(s) and short_text.same_deed(text, s)
-            if not (any(again(s) for s in seen) and _spare(draft, conditions, b, p)):
+            if not (any(again(s) for s in seen) and _spare(draft, conditions, b, p, guide_text)):
                 seen.append(text)
 
 

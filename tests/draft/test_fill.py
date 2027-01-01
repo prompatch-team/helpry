@@ -94,6 +94,25 @@ class TwoHalves(unittest.TestCase):
             self.assertEqual(self.left([a], [b], conditions=doc_), [[a], [b]])
         self.assertEqual(self.left([a], [b, "그래도 냉메밀이 아른거렸어요."]), [[a], [b, "그래도 냉메밀이 아른거렸어요."]])
 
+    def test_a_guide_fact_told_once_stays(self):
+        """겹친 [예시]와 남는 [예시]를 뺄 때 글에 한 번뿐인 가이드 사실은 남겨요 (2027-01-01 카티 결정)."""
+        guide = "[매장 소개]\n메밀전은 매일 가게에서 부침\n걸이 있음 (나사는 들어 있지 않음)"
+        fact, hook, plain = "메밀전은 매일 가게에서 부친다고 해요.", "현관 선반에는 걸이가 달려 있고 나사는 들어 있지 않아요.", "그릇이 묵직해서 두 손으로 들었어요."
+        block = lambda *said: {"kind": "text", "text": " ".join(said), "parts": [{"text": draft.EXAMPLE_MARK + s, "from": ["example"], "example": True} for s in said]}
+        said = lambda d: [draft.unmark(p["text"]) for b in d["blocks"] for p in b["parts"]]
+        made = {"title": "", "blocks": [block(plain, fact), block(hook)]}
+        draft.drop_extra(made, {"conditions": []}, set(), guide)
+        self.assertEqual(said(made), [fact, hook])
+        made = {"title": "", "blocks": [block(plain, fact), block("메밀전은 가게에서 매일 부쳐요.")]}      # 두 번 말한 사실은 하나만 남아요
+        draft.drop_extra(made, {"conditions": []}, set(), guide)
+        self.assertEqual(said(made), [fact])
+        for other in ("메밀전은 매일 가게에서 부치고 국물은 사흘 끓여요.", "걸이가 달려 있고 나사도 들어 있어요."):      # 지어낸 말이 섞였거나 사실과 반대면 가이드 사실이 아니에요
+            self.assertFalse(draft.tells_new_fact(other, [], guide), other)
+        top = {"conditions": [{"id": "c1", "type": "length", "label": "글자 수", "countable": True, "params": {"max": 50, "count_spaces": True}}]}      # 최대를 넘으면 [예시]부터
+        made = draft.fit_max(draft.count({"title": "", "blocks": [block(plain, fact), block("창가 쪽이 밝아서 거기 앉았어요.")]}), top, None, guide)
+        self.assertIn(fact, said(made))
+        self.assertLess(len(said(made)), 3)
+
     def test_a_spelled_out_number_needs_a_source(self):
         source = "담장 한 바퀴 5분, 조명 2종, 이용 10~15분. 세 번 저었어요. 닷새 썼어요"
         for made in ("돌아오는 데 육 분쯤 걸렸어요.", "두어 번 흔들어 봤어요.", "한두 시간 더 말렸어요.", "한 달쯤 지났어요.", "아홉 번을 세어 봤어요.", "이틀 뒤에 다시 열었어요.", "삼십 분쯤 기다렸어요."):

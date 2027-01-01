@@ -4088,7 +4088,7 @@ def answer_notes(draft: dict, conditions: dict, memo: str | None, product: str |
     rows = short_text.listed(own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind, clinic.on(conditions)))
     told = short_text.told_by(rows, texts, names, guide_text or "")
     for n, r in enumerate(rows):
-        if n in told or shown(r["said"]) or any(short_text.told_as(r["said"], t, memo) for t in texts) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
+        if n in told or shown(r["said"]) or voice.reshaped(r["said"], texts) or any(short_text.told_as(r["said"], t, memo) for t in texts) or short_text.near(r, texts) or any(r["said"][:MEMO_HEAD] in c["note"] for c in cons):
             continue
         if (at := places(draft, hit=lambda s: squash(r["said"]) in squash(s))):      # 문장으로 만들지 못해 [예시]로 둔 답
             out.append({"label": "문장으로 못 만든 답", "note": f"{quoted(r['said'])} 이 답은 [예시]로 뒀어요. 문장으로 고쳐 주세요.", **at})
@@ -4325,6 +4325,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     name_photos(draft["blocks"], conditions, None if conditions.get("campaign_type") == "기자단" else plan.get("shots"),
                 not_there(memo), product)      # 문단을 옮기고 더 쓴 뒤라서, 사진 이름을 지금 앞 문단에 다시 맞춰요 (2026-12-29)
     settle(draft, lambda: lay_out(draft, conditions, guide_text))      # 사진을 그 이야기 옆에 두고 소제목을 넣어요 (2026-12-31 카티 결정)
+    follow_voice(draft, None, conditions, memo, product, last=True)      # 때와 사람 문장의 꼴 (2027-01-01)
     last_call.usage, last_call.model = total, name
     draft["tone_hits"] = sum(tone_hits(draft, conditions, kind).values())          # 피할 표현에 걸린 수 (#342)
     draft["past_run"] = past_run(draft)                                             # "~했어요"가 가장 길게 이어진 수 (#342)
@@ -4442,20 +4443,24 @@ def keep_people(draft: dict, memo: str, conditions: dict, guide_text: str | None
         last_call.failed = last_call.failed or ("people", type(why).__name__)
 
 
-def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | None = None, product: str | None = None) -> None:
-    """말투 카드를 따르게 다듬어요 (voice.py). 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
+def follow_voice(draft: dict, card: dict | None, conditions: dict, memo: str | None = None, product: str | None = None, last: bool = False) -> None:
+    """말투 카드를 따르게 다듬어요 (voice.py). last면 때와 사람 문장의 꼴만 바꿔요. 다듬다 잘못되면 다듬기 전의 초안 그대로예요."""
     kept = copy.deepcopy(draft)
     try:
         size = lambda bare: getattr(body_chars(draft, conditions), "chars" if bare else "chars_with_spaces")
         rooms = [(bare, 0, max(top, size(bare))) for top, bare in char_tops(conditions)]      # 끝맺음과 이모지로 가이드 최대를 넘거나 최소 밑으로 내려가지 않게 (2026-12-30 카티 결정)
         if need := length_need(conditions):
             rooms.append((need[1] is False, min(need[0], size(need[1] is False)), float("inf")))
-        voice.follow(draft, card, guide_wording(conditions), lambda: all(low <= size(bare) <= top for bare, low, top in rooms), memo, product)
+        fits = lambda: all(low <= size(bare) <= top for bare, low, top in rooms)
+        if last:
+            voice.trip(draft, memo, product, guide_wording(conditions), fits)
+        else:
+            voice.follow(draft, card, guide_wording(conditions), fits, memo, product)
         count(draft)
     except Exception as why:
         draft.clear()
         draft.update(kept)
-        last_call.failed = ("voice", type(why).__name__)
+        last_call.failed = last_call.failed or ("voice", type(why).__name__)      # 먼저 난 오류를 덮지 않아요
 
 
 def add_usage(a: dict | None, b: dict | None) -> dict | None:

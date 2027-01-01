@@ -116,6 +116,50 @@ class ForWhom(unittest.TestCase):
             self.assertEqual(self.ended(memo, fits=lambda: False)[0], self.CHIP + ".")
 
 
+class TripShapes(unittest.TestCase):
+    """때와 사람을 말하는 문장의 꼴 (2027-01-01 카티 결정). 답과 글은 모두 지어냈어요."""
+
+    def shaped(self, memo, text, fixed=(), fits=lambda: True):
+        d = doc([part("문을 열자 종이 냄새가 났어요."), part(text)])
+        voice.trip(d, memo, "달그락", list(fixed), fits)
+        self.assertEqual(texts(d)[0], "문을 열자 종이 냄새가 났어요.")
+        return texts(d)[1], d
+
+    def all_of(self, lines, text, **kw):
+        memos = [f"컵을 {n}개 만들었어요\n{lines}" for n in range(1, 60)]
+        got = [self.shaped(m, text, **kw)[0] for m in memos]
+        self.assertEqual(got, [self.shaped(m, text, **kw)[0] for m in memos])      # 같은 답이면 늘 같은 꼴
+        return set(got)
+
+    def test_every_shape_says_the_same(self):
+        went = "주말 오전에 다녀왔어요\n친구와 같이 갔어요"
+        for lines, text, want in (
+                (went, "주말 오전에 친구와 같이 다녀왔어요.", {"주말 오전에 친구와 같이 다녀왔어요.", "친구와 같이 주말 오전에 다녀왔어요.", "주말 오전, 친구와 같이 다녀왔어요.", "친구와 같이 다녀온 건 주말 오전이었어요."}),
+                (went, "주말 오전에 친구와 다녀왔음", {"주말 오전에 친구와 다녀왔음", "친구와 주말 오전에 다녀왔음", "주말 오전, 친구와 다녀왔음", "친구와 다녀온 건 주말 오전이었음"}),
+                ("다녀온 때: 어제\n혼자 갔어요", "어제에 혼자 다녀왔습니다.", {"어제에 혼자 다녀왔습니다.", "혼자 어제에 다녀왔습니다.", "혼자 다녀온 건 어제였습니다."}),
+                ("연휴에 묵었어요\n가족과 같이 갔어요", "연휴에 가족과 같이 묵었다.", {"연휴에 가족과 같이 묵었다.", "가족과 같이 연휴에 묵었다.", "가족과 같이 묵은 건 연휴였다."}),
+                ("쓰기 시작한 때: 3월", "3월부터 썼어요 😊", {"3월부터 썼어요 😊", "쓴 건 3월부터예요 😊", "쓰기 시작한 건 3월이에요 😊"}),
+                ("사흘 전부터 써 봤어요", "사흘 전부터 써 봤습니다.", {"사흘 전부터 써 봤습니다.", "써 본 건 사흘 전부터입니다.", "써 보기 시작한 건 사흘 전입니다."}),
+                ("한 달 안에 쓰기 시작했어요", "한 달 안에 쓰기 시작했어요.", {"한 달 안에 쓰기 시작했어요.", "쓰기 시작한 지 한 달이 안 됐어요."}),
+                ("오늘 처음 들었어요", "오늘 처음 들었어요.", {"오늘 처음 들었어요.", "들은 건 오늘이 처음이에요."}),
+                ("한 달 넘게 써 봤어요", "한 달 넘게 써 봤음", {"한 달 넘게 써 봤음", "써 본 지 한 달이 넘었음"})):
+            self.assertEqual(self.all_of(lines, text), want)
+            said = [s for s in lines.replace("다녀온 때: 어제", "어제에 다녀왔어요").replace("쓰기 시작한 때: 3월", "3월부터 썼어요").splitlines()]
+            for n in range(1, 30):                       # 꼴이 달라도 넣은 답이에요
+                memo = f"컵을 {n}개 만들었어요\n{lines}"
+                _, d = self.shaped(memo, text)
+                notes = [x["note"] for x in draft.answer_notes(d, {"campaign_type": "체험", "conditions": []}, memo, "달그락")]
+                self.assertFalse([x for x in notes for s in said if s in x], (texts(d), notes))
+
+    def test_other_sentences_stay(self):
+        went = "주말 오전에 다녀왔어요\n친구와 같이 갔어요"
+        for lines, text in ((went, "비 오는 날 친구와 같이 다녀왔어요."), (went, "주말 오전에 돌담길 공방을 친구와 같이 다녀왔어요."),      # 답과 글자가 다르거나 이름을 끼워 둔 문장
+                            ("주말 오전에 다녀왔어요", "주말 오전에 다녀왔어요."), ("사흘 전부터 써 봤는데 손잡이가 편했어요", "사흘 전부터 써 봤는데 손잡이가 편했어요.")):
+            self.assertEqual(self.all_of(lines, text), {text})
+        self.assertEqual(self.all_of(went, "주말 오전에 친구와 같이 다녀왔어요.", fits=lambda: False), {"주말 오전에 친구와 같이 다녀왔어요."})
+        self.assertTrue(all("오전에 친구와" in t for t in self.all_of(went, "주말 오전에 친구와 같이 다녀왔어요.", fixed=["오전에 친구와"])))
+
+
 class TypedWhom(unittest.TestCase):
     """직접 적은 추천할 사람 (2027-01-01 카티 결정: "이런 사람에게 추천해요: ○○"가 초안에 그대로 들어갔어요)."""
     SAME = (("산책 좋아하는 사람", "산책 좋아하는 사람에게 추천해요"), ("귤 모으는 분들", "귤 모으는 분들에게 추천해요"), ("종이접기하는분", "종이접기하는분에게 추천해요"), ("언니, 동생", "언니, 동생에게 추천해요"), ("워킹맘 ㅎㅎ", "워킹맘에게 추천해요"),

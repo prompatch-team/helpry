@@ -714,7 +714,8 @@ async def api_judge(request: Request):
               unsupported=info["unsupported"], scope=info["scope"],
               lean_kept=sum(r["status"] == "kept" for r in judged), lean_missing=sum(r["status"] == "missing" for r in judged))
     by_id = {r["condition_id"]: as_reference(r) for r in judged}
-    result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
+    # 코드가 글에서 자리를 찾은 것(부정을 막은 가이드의 아쉬운 말)은 코드의 결과를 둬요 (2027-01-01)
+    result["results"] = [r if r["draft_spans"] else by_id.get(r["condition_id"], r) for r in result["results"]]
     await _in_thread(ai_draft.clinic.mark, result["results"], conditions)
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     engine.grouped(result, conditions["conditions"])

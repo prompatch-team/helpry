@@ -33,7 +33,7 @@ def _squash(text: str) -> str:
 def is_disclosure(text: str, guide_phrases: list[str]) -> bool:
     """읽은 글자가 협찬 문구인지. 글자 협찬 문구와 같은 목록으로 봐요 ('체험단'만 있으면 협찬 표시가 아니에요). 띄어쓰기는 보지 않아요."""
     flat = _squash(text)
-    return bool(flat) and any(_squash(term) in flat for term in [*phrases.DISCLOSURE_TERMS, *guide_phrases] if _squash(term))
+    return bool(flat) and any(w in flat and not phrases.denied(flat, flat.index(w) + len(w)) for term in [*phrases.DISCLOSURE_TERMS, *guide_phrases] if (w := _squash(term)))
 
 
 def tips(found: dict) -> list[dict]:

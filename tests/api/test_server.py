@@ -352,6 +352,18 @@ class Privacy(ServerCase):
         self.assertEqual(fake_judge.calls, 1)
         self.assertEqual(r.json()["summary"], static["summary"])            # 개수는 코드로 센 것 그대로예요 (AI가 고칠 것을 늘리지 않아요)
 
+    def test_what_the_code_found_is_not_replaced_by_the_ai(self):
+        """부정을 막은 가이드에서 코드가 찾은 아쉬운 말은, 글 AI가 지킨 것 같다고 해도 그대로 남아요 (2027-01-01)."""
+        line = "부정적인 내용은 삼가 주세요"
+        doc = {**load("packages/contracts", "conditions.example.json"), "conditions": [{"id": "c1", "type": "judgment", "label": "부정적인 내용 쓰지 않기", "countable": False,
+               "params": {"question": "단점이나 아쉬운 점을 쓰지 않았는가"}, "guide_quote": {"text": line, "start": 0, "end": len(line)}}]}
+        for text, status, ai in (("맛이 없었어요.", "missing", False), ("자리가 시끄러웠어요.", "hold", False), ("국물이 맑았어요.", "hold", True)):
+            request = {**load("packages/contracts", "check-request.example.json"), "draft_text": text + " 점심에 국수를 먹으러 갔고 자리는 창가였어요. 육수를 끝까지 마셨어요." * 3, "media": [], "links": [], "hashtags": [], "tag_area": [], "captions": []}
+            r = self.post("/api/judge", {"conditions": doc, "request": request})
+            self.assertEqual(r.status_code, 200, r.text)
+            got = r.json()["results"][0]
+            self.assertEqual((got["status"], got["note"].startswith("지킨 것 같아요")), (status, ai), text)
+
     def test_guide_text_in_the_check_request_is_used_and_not_logged(self):
         """점검 요청에 가이드 글을 같이 보내면 가이드 문장을 그대로 옮긴 곳(p8)이 나와요. 가이드 글은 기록에 남지 않아요."""
         doc, request = load("packages/contracts", "conditions.example.json"), load("packages/contracts", "check-request.example.json")

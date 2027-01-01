@@ -88,6 +88,21 @@ class Thin(unittest.TestCase):
         d = post(*paras)
         self.assertEqual(layout.thin(d, lambda: False), 0)       # 빼면 가이드 글자 수에 모자랄 때
 
+    def test_the_thought_line_stays_once_and_the_others_say_it_shorter(self):
+        e = lambda t: part(t, "example", True)
+        before = ["먼저 들러 봐야겠다는 생각이 들었어요.", "겨울에도 와 보고 싶다는 생각이 들었어요.", "오래 쓸 것 같다는 생각이 들었거든요.", "하나면 넉넉하다는 생각이 들었습니다.",
+                  "언제 익을까 하는 생각이 들었음.", "손으로 쌓은 집이라는 생각이 들었다.", "하나 더 있으면 좋겠다는 생각이 들어서 골랐어요.", "주인이 된 듯한 생각이 들었어요."]
+        after = before[:1] + ["겨울에도 와 보고 싶었어요.", "오래 쓸 것 같았거든요.", "하나면 넉넉하다 싶었습니다.",
+                              "언제 익을까 싶었음.", "손으로 쌓은 집이라고 생각했다.", "하나 더 있으면 좋겠다 싶어서 골랐어요.", before[7]]      # 맞는 말이 없으면 그대로
+        d = post([e(t) for t in before])
+        self.assertEqual(layout.one_thought(d, lambda: False), 0)                       # 줄면 가이드 글자 수에 모자랄 때
+        self.assertEqual([layout._base().unmark(p["text"]) for p in d["blocks"][0]["parts"]], before)
+        layout.one_thought(d, lambda: True)
+        self.assertEqual([layout._base().unmark(p["text"]) for p in d["blocks"][0]["parts"]], after)
+        d = post([part("잘 골랐다는 생각이 들었어요.")], [e(before[0])])                  # 적은 답은 그대로 두고 세기만 해요
+        layout.one_thought(d, lambda: True)
+        self.assertEqual([layout._base().unmark(b["parts"][0]["text"]) for b in d["blocks"]], ["잘 골랐다는 생각이 들었어요.", "먼저 들러 봐야겠다 싶었어요."])
+
     def test_a_failing_step_leaves_the_draft_as_it_was(self):
         d = post(["하나예요."])
         was = copy.deepcopy(d)

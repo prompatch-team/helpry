@@ -456,7 +456,7 @@ class Privacy(ServerCase):
         self.assertNotIn(SECRET_DRAFT, written)
 
     def test_no_outgoing_connections_when_ai_is_faked(self):
-        """AI 자리를 빼면 서버가 밖으로 여는 연결이 하나도 없어요. (밖으로 나가는 곳은 packages.extractor.extract.call_llm 하나뿐)"""
+        """AI 자리를 빼면 서버가 밖으로 여는 연결이 하나도 없어요. (밖으로 나가는 곳은 packages.extractor.extract.call_llm과, 주소를 넣었을 때의 팀 디스코드 알림뿐)"""
         opened = []
         real_connect = socket.socket.connect
 
@@ -520,7 +520,9 @@ class Privacy(ServerCase):
         self.assertLess(source.index("recorded.load_env()"), source.index("EXTRACT_PER_IP = env_number"))
 
     def test_only_the_ai_module_talks_to_the_outside(self):
-        for name in ("apps/api/server.py", "packages/checker/engine.py", "packages/checker/phrases.py", "packages/checker/__main__.py"):
+        others = [f"apps/api/{p.name}" for p in (ROOT / "apps" / "api").glob("*.py") if p.name != "alerts.py"]      # 팀 디스코드 알림만 따로 나가요 (test_alerts.py)
+        self.assertIn("apps/api/server.py", others)
+        for name in (*others, "packages/checker/engine.py", "packages/checker/phrases.py", "packages/checker/__main__.py"):
             source = text(name)
             for lib in ("import requests", "urllib.request", "import httpx", "http.client", "import socket", "aiohttp", "anthropic"):
                 self.assertFalse(lib in source, f"{name}에 {lib}")

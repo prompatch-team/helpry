@@ -53,6 +53,15 @@ class DraftApi(ServerCase):
     def draft(self, **more):
         return self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, **more}})
 
+    def test_a_typed_person_to_recommend_is_a_sentence_everywhere(self):
+        """직접 적은 추천할 사람은 AI, 초안, 알림이 모두 같은 문장으로 봐요 (2027-01-01 카티 결정)."""
+        r = self.draft(memo="라떼를 마셨어요\n이런 사람에게 추천해요: 창밖 보기 좋아하는 사람")
+        self.assertEqual(r.status_code, 200, r.text)
+        for text in (self.calls[0]["messages"][0]["content"], json.dumps(r.json()["blocks"], ensure_ascii=False)):
+            self.assertIn("창밖 보기 좋아하는 사람에게 추천해요", text)
+            self.assertNotIn("이런 사람에게 추천해요:", text)
+        self.assertEqual([x for x in r.json()["left"] if "창밖" in x["note"]], [])
+
     def test_draft_check_gets_the_confirmed_product_name(self):
         """초안 점검(고칠 것·남은 일)에도 블로거가 확인한 제품 이름이 가요. 키워드와 제품 이름이 나눈 낱말을 제목 반복으로 세지 않게요 (2026-12-10)."""
         seen = []

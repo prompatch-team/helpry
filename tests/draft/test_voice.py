@@ -116,6 +116,44 @@ class ForWhom(unittest.TestCase):
             self.assertEqual(self.ended(memo, fits=lambda: False)[0], self.CHIP + ".")
 
 
+class TypedWhom(unittest.TestCase):
+    """직접 적은 추천할 사람 (2027-01-01 카티 결정: "이런 사람에게 추천해요: ○○"가 초안에 그대로 들어갔어요)."""
+    SAME = (("산책 좋아하는 사람", "산책 좋아하는 사람에게 추천해요"), ("귤 모으는 분들", "귤 모으는 분들에게 추천해요"), ("종이접기하는분", "종이접기하는분에게 추천해요"), ("언니, 동생", "언니, 동생에게 추천해요"), ("워킹맘 ㅎㅎ", "워킹맘에게 추천해요"),
+            ("느긋한 커플.", "느긋한 커플에게 추천해요"), ("혼밥하는 사람에게", "혼밥하는 사람에게 추천해요"), ("귤 좋아하시는 분께", "귤 좋아하시는 분께 추천해요"), ("비 오는 날", "비 오는 날 추천해요"), ("낮잠 자고 싶을 때", "낮잠 자고 싶을 때 추천해요"),
+            ("조용한 곳 찾는다면", "조용한 곳 찾는다면 추천해요"), ("귤 좋아하는", "귤 좋아하는 사람에게 추천해요"), ("연필 쓰는 사람에게 추천해요", "연필 쓰는 사람에게 추천해요"), ("귤 좋아하면 강추!", "귤 좋아하면 강추해요"))
+    LEFT = ("데이트", "가족 모임", "비건", "라면", "3인분", "좋은 기분", "비 오는", "귤을 좋아해요", "혼자 오는 사람. 그리고 커플", "...")      # 뜻을 짐작해야 하는 말은 그대로 둬요
+
+    def test_only_the_end_is_joined_and_the_words_stay(self):
+        for said, want in self.SAME:
+            got = own.for_whom(f"종이배를 접었어요\n{own.FANS_LEAD}{said}\n혼자 갔어요")
+            self.assertEqual(got.split("\n"), ["종이배를 접었어요", want, "혼자 갔어요"])
+            self.assertEqual(own.for_whom(got), got)
+        for said in self.LEFT:
+            self.assertEqual(own.for_whom(own.FANS_LEAD + said), own.FANS_LEAD + said)
+        for memo in (None, "", "이런 사람에게 추천해요", "저는 이런 사람에게 추천해요: 커플"):      # 화면의 이름표로 시작하는 줄만
+            self.assertEqual(own.for_whom(memo), memo)
+
+    def test_the_label_is_the_one_on_the_screen(self):
+        from pathlib import Path
+        js = (Path(voice.__file__).parents[2] / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
+        self.assertIn(f"line.startsWith('{own.FANS_LEAD}')", js)
+
+    def test_it_lands_once_without_the_label_or_a_wrong_notice(self):
+        short_memo = ["문 앞에 풍경이 달려 있었어요", "귤 화채를 두 그릇 먹었어요"]
+        long_memo = short_memo + [f"{w} 접시에 {f} 무늬가 그려져 있었어요" for w, f in (("첫째", "토끼"), ("둘째", "거북이"), ("셋째", "올빼미"), ("넷째", "고래"), ("다섯째", "여우"), ("여섯째", "사슴"), ("일곱째", "참새"), ("여덟째", "다람쥐"), ("아홉째", "해바라기"), ("열째", "단풍잎"))]
+        for said, want in (*self.SAME, ("골목 구석구석 걸어 다니면서 사진 남기는 친구", "골목 구석구석 걸어 다니면서 사진 남기는 친구에게 추천해요")):
+            for before in (short_memo, long_memo):
+                memo = own.for_whom("\n".join([*before, own.FANS_LEAD + said]))
+                for wrote in ([], [want + "."]):      # AI가 빠뜨렸을 때와 쓴 때
+                    reply = {"title": "모래시계 식당 후기", "blocks": [{"kind": "text", "parts": [{"text": s.rstrip("!.") + ".", "from": ["memo"]}]} for s in [*before, *wrote]]}
+                    with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(reply)), {"input_tokens": 1, "output_tokens": 1})):
+                        out = draft.make(PLAIN, None, memo=memo, product="모래시계 식당", guide_text="모래시계 식당 체험단")
+                    got, key = [t for t in texts({"blocks": [b for b in out["blocks"] if b.get("parts")]})], re.split(r"\s?(?:추천|강추)", want)[0]
+                    self.assertEqual(sum(key in t for t in got), 1, (said, len(before), wrote, got))
+                    self.assertNotIn("추천해요:", " ".join(got))
+                    self.assertEqual([n["note"] for n in draft.answer_notes(out, PLAIN, memo, "모래시계 식당") if key in n["note"]], [], (said, got))
+
+
 class KeptAnswers(unittest.TestCase):
     def test_an_answer_that_leans_on_the_one_before_stays_next_to_it(self):
         told = ("다녀온 때: 지난주", "귤 화채는 차가웠음. 얼음이 컸음", "유자를 썰어서 차를 끓였음. 보리차보다 연했음")

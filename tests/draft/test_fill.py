@@ -72,6 +72,7 @@ class Fill(unittest.TestCase):
         for ask in fills:
             self.assertIn("생각이 들었", ask.split("<avoid_phrases>")[1].split("</avoid_phrases>")[0])
             self.assertNotIn("생각이 들", ask.split("</avoid_phrases>")[1])              # 지시문이 그 말을 시키지 않아요
+            self.assertNotIn("다음에는", ask)                                            # "다음에는 ~싶어요"로 끝나는 글이 많아서 그 보기도 뺐어요
 
     def test_a_long_answer_reaches_the_least_and_keeps_every_answer(self):
         plain, none = run(doc(), LONG, SCENES)

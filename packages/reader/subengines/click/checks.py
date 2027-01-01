@@ -152,7 +152,10 @@ TITLE_LURE = re.compile(r"꼭\s*(?:가야|가\s*봐야|알아|써야|써\s*봐�
 # 같은 뜻이 겹친 말("후기 이야기"), 안내하는 끝("정리해요"), 가 보기 전에 찾는 사실 (2026-12-23 카티 결정). 우리 기준 낱말이에요
 TITLE_TWICE = re.compile(r"(?:후기|이야기|기록|리뷰|사용기|방문기|체험기)\s*(?:후기|이야기|기록|리뷰|사용기|방문기|체험기|정리)")
 TITLE_TIDY = re.compile(r"(?:정리(?:해|했)[가-힣]*(?:\s(?:드|봤|볼|둘|뒀)[가-힣]*)?|(?:정리|기록|이야기)(?:이에요|예요|입니다)?)[.!]?$")
-TITLE_NOTICE = re.compile(rf"(?:알려\s*드|적어\s*봤|확인해|소개해|전해)[가-힣]*[.!]?$|{TITLE_TIDY.pattern}")
+# 읽는 사람에게 안내하는 말도 같아요 (2027-01-01 카티 결정: "알아보기", "자세히 적어요"). "먹어 봤어요", "알아봤어요"처럼 겪은 일을 말한 끝은 아니에요
+TITLE_NOTICE = re.compile(rf"{TITLE_TIDY.pattern}|(?:(?:알려\s*드|적어\s*봤|확인해|소개해|전해)[가-힣]*"
+                          r"|(?:(?:알아|살펴|둘러|미리|한눈에|자세히|한\s?번에|(?:정리|비교|확인)해)\s?보기|확인하기)|(?:알아|살펴)\s?(?:봐요|봅니다)|[가-힣]\s?(?:보|하)세요"
+                          r"|(?:자세히|꼼꼼히|솔직하게|솔직히)\s(?:적|남[겨겼]|담|알려|풀|소개)[가-힣]*(?:\s(?:봐|봤|볼|둘|드)[가-힣]*)?|알아\s?두(?:면|시면)\s(?:좋아요|좋은\s(?:점|것|정보)|편해요|돼요))[.!]?$")
 TITLE_VISIT = re.compile(r"주차|영업\s*시간|여는\s*시간|입실|퇴실|체크인|체크아웃|휴무|브레이크")
 SINCE = re.compile(r"(일주일|한 달|두 달|석 달|\d+\s*(?:일|주|달|개월))\s*(?:안에|이내|전에|전부터) (?:쓰기|듣기) 시작")
 
@@ -403,8 +406,8 @@ def recommended(data: dict, ctx: common.Ctx, fair=None) -> list[dict]:
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
     if draft.own_words(ctx.conditions, ctx.memo):        # 답을 넉넉히 적었으면 적은 경험이 든 제목이 먼저, 키워드를 두 번 쓰거나 안내하는 말로 끝난 제목은 뒤 (2026-12-23 카티 결정)
         out.sort(key=lambda t: (not lived(t["text"], ctx), bool(MILD.search(t["text"])), any(t["text"].count(w) > 1 for g in title_musts(ctx) for w in g) or bool(TITLE_NOTICE.search(t["text"]))))
-    else:                                                # 짧게 적었어도 "정리", "기록", "이야기"로 끝난 제목은 뒤예요 (2027-01-01 카티 결정)
-        out.sort(key=lambda t: bool(TITLE_TIDY.search(t["text"])))
+    else:                                                # 짧게 적었어도 "정리", "기록", "이야기"나 안내하는 말로 끝난 제목은 뒤예요 (2027-01-01 카티 결정)
+        out.sort(key=lambda t: bool(TITLE_NOTICE.search(t["text"])) + bool(TITLE_TIDY.search(t["text"])))
     # 키워드를 끝에 이어 붙인 제목은 늘 빼요 (2026-12-17). 나란히 붙인 제목은 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
     out = [t for t in out if not tacked(t["text"], ctx)]
     clean = [t for t in out if not stuck(t["text"], ctx)]

@@ -11,7 +11,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(packages/contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "reason", "items": [{"kind", "id", "label", "status"}]} → {"saved": true}
-- GET  /api/health  {"ok": true} (독자 엔진 스위치가 켜져 있으면 "reader": true를 더해요. 화면이 처음 열 때 한 번 물어요)
+- GET  /api/health  {"ok": true, "extension": 확장의 판} (독자 엔진 스위치가 켜져 있으면 "reader": true를 더해요. 화면이 처음 열 때 한 번 물어요)
 - GET  /extension.zip  크롬 확장 zip (apps/extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
 지키는 것 (.claude/claude-security-guidance.md)
@@ -40,7 +40,7 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
@@ -149,6 +149,7 @@ AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 # 오류 안내는 세 꼴이에요 (2026-12-13): 요청이 많을 때, 보낸 모양이 다를 때, AI가 답하지 않을 때
 BUSY = "요청이 많아요. 잠시 뒤에 다시 해 주세요."
+OLD_EXTENSION = "확장 프로그램이 옛 버전일 수 있어요. 새 버전을 다시 받아 주세요."      # 옛 확장이 보낸 모양이 지금과 달라요 (2027-01-01)
 BROKEN = "문제가 생겼어요. 새로 고친 뒤 다시 해 주세요."             # 보낸 모양이 달라요 (열어 둔 지 오래된 화면). 다시 눌러도 같아서 새로 고쳐야 해요
 CRASHED = "문제가 생겼어요. 잠시 뒤에 다시 해 주세요."               # 서버에서 난 오류 (2026-12-30. 새로 고치라고 하면 적던 것을 잃을 수 있어요)
 CRASHED_DRAFT = '문제가 생겼어요. "다시 만들기"를 눌러 주세요.'
@@ -409,14 +410,25 @@ async def guard(request: Request, call_next):
     return response
 
 
+def broken(request: Request) -> str:
+    """보낸 모양이 다를 때의 말. 확장은 새로 고쳐도 그대로라서 다시 받으라고 알려요 (옛 확장의 화면도 이 글은 그대로 보여 줘요)."""
+    return OLD_EXTENSION if request.headers.get("origin", "").startswith("chrome-extension://") else BROKEN
+
+
 @app.exception_handler(Problem)
 async def on_problem(request: Request, why: Problem):
-    return JSONResponse({"error": why.message, **why.more}, status_code=why.status)
+    return JSONResponse({"error": broken(request) if why.message == BROKEN else why.message, **why.more}, status_code=why.status)
 
 
 @app.exception_handler(RequestValidationError)
 async def on_bad_body(request: Request, why: RequestValidationError):
-    return JSONResponse({"error": BROKEN}, status_code=400)   # 받은 값을 되돌려 보내지 않아요
+    return JSONResponse({"error": broken(request)}, status_code=400)   # 받은 값을 되돌려 보내지 않아요
+
+
+@app.exception_handler(405)
+async def on_gone(request: Request, why: HTTPException):
+    """지금은 없는 /api/ 주소예요 (옛 화면과 옛 확장만 불러요)."""
+    return JSONResponse({"error": broken(request)}, status_code=405, headers=why.headers)
 
 
 @app.exception_handler(Exception)
@@ -561,8 +573,12 @@ def checked(route: str, conditions: dict, req: dict) -> dict:
 
 @app.get("/api/health")
 def health():
-    # 독자 엔진이 켜져 있을 때만 PromReader 이름표를 같이 줘요 (2026-12-06). 꺼져 있으면 답이 전과 바이트까지 같아요
+    # 독자 엔진이 켜져 있을 때만 PromReader 이름표를 같이 줘요 (2026-12-06).
+    # extension: 지금 내려주는 확장의 판 (2027-01-01). 패널이 자기 판과 견줘 새 버전을 알려요
     got = with_reader({"ok": True})
+    if EXT_READY:
+        from apps.extension import make
+        got["extension"] = make.VERSION
     names = reader_names() if got.get("reader") else None
     return {**got, "promreader": names} if names else got
 

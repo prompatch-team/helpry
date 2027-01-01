@@ -167,6 +167,8 @@ class Draft:
         tags = [w for i in sorted(skip) if (k := _key(lines[i])) and all(w.startswith("#") for w in k.split()) for w in k.split()]
         given = [nfc(t)[0] for t in request.get("tag_area") or [] if isinstance(t, str) and t.strip()]
         self.tag_area = list(dict.fromkeys(t.strip().lstrip("#") for t in given + tags))
+        self.tags_unread = "tag_area" in request and request["tag_area"] is None and not self.tag_area      # 확장이 읽은 글: 태그 칸에 있는지 알 수 없어요
+        self.tag_ask = TAG_AREA_CHECK if self.tags_unread else TAG_AREA_ASK
         filled = [i for i, line in enumerate(lines) if _key(line)]
         last = _key(lines[filled[-1]]) if filled else ""
         self.hidden_tags = int(last[1:4301]) if not given and filled and filled[-1] in skip and MORE_TAGS.fullmatch(last) else 0      # 파이썬은 4,300자리까지만 수로 읽어요
@@ -785,6 +787,7 @@ def rule_keyword_count(c, p, d):
 # 합쳐, 정확히 같은 낱말만 세요. 다른 업체는 rule_keyword_count의 원래 방식(포함 세기, 태그 칸 뺌) 그대로예요.
 PARTICLES = ("에서", "으로", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
 TAG_AREA_ASK = "태그 칸에 넣은 태그를 적어 주세요"
+TAG_AREA_CHECK = "발행할 때 태그 칸에 넣었는지 확인해 주세요"      # 확장: 발행 창의 태그 칸은 읽을 수 없어요 (2027-01-01 카티 결정)
 
 
 def word_hits(text: str, k: str) -> list[int]:
@@ -867,7 +870,7 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
     if not ok and d.hidden_tags:
         status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 저희가 확인할 수 없어요. 태그 칸을 펼쳐 확인해 주세요"
     if not ok and not d.tag_area:         # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요 (화면이 태그 입력칸을 보여 줘요)
-        status, note = "hold", note + f". {TAG_AREA_ASK}"
+        status, note = "hold", note + f". {d.tag_ask}"
     if not ok and d.title is None:
         status, note = "hold", note + f". {TITLE_UNKNOWN}"
     return result(c, status, note, spans, need, actual, "회")
@@ -1059,6 +1062,10 @@ def count_tags(c, p, d):
         return tag_total(c, number(least), d, spans, f"{', '.join(found)} 태그가 있어요. " if found else "")
     if len(found) >= need:
         return result(c, "kept", f"{', '.join(found)} 태그가 있어요", spans, need, len(found), "개")
+    if d.tags_unread:
+        left = ", ".join(t for t in tags if t not in found)
+        note = f"{left} 태그는 {TAG_AREA_CHECK}" if need == len(tags) else f"태그 {need - len(found)}개를 더 {TAG_AREA_CHECK}. 고를 태그: {left}"
+        return result(c, "hold", note, spans, need, len(found), "개")
     if need == 1:
         note = f"태그 하나를 넣어 주세요. 고를 태그: {', '.join(tags)}"
     elif need < len(tags):
@@ -1078,6 +1085,8 @@ def tag_total(c, least: int, d, spans, head: str):
     if d.hidden_tags:
         return result(c, "hold", f"{note}. 접힌 태그 {d.hidden_tags}개는 저희가 확인할 수 없어요. 태그 칸을 펼쳐 확인해 주세요",
                       spans, least, total, "개")
+    if d.tags_unread:
+        return result(c, "hold", f"{head}본문의 태그는 {total}개예요 (가이드 {least}개 이상). {TAG_AREA_CHECK}", spans, least, total, "개")
     if not d.tag_area:               # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요
         return result(c, "hold", f"{note}. {TAG_AREA_ASK}", spans, least, total, "개")
     return result(c, "missing", note, spans, least, total, "개")
@@ -1545,7 +1554,7 @@ def rule_range(c: dict, p: dict, d: Draft, rule) -> dict:
         if total > hi:
             out.update(status="missing", actual=total, note=f"태그가 {total - hi}개 많아요 {now(total, hi, '개', '이하')}")
         elif out["status"] == "kept" and (d.hidden_tags or not d.tag_area):
-            out.update(status="hold", note=f"지금 센 태그는 {total}개예요 (가이드 {limit_text(lo, hi, '개')}). {TAG_AREA_ASK}")
+            out.update(status="hold", note=f"지금 센 태그는 {total}개예요 (가이드 {limit_text(lo, hi, '개')}). {d.tag_ask}")
     elif out["status"] == "hold" or actual is None:
         return out
     elif actual > hi:
@@ -1609,11 +1618,11 @@ def keyword_range(c: dict, p: dict, d: Draft, lo: int | None, hi: int | None) ->
         if over:
             return out("missing", f'"{k}"{josa(k, "eul")} {sure[k] - hi}번 줄여 주세요 {now(sure[k], hi, "번", "이하")}', sure[k])
         if top < least:
-            return out("hold", f"본문만으로는 모자라요. {TITLE_UNKNOWN}" if unknown and not tagged else f"{told}. {TAG_AREA_ASK}") if unknown else \
+            return out("hold", f"본문만으로는 모자라요. {TITLE_UNKNOWN}" if unknown and not tagged else f"{told}. {d.tag_ask}") if unknown else \
                 out("missing", f'"{k}"{josa(k, "eul")} {least - top}번 더 넣어 주세요 (지금 {top}번 · 가이드 {limit})')
         if fits and not unknown:
             return out("kept", f'"{k}"{josa(k, "ga")} {top}번 있어요 (가이드 {limit})')
-        return out("hold", f"{told} (가이드 {limit}). {TAG_AREA_ASK if tagged and unknown else TITLE_UNKNOWN if unknown else '태그나 협찬 문구 안의 것도 세는지 가이드를 확인해 주세요'}")
+        return out("hold", f"{told} (가이드 {limit}). {d.tag_ask if tagged and unknown else TITLE_UNKNOWN if unknown else '태그나 협찬 문구 안의 것도 세는지 가이드를 확인해 주세요'}")
     if pick == "sum":
         if hi is not None and sure_total > hi:
             return out("missing", f"키워드를 합쳐 {sure_total - hi}번 줄여 주세요 {now(sure_total, hi, '번', '이하')}. {told}", sure_total)

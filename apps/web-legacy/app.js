@@ -51,6 +51,7 @@ const S = {
   // 사진 설명은 늘 글자 수에 넣고, 도움이 될 팁은 늘 보여 줘요 (2026-12-04 카티 결정. 전에는 설정에서 끌 수 있었어요)
   ai: true, aiOff: '',
   tipsOpen: false,                  // 도움이 될 팁을 펼쳐 뒀는지 (펼쳤을 때만 원고에 표시)
+  seen: null,                       // 확장이 마지막으로 읽은 글의 지문과 제목 (메모리에만)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   aiNotice: false,                                    // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (저장소에서 읽어요)
@@ -245,6 +246,7 @@ function getExtension() {
     h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', target: '_blank', rel: 'noopener', text: '크롬 확장 프로그램 설치' }),
     h('h3', { text: '설치하는 법' }),
     h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),
+    h('p', { class: 'hint', id: 'get-ext-update', text: '새 버전은 쓰던 폴더에 덮어쓰고 chrome://extensions에서 새로고침을 눌러요. 폴더를 바꾸거나 확장을 지우면 캠페인과 말투 카드가 사라져요.' }),
     h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. Helpry 아이콘을 다시 눌러도 닫히지 않아요.' }),
     button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' }));
   return box;
@@ -347,6 +349,7 @@ function openSaved(c, toDraft) {
     const made = VAULT.made(c.id), edited = made && made.edited;
     Object.assign(S, { draft: edited || res.request.draft_text, base: null, pasted: null, pasteInfo: null, info: null, scenario: null, fromDraft: edited || !c.check.old ? c.id : null });
     S.extra.title = res.request.title || '';
+    S.seen = null;                                     // 저장된 제목은 지금 쓰는 글에 적은 것이 아니에요
   } else if (res && res.saved && was && was !== c.id) {      // 글 없이 둔 결과예요. 앞 캠페인의 글이 내 글 칸에 남아 이 캠페인으로 점검되지 않게 비워요
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null });
   }
@@ -808,8 +811,14 @@ async function readPost() {
     return got.error || '글쓰기 화면에 쓴 글이 없어요. 글을 쓴 뒤 다시 눌러 주세요.';
   }
   Object.assign(S, { base: paste.request, pasteInfo: paste.info, scenario: null, draft: paste.request.draft_text, pasted: paste.request.draft_text });
-  S.extra.title = got.title || paste.request.title || S.extra.title;      // 제목을 못 읽으면 블로거가 적어 둔 제목을 그대로 둬요
+  // 블로거가 결과 화면에서 적은 값(제목, 태그, 동영상 수, 지도)은 그 글에서만 남겨요 (2027-01-01 카티 결정). 같은 글인지는 메모리의 지문으로만 견주고 저장하지 않아요
+  const same = !!S.seen && Style.overlap(S.seen.print, S.draft) >= Style.NEAR, read = got.title || paste.request.title || '';
+  const typed = same && S.extra.title !== S.seen.title ? S.extra.title : '';      // 앞에서 읽은 제목이면 적은 것이 아니에요
+  if (!same) S.extra = { ...fresh(), mine: S.extra.mine };
+  S.extra.title = read || typed;
+  S.seen = { print: Style.sketch(S.draft), title: read };
   if (got.tags) S.extra.tags = got.tags.join(', ');
+  else S.base.tag_area = null;                        // 발행 창의 태그 칸은 읽지 못했다고 알려요 (빠졌다고 하지 않게)
   return '';
 }
 
@@ -1827,7 +1836,7 @@ render();
 const placeWas = (history.state || {}).place || (SOURCE ? { view: 'input', pane: 'guide', id: '', held: '' } : null);
 if (WEBUI && placeWas) openShell();                    // 첫 화면이 잠깐 보이지 않게
 if (VAULT) VAULT.load().then(() => { moving = false; return placeWas ? goTo(placeWas) : render(); });
-const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요
+const askSwitch = () => Api.health().then(() => { if (SOURCE && typeof Panel === 'object') Panel.newer(Api.extension()); render(); });      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요
 askSwitch();
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
 if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그리고, 머리의 장수도 맞춰요)

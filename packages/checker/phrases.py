@@ -159,6 +159,11 @@ CONS_MAYBE = re.compile(r"더러[웠워운]|지저분|비[쌌싸싼]|시끄[러�
 # 아쉬운 말을 뒤집는 말: 바로 앞의 "안", "전혀", "하나도"와 바로 뒤의 "않", "없", "아니"
 CONS_TURNED = re.compile(r"[가-힣]{0,6}\s{0,3}(?:(?:거나|고|지|는|도|은|다는|다고|한|할|점|함|느낌|생각|곳|적|것|건|게|줄)\s{0,3}){0,4}(?:이|은|는|도|을|를|가)?\s{0,3}(?:전혀\s{0,3}|하나도\s{0,3})?(?:않|없|아니|아닌|모르|몰|못\s{0,3}느)")
 CONS_NOT = re.compile(r"(?:(?<![가-힣])안|전혀|하나도|절대)\s*$")
+# 나쁜 것이 없었다는 말: "기분 나쁜 냄새가 없었어요", "시끄러운 소리가 안 났어요". 꾸미는 말과 "없" 사이에 이름이 하나 들어요 (2027-01-01).
+# "없어질 때까지", "없지 않았어요", "없었으면"은 있었다는 말이라서 빼요
+CONS_NONE = re.compile(r"(?:(?<=[쁜싼의])|[운는])\s{1,3}[가-힣]{1,8}[이가은는도]\s{1,3}(?:(?:전혀|하나도|거의)\s{1,3})?(?:없(?!어[지져졌진질]|[애앤앴]|지\s{0,3}않|었?으면)|안\s{0,3}(?:났|나[요는던]))")
+# 남의 평가를 옮긴 말: "최악이라는 후기도 있던데". 내가 후기를 남긴다는 말은 내 평가예요
+CONS_HEARD = re.compile(r"[가-힣]{0,2}(?:라는|다는|라던|다던)\s{1,3}(?:후기|리뷰|평|댓글|소문)(?![을를]?\s{0,3}(?:남|쓰|쓸|써|썼|씁|적))")
 # 다른 곳이나 전의 이야기일 수 있는 문장: 분명한 말이 있어도 고칠 것으로 하지 않아요
 CONS_ELSEWHERE = re.compile(r"다른|딴\s|옆|예전|이전|전에|기존|쓰던|먹던|다니던|그동안|처음엔|처음에는|줄\s*알|까\s*봐|걱정|보다|지만|는데")
 
@@ -168,11 +173,11 @@ def cons_said(text: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     sure, maybe = [], []
     for rx in (CONS_SURE, CONS_MAYBE):
         for m in rx.finditer(text):
-            if CONS_TURNED.match(text, m.end()) or CONS_NOT.search(text[max(0, m.start() - 6):m.start()]):
+            if CONS_TURNED.match(text, m.end()) or CONS_NONE.match(text, m.end()) or CONS_NOT.search(text[max(0, m.start() - 6):m.start()]):
                 continue
             start = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n") + 1
             end = min((i for ch in ".!?\n" if (i := text.find(ch, m.end())) >= 0), default=len(text))
-            (sure if rx is CONS_SURE and not CONS_ELSEWHERE.search(text, start, end) else maybe).append(m.span())
+            (sure if rx is CONS_SURE and not CONS_ELSEWHERE.search(text, start, end) and not CONS_HEARD.match(text, m.end()) else maybe).append(m.span())
     return sure, maybe
 
 

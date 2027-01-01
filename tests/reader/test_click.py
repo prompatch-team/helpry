@@ -339,7 +339,7 @@ class MadeTitle(unittest.TestCase):
             self.assertEqual(got, [*plain, f"돌담길 공방 컵 모양 {end}"])
 
     def test_a_title_that_guides_the_reader_goes_last_but_stays(self):
-        guides = ("알아보기", "확인하기", "한눈에 보기", "살펴보기", "자세히 적어요", "자세히 남겨요", "알아 두면 좋아요", "함께 알아봐요", "확인해 보세요", "알려 드려요", "궁금하셨다면", "궁금하면")
+        guides = ("알아보기", "확인하기", "한눈에 보기", "살펴보기", "자세히 적어요", "자세히 남겨요", "알아 두면 좋아요", "함께 알아봐요", "확인해 보세요", "알려 드려요", "궁금하셨다면", "궁금하면", "어떠셨나요", "어떠신가요")
         for memo, ends in (("주말 오전에 다녀왔어요", guides), ("주말 오전에 다녀왔어요\n" + "물레 앞에서 컵 모양을 잡다가 흙이 두 번 무너져서 처음부터 다시 했어요. " * 8, guides[:2])):      # 답이 길면 답에 없는 말("한눈에")이 든 제목은 전부터 버려요
             ctx = reader.Ctx(conds("돌담길 공방"), {"guide_text": GUIDE, "product_name": "달그락", "memo": memo})
             for end in ends:
@@ -350,6 +350,8 @@ class MadeTitle(unittest.TestCase):
         self.assertEqual([t["text"] for t in checks.recommended({"title": only[0], "more_titles": only[1:]}, ctx)], only)
         for lived in ("컵 모양 직접 잡아 봤어요", "컵 모양 알아봤어요", "다시 보기 좋은 컵", "궁금하던 컵"):
             self.assertIsNone(checks.TITLE_NOTICE.search(f"돌담길 공방 {lived}"))
+        for asked in ("어떠셨나요?", "어떠신가요?"):      # 물음표가 붙어도 같아요
+            self.assertTrue(checks.TITLE_NOTICE.search(f"돌담길 공방 컵 모양 {asked}"))
 
 
 class Unfit1222(unittest.TestCase):

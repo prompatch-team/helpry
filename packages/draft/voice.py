@@ -63,7 +63,7 @@ def whom(draft: dict, memo: str | None, product: str | None, fixed: list[str], f
 TAIL = r"(어요|습니다|음|다)(?![가-힣])"
 BE = {"어요": ("이에요", "예요"), "습니다": ("입니다", "입니다"), "음": ("임", "임"), "다": ("이다", "다")}
 WHEN_VERB = r"(?P<verb>써 봤|먹어 봤|썼|먹었|들었)"
-NOUN_OF = {"써 봤": "써 본", "먹어 봤": "먹어 본", "썼": "쓴", "먹었": "먹은", "들었": "들은", "다녀왔": "다녀온", "묵었": "묵은"}
+NOUN_OF = {"써 봤": "써 본", "먹어 봤": "먹어 본", "썼": "쓴", "먹었": "먹은", "들었": "들은"}
 START_OF = {"써 봤": "써 보기", "먹어 봤": "먹어 보기", "썼": "쓰기", "먹었": "먹기", "들었": "듣기"}
 
 
@@ -75,14 +75,13 @@ def _trip_shapes(line: str, who: str, text: str) -> tuple[str, list[str]] | None
         side = re.escape(re.sub(r" (?:같이|함께)$", "", who))
         if not (t := re.match(rf"({re.escape(at)}에 ({side}(?: 같이| 함께)?) {verb}){TAIL}", text)):
             return None
-        whom_, end = t.group(2), t.group(3)
-        return t.group(0), [t.group(0), f"{whom_} {at}에 {verb}{end}", *([f"{at}, {whom_} {verb}{end}"] if " " in at else []),
-                            f"{whom_} {NOUN_OF[verb]} 건 {at}{'이었' if batchim(at) else '였'}{end}"]
+        whom_, end = t.group(2), t.group(3)      # "엄마와 같이 다녀온 건 주말이었어요"는 어색해서 쓰지 않고, "혼자"는 때 뒤에만 둬요 (2027-01-01 카티 결정)
+        return t.group(0), [t.group(0), *([f"{whom_} {at}에 {verb}{end}"] if who != "혼자" else []), *([f"{at}, {whom_} {verb}{end}"] if " " in at else [])]
     if not (t := re.match(rf"{re.escape(re.sub('어요[.]?$', '', line))}{TAIL}", text)):
         return None
     end, be = t.group(1), lambda w: w + BE[t.group(1)][not batchim(w)]
     if m := re.fullmatch(rf"(.+)부터 {WHEN_VERB}어요[.]?", line):
-        made = [f"{NOUN_OF[m['verb']]} 건 {be(m.group(1) + '부터')}", f"{START_OF[m['verb']]} 시작한 건 {be(m.group(1))}"]
+        made = [f"{START_OF[m['verb']]} 시작한 건 {be(m.group(1))}"]
     elif m := re.fullmatch(r"(.+) 안에 (쓰기|듣기) 시작했어요[.]?", line):
         made = [f"{m.group(2)} 시작한 지 {m.group(1)}{'이' if batchim(m.group(1)) else '가'} 안 됐{end}"]
     elif m := re.fullmatch(rf"오늘 처음 {WHEN_VERB}어요[.]?", line):

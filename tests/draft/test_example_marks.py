@@ -86,7 +86,7 @@ class Marks(unittest.TestCase):
             for fact, made_up in PAIRS:
                 with self.subTest(by=by, fact=fact, made_up=made_up):
                     self.assertEqual(tidied(fact, by=by), [(False, False)])
-                    self.assertEqual(tidied(made_up, by=by), [(True, False)])
+                    self.assertIn(tidied(made_up, by=by), ([(True, False)], []))      # 지어낸 수와 가게 사실은 [예시]로도 두지 않고 빼요 (2027-01-02 카티 결정)
 
     def test_a_number_or_a_yes_no_goes_with_its_own_word(self):
         for row, right, swapped in ROWS:

@@ -23,7 +23,7 @@ def text(out):
 
 
 def answer(paragraphs=12, keyword_in=(), photos=0):
-    blocks = [block("text", part(f"{KW + '에서 ' if i in keyword_in else ''}{i}번째 자리에서 창밖을 오래 바라봤어요.", "example"), part(f"따뜻한 잔을 {i}번 들었다 놓으며 천천히 쉬었어요.", "example")) for i in range(1, paragraphs + 1)]
+    blocks = [block("text", part(f"{KW + '에서 ' if i in keyword_in else ''}{i}번째 자리에서 창밖을 오래 바라봤어요.", "example"), part(f"{i}번째 잔을 들었다 놓으며 천천히 쉬었어요.", "example")) for i in range(1, paragraphs + 1)]
     return {"title": f"{KW} 다녀온 날", "blocks": blocks + [block("photo", part(f"장면 {i}", "example")) for i in range(photos)]}
 
 
@@ -61,7 +61,7 @@ class FitMax(unittest.TestCase):
         """3개 중 2개를 골라 2~3번: 고른 둘이 맞으면 안 고른 "디저트"가 든 문장을 빼지 않아요. 긴 키워드 안의 "라떼"도 또 세지 않아요."""
         words = ["호두 라떼", "라떼", "디저트"]
         body = [f"{w}를 {i}번째로 떠올리며 창밖을 바라봤어요." for i, w in enumerate(["호두 라떼"] * 2 + ["라떼"] * 2 + ["디저트"] * 6, 1)]
-        rows = {"title": "다녀온 날", "blocks": [block("text", part(s, "example"), part(f"그날은 {i}시까지 천천히 쉬었어요.", "example")) for i, s in enumerate(body, 1)]}
+        rows = {"title": "다녀온 날", "blocks": [block("text", part(s, "example"), part(f"{i}번째 잔을 비우고 천천히 쉬었어요.", "example")) for i, s in enumerate(body, 1)]}
         doc = {"version": "0.5", "conditions": [cond("c1", "keyword_count", keywords=words, pick=2, scope="body", min=2, max=3)]}
         self.assertEqual(text(draft.fit_max(draft.count({"title": rows["title"], "blocks": [{**b, "text": " ".join(p["text"] for p in b["parts"])} for b in rows["blocks"]]}), doc)).count("디저트"), 6)
         out, got = made(rows, doc)

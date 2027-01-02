@@ -50,7 +50,7 @@ class Examples(unittest.TestCase):
 
     def test_words_the_guide_bans_are_taken_out_only_when_the_guide_bans_them(self):
         self.assertEqual(self.left((*BANNED, "국물이 맑았어요."), CONDS), ["국물이 맑았어요."])
-        self.assertEqual(self.left(BANNED), list(BANNED))
+        self.assertEqual(self.left(BANNED), [t for t in BANNED if "1위" not in t])      # 지어낸 수("1위")는 막지 않은 가이드에서도 빼요 (2027-01-02 카티 결정)
 
     def test_words_that_only_look_banned_stay(self):
         self.stay(NOT_BANNED, CONDS)

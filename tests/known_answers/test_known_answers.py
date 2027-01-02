@@ -42,7 +42,7 @@ BASICS = {"협찬 표시": "p1", "협찬 표현": "p2", "남은 예시": "p9", "
 MUST = {"보는 것", "맞는 답", "설명"}
 KEYS = MUST | {"아직 못 고침", "가이드", "AI 답", "글", "제목", "사진", "동영상", "움짤", "지도", "링크", "태그", "태그 칸", "글자 수", "제목 글자 수", "오늘",
                "블로거 답", "긴 답", "AI가 쓴 글", "AI가 채운 글", "AI가 쓴 제목", "이름", "업종", "AI가 낸 제목"}
-DRAFT_KEYS = {"차례", "있음", "없음", "예시", "예시 아님", "겪은 일로 없음", "첫 줄", "알림", "알림 없음", "많아야", "점검", "제목에 없음", "사진 이름에 없음"}
+DRAFT_KEYS = {"차례", "있음", "없음", "예시", "예시 아님", "겪은 일로 없음", "첫 줄", "알림", "알림 없음", "많아야", "점검", "제목에 없음", "사진 이름에 없음", "사진 이름에 있음"}
 FROM = {"답": "memo", "예시": "example", "가이드": "guide", "인사": "style"}
 FILLER = "\n".join(f"{n} 접시에는 {what} 무늬가 그려져 있었어요" for n, what in zip(
     ("첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째", "열한째"), ("토끼", "거북이", "올빼미", "고래", "여우", "다람쥐", "두루미", "고슴도치", "잠자리", "해바라기", "나팔꽃")))
@@ -225,7 +225,7 @@ def write(row: dict) -> str:
     bad += [f"'{w}'이 {body.count(w)}번 나왔어요 (많아야 {n}번)" for w, n in want.get("많아야", {}).items() if body.count(w) > n]
     bad += [f"점검에서 {k}이 '{SAY[seen[k]['status']] if k in seen else '없음'}'이에요 (맞는 답 '{v}')" for k, v in want.get("점검", {}).items() if k not in seen or v not in verdict(seen[k])]
     bad += [f"제목에 '{w}'이 있어요" for w in want.get("제목에 없음", ()) if w in made["title"]]
-    bad += [f"사진 이름에 '{w}'이 있어요" for w in want.get("사진 이름에 없음", ()) if has(w, photos)]
+    bad += [f"사진 이름에 '{w}'이 있어요" for w in want.get("사진 이름에 없음", ()) if has(w, photos)] + [f"사진 이름에 '{w}'이 없어요" for w in want.get("사진 이름에 있음", ()) if not has(w, photos)]
     return " · ".join(bad) + f"\n      만든 글: {made['title']} | {' / '.join(says + [f'(사진) {t}' for t in photos])}" + (f"\n      알림: {' | '.join(told)}" if "알림" in want else "") if bad else ""
 
 

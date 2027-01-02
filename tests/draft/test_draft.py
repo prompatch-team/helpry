@@ -158,7 +158,7 @@ class Tidy(unittest.TestCase):
         self.assertEqual(self.marks(got), [
             ("안녕하세요 모카예요", False),                       # 말투 카드의 인사
             (EX + "라떼가 고소했어요.", True),
-            (EX + "라떼는 5분 만에 나왔어요.", True),             # guide라고 적어도 겪은 일·숫자는 예시 (가이드에 없는 값은 빈칸이 돼서 다른 시험에서 봐요. 2026-12-07)
+            # "라떼는 5분 만에 나왔어요."는 가이드에 없는 수라 빼요 (2027-01-02 카티 결정. 전에는 [예시]로 뒀어요)
             (EX + "이 문장은 꾸며 낸 인사예요.", True),           # 카드의 인사·마무리가 아닌데 style이라고 한 문장
             ("*개인에 따라 다를 수 있습니다", False),             # 가이드 문구 그대로
             # 태그만 있는 줄은 버려요: 태그 줄은 fill_fixed가 만들어요 (2026-12-02 밤)
@@ -169,7 +169,7 @@ class Tidy(unittest.TestCase):
             (EX + "스스로 표시를 붙인 문장이에요.", True),         # 표시는 한 번만
             (EX + "어디서 왔는지 안 적은 문장이에요.", True)])
         self.assertTrue(all(p["from"] == ["example"] for b in got["blocks"] for p in b["parts"] if p["example"]))
-        self.assertEqual((got["examples"], got["version"]), (8, "0.9"))
+        self.assertEqual((got["examples"], got["version"]), (7, "0.9"))
         self.assertNotIn("○○", json.dumps(got, ensure_ascii=False))
 
     def test_memo_sentences_are_decided_by_the_code_not_the_ai(self):
@@ -185,7 +185,7 @@ class Tidy(unittest.TestCase):
         self.assertEqual([(p["text"], p["from"], p["example"]) for p in got["blocks"][0]["parts"]], [
             ("직원분들이 정말 친절했어요.", ["memo"], False), ("주차가 불편했어요.", ["memo"], False), ("맛있게 먹었어요.", ["memo"], False),
             (EX + "라떼가 고소했어요.", ["example"], True), (EX + "주차는 건물 뒤에 했어요.", ["example"], True), (EX + "가격은 ○○원이었어요.", ["example"], True)])
-        none = draft.tidy({"title": "", "blocks": [block("text", part("주차가 불편했어요.", "memo"))]}, DOC, CARD)
+        none = draft.tidy({"title": "", "blocks": [block("text", part("맛있게 먹었어요.", "memo"))]}, DOC, CARD)
         self.assertTrue(none["blocks"][0]["parts"][0]["example"])                 # 메모를 안 적으면 지금과 같아요
         staff = draft.tidy({"title": "", "blocks": [block("text", part("직원분들이 정말 친절했어요.", "memo"))]}, DOC, CARD)
         self.assertEqual(staff["blocks"], [])                                     # 메모에 없는 직원 태도는 지어낸 가게 모습이라 빼요 (#292)
@@ -2368,7 +2368,7 @@ class Quality1210q(unittest.TestCase):
         """말투 카드보다 이모지가 많으면 코드가 카드의 비율만큼만 남기고, 문장이 카드보다 많이 길면 "더 다듬기"로 알려요 (2026-12-10 감사 #28)."""
         doc = {"version": "0.4", "conditions": []}
         card = {**CARD, "marks": {**(CARD.get("marks") or {}), "emoji_body_per_100": 50}, "sentence_length": {"median": 12}}
-        said = [f"국물이 {i}번 진했어요 {'😊' if i % 2 else '👍'}" for i in range(6)]
+        said = [f"{what}이 진했어요 {'😊' if i % 2 else '👍'}" for i, what in enumerate(("국물", "향", "색", "양념", "반죽", "거품"))]
         made = draft.fill_fixed(draft.tidy({"title": "x", "blocks": [block("text", *[part(s, "example") for s in said])]}, doc, card), doc, card)
         body = [p["text"] for b in made["blocks"] if not b.get("fixed") for p in b["parts"]]
         self.assertEqual(sum(1 for t in body if draft.EMOJI.search(t)), 3)                  # 문장 100개에 50번 → 여섯에 셋

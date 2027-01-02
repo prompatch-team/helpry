@@ -15,6 +15,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
+from packages.draft.once import once
+
 CHO, JUNG = 588, 28
 A, AE, EO, E, YEO, O, WA, WAE, OE, U, WO, EU, I = 0, 1, 4, 5, 6, 8, 9, 10, 11, 13, 14, 18, 20      # 가운뎃소리 번호
 SS, M, B, N, L, D = 20, 16, 17, 4, 8, 7                                                             # 받침 번호
@@ -169,6 +171,7 @@ SAME_WORDS = (*SLANG, (re.compile(r"(?:것|거)\s?같[가-힣]*|듯(?:해요|했
               (re.compile(r"(?<=[가-힣])진(?=\s?(?:않|못|안))"), "지는"), (re.compile(r"(?<=[가-힣]기로)\s?(?:했[가-힣]*|함|하고)(?=\s|$|[.!,])"), ""))      # 뜻이 같은 줄임말
 
 
+@once
 def _words(text: str) -> list[str]:
     text = re.sub(r"(?<=\d)[,.](?=\d)", "", text)
     for rx, to in SAME_WORDS:
@@ -676,6 +679,16 @@ FOR_WHOM = re.compile(r"(?:에게|께|한테) 추천해요[.]?$")          # 추
 PICK = re.compile(r"(?:갔|왔|시작했|썼|써 봤|에 묵었)어요[.]?$|추천|^(?:(?:아침|점심|저녁)에|간식으로) 먹어 봤어요[.]?$|^(?:제가|가족이|아이가|친구가) (?:먹|들)었어요[.]?$|^(?:오늘 처음|한 달 넘게) 들었어요[.]?$|^(?:강아지|고양이)에게 줬어요[.]?$")
 
 
+PIECES_MAX = 150                           # 한 번에 받는 답의 문장 수 (우리 기준). 화면(apps/web-legacy/draft.js의 MEMO_PIECES)과 같아요
+
+
+def many(memo: str | None) -> bool:
+    """답이 너무 여러 문장으로 나뉘어 있는지. 화면은 줄과 문장부호로만 세고, 서버는 부호 없이 이어 적은 문장도 세요."""
+    from packages.draft import draft as base
+    marked = sum(bool(re.search(r"[^\W_]", x)) for x in re.split(r"[\n.!?~]+", memo or ""))
+    return marked > PIECES_MAX or sum(len(sentences(base.LEADS.sub("", line.strip()))) for line in (memo or "").splitlines()) > PIECES_MAX
+
+
 def rows_of(memo: str | None, no_cons: bool, kind: str = "visit", sick: bool = False) -> list[dict]:
     """적은 답을 문장으로: said(적은 글), line(몇째 줄), pick(고른 답인지), at(겪은 때, draft.staged. 제품은 없어요). sick: 병원 글. 초안에 쓰지 않는 말(효능, 대가를 받지 않았다는 말, 가이드가 막은 아쉬운 점)은 빼요."""
     from packages.draft import draft as base
@@ -710,9 +723,19 @@ def respace(text: str, ai: str) -> str:
     return "".join((" " if i in keep else "") + ch for i, ch in enumerate(mine))
 
 
+@once
+def _pairs(text: str) -> tuple[str, set[str]]:
+    """낱말만 이어 붙인 글과, 그 글에서 이어진 두 글자들."""
+    flat = "".join(_words(text))
+    return flat, {flat[i:i + 2] for i in range(len(flat) - 1)}
+
+
+@once
 def _share(said: str, text: str) -> float:
     """답의 글자 가운데 그 문장에 차례대로 든 만큼."""
-    a, b = "".join(_words(said)), "".join(_words(text))
+    (a, x), (b, y) = _pairs(said), _pairs(text)
+    if x.isdisjoint(y):                                  # 두 글자가 이어져 같은 곳이 없으면 셀 것이 없어요
+        return 0
     return sum(m.size for m in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size > 1) / len(a) if a else 0
 
 

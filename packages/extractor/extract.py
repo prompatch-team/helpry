@@ -605,12 +605,14 @@ _BAN = (r"금지|불가|사용하지|쓰지|이용하지|말아|마세요|삼가
 _TOOL = (r"대필|자동\s*(?:작성|생성|글쓰기)|(?:글|문장|원고|후기|리뷰|텍스트|콘텐츠|컨텐츠)\s*(?:자동\s*)?(?:생성|작성|쓰기)\s*(?:프로그램|도구|툴|서비스|앱|사이트)"
          r"|(?:글쓰기|작문)\s*(?:프로그램|도구|툴|서비스|앱|사이트)")
 _IN_SENTENCE = r"(?:(?![.!?。]\s).)"
-AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE})|{_TOOL}", re.I)
+AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})(?:\s?등)?[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE})|{_TOOL}", re.I)      # "챗GPT 등으로 쓴"도요
 # "쓰면 이런 불이익이 있다"는 꼴 (2027-01-01 카티 결정: "생성형 AI 활용 시 원고료 미지급", "… 프로그램 사용 시 취소").
 # 취소·미지급은 예약이나 배송 안내에도 나와서, AI 말 뒤에 조건("시", "경우", "면")이 있고 그 뒤에 올 때만 봐요. 다른 곳이 같이 쓰는 _BAN에는 넣지 않아요
 _PENALTY = (r"(?:(?<=[\s용성])시(?![가-힣])|경우|으면|하면|되면|때)[^.!?\n]{0,20}?(?:미지급|지급(?:되지|하지)?\s*(?:안|않|불)|(?<!예약 )(?<!예약)(?<!주문 )(?<!주문)(?<!결제 )(?<!결제)취소(?!\s*(?:가|는|를|도|할|하려|수수료|방법|문의))|탈락|자격\s*박탈)")
 BAN_AFTER = re.compile(rf"(?P<between>{_IN_SENTENCE}{{0,60}}?)(?:{_BAN}|{_PENALTY})")
 BAN_BEFORE = re.compile(rf"(?:{_BAN}){_IN_SENTENCE}{{0,12}}$")
+# "지양", "자제"는 말투나 표현에도 흔히 써요 ("어려운 말은 자제해 주세요"). AI 말과 이 말 사이에 글을 쓴다는 말만 있을 때 봐요 (2027-01-02 카티 결정)
+AI_AVOID = re.compile(rf"[가-힣]{{0,2}}\s*+(?P<between>(?:(?:{_AI_USE}|하[는여]|한|[된되]|것|행위|최대한|가급적|되도록|절대|모두)[가-힣]{{0,4}}\s++){{0,6}}+)(?:지양|자제)(?![력심])")
 # 허락하는 말은 AI 말 바로 뒤에 붙을 때만 봐요. "수정 요청이 가능하며 불이익이…"처럼 뒤쪽에 나오는 "가능"은 금지 문장이에요
 AI_ALLOWED = re.compile(r"\s*+(?:(?:글|원고|포스팅|리뷰|후기|툴|도구|프로그램)[을를의]?\s*+)?(?:사용|이용|활용|작성)?[은는이가도을를]?\s*+"
                         r"(?:가능(?!\s*(?:여부|한지|유무))|허용|괜찮|[해써]도\s*(?:돼|되|좋))")
@@ -672,7 +674,7 @@ def _ban_span(text: str, listed: bool, next_line: str = "") -> tuple[int, int] |
     """한 줄에서 금지로 걸린 곳 (시작, 끝). AI 말마다 따로 봐요: 앞의 AI 말이 허락이어도 뒤의 AI 말이 금지일 수 있어요."""
     for head in AI_HEAD.finditer(text):
         rest = text[head.end():]
-        after = BAN_AFTER.match(rest)
+        after = BAN_AFTER.match(rest) or AI_AVOID.match(rest)
         tail = after["between"] if after else rest[:25]
         if AI_ALLOWED.match(tail) or (AI_IMAGE.search(tail) and not AI_TEXT.search(tail)):
             continue
@@ -703,7 +705,7 @@ def named_ban(cond: dict) -> bool:
         return False
     params = cond.get("params") if isinstance(cond.get("params"), dict) else {}
     return any(isinstance(t, str) and AI_WORD.search(t) and not (AI_IMAGE.search(t) and not AI_TEXT.search(t))
-               and (BAN_WORD.search(t) or (NAMED_WRITE.search(t) and NAMED_NOT.search(t)))
+               and (BAN_WORD.search(t) or any(AI_AVOID.match(t, m.end()) for m in AI_WORD.finditer(t)) or (NAMED_WRITE.search(t) and NAMED_NOT.search(t)))
                for t in (cond.get("label"), params.get("question"), params.get("what")))
 
 

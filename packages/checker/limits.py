@@ -44,6 +44,7 @@ _TOK = (r"(?:반복|사용|언급|삽입|첨부|등록|업로드|노출|기재|�
 STOP = re.compile(rf"\s*+(?:(?>{_TOK})\s*+)*(?:금지|불가|(?<![A-Za-z])[Xx](?![A-Za-z])|삼가|지양|자제|안\s?(?:됩|돼|되)|수\s?없|(?:[가-힣]{{1,2}})?지\s?(?:말|마|않)|말아|마세요|말\s?것|피해)")
 PENALTY = re.compile(rf"\s*+(?:(?>{_TOK})\s*+)*{_BAD}")
 UNLESS = re.compile(r"(?:않|(?<![가-힣])안\s|못|미달|미충족|미첨부|미작성|미준수|부족|없|아니|아닌|안\s?되)[^,.\n]{0,8}?(?:면|시|경우|때)")
+ENOUGH = re.compile(r"(?:도|면)\s?(?:돼|되|됩|괜찮|좋|충분)|가능|무방")      # "1개만 넣어도 돼요": 더 넣는 것을 막는 말이 아니에요
 TROUBLE = re.compile(rf"금지|삼가|지양|자제|않|말아|마세요|{_BAD}")
 
 
@@ -87,7 +88,9 @@ def _direction(before: str, after: str, n: int):
             return (None, most, True, False, m.end()) if re.match(rf"(?:으|기|을|는|길|긴|어가)[가-힣\s]{{0,12}}?(?:{_BAD}|금지|안\s?(?:됩|돼|되))", clause) else None
         if not unless and (STOP.match(clause) or PENALTY.match(clause)):
             return None, most, True, word == "이상", m.end()
-        return (n, None, True, False, m.end()) if word == "이상" else None
+        # "초과"는 그 수를 넣지 않아요. 넘겨도 된다는 말("초과해도 괜찮아요")은 최소가 아니라서, 바로 끝나거나 쓰라는 말이 이어질 때만 봐요 (2027-01-02 카티 결정)
+        over = word == "초과" and re.match(r"\s*+(?:$|(?:으로|로|하여|해서)?\s*+(?:작성|써|쓰|적어|채워|부탁|필수))", clause) and not ENOUGH.search(clause)
+        return (n, None, True, False, m.end()) if word == "이상" else (n + 1, None, True, False, m.end()) if over else None
     least = n if word == "미만" else n + 1
     if not unless and (STOP.match(clause) or PENALTY.match(clause) or beside and re.match(rf"\s*(?:시\s*)?{_BAD}", beside)):
         return least, None, True, True, m.end()
@@ -181,6 +184,25 @@ def _or_more(text: str) -> bool:
     return bool(m and ("최소" in m[0] or re.match(r"\s*(?:개|가지)\s*이상", text[max(m.end("n"), m.end("m")):])))
 
 
+def said(text: str, noun: str, unit: str) -> Limit | None:
+    """저장 형식에 최대 칸이 없는 것의 수를 가이드 문장에서 읽어요 (2027-01-02 카티 결정): 제목 키워드, 링크, 제목 글자 수.
+    noun은 숫자 앞 같은 구절에 있어야 하는 말, unit은 단위예요. 최소·최대를 말하지 않았으면 None. "1개만"은 분명하지 않은 최대로 봐요 (sure=False)."""
+    rows, text = [], re.sub(r"(?<![가-힣])하나만", "1개만", text)
+    hits = [m for m in NUMBER.finditer(text) if re.fullmatch(unit, m["u"])]
+    for i, m in enumerate(hits):
+        start = max((c.end() for c in CLAUSE.finditer(text, 0, m.start()) if c[0] not in "()[]（）"), default=0)
+        before, after = text[start:m.start()], text[m.end():hits[i + 1].start() if i + 1 < len(hits) else len(text)]
+        if not re.search(noun, before) and not rows or re.search(r"소제목|부제목|본문", before):
+            continue
+        tail, n = CLAUSE.split(after)[0], _value(m["n"])
+        soft = bool(re.search(r"(?<![가-힣])(?:약|대략)\s*$", before) or re.match(rf"\s*+{_SOFT}", after) or _PLEA.search(text[start:m.end()] + tail))
+        way = (_value(m["lo"]), n, True) if m["lo"] else _direction(before, after, n) or soft and (None, n, False)
+        if not way or ENOUGH.search(tail):
+            continue
+        rows.append(Limit(way[0], way[1], way[2] and not re.match(r"\s*+만", after), soft, False, ((m.start(), m.end() + (way[4] if len(way) > 4 else 0)),)))
+    return _joined(rows) if rows else None
+
+
 def advised(c: dict) -> bool:
     """권하기만 한 줄인지 ("5회 정도 권장"). 그러면 하나도 없어도 고칠 것이 아니에요."""
     return bool(_PLEA.search((c.get("guide_quote") or {}).get("text") or ""))
@@ -209,7 +231,8 @@ def label(kind: str, params: dict, line: str = "") -> str:
 def _bound(c: dict, kind: str, got: Limit, line: str = "") -> bool:
     """읽은 숫자를 조건에 옮겨요. 바꾼 것이 없으면 False. 최소만 있는 조건은 그대로 둬요."""
     p, was = c["params"], (dict(c["params"]), c["label"])
-    if got.hi is None and not got.soft and not (got.turned and got.sure and (p.get("min") != got.lo or p.get("needs_review"))):
+    over = got.sure and "초과" in line and p.get("min") == (got.lo or 0) - 1      # "1,200자 초과"는 1,201자부터예요
+    if got.hi is None and not got.soft and not over and not (got.turned and got.sure and (p.get("min") != got.lo or p.get("needs_review"))):
         return False
     if got.hi is None and got.lo is None:
         return False

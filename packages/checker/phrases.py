@@ -227,6 +227,15 @@ def fixed_disclosure(guide) -> str:
 CONFLICT = "가이드 안에서 말이 달라요"
 
 
+def title_line(cond: dict) -> str:
+    """제목의 글자 수를 말한 가이드 줄 (없으면 빈 글). 저장 형식에는 이 종류가 없어서 "눈으로 볼 것"으로 와요. 코드가 세니까 글 AI에 묻지 않아요 (2027-01-02 카티 결정)."""
+    about = f"{cond.get('label') or ''} {(cond.get('params') or {}).get('question') or ''}"
+    if cond.get("type") != "judgment" or not re.search(r"(?<![소부])제목", about) or not re.search(r"\d\s*(?:글자|자)(?!리)|글자\s?수|길이", about):
+        return ""
+    told = str((cond.get("guide_quote") or {}).get("text") or "")
+    return next((ln for ln in told.splitlines() if re.search(r"(?<![소부])제목", ln) and re.search(r"\d\s*(?:글자|자)(?!리)", ln)), "")
+
+
 def conflicts(cond: dict) -> bool:
     return cond.get("type") == "judgment" and str(cond.get("label") or "").startswith(CONFLICT)
 

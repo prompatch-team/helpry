@@ -256,7 +256,7 @@ class Rules(unittest.TestCase):
         bad = one("exact_phrase", p, req("본문", title="바다숲 녹차 스틱 후기"))
         self.assertEqual((bad["status"], bad["draft_spans"]), ("missing", [{"start": 0, "end": 9, "field": "title"}]))
         self.assertEqual(one("exact_phrase", p, req("본문", title="바다숲 녹차 후기"))["status"], "kept")
-        self.assertEqual(one("exact_phrase", p, req("본문", title="녹차 후기"))["status"], "kept")   # 허용 표기가 없어도 지킴
+        self.assertEqual(one("exact_phrase", p, req("본문", title="녹차 후기"))["status"], "hold")   # 이름이 아예 없으면 지켰다고 하지 않아요 (2027-01-02 카티 결정. 전에는 지킴)
         self.assertEqual(one("exact_phrase", p, req("본문"))["status"], "hold")
 
     def test_banned_terms_marks_words_that_only_contain_the_term(self):

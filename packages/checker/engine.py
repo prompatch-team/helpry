@@ -639,6 +639,9 @@ def rule_title_keyword(c, p, d):
         return result(c, "hold", SLOT_NOTE.format(slot=slots[0]))
     pick = p.get("pick", "any")
     need = len(keywords) if pick in ("each", "both") else min(pick, len(keywords)) if isinstance(pick, int) else 1      # 정수: "3개 중 2개 이상" (2026-12-29)
+    most = limits.said(guide_line(c), r"제목|키워드|검색어", "개")      # "1개만", "2개 이하" (2027-01-02 카티 결정)
+    most = most if most and most.hi and most.hi < len(keywords) else None
+    need = 1 if most and need > most.hi else need
     if d.title is None:
         return result(c, "hold", TITLE_UNKNOWN, expected=need, unit="개")
     spans, found = [], []
@@ -655,6 +658,14 @@ def rule_title_keyword(c, p, d):
                 f"키워드를 모두 넣는지 하나만 넣는지 가이드를 확인해 주세요. 제목에 있는 키워드: {quoted(found)}")
         status = "kept" if every else "missing" if not one else "hold"
         return result(c, status, note, spans, need, len(found), "개")
+    if most:
+        each = {k: [s for s in keyword_hits(d, d.title, k) if s not in nested_starts(d.title, k, keywords)] for k in found}
+        own = [k for k in found if each[k] and not ("+" in guide_line(c) and k in guide_line(c))]      # "선택 키워드 1~2개 + 가게 이름"의 가게 이름은 그 수에 안 들어요
+        apart = ordered([span("title", s, s + len(k)) for k in own for s in each[k]])
+        if len(own) > most.hi:
+            clear = most.sure and not most.soft and all(a["end"] <= b["start"] for a, b in zip(apart, apart[1:]))      # 겹쳐 쓴 키워드는 몇 개인지 분명하지 않아요
+            note = f"제목의 키워드를 {len(own) - most.hi}개 빼 주세요" if clear else "제목에 키워드를 이만큼 넣어도 되는지 확인해 주세요"
+            return result(c, "missing" if clear else "hold", f"{note} {now(len(own), most.hi, '개', '이하')}. 제목에 있는 키워드: {quoted(own)}", spans, need, len(own), "개")
     if len(found) >= need:
         if isinstance(pick, int) and (own := sum(any(s not in nested_starts(d.title, k, keywords) for s in keyword_hits(d, d.title, k)) for k in found)) < need:
             return result(c, "hold", f"제목의 키워드는 {own}개예요 (가이드 {need}개 이상). {NESTED}. 직접 확인해 주세요", spans, need, own, "개")
@@ -972,6 +983,17 @@ LINK_COPY = "가이드의 링크를 그대로 복사해 넣었는지 확인해 �
 def rule_link(c, p, d):
     need = number(p.get("min", 1))
     url = p.get("url")
+    most = limits.said(guide_line(c), r"링크|주소|URL|url", "개")      # "1개 이하" (2027-01-02 카티 결정)
+    if most and most.hi is not None:
+        urls, spans = {norm_url(l["url"]) for l in d.links if l["url"]}, [l["span"] for l in d.links if l["span"]]
+        limit = now(len(urls), most.hi, "개", "이하")
+        if len(urls) > max(most.hi, d.links_asked):
+            clear = most.sure and not most.soft and not url and "외부" not in guide_line(c)      # 어느 링크가 "외부"인지는 분명하지 않아요
+            return result(c, "missing" if clear else "hold", f"{f'링크를 {len(urls) - most.hi}개 빼 주세요' if clear else '링크를 이만큼 넣어도 되는지 확인해 주세요'} {limit}", spans, need, len(urls), "개")
+        if not url and most.lo is None and most.sure:      # 최대만 정했으면 하나도 없어도 돼요
+            if d.text_mode:
+                return result(c, "hold", "링크 카드는 저희가 확인할 수 없어요. 직접 확인해 주세요", spans, need, len(urls), "개")
+            return result(c, "kept", f"링크 수가 맞아요 {limit}", spans, need, len(urls), "개")
     if url:
         hits = [l for l in d.links if l["url"] and norm_url(l["url"]) == norm_url(url)]
         same = [l for l in hits if phrases.tracked(url) <= phrases.tracked(l["url"])]      # 내 링크에만 값이 더 붙은 것은 같은 주소예요
@@ -1106,10 +1128,32 @@ def rule_exact_phrase(c, p, d):
         return result(c, "hold", SLOT_NOTE.format(slot=slot.group()))
     if unknown:
         return result(c, "hold", TITLE_UNKNOWN)
-    good = [span(f, s, s + len(allowed)) for f, t in texts for s in find_all(t, allowed)] if allowed else []
+    names = [x.strip() for x in allowed.split(",") if x.strip()] if allowed else []      # AI가 이름 여럿을 한 칸에 적기도 해요
+    good = [span(f, s, s + len(x)) for x in names for f, t in texts for s in find_all(t, x)]
     if good:
         return result(c, "kept", f'"{allowed}"{josa(allowed, "ro")} 썼어요', good)
+    if allowed:                      # 가이드가 정한 이름이 글에 없어요 (2027-01-02 카티 결정. 전에는 지킨 것으로 봤어요)
+        names = [re.sub(r"\s", "", x) for x in names]
+        shape = re.compile(r"(?<![가-힣A-Za-z0-9])(?:" + "|".join(r"\s?".join(map(re.escape, x)) for x in names) + ")", re.I)      # 띄어쓰기나 대소문자만 다른 이름
+        other = [(f, m) for f, t in texts for m in shape.finditer(t) if not d.in_hashtag(t, m.start()) and (not re.match(r"[가-힣A-Za-z0-9]", t[m.end():]) or t.startswith(phrases.PARTICLES, m.end()))]
+        other = [(f, m) for f, m in other if m[0] not in allowed]
+        if other:
+            # 대소문자만 다르거나 가이드도 그렇게 적은 이름이면 틀렸다고 하지 않아요
+            clear = all(re.sub(r"\s", "", m[0]) in names and m[0] not in (d.guide or "") for _, m in other)
+            note = f'이름을 가이드와 똑같이 써 주세요. 가이드 표기는 "{allowed}"{ieyo(allowed)}' if clear else f'가이드의 이름은 "{allowed}"{ieyo(allowed)}. 이대로 둬도 되는지 확인해 주세요'
+            return result(c, "missing" if clear else "hold", note, [span(f, m.start(), m.end()) for f, m in other])
+        if not WHEN_SAID.search(guide_line(c)):
+            return result(c, "hold", f'"{allowed}"{josa(allowed, "ga")} 글에 없어요. 이름을 이대로 썼는지 확인해 주세요')
     return result(c, "kept", "쓰면 안 되는 표기가 없어요")
+
+
+# 그 이야기를 할 때만 지키면 되는 표기 ("본점을 언급할 경우 …"). 글에 없어도 괜찮아요
+WHEN_SAID = re.compile(r"(?:언급|표기|기재|사용|작성|소개)(?:할|하실|하는)?\s?(?:경우|때|시(?=[\s,에]))|(?:쓸|쓰실|적을|적으실)\s?(?:경우|때)")
+
+
+def guide_line(c: dict) -> str:
+    """이 조건이 나온 가이드 문장."""
+    return str((c.get("guide_quote") or {}).get("text") or "")
 
 
 # "회복" 뒤의 "됐어요", "했어요"는 그 말을 쓴 것이에요 (2026-12-22). "진정한 맛집"처럼 뜻이 바뀌는 "한"은 넣지 않아요
@@ -1438,6 +1482,31 @@ def cons_result(c, d):
     return result(c, "hold", NO_CONS_NOTE)
 
 
+def title_length(c, line: str, d):
+    """제목 글자 수 (2027-01-02 카티 결정). 공백을 넣는지 가이드에 없으면 두 수를 모두 보여 주고, 둘의 답이 다르면 직접 확인할 것이에요.
+    같은 줄에 다른 말이 더 있으면 글자 수가 맞아도 지켰다고 하지 않아요."""
+    if d.title is None:
+        return result(c, "hold", TITLE_UNKNOWN)
+    spaces = re.search(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(제외|빼고|미포함|포함)", line)
+    both = [("포함", len(d.title.strip())), ("제외", len(re.sub(r"\s", "", d.title)))]
+    counts = both if not spaces else both[:1] if spaces[1] == "포함" else both[1:]
+    here, spans = f"지금 {', '.join(f'공백 {k} {n}자' for k, n in counts)}", [span("title", 0, len(d.title))] if d.title else []
+    got = limits.said(line, r"제목", "글자|자")
+    if not got:
+        return result(c, "hold", f"제목 글자 수가 가이드와 맞는지 확인해 주세요 ({here})", spans)
+    limit = f"{got.lo}~{got.hi}자" if got.lo and got.hi else f"{got.hi}자 이하" if got.hi else f"{got.lo}자 이상"
+    here = f"({here} · 가이드 {f'{got.hi or got.lo}자 정도' if got.soft else limit})"
+    out = lambda status, note: result(c, status, note, spans, got.lo or got.hi, counts[0][1], "자")
+    fits = {(got.lo is None or n >= got.lo) and (got.hi is None or n <= got.hi) for _, n in counts}
+    if got.soft or not got.sure or len(fits) > 1:
+        return out("hold", f"제목 글자 수가 가이드와 맞는지 확인해 주세요 {here}")
+    if fits == {False}:
+        return out("missing", f"제목을 {'늘려' if got.lo and counts[0][1] < got.lo else '줄여'} 주세요 {here}")
+    if re.sub(r"제목|사이|공백|띄어쓰기|미포함", "", limits.rest(line, got)):
+        return out("hold", f"제목 글자 수는 맞아요 {here}. 같은 줄의 다른 내용도 확인해 주세요")
+    return out("kept", f"제목 글자 수가 맞아요 {here}")
+
+
 def rule_hold(c, p, d):
     """셀 수 없는 조건(outside_draft, judgment, 낱말 없는 banned_terms): 판단 보류."""
     if c.get("type") == "judgment" and p.get("about") == "photo":
@@ -1452,8 +1521,10 @@ def rule_hold(c, p, d):
     if c.get("type") == "judgment":
         said = [s for s in (c.get("label"), p.get("question")) if isinstance(s, str)]
         told = (c.get("guide_quote") or {}).get("text") or ""
-        if any(phrases.NO_CONS.search(s) for s in said) or re.search(r"긍정|비방", c.get("label") or "") and phrases.NO_CONS.search(told):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
+        if any(phrases.NO_CONS.search(s) for s in said) or re.search(r"긍정|비방|부정적|단점|악평|아쉬운\s*점", c.get("label") or "") and phrases.NO_CONS.search(told):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
             return cons_result(c, d)
+        if line := phrases.title_line(c):
+            return title_length(c, line, d)
         if c.get("label") == BAN_CONTENT_LABEL:
             return result(c, "hold", BAN_CONTENT_NOTE)
         if lines := phrases.missions(c):                      # 묶은 미션: 무엇을 볼지 줄마다 적어요. 쓴 줄을 빼는 것은 글 AI(packages/extractor/judge.py)가 본 뒤예요

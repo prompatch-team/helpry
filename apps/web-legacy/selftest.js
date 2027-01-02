@@ -962,6 +962,13 @@
       ok('적은 답과 메모가 한도를 넘으면 잘라 보내지 않고 줄여 달라고 알림', okBtn().disabled && $('draft-ask-denial').textContent.includes('3,000자까지'));
       $('draft-ask-cancel').click();
       await settle();
+      await PromPatchVault.edit(S.campaign, { asked: undefined });
+      Draft.restore({ result: { title: '', blocks: [], examples: 0 }, memo: '라떼\n'.repeat(200) }, true);
+      await open();
+      $('draft-ban-ok').click();
+      ok('답이 너무 잘게 나뉘면 만들기 전에 줄여 달라고 알리고 적은 답은 그대로 둠', okBtn().disabled && $('draft-ask-denial').textContent.includes('너무 잘게 나뉘어 있어요') && $('draft-ask-more').value.split('\n').length >= 200);
+      $('draft-ask-cancel').click();
+      await settle();
       Api.draft = realDraft;
       S.doc.conditions = conds;
       Draft.forget();

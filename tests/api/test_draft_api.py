@@ -62,6 +62,16 @@ class DraftApi(ServerCase):
             self.assertNotIn("이런 사람에게 추천해요:", text)
         self.assertEqual([x for x in r.json()["left"] if "창밖" in x["note"]], [])
 
+    def test_too_many_short_answers_are_told_before_making(self):
+        """답이 너무 잘게 나뉘었으면 말없이 빼지 않고 만들기 전에 알려요. AI도 부르지 않고 쓴 횟수로도 세지 않아요 (2027-01-02 카티 결정)."""
+        many = "라떼\n" * (ai_draft.own_text.PIECES_MAX + 1)
+        with captured() as logs:
+            r = self.draft(memo=many)
+        self.assertEqual((r.status_code, r.json()["error"], self.calls), (422, server.MANY_ANSWERS, []))
+        self.assertIn("줄여 주세요", server.MANY_ANSWERS)
+        self.assertEqual(server.limiters["draft"].count, 0)
+        self.assertNotIn("라떼", "\n".join(logs.output))
+
     def test_draft_check_gets_the_confirmed_product_name(self):
         """초안 점검(고칠 것·남은 일)에도 블로거가 확인한 제품 이름이 가요. 키워드와 제품 이름이 나눈 낱말을 제목 반복으로 세지 않게요 (2026-12-10)."""
         seen = []

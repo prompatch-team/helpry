@@ -44,8 +44,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
+from starlette.requests import ClientDisconnect
 
 from packages.checker import engine, limits, photo_rules as photos
+from packages.draft.once import remembering
 from apps.api import alerts, recorded
 from .events import log_event, ms
 
@@ -110,6 +112,7 @@ MAX_BODY = 400_000        # 요청 본문 바이트
 # ponytail: 사진의 가로세로는 보지 않고 바이트만 막아요. 일부러 큰 사진을 보내도 AI가 줄여 읽어서 토큰에는 위가 있고,
 # 횟수는 한도로 막아요. 가로세로까지 막으려면 JPEG 머리를 읽으면 돼요.
 PHOTO_PATH = "/api/photos"
+MAX_DEPTH = 30            # 칸 안의 칸이 이어지는 깊이 (우리 기준. 우리 형식에서 가장 깊은 것은 열 겹이 안 돼요)
 MAX_PHOTO_BODY = 4_000_000
 MAX_PHOTO_BYTES = {"find": 60_000, "show": 60_000, "read": 300_000}   # 사진 한 장의 바이트 (base64를 푼 뒤)
 MAX_READ_PICTURES = 8     # 2차(read)로 다시 보는 사진 수
@@ -120,6 +123,7 @@ MAX_ITEMS = 50            # 조건 하나의 키워드·태그·금지어 개수
 MAX_ITEMS_TOTAL = 400     # 조건 전체의 키워드·태그·금지어 개수
 MAX_ITEM_CHARS = 200      # 키워드·문구 하나의 글자 수
 MAX_ASK_CHARS = 1000      # judgment의 물음만 따로: 한 칸의 미션 줄을 묶은 글이에요 (packages/extractor/extract.py의 MAX_ASK보다 작으면 안 돼요)
+WORD_LISTS = ("keywords", "tags", "terms", "forbidden")      # 낱말 목록이어야 하는 항목 값
 MAX_FEEDBACK_BYTES = 5_000_000
 MAX_FEEDBACK_ITEMS = 40   # "결과가 이상해요" 한 번에 고를 수 있는 항목 수
 FEEDBACK_REASONS = ("verdict", "advice", "other")      # 판정이 틀렸어요, 조언이 안 맞아요, 기타
@@ -242,6 +246,8 @@ def require_small(conditions: dict) -> None:
                 raise Problem(413, "키워드나 문구가 너무 길어요.")
             if any(isinstance(v, (dict, list)) for v in items):
                 raise Problem(422, BROKEN)
+            if key in WORD_LISTS and value is not None and not (isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)):      # 빈 키워드는 셀 수 없어요
+                raise Problem(400, BROKEN)
     if total > MAX_ITEMS_TOTAL:
         raise Problem(413, "가이드 항목에 든 키워드가 너무 많아요.")
 
@@ -456,18 +462,28 @@ async def body(request: Request, limit: int = MAX_BODY) -> dict:
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         raise Problem(415, BROKEN)
     chunks, size = [], 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise Problem(413, "보낸 내용이 너무 커요.")
-        chunks.append(chunk)
     try:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise Problem(413, "보낸 내용이 너무 커요.")
+            chunks.append(chunk)
         data = json.loads(b"".join(chunks))
-    except ValueError:
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode()      # 글로 쓸 수 없는 글자와 수가 아닌 값도 여기서 걸려요
+    except (ValueError, RecursionError, ClientDisconnect):                  # 보내다 끊은 것도 서버 오류가 아니에요
         raise Problem(400, BROKEN) from None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or too_deep(data):
         raise Problem(400, BROKEN)
     return data
+
+
+def too_deep(data) -> bool:
+    level = [data]
+    for _ in range(MAX_DEPTH):
+        level = [v for x in level if isinstance(x, (dict, list)) for v in (x.values() if isinstance(x, dict) else x)]
+        if not level:
+            return False
+    return True
 
 
 def client_ip(request: Request) -> str:
@@ -766,6 +782,18 @@ def as_reference(item: dict) -> dict:
     return {**item, "status": "hold", "note": note}
 
 
+MANY_ANSWERS = f"적은 답이 너무 잘게 나뉘어 있어요. 짧은 문장을 이어서 {ai_draft.own_text.PIECES_MAX}문장 안으로 줄여 주세요." if AI_READY else ""
+
+
+def answers(memo: str) -> str:
+    """질문 창에 적은 답. 문장이 너무 많으면 말없이 빼지 않고 만들기 전에 알려요. AI도 부르지 않고 쓴 횟수로도 세지 않아요.
+    직접 적은 추천할 사람은 문장으로 바꿔서, 뒤의 모든 단계가 같은 답을 봐요 (2027-01-01 카티 결정)."""
+    if ai_draft.own_text.many(memo):
+        log_event("refused", code="MANY_ANSWERS")
+        raise Problem(422, MANY_ANSWERS)
+    return ai_draft.own_text.for_whom(memo)
+
+
 def require_lengths(req: dict) -> None:
     """점검 요청의 글 길이: 내 글과, 같이 보낸 가이드 글(없어도 돼요. 가이드 문장을 그대로 옮긴 곳을 찾고 생성형 AI 금지를 다시 판단하는 데만 써요)."""
     if len(req["draft_text"]) > MAX_DRAFT:
@@ -817,7 +845,7 @@ async def api_draft(request: Request):
         req = {k: v for k, v in req.items() if k not in ("size", "grow")}
     require_shape("draft-request", req)
     if req.get("memo"):
-        req["memo"] = ai_draft.own_text.for_whom(req["memo"])      # 직접 적은 추천할 사람을 문장으로. 뒤의 모든 단계가 같은 답을 봐요 (2027-01-01 카티 결정)
+        req["memo"] = await _in_thread(answers, req["memo"])
     if req.get("previous") and not req.get("fix"):                  # 없앤 "메모로 다듬기" (2026-12-18)
         raise Problem(422, BROKEN)
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 전에 읽어 둔 조건 목록에는 정한 길이가 없어요
@@ -929,7 +957,7 @@ async def api_reader(request: Request):
     require_shape("conditions", conditions)
     require_shape("reader-request", req)
     if req.get("memo"):
-        req["memo"] = ai_draft.own_text.for_whom(req["memo"])      # 직접 적은 추천할 사람을 문장으로. 뒤의 모든 단계가 같은 답을 봐요 (2027-01-01 카티 결정)
+        req["memo"] = await _in_thread(answers, req["memo"])
     conditions = {"suggested_chars": ai_extract.CHARS_DEFAULT, **conditions}      # 초안과 같은 길이로 (api_draft)
     require_small(conditions)
     conditions = limits.settle(conditions)
@@ -1167,4 +1195,8 @@ def static(name: str):
 
 async def _in_thread(fn, *args, **kw):
     import anyio
-    return await anyio.to_thread.run_sync(lambda: fn(*args, **kw))
+
+    def run():
+        with remembering():                        # 같은 글을 다시 나누지 않게. 일이 끝나면 버려요
+            return fn(*args, **kw)
+    return await anyio.to_thread.run_sync(run)

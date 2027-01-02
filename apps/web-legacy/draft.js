@@ -67,6 +67,8 @@ const Draft = (() => {
   const BAN_WARN = '이 캠페인은 AI 사용을 막고 있어요.';
   const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 3000;               // contracts/draft-request의 memo 한도
+  const MEMO_PIECES = 150;             // 답의 문장 수 한도. 서버(packages/draft/own.py의 PIECES_MAX)와 같아요
+  const manyPieces = text => text.split(/[\n.!?~]+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length > MEMO_PIECES;
   const hasMemo = () => !!memo.trim();
   // 보낼 메모: 질문 창의 이름표("[메뉴] ")는 빼고, 첫 문단에 쓸 경험을 맨 앞에 둬요. 이름표가 같이 가면 서버가 메모의 말로 세어서
   // 지어낸 "메뉴가 다양했어요"에서 [예시] 표시가 빠져요 (2026-12-16)
@@ -688,10 +690,10 @@ const Draft = (() => {
     const whole = () => [...lines(), more ? more.value.trim() : '', ...held].filter(Boolean).join('\n');
     const few = () => lived && sentMemo(whole(), doc).replace(/\s/g, '').length < FEW_ANSWER_CHARS;      // 서버의 few_answers와 같은 셈이에요
     function sync() {
-      const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole(), doc)).length > MEMO_MAX;
+      const nameless = !at.product().trim() || !at.industry(), long = Array.from(sentMemo(whole(), doc)).length > MEMO_MAX, many = manyPieces(sentMemo(whole(), doc));
       next.disabled = nameless;
-      make_.disabled = nameless || !agree.checked || long;
-      const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : '');
+      make_.disabled = nameless || !agree.checked || long || many;
+      const say = denialOf(whole(), '적은 답의 ') || (long ? `적은 답을 모두 합쳐 ${MEMO_MAX.toLocaleString()}자까지 보낼 수 있어요. 조금 줄여 주세요.` : many ? `적은 답이 너무 잘게 나뉘어 있어요. 짧은 문장을 이어서 ${MEMO_PIECES}문장 안으로 줄여 주세요.` : '');
       if (denial.textContent !== say) denial.textContent = say;
       // 글자 수 대신 겪은 일의 수를 알려요. 적으면 막지 않고 이 줄에서 한 번만 말해요 (2026-12-30 카티 결정)
       const n = [...root.querySelectorAll('textarea')].reduce((sum, el) => sum + deedsOf(el.value), 0);      // 고른 단추는 세지 않아요

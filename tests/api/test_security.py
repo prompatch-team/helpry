@@ -2,6 +2,7 @@
 
 .claude/claude-security-guidance.md의 규칙을 하나씩 확인해요. AI API를 부르지 않아요.
 """
+import asyncio
 import json
 import logging
 import time
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 from packages.extractor import extract as ai_extract
-from tests.api.test_server import ANY_GUIDE, SECRET_DRAFT, SECRET_GUIDE, ServerCase, fake_llm, load, needs_screen, server
+from tests.api.test_server import ANY_GUIDE, SECRET_DRAFT, SECRET_GUIDE, ServerCase, captured, fake_llm, load, needs_screen, server
 
 # 진짜 키가 아니에요. 새는지 보려는 표시예요. 저장소에 키 모양 글자가 한 줄로 남지 않게 실행할 때 이어 붙여요.
 FAKE_KEY = "sk-" + "ant-" + "test-0000-FAKE-KEY-FOR-TESTS-0000"
@@ -65,6 +66,35 @@ class InputLimits(ServerCase):
                 yield b"x" * 1000
         r = self.client.post("/api/check", content=endless(), headers=JSON)
         self.assertEqual(r.status_code, 413)
+
+    def test_requests_we_cannot_read_are_not_server_errors(self):
+        """우리 화면이 만들 수 없는 요청은 400이고, 팀에 오류로 알리지 않아요."""
+        check = {"conditions": load("packages/contracts", "conditions.example.json"), "request": load("packages/contracts", "check-request.example.json")}
+        def words(value):
+            return {**check, "conditions": {**check["conditions"], "conditions": [cond("keyword_count", {"keywords": value, "min": 1, "pick": "any", "scope": "body"})]}}
+        nested = "[" * (server.MAX_DEPTH + 1) + "]" * (server.MAX_DEPTH + 1)
+        bodies = [json.dumps({**check, "request": {**check["request"], "draft_text": "\ud800"}}), f'{{"request": {nested}}}', "[" * 100_000, '{"first_ms": NaN}', '{"first_ms": 1e999}',
+                  *(json.dumps(words(v)) for v in ([""], [" "], [1], "키워드", 3))]
+        with captured() as logs:
+            got = [self.client.post("/api/check", content=b, headers=JSON).status_code for b in bodies]
+            self.assertEqual(self.post("/api/check", words(["키워드"])).status_code, 200)
+        self.assertEqual(got, [400] * len(bodies))
+        self.assertEqual([e for e in logs.events if e["event"] == "error"], [])
+
+    def test_a_request_cut_off_halfway_is_not_a_server_error(self):
+        async def gone():
+            raise server.ClientDisconnect
+            yield b""
+        request = mock.Mock(headers=JSON, stream=gone)
+        with self.assertRaises(server.Problem) as why:
+            asyncio.run(server.body(request))
+        self.assertEqual(why.exception.status, 400)
+
+    def test_a_real_crash_is_still_logged_as_an_error(self):
+        check = {"conditions": load("packages/contracts", "conditions.example.json"), "request": load("packages/contracts", "check-request.example.json")}
+        with mock.patch.object(server.engine, "check", side_effect=RecursionError), captured() as logs:
+            self.assertEqual(self.post("/api/check", check).status_code, 500)
+        self.assertEqual([(e["kind"], e["path"]) for e in logs.events if e["event"] == "error"], [("RecursionError", "/api/check")])
 
     def test_only_json_requests_are_accepted(self):
         """다른 사이트의 화면이 방문자 몰래 부를 수 있는 형식(글, 폼)은 받지 않아요."""

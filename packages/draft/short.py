@@ -11,6 +11,7 @@ import functools
 import re
 
 from packages.draft import own
+from packages.draft.once import once
 from packages.draft.own import CASE_OF, ME_WORDS, ROLE, _coda, _forms, _make, _open, _split, _stems, _words, crossed, roles
 
 # ── 견주기: 수, 안·못, 정도, 때, 누가 누구에게, 차례, 답에 없는 말 ───────────────────────
@@ -110,15 +111,25 @@ def _nouns_of(w: str) -> frozenset[str]:
     return frozenset(out | {x[:-1] for x in out if len(x) > 2 and x[-1] in "하되"})      # "산책을"과 "산책했어요"
 
 
+@functools.lru_cache(maxsize=8192)
+def _sounds(w: str) -> tuple[str, ...]:
+    return tuple(_jamo(w))
+
+
+@functools.lru_cache(maxsize=8192)
+def _root_sounds(w: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    return tuple((root, _sounds(root)) for root in _roots(w))
+
+
 @functools.lru_cache(maxsize=65536)
 def kin(a: str, b: str) -> bool:
     """조사와 끝말만 다른 같은 낱말인지."""
-    if _nouns_of(a) & _nouns_of(b):
+    if not _nouns_of(a).isdisjoint(_nouns_of(b)):
         return True
     for x, y in ((a, b), (b, a)):
-        for root in _roots(y):
-            k = _jamo(root)
-            if _jamo(x)[:len(k)] == k and (len(root) > 1 or not x[1:] or AFTER_ONE.match(x[1:])):
+        sounds = _sounds(x)
+        for root, k in _root_sounds(y):
+            if sounds[:len(k)] == k and (len(root) > 1 or not x[1:] or AFTER_ONE.match(x[1:])):
                 return True
     return False
 
@@ -136,6 +147,7 @@ def _does(s: str) -> set[str]:
     return {p for p, role in roles(s) if role == "하는"}
 
 
+@once
 def _acts(s: str) -> list[tuple[str, list[str]]]:
     """(한 사람, 그 사람이 한 일의 낱말들): "남편은 국수를, 저는 밥을 먹었어요". 풀이말이 없는 앞 토막은 뒤 토막의 풀이말을 같이 써요."""
     out, who = [], ""
@@ -228,39 +240,53 @@ def _own_counts(text: str, said: str) -> str:
     return text if "" in have else re.sub(r"\d[\d,.]*(?![\d,.]*\s?" + UNIT + ")", " ", text)
 
 
+@once
+def _read(s: str) -> tuple:
+    """differs가 문장 하나에서 보는 것. 짝마다 다시 읽지 않게 한 번에 모아요."""
+    rest = DEGREE.sub(" ", re.sub(COUNT.pattern + COUNT_TAIL, " ", CASE_OF.sub(" ", s)))
+    return (counts(s), bool(DENY.search(s)), {SAME_DEGREE.get(x, x) for x in DEGREE.findall(s)}, set(WHEN.findall(s)), bool(CAUSE.search(s)), {p for p, _ in roles(s)}, _does(s), own.owned(s),
+            [w for w in _words(s) if len(w) > 1 and w[-1] == "만" and w[-2] != "지"],
+            [w for w in _words(rest) if not (FREE.fullmatch(w) or DENY.search(w) or re.fullmatch(r"안|못|\d+|[않못][가-힣]*", w) or w in SPANS)])
+
+
+@once
+def _without(text: str, names: list[str]) -> str:
+    for n in names:
+        text = re.sub(rf"(?:(?<![가-힣])이 )?{re.escape(n)}(?:(?:에서|으로|[은는이가을를의도에로])(?![가-힣]))?", " ", text)
+    return text
+
+
 def differs(text: str, said: str, names: list[str] = (), extra: str = "", whole: bool = False, why: bool = False) -> str:
     """text가 said의 말만으로 같은 뜻을 말했으면 빈 글자, 아니면 까닭. names(이름과 키워드)와 extra의 낱말은 끼워 넣어도 돼요.
     whole: said가 답을 모두 이은 글일 때. 글의 한 문장이 답을 다 말하지 않아도 돼요. why: said가 까닭을 적은 답의 토막일 때. 앞 문장을 받는 "그래서"는 돼요."""
-    known = _words(" ".join([*filter(None, names), extra]))
-    for n in sorted(filter(None, names), key=len, reverse=True):
-        if n not in said:
-            text = re.sub(rf"(?:(?<![가-힣])이 )?{re.escape(n)}(?:(?:에서|으로|[은는이가을를의도에로])(?![가-힣]))?", " ", text)
+    if left := [n for n in sorted(filter(None, names), key=len, reverse=True) if n not in said]:
+        text = _without(text, left)
     me = {"나", "우리"}
-    if counts(text) - counts(said):
+    (number, deny, degree, at, cause, people, does, whose, only, rest), (number2, deny2, degree2, at2, cause2, people2, does2, whose2, _, _) = _read(text), _read(said)
+    if number - number2:
         return "수"
-    if bool(DENY.search(text)) != bool(DENY.search(said)) and not (whole and DENY.search(said)):
+    if deny != deny2 and not (whole and deny2):
         return "안·못"
-    degree = lambda s: {SAME_DEGREE.get(x, x) for x in DEGREE.findall(s)}
-    if degree(text) - degree(said) or not whole and (degree(said) - degree(text)) & MUST_DEGREE:
+    if degree - degree2 or not whole and (degree2 - degree) & MUST_DEGREE:
         return "정도"
-    if set(WHEN.findall(text)) - set(WHEN.findall(said)):
+    if at - at2:
         return "때"
-    if CAUSE.search(text) and not CAUSE.search(said) and not (why and LINKED.match(text) and not CAUSE.search(LINKED.sub("", text))):
+    if cause and not cause2 and not (why and LINKED.match(text) and not CAUSE.search(LINKED.sub("", text))):
         return "까닭"
-    people = lambda s: {p for p, _ in roles(s)}
-    if (crossed(text, said) or people(text) - people(said) - me or not whole and _does(said) - _does(text) - me
-            or "나" in _does(text) and _does(said) - me and "나" not in people(said) or _swapped_acts(text, said)):
+    if ((people and people2 or whose and whose2) and crossed(text, said) or people - people2 - me or not whole and does2 - does - me
+            or "나" in does and does2 - me and "나" not in people2 or _swapped_acts(text, said)):
         return "누가"
-    if not whole and any(p not in me and p not in people(text) and re.search(rf"(?<![가-힣]){w}", text) for p, w in own.owned(said)):      # "언니 집에 뒀어요" → "집에 뒀어요"
+    if not whole and any(p not in me and p not in people and re.search(rf"(?<![가-힣]){w}", text) for p, w in whose2):      # "언니 집에 뒀어요" → "집에 뒀어요"
         return "누가"
-    if any(len(w) > 1 and w[-1] == "만" and w[-2] != "지" and w not in said for w in _words(text)):
+    if any(w not in said for w in only):
         return "만"
-    rest = DEGREE.sub(" ", re.sub(COUNT.pattern + COUNT_TAIL, " ", CASE_OF.sub(" ", text)))
-    if any(not (FREE.fullmatch(w) or DENY.search(w) or re.fullmatch(r"안|못|\d+|[않못][가-힣]*", w) or w in SPANS or any(kin(w, y) for y in (*_words(said), *known))) for w in _words(rest)):
+    have = (*_words(said), *_words(" ".join([*filter(None, names), extra])))
+    if any(not any(kin(w, y) for y in have) for w in rest):
         return "보탠 말"
     return "차례" if _flipped(text, said) else ""
 
 
+@once
 def pieces(said: str) -> tuple[str, ...]:
     """답 한 문장과 그 토막들. AI가 답 하나를 두 문장으로 나눠 쓸 때가 많아요. 토막이 많으면(우리 기준 PIECES) 둘씩만 이어 봐요 (이어 적은 긴 답에 시간이 오래 걸리지 않게)."""
     c = [x.strip() for x in BREAK.split(said) if x.strip()]
@@ -272,10 +298,14 @@ def pieces(said: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys([said] + [" ".join(c[i:j]) for i in range(len(c)) for j in range(i + 1, min(i + far, len(c)) + 1)]))
 
 
+CUTS = 24                                  # 답 둘이나 셋을 이은 문장이 이보다 여러 토막이면 이은 문장으로 보지 않아요 (우리 기준)
+
+
+@once
 def ties(text: str, saids: list[str], names: list[str] = ()) -> bool:
     """이어 적은 답 둘이나 셋을 "-고", "-는데"로 이은 문장인지. 이은 곳에서 나눠서 토막마다 제 답과 견줘요: 사람이나 차례가 바뀌면 아니에요 (2026-12-29 카티 결정)."""
     cut = [x for x in TIES.split(text.strip()) if x.strip()]
-    if len(cut) < 2 or not 2 <= len(saids) <= 3:
+    if not 2 <= len(cut) <= CUTS or not 2 <= len(saids) <= 3:
         return False
     whole = lambda t, said: _in(_content(said), t) >= 0.5 and not differs(t, said, names)
 
@@ -284,7 +314,7 @@ def ties(text: str, saids: list[str], names: list[str] = ()) -> bool:
             return i == len(cut)
         head = TOPIC.match(saids[k - 1]) if k else None      # "감자전은 바삭했고 둘이 나눠 먹었어요": 앞 토막의 "감자전은"이 이어져요
         lead = head[0] if head and saids[k].startswith(head[0]) else ""
-        return any(whole(t if lead and t.startswith(lead) else lead + t, saids[k]) and fits(j, k + 1) for j in range(i + 1, len(cut) + 1) for t in [" ".join(cut[i:j])])
+        return any(whole(t if lead and t.startswith(lead) else lead + t, saids[k]) and fits(j, k + 1) for j in (range(i + 1, len(cut) + 1) if k + 1 < len(saids) else (len(cut),) if i < len(cut) else ()) for t in [" ".join(cut[i:j])])
     return fits(0, 0)
 
 
@@ -294,8 +324,10 @@ def joined(text: str, rows: list[dict], names: list[str] = ()) -> list[str]:
     runs = [rows[i:i + n] for n in (2, 3) for i in range(len(rows) - n + 1)]
 
     def about(a: dict, r: dict) -> bool:                 # 앞 답에서 말한 것을 넣어 쓴 문장 ("안장이 낮았음. 직원이 올려 줌." → "직원이 안장을 올려 줬어요")
+        if a["line"] != r["line"]:
+            return False
         thing = re.match(r"([가-힣A-Za-z]{2,10}?)(?:은|는|이|가|을|를|에서|에)?\s", a["said"])
-        return bool(thing) and a["line"] == r["line"] and not TIES.search(text) and _in(_content(r["said"]), text) == 1 and not differs(text, r["said"], names, thing[1])
+        return bool(thing) and not TIES.search(text) and _in(_content(r["said"]), text) == 1 and not differs(text, r["said"], names, thing[1])
     return [f"{a['said']} {r['said']}" for a, r in zip(rows, rows[1:]) if about(a, r)] + [" ".join(r["said"] for r in run) for run in runs if len(run) == 2 and run[0]["pick"] and all(map(half, run)) or ties(text, [r["said"] for r in run], names)]
 
 
@@ -337,10 +369,12 @@ def listed(rows: list[dict]) -> list[dict]:
     return out
 
 
+@once
 def _content(said: str, pick: bool = False) -> list[str]:
     return [w for w in _words(re.sub(r"(직원|주인)분", r"\1", said)) if not FREE.fullmatch(w) and w not in ("안", "못") and not (pick and LIGHT.fullmatch(w))]      # 안·못은 differs가 따로 봐요
 
 
+@once
 def _in(words: list[str], text: str) -> float:
     """낱말 가운데 글에 든 만큼."""
     have = _words(re.sub(r"(직원|주인)분", r"\1", text))
@@ -612,19 +646,24 @@ def _not_name(words: list[str], names: list[str]) -> list[str]:
     return [w for w in words if not any(w in n or re.sub(r"(?:은|는|이|가|을|를|도|에|의|만|과|와|으로|로)$", "", w) in n for n in whole)]
 
 
+@once
+def _scene(text: str, names: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """문장의 낱말: 이름과 흔한 말을 뺀 것, 흔한 말까지 든 것."""
+    words, out = _content(_no_names(text, names)), []
+    for w in _not_name(words, names):
+        if not COMMON.fullmatch(w) and not USUAL.fullmatch(w) and not any(kin(w, o) for o in out):
+            out.append(w)
+    return out, words
+
+
 def alike(a: str, b: str, names: list[str] = ()) -> bool:
     """두 문장이 같은 장면을 말하는지: 이름(과 그 조각)과 흔한 말을 뺀 낱말이 셋 이상 겹치거나, 짧은 쪽의 절반이 넘게 둘 겹치거나, "박수를 쳤"처럼 이어진 두 낱말이 같거나, "물안개가 올라왔"처럼 같은 것을 같은 말로 맺을 때예요 (우리 기준)."""
-    def of(s: str) -> list[str]:
-        out: list[str] = []
-        for w in _not_name(_content(_no_names(s, names)), names):
-            if not COMMON.fullmatch(w) and not USUAL.fullmatch(w) and not any(kin(w, o) for o in out):
-                out.append(w)
-        return out
-    x, y = sorted((of(a), of(b)), key=len)
+    (x, p), (y, q) = _scene(a, tuple(names)), _scene(b, tuple(names))
+    x, y = sorted((x, y), key=len)
     if any(kin(x[i], y[j]) and kin(x[i + 1], y[j + 1]) for i in range(len(x) - 1) for j in range(len(y) - 1)):
         return True
     same = sum(any(kin(w, o) for o in y) for w in x)
-    p, q = sorted((_content(_no_names(s, names)) for s in (a, b)), key=len)      # 흔한 말만으로도 거의 같은 문장: "대표 메뉴부터 시켜 보자는 생각이 들었어요"가 두 번
+    p, q = sorted((p, q), key=len)      # 흔한 말만으로도 거의 같은 문장: "대표 메뉴부터 시켜 보자는 생각이 들었어요"가 두 번
     if len(p) > 3 and sum(any(kin(w, o) for o in q) for w in p) >= len(p) * 0.7:
         return True
     if x and y and kin(x[-1], y[-1]) and any(kin(w, o) and not kin(w, x[-1]) for w in x for o in y):

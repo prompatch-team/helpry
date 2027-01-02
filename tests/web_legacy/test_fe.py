@@ -1547,7 +1547,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (began || make_.disabled) return;", started)
         self.assertLess(started.index("if (!notice.seen()) await notice.see();"), started.index("await run();"))
         self.assertEqual(asked.count("create()"), 1)                     # 초안을 만드는 자리는 run 하나, 부르는 곳은 "초안 만들기"와 "다시 만들기"뿐이에요
-        self.assertEqual(asked.count("make_.disabled = nameless || !agree.checked || long;"), 1)      # 이름과 확인이 없으면 못 눌러요
+        self.assertEqual(asked.count("make_.disabled = nameless || !agree.checked || long || many;"), 1)      # 이름과 확인이 없으면 못 눌러요
         self.assertNotIn("agree.checked = ", asked)                      # 확인은 빈 채로 시작해요
         self.assertNotRegex(asked, r"Api\.|fetch")                       # 질문은 코드로 만들어요 (AI를 부르지 않아요)
         self.assertIn("first = !!notice && !notice.seen();", code)

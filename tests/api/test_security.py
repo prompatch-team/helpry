@@ -203,6 +203,9 @@ class Headers(ServerCase):
         for path in ("/", "/privacy.html", "/app.js", "/api/health"):
             h = self.client.get(path).headers
             self.assertEqual((h["x-frame-options"], h["x-content-type-options"]), ("DENY", "nosniff"), path)
+            self.assertEqual(h["strict-transport-security"], "max-age=86400", path)      # 아래 주소까지 묶지 않아요
+            self.assertTrue({"camera=()", "microphone=()", "geolocation=()"} <= set(h["permissions-policy"].split(", ")), path)
+            self.assertNotIn("clipboard", h["permissions-policy"])                         # 막으면 본문 복사가 안 돼요
             self.assertIn("frame-ancestors 'none'", h["content-security-policy"])
         page = self.client.get("/").text
         self.assertIn("default-src 'none'", page)

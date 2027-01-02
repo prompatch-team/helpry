@@ -135,7 +135,8 @@ class Moment(unittest.TestCase):
         for made_up in ("무화과 향이 확 올라오는 빵과 달콤한 크림이 있는 솔방울 베이커리 카페예요.", "빵을 자르면 무화과 향이 확 올라오는 30년 된 솔방울 베이커리 카페예요.",
                         "빵을 자르면 무화과 향이 확 올라오고 주차장과 테라스도 넓은 솔방울 베이커리 카페예요."):
             texts, _ = self.make([block("text", part(made_up, "memo"), part(self.WHEN, "memo")), block("text", part(self.SCENE, "memo"))])
-            self.assertTrue(texts[0].startswith(draft.EXAMPLE_MARK), made_up)
+            # 지어낸 수와 주차는 [예시]로도 두지 않고 빼요 (2027-01-02 카티 결정). 나머지는 [예시]예요
+            self.assertEqual((made_up in "\n".join(texts), texts[0].startswith(draft.EXAMPLE_MARK)), (True, True) if "크림" in made_up else (False, False), made_up)
 
     def test_sentences_that_only_borrow_answer_words_keep_the_mark(self):
         """답의 낱말을 빌린 지금 꼴 문장은 소개 줄이 아니에요: 글의 첫 문장이어도, 본문에 있어도 [예시]예요."""

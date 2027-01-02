@@ -50,6 +50,16 @@ class ForwardedHeader(ServerCase):
         self.assertEqual(got, [200, 429, 200])
 
 
+    def test_one_home_is_one_person(self):
+        """IPv6는 한 집이 주소를 아주 많이 받아요. 앞 64자리가 같으면 한 사람으로 세요 (2027-01-02 카티 결정)."""
+        said = lambda ip: server.client_ip(mock.Mock(client=mock.Mock(host=ip), headers={}))
+        self.assertEqual(said("2001:db8:0:1::1"), said("2001:db8:0:1:ffff:ffff:ffff:ffff"))
+        self.assertNotEqual(said("2001:db8:0:1::1"), said("2001:db8:0:2::1"))
+        self.assertEqual([said(x) for x in ("203.0.113.5", "::ffff:203.0.113.5", "testclient")], ["203.0.113.5", "203.0.113.5", "testclient"])
+        with mock.patch.object(server, "EXTRACT_PER_IP", 2), mock.patch.object(server, "PROXY_HOPS", 1):
+            self.assertEqual(self.codes([{"x-forwarded-for": f"2001:db8:0:1::{i}"} for i in range(1, 4)]), [200, 200, 429])
+
+
 class InputLimits(ServerCase):
     """규칙 7: 길이 한도는 AI를 부르기 전에, 본문을 다 읽기 전에 확인해요."""
 

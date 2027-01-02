@@ -30,10 +30,12 @@ import binascii
 import contextlib
 import functools
 import hashlib
+import ipaddress
 import itertools
 import json
 import os
 import re
+import secrets
 import tempfile
 import threading
 import time
@@ -50,6 +52,7 @@ from packages.checker import engine, limits, photo_rules as photos
 from packages.draft.once import remembering
 from apps.api import alerts, recorded
 from .events import log_event, ms
+from .spending import Purse
 
 ROOT = Path(__file__).resolve().parents[2]
 # AI 코드(ai/)가 있을 때만 불러와요. 없으면 저장된 응답 모드로만 돌아요 (apps/api/recorded.py).
@@ -145,6 +148,12 @@ recorded.load_env()                                                  # .env를 �
 # ponytail: 서버 한 대의 메모리에만 세요. 서버를 여러 대로 늘리면 공용 저장소(예: Redis)로 옮겨야 해요.
 EXTRACT_PER_IP = env_number("PROMPATCH_EXTRACT_PER_IP", 10)          # IP 하나가 10분에
 EXTRACT_PER_DAY = env_number("PROMPATCH_EXTRACT_PER_DAY", 500)       # 서버 전체가 하루에
+# 한 사람(주소 하나)이 하루에 쓸 수 있는 횟수 (2027-01-02 카티 결정). 비어 있으면 0이고, 0이면 막지 않아요
+EXTRACT_PER_IP_DAY = env_number("PROMPATCH_EXTRACT_PER_IP_DAY", 0)
+DRAFT_PER_IP_DAY = env_number("PROMPATCH_DRAFT_PER_IP_DAY", 0)
+# 하루에 쓸 AI 비용(원)과, 그날 날짜와 금액을 적는 파일의 폴더 (apps/api/spending.py). 금액이 비어 있으면 멈추지 않고 켜질 때 알려요
+AI_DAY_KRW = env_number("PROMPATCH_AI_DAY_KRW", 0)
+AI_DAY_DIR = Path(os.environ.get("PROMPATCH_AI_DAY_DIR", "").strip() or FEEDBACK_FILE.parent)
 # 서버 앞에 있는, 믿을 수 있는 프록시의 수. 0이면 X-Forwarded-For를 아예 보지 않아요.
 # 이 헤더는 요청하는 쪽이 마음대로 적을 수 있어서, 믿는 프록시가 붙인 뒤쪽 값만 읽어요.
 PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
@@ -153,6 +162,8 @@ AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 # 오류 안내는 세 꼴이에요 (2026-12-13): 요청이 많을 때, 보낸 모양이 다를 때, AI가 답하지 않을 때
 BUSY = "요청이 많아요. 잠시 뒤에 다시 해 주세요."
+ONE_DAY = "오늘 쓸 수 있는 횟수를 다 썼어요. 내일 다시 해 주세요."      # 한 사람의 하루 횟수
+STOPPED = "오늘 만들 수 있는 양을 다 썼어요. 내일 다시 해 주세요."      # 하루 AI 비용
 OLD_EXTENSION = "확장 프로그램이 옛 버전일 수 있어요. 새 버전을 다시 받아 주세요."      # 옛 확장이 보낸 모양이 지금과 달라요 (2027-01-01)
 BROKEN = "문제가 생겼어요. 새로 고친 뒤 다시 해 주세요."             # 보낸 모양이 달라요 (열어 둔 지 오래된 화면). 다시 눌러도 같아서 새로 고쳐야 해요
 CRASHED = "문제가 생겼어요. 잠시 뒤에 다시 해 주세요."               # 서버에서 난 오류 (2026-12-30. 새로 고치라고 하면 적던 것을 잃을 수 있어요)
@@ -253,10 +264,14 @@ def require_small(conditions: dict) -> None:
 
 
 class Limiter:
-    """한 주소(IP)가 10분에 부를 수 있는 횟수와, 서버 전체가 하루에 받을 횟수를 막아요."""
+    """한 주소(IP)가 10분에 부를 수 있는 횟수와, 서버 전체가 하루에 받을 횟수를 막아요.
 
-    def __init__(self, per_ip, per_day):
-        self.per_ip, self.per_day = per_ip, per_day      # 숫자, 또는 숫자를 돌려주는 함수
+    one_day가 있으면 한 주소의 하루 횟수도 막아요 (2027-01-02 카티 결정). IP는 10분만 두기로 해서, 날마다 새로 만드는
+    임의의 값으로 섞은 해시로만 세요. 임의의 값과 해시는 메모리에만 있고 한국 시간 자정에 지워요 (sweeping)."""
+
+    def __init__(self, per_ip, per_day, one_day=0):
+        self.per_ip, self.per_day, self.one_day = per_ip, per_day, one_day      # 숫자, 또는 숫자를 돌려주는 함수
+        self.salt, self.by_one = b"", {}
         self.lock = threading.Lock()
         self.by_ip: dict[str, list[float]] = {}
         self.returned: dict[str, list[float]] = {}        # 우리 쪽 오류로 돌려준 때
@@ -267,21 +282,43 @@ class Limiter:
         per_ip = self.per_ip() if callable(self.per_ip) else self.per_ip
         per_day = self.per_day() if callable(self.per_day) else self.per_day
         with self.lock:
-            today = time.strftime("%Y-%m-%d", time.gmtime(now + 9 * 3600))      # 하루는 한국 시간 자정에 바뀌어요 (2027-01-01 카티 결정)
-            if today != self.day:
-                self.day, self.count = today, 0
+            self.turn(now)
             recent = [t for t in self.by_ip.get(ip, []) if now - t < WINDOW]
-            if len(recent) >= per_ip or self.count >= per_day:
+            if len(recent) >= per_ip or self.count >= per_day or self._one_full(ip):
                 self.by_ip[ip] = recent
                 return False
             self.by_ip[ip] = recent + [now]
             self.count += 1
+            if self._one_day():
+                who = self._who(ip)
+                self.by_one[who] = self.by_one.get(who, 0) + 1
             return True
+
+    def turn(self, now: float) -> None:
+        today = time.strftime("%Y-%m-%d", time.gmtime(now + 9 * 3600))      # 하루는 한국 시간 자정에 바뀌어요 (2027-01-01 카티 결정)
+        if today != self.day:
+            self.day, self.count, self.salt, self.by_one = today, 0, secrets.token_bytes(32), {}
+
+    def _who(self, ip: str) -> bytes:
+        return hashlib.blake2b(ip.encode(), key=self.salt, digest_size=16).digest()
+
+    def _one_day(self) -> int:
+        return self.one_day() if callable(self.one_day) else self.one_day
+
+    def _one_full(self, ip: str) -> bool:
+        most = self._one_day()
+        return bool(most) and self.by_one.get(self._who(ip), 0) >= most
+
+    def one_full(self, ip: str) -> bool:
+        """이 주소가 오늘 쓸 횟수를 다 썼는지."""
+        with self.lock:
+            return self._one_full(ip)
 
     def sweep(self, now: float | None = None) -> None:
         """10분이 지난 IP 기록을 지워요. 요청이 더 오지 않아도 sweeping이 불러요 (2027-01-01 카티 결정: 안내에 10분만 저장한다고 적었어요)."""
         now = time.time() if now is None else now
         with self.lock:
+            self.turn(now)
             for kept in (self.by_ip, self.returned):
                 for ip in list(kept):
                     kept[ip] = [t for t in kept[ip] if now - t < WINDOW]
@@ -302,6 +339,9 @@ class Limiter:
             if self.by_ip.get(ip) and len(returned) < per_ip:
                 self.by_ip[ip].pop()
                 returned.append(now)
+                who = self._who(ip)
+                if self.by_one.get(who):
+                    self.by_one[who] -= 1
             self.returned[ip] = returned
 
 
@@ -361,17 +401,17 @@ again = Again()
 
 def new_limiters() -> dict[str, Limiter]:
     return {
-        "extract": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),   # AI를 불러요 (돈이 들어요)
-        "judge": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),     # AI를 불러요 (같은 한도)
+        "extract": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY, lambda: EXTRACT_PER_IP_DAY),   # AI를 불러요 (돈이 들어요)
+        "judge": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY, lambda: EXTRACT_PER_IP_DAY),     # AI를 불러요 (같은 한도)
         # 사진 확인은 점검 한 번에 AI를 세 번까지 불러요 (find, read, show). 그래서 가이드 읽기 한도의 세 배예요
-        "photos": Limiter(lambda: EXTRACT_PER_IP * 3, lambda: EXTRACT_PER_DAY * 3),
+        "photos": Limiter(lambda: EXTRACT_PER_IP * 3, lambda: EXTRACT_PER_DAY * 3, lambda: EXTRACT_PER_IP_DAY * 3),
         "check": Limiter(120, 50_000),                                         # AI는 안 부르지만 서버 일을 시켜요
         "feedback": Limiter(20, 2_000),                                        # 파일에 써요
         "timing": Limiter(120, 50_000),                                        # 걸린 시간 숫자만 기록해요
         "download": Limiter(20, 5_000),                                        # 확장 zip 받기 (파일이 커서 횟수를 막아요)
-        "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),         # AI 말투 초안 (가장 비싸요)
+        "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY, lambda: DRAFT_PER_IP_DAY),         # AI 말투 초안 (가장 비싸요)
         "event": Limiter(120, 50_000),                                         # 화면 일의 개수만 기록해요
-        "reader": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),        # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더). 초안·추천 제목과 같은 한도
+        "reader": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY, lambda: DRAFT_PER_IP_DAY),        # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더). 초안·추천 제목과 같은 한도
     }
 
 
@@ -387,11 +427,15 @@ async def sweeping() -> None:
 
 @contextlib.asynccontextmanager
 async def alive(app: FastAPI):
-    """서버가 켜져 있는 동안 팀 디스코드 알림을 켜 두고(apps/api/alerts.py), 10분이 지난 IP 기록을 지워요."""
+    """서버가 켜져 있는 동안 팀 디스코드 알림을 켜 두고(apps/api/alerts.py), 하루 AI 비용을 세고(apps/api/spending.py), 10분이 지난 IP 기록을 지워요."""
     alerts.start()
+    if AI_READY:
+        ai_client.purse = Purse(AI_DAY_KRW, AI_DAY_DIR)
     sweep = asyncio.create_task(sweeping())
     yield
     sweep.cancel()
+    if AI_READY:
+        ai_client.purse = None
     alerts.stop()
 
 
@@ -491,16 +535,38 @@ def client_ip(request: Request) -> str:
 
     PROMPATCH_PROXY_HOPS가 n이면 "믿는 프록시가 n개 있다"는 뜻이라, 헤더의 뒤에서 n번째 값을 써요.
     (프록시는 자기가 본 주소를 맨 뒤에 붙여요. 앞쪽 값은 요청하는 쪽이 적은 것일 수 있어요.)
+    IPv6는 한 집이 주소를 아주 많이 받아서, 집마다 같은 앞 64자리로 세요 (2027-01-02 카티 결정).
     """
     peer = request.client.host if request.client else "unknown"
-    if PROXY_HOPS <= 0:
-        return peer
-    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
-    return hops[-PROXY_HOPS][:64] if len(hops) >= PROXY_HOPS else peer
+    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()] if PROXY_HOPS > 0 else []
+    said = hops[-PROXY_HOPS][:64] if hops and len(hops) >= PROXY_HOPS else peer
+    try:
+        ip = ipaddress.ip_address(said)
+    except ValueError:
+        return said
+    if ip.version == 4:
+        return str(ip)
+    return str(ip.ipv4_mapped or ipaddress.IPv6Address(int(ip) >> 64 << 64))
 
 
 def allow(name: str, request: Request) -> bool:
     return limiters[name].allow(client_ip(request))
+
+
+def too_many(name: str, request: Request, route: str) -> Problem:
+    """한도에 걸렸을 때: 까닭이 그 사람의 하루 횟수인지 서버 전체의 하루 횟수인지만 기록에 남겨요."""
+    mine = limiters[name].one_full(client_ip(request))
+    log_event("limited", route=route, day=limiters[name].full(), one_day=mine)
+    return Problem(429, ONE_DAY if mine else BUSY)
+
+
+def ai_problem(route: str, code: str | None, started: float, say: str, event: str = "ai_error", **more) -> Problem:
+    """AI를 부르지 못했을 때의 기록과 화면 말. 하루 비용을 다 써서 멈춘 것은 고장이 아니라서 오류로 남기지 않아요."""
+    if code == ai_client.AI_DAY_FULL:
+        log_event("ai_stopped", route=route)
+        return Problem(503, STOPPED)
+    log_event(event, **({"route": route} if event == "ai_error" else {}), **more, code=code, ai_ms=ms(started))
+    return Problem(503 if code == ai_client.AI_NO_KEY else 502, say)
 
 
 @contextlib.contextmanager
@@ -629,8 +695,7 @@ async def api_extract(request: Request):
             return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
         return await _in_thread(read)
     if not allow("extract", request):
-        log_event("limited", route="extract", day=limiters["extract"].full())
-        raise Problem(429, BUSY)
+        raise too_many("extract", request, "extract")
     started = time.perf_counter()
     try:
         # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
@@ -638,10 +703,7 @@ async def api_extract(request: Request):
         with counted("extract", request):
             doc, dropped, usage = await _in_thread(lambda: (*ai_extract.extract(guide, form=form), ai_extract.last_call.usage))
     except ai_extract.ExtractError as why:
-        log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
-        if why.code == ai_client.AI_NO_KEY:
-            raise Problem(503, AI_OFF) from None
-        raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
+        raise ai_problem("extract", why.code or "ExtractError", started, AI_OFF if why.code == ai_client.AI_NO_KEY else "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
     log_event("extract", ai_ms=ms(started), **tokens(usage, ai_extract.model_name()), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
@@ -749,15 +811,13 @@ async def api_judge(request: Request):
     if not ask:
         return result
     if not allow("judge", request):
-        log_event("limited", route="judge_ai", day=limiters["judge"].full())
-        raise Problem(429, BUSY)
+        raise too_many("judge", request, "judge_ai")
     started = time.perf_counter()
     try:
         with counted("judge", request):
             judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
     except ai_client.AIError as why:
-        log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{JUDGE_RETRY}.") from None
+        raise ai_problem("judge", why.code, started, f"{JUDGE_RETRY}.") from None
     # AI가 어느 쪽으로 봤는지는 숫자로만 남겨요 (화면에는 모두 직접 볼 것으로 나가요)
     log_event("judge", ai_ms=ms(started), **tokens(info.get("usage")), asked=info["asked"], judged=len(judged),
               unsupported=info["unsupported"], scope=info["scope"],
@@ -861,8 +921,7 @@ async def api_draft(request: Request):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
     if not allow("draft", request):
-        log_event("limited", route="draft", day=limiters["draft"].full())
-        raise Problem(429, BUSY)
+        raise too_many("draft", request, "draft")
     started = time.perf_counter()
 
     def work() -> dict:                            # 만들기와 점검을 한 스레드에서 해요. 그래야 last_call이 이 요청의 값이에요
@@ -905,8 +964,7 @@ async def api_draft(request: Request):
             with counted("draft", request):
                 return work()
         except ai_client.AIError as why:
-            log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
-            raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
+            raise ai_problem("draft", why.code, started, f"{DRAFT_RETRY}.") from None
     return await again.run(key, told)
 
 
@@ -968,8 +1026,7 @@ async def api_reader(request: Request):
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 글 설계를 받을 수 없어요.")
     if not allow("reader", request):
-        log_event("limited", route="reader", day=limiters["reader"].full())
-        raise Problem(429, BUSY)
+        raise too_many("reader", request, "reader")
     started = time.perf_counter()
 
     def work() -> dict:                            # 만든 스레드에서 읽어야 last_call이 이 요청의 값이에요
@@ -993,8 +1050,7 @@ async def api_reader(request: Request):
             with counted("reader", request):
                 return work()
         except ai_client.AIError as why:
-            log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
-            raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
+            raise ai_problem("reader", why.code, started, f"{READER_RETRY}.") from None
     return await again.run(key, told)
 
 
@@ -1043,7 +1099,8 @@ async def api_photos(request: Request):
     if stage == "show" and not asked:
         return out                                                  # 물을 사진 내용 항목이 없으면 AI를 부르지 않아요
     if not allow("photos", request):
-        raise photo_refused(stage, count, "LIMITED", 429, day=limiters["photos"].full())
+        mine = limiters["photos"].one_full(client_ip(request))
+        raise photo_refused(stage, count, "LIMITED", 429, ONE_DAY.rstrip(".") if mine else PHOTO_FAILED, day=limiters["photos"].full(), one_day=mine)
     started = time.perf_counter()
     try:
         if stage == "find":
@@ -1061,8 +1118,7 @@ async def api_photos(request: Request):
                 found, info = await _in_thread(lambda: ai_photos.show(pictures, conditions, readings=readings))
             out["results"] = photos.subject_patch(asked, found) + ([] if readings is None else photos.banner_patch(conditions, req, pictures, readings))
     except ai_client.AIError as why:
-        log_event("photos_error", stage=stage, pictures=count, code=why.code, ai_ms=ms(started))
-        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{PHOTO_FAILED}.") from None
+        raise ai_problem("photos", why.code, started, f"{PHOTO_FAILED}.", "photos_error", stage=stage, pictures=count) from None
     usage = info.get("usage") or {}
     log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))

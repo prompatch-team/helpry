@@ -5,6 +5,7 @@
 - 재시도: 1회. 시간 초과, 연결 오류, 429, 5xx는 시간이 남았으면 한 번 더 불러요.
 - 프롬프트 캐싱: system 지침에 cache_control을 붙여요. 응답의 cache_read_input_tokens를 usage에 담아요.
 - 실패하면 이유 코드(AI_*)를 단 AIError를 내요. 메시지에 가이드·원고 글을 넣지 않아요.
+- 하루 금액 한도: 서버가 켜질 때 purse(apps/api/spending.py)를 넣으면 부를 때마다 여기서 세요. 없으면(명령으로 돌리는 시험) 세지 않아요.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ AI_TRUNCATED = "AI_TRUNCATED"      # 응답이 max_tokens에서 잘림
 AI_NOT_JSON = "AI_NOT_JSON"        # 응답이 JSON이 아님
 AI_REFUSAL = "AI_REFUSAL"          # AI가 거절함
 AI_NO_KEY = "AI_NO_KEY"            # 서버에 AI 키가 없음 (부르기 전에 멈춰요)
+AI_DAY_FULL = "AI_DAY_FULL"        # 오늘 쓸 비용을 다 씀 (부르기 전에 멈춰요)
 
 # SDK가 환경에서 읽는 키 이름. 여기서는 값이 있는지만 봐요 (값을 꺼내 쓰거나 넘기지 않아요)
 KEY_ENVS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
@@ -61,6 +63,30 @@ def cost_krw(usage: dict | None, model: str) -> float | None:
     usd = (n("input_tokens") * price[0] + n("output_tokens") * price[1]
            + n("cache_read_input_tokens") * price[2] + n("cache_creation_input_tokens") * price[3]) / 1e6
     return round(usd * krw, 3)
+
+
+purse = None                      # 하루 금액을 세는 것 (apps/api/spending.py의 Purse). 서버가 켜질 때 넣어요
+DEAREST = max(PRICES, key=lambda m: PRICES[m])      # 값을 모르는 모델은 가장 비싼 모델로 세요
+PICTURE = 5000                    # 사진 한 장의 토큰 (우리 어림. 넉넉하게)
+
+
+def _guess_tokens(x) -> float:
+    """글의 토큰 수 어림: 한글 한 글자에 1.5, 영문과 숫자 한 글자에 0.5 (우리 어림. 넉넉하게)."""
+    if isinstance(x, dict):
+        return PICTURE if x.get("type") == "image" else sum(map(_guess_tokens, x.values()))
+    if isinstance(x, (list, tuple)):
+        return sum(map(_guess_tokens, x))
+    return len(str(x).encode("utf-8", "replace")) / 2
+
+
+def guess_krw(request: dict) -> float:
+    """부르기 전에 어림한 비용(원). 답은 최대 길이의 절반으로 봐요 (우리 어림)."""
+    sent = _guess_tokens([request.get(k) for k in ("system", "messages", "tools", "output_config")])
+    return spent_krw({"cache_creation_input_tokens": sent, "output_tokens": request.get("max_tokens", 0) / 2}, request.get("model", ""))
+
+
+def spent_krw(usage: dict, model: str) -> float:
+    return cost_krw(usage, model if model in PRICES else DEAREST)
 
 
 def timeout() -> float:
@@ -111,10 +137,30 @@ def call_once(request: dict) -> tuple[dict, dict | None]:
     if not any(os.environ.get(name, "").strip() for name in KEY_ENVS):
         # 키가 없으면 SDK가 알아보기 어려운 오류(TypeError)를 내서, 부르기 전에 이유 코드로 멈춰요
         raise AIError(AI_NO_KEY, "AI 키가 없어요. .env의 ANTHROPIC_API_KEY를 확인해 주세요")
+    counting = purse                                       # 부르는 동안 서버가 꺼져도 같은 것에 적어요
+    guess = real = guess_krw(request) if counting else 0      # 사용량을 모르고 끝나면 어림한 금액으로 세요
+    if counting and not counting.hold(guess):
+        raise AIError(AI_DAY_FULL, "오늘 쓸 AI 비용을 다 썼어요")
+    try:
+        response = send(request)
+        usage = usage_of(response)                         # 잘렸거나 거절한 답도 돈이 들어서, 답을 읽기 전에 꺼내요
+        if counting and usage:
+            real = spent_krw(usage, request.get("model", ""))
+        return parse(response), usage
+    except AIError as why:
+        if why.status and why.status < 500:                # AI 회사가 받지 않은 요청에는 돈이 들지 않아요
+            real = 0
+        raise
+    finally:
+        if counting:
+            counting.settle(guess, real)
+
+
+def send(request: dict):
     import anthropic   # 테스트는 여기까지 오지 않아서, SDK 없이도 돌아가요
 
     try:
-        response = anthropic.Anthropic(max_retries=0).messages.create(**request)
+        return anthropic.Anthropic(max_retries=0).messages.create(**request)
     except anthropic.APITimeoutError as e:
         raise AIError(AI_TIMEOUT, f"AI 응답이 {request['timeout']:.0f}초 안에 오지 않았어요") from e
     except anthropic.AuthenticationError as e:
@@ -130,7 +176,6 @@ def call_once(request: dict) -> tuple[dict, dict | None]:
                       e.status_code) from e
     except anthropic.APIConnectionError as e:
         raise AIError(AI_CONNECTION, "AI API에 연결하지 못했어요. 네트워크를 확인해 주세요") from e
-    return parse(response), usage_of(response)
 
 
 # ── AI를 부르기 전에 막기 ────────────────────────────────────────────────

@@ -40,8 +40,13 @@ KINDS = {
     "no_title": ("제목이 없는 초안이 나갔어요", "블로거가 제목을 직접 적어야 해요."),
     "empty": ("본문이 빈 초안이 나갔어요", "블로거가 쓸 글이 없는 초안을 받았어요."),
     "no_notice": ("협찬 표시가 빠진 초안이 나갔어요", "공정위 문구가 글 맨 앞에 없어요. 바로 살펴봐 주세요."),
+    "near": ("오늘 쓸 AI 금액의 80%를 썼어요", "다 쓰면 밤 12시까지 AI 기능이 멈춰요."),
+    "full": ("오늘 쓸 AI 금액을 다 써서 AI를 멈췄어요", "가이드 읽기, 글 설계, 초안, AI로 확인하기가 밤 12시까지 멈춰요. 코드로 하는 점검은 그대로 돼요."),
+    "no_limit": ("하루 금액 한도가 정해지지 않았어요", "AI를 많이 써도 멈추지 않아요. 서버 설정에 하루 금액을 적어 주세요."),
+    "no_file": ("오늘 쓴 AI 금액을 적는 파일을 읽거나 쓰지 못했어요", "AI는 멈추지 않았어요. 서버를 다시 켜면 그 전에 쓴 금액이 빠질 수 있으니 폴더를 확인해 주세요."),
     "day_full": ("오늘 쓸 수 있는 횟수를 모두 썼어요", "지금은 아무도 이 기능을 쓸 수 없어요. 밤 12시에 다시 열려요."),
 }
+WHOLE = ("near", "full", "no_limit", "no_file")      # 기능 하나가 아니라 서버 전체의 일 (apps/api/spending.py)
 # 바로 보내지 않고 하루 요약에만 넣는 일 (2027-01-01 카티 결정: 자주 생길 수 있어요)
 DAILY = {"no_titles": "추천 제목이 모두 버려졌어요", "short": "초안이 가이드의 최소 글자 수보다 짧아요", "keyword": "꼭 넣을 키워드가 모자란 초안이 나갔어요"}
 # 기능 이름: 기록의 route, 또는 주소 /api/ 뒤의 말
@@ -58,7 +63,7 @@ def clock_text(at: float) -> str:
 def alert_text(kind: str, feature: str | None, at: float, more: int = 0, ai_ms: int | None = None) -> str:
     """알림 글. more가 있으면 앞 알림 뒤로 쌓인 횟수를 적은 글이에요."""
     title, means = KINDS[kind]
-    lines = [f"⚠️ **{title}**", means, f"기능: {FEATURES.get(feature, '기타')}", f"{'마지막 시각' if more else '시각'}: {clock_text(at)}"]
+    lines = [f"⚠️ **{title}**", means, *([] if kind in WHOLE else [f"기능: {FEATURES.get(feature, '기타')}"]), f"{'마지막 시각' if more else '시각'}: {clock_text(at)}"]
     if more:
         lines.append(f"앞 알림 뒤로 {more}번 더 있었어요.")
     if ai_ms is not None:
@@ -73,6 +78,8 @@ def count_of(value) -> int | None:
 def kinds_of(record: dict) -> list[str]:
     """기록 한 줄이 어떤 알림인지. 이어서 실패한 것은 세어야 알아서 Desk가 봐요."""
     event, code = record.get("event"), record.get("code")
+    if event == "ai_day":
+        return [record["state"]] if record.get("state") in WHOLE else []
     if event in ("limited", "photos_error") and record.get("day") is True:
         return ["day_full"]
     if event in ("ai_error", "photos_error"):

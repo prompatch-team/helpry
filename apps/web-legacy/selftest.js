@@ -1072,6 +1072,12 @@
         ok('독자 엔진이 실패하면 추천 없이 초안을 이어 가고 한 줄로 알림 (받기 단추 없음). 스위치 표시가 없으면 카드도 없음',
           asking && !$('reader-card') && readerCalls === 1 && !sent.reader);
         S.readerRun = null;
+        // 오늘 쓸 양을 다 써서 서버가 AI를 멈췄으면 까닭을 그대로 보여 줘요 (2027-01-02)
+        Api.readerOn = () => true;
+        Api.reader = async () => { throw Object.assign(new Error('오늘은 여기까지예요.'), { status: 503 }); };
+        await makeNow();
+        ok('서버가 AI를 멈췄으면 글 설계 자리에 서버가 말한 까닭을 보여 줌', $('reader-hint').textContent === '오늘은 여기까지예요.');
+        S.readerRun = null;
         // 엔진이 답하면 그 결과를 실어 초안을 만들고, 같은 가이드로 다시 만들 때는 엔진을 다시 부르지 않아요
         Api.readerOn = () => true;
         Api.reader = async () => { readerCalls += 1; return heldReader; };

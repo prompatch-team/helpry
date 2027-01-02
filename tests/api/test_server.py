@@ -168,7 +168,9 @@ class ServerCase(unittest.TestCase):
         fake_judge.status = "kept"
         for target, value in ((ai_extract, ("call_llm", fake_llm)), (ai_judge, ("call_llm", fake_judge)),
                               (server, ("FEEDBACK_FILE", self.feedback)),
-                              (server, ("limiters", server.new_limiters()))):
+                              (server, ("limiters", server.new_limiters())),
+                              (server, ("AI_DAY_KRW", 1000)), (server, ("AI_DAY_DIR", Path(self.tmp.name) / "day")),      # 이 컴퓨터의 설정과 파일을 쓰지 않아요
+                              (server, ("EXTRACT_PER_IP_DAY", 0)), (server, ("DRAFT_PER_IP_DAY", 0))):
             patcher = mock.patch.object(target, *value)
             patcher.start()
             self.addCleanup(patcher.stop)

@@ -129,6 +129,37 @@ class Waiting(ServerCase):
                 time.sleep(0.05)
             self.assertEqual(server.limiters["check"].by_ip, {})
 
+    def test_one_person_has_a_daily_count_without_keeping_the_address(self):
+        """한 사람의 하루 횟수는 날마다 새 값으로 섞은 해시로만 세고, 요청이 더 오지 않아도 자정에 지워요 (2027-01-02 카티 결정)."""
+        night = calendar.timegm((2027, 1, 2, 14, 59, 0))                # 한국 시간 23:59
+        limit = server.Limiter(100, 100, 2)
+        self.assertEqual([limit.allow(ip, night - 7200 + n * 100) for n, ip in enumerate(("192.0.2.1", "192.0.2.1", "192.0.2.1", "192.0.2.2"))], [True, True, False, True])
+        self.assertEqual((limit.one_full("192.0.2.1"), limit.one_full("192.0.2.2")), (True, False))
+        limit.give_back("192.0.2.1", night - 7200 + 100)
+        self.assertFalse(limit.one_full("192.0.2.1"))                   # 우리 쪽 오류로 실패한 것은 하루 횟수에서도 빼요
+        kept, salt = dict(limit.by_one), limit.salt
+        self.assertEqual(({type(k) for k in kept}, sorted(kept.values())), ({bytes}, [1, 1]))
+        self.assertNotIn("192.0.2", repr(kept))
+        limit.sweep(night)
+        self.assertEqual((limit.by_ip, limit.by_one), ({}, kept))
+        limit.sweep(night + 120)
+        self.assertEqual(limit.by_one, {})
+        self.assertNotEqual(limit.salt, salt)
+        self.assertTrue(limit.allow("192.0.2.1", night + 121))
+        self.assertNotEqual(set(limit.by_one), set(kept))
+        off = server.Limiter(100, 100)
+        off.allow("192.0.2.1", night)
+        self.assertEqual(off.by_one, {})                                # 정하지 않았으면 해시도 만들지 않아요
+
+    def test_the_daily_count_says_come_back_tomorrow(self):
+        with mock.patch.object(server, "DRAFT_PER_IP_DAY", 1), captured() as logs:
+            got = [self.draft() for _ in range(2)]
+        self.assertEqual([r.status_code for r in got], [200, 429])
+        self.assertEqual(got[1].json()["error"], server.ONE_DAY)
+        self.assertEqual([(e["day"], e["one_day"]) for e in logs.events if e["event"] == "limited"], [(False, True)])
+        with mock.patch.object(server, "DRAFT_PER_IP", 1), mock.patch.object(server, "limiters", server.new_limiters()):
+            self.assertEqual([self.draft().json().get("error") for _ in range(2)], [None, server.BUSY])
+
     def test_clearing_records_does_not_change_what_is_blocked(self):
         pick, swept, plain = random.Random(7), server.Limiter(3, 400), server.Limiter(3, 400)
         now, got = 1_800_000_000.0, []

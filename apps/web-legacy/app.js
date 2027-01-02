@@ -1464,7 +1464,7 @@ function autoReader(making = false) {
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => campaignIs(id, guide));
       return got;
     } catch (why) {
-      return stop('failed', tooOften(why) ? READER_SAY.often : READER_SAY.failed);
+      return stop('failed', tooOften(why) ? READER_SAY.often : why.status === 503 ? why.message : READER_SAY.failed);      // 503: 오늘 쓸 양을 다 썼거나 AI가 꺼져 있어요. 까닭은 서버가 말해요
     } finally { redraw(); }
   };
   S.readerRun = run;

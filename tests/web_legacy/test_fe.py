@@ -795,7 +795,8 @@ class PhotoCheck(unittest.TestCase):
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
         photos = server[server.index("async def api_photos"):server.index('@app.post("/api/timing")')]
         self.assertIn('log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),', photos)       # 기록은 숫자뿐
-        self.assertEqual(photos.count("log_event("), 2)
+        self.assertEqual((photos.count("log_event("), photos.count("ai_problem(")), (1, 1))      # 못 받았을 때의 기록은 ai_problem이 코드와 시간만 남겨요
+        self.assertIn("하루 횟수를 세려고 IP를 알아볼 수 없게 바꾼 값을 그날 자정까지 메모리에 둡니다.", page)
         for word in ("open(", "write", "FEEDBACK_FILE"):                        # 사진을 파일에 쓰는 코드가 없어요
             self.assertNotIn(word, photos, word)
 

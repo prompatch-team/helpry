@@ -457,6 +457,8 @@ async def guard(request: Request, call_next):
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixed else "public, max-age=86400" if daily else "no-store"
     response.headers["X-Frame-Options"] = "DENY"                               # 다른 사이트가 이 화면을 틀 안에 넣지 못하게
     response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    response.headers["Strict-Transport-Security"] = "max-age=86400"            # HTTPS로만 열게. 처음에는 하루로 짧게 두고, 아래 주소까지 묶지 않아요 (2027-01-02 카티 결정). http로 여는 내 컴퓨터에서는 브라우저가 보지 않아요
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), usb=(), midi=()"      # 쓰지 않는 기능. 본문 복사에 쓰는 clipboard는 적지 않아요
     return response
 
 

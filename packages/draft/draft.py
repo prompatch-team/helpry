@@ -1388,6 +1388,23 @@ def keyword_gaps(draft: dict, conditions: dict) -> list[tuple[str, int]]:
     return out
 
 
+def put_back(draft: dict, conditions: dict, cut: list) -> None:
+    """겹쳐서 뺀 키워드 문장(trim_keywords의 cut)을, 끝까지 키워드가 모자랄 때만 제 문단으로 되돌려요 (2027-01-02 카티 결정). 앞 문장이 든 문단의 바로 뒤예요."""
+    for p, ahead in cut:
+        gaps = keyword_gaps(draft, conditions)
+        if not gaps:
+            break
+        if not any(w in p["text"] for w, _ in gaps):
+            continue
+        blocks = draft["blocks"]
+        mine = [i for i, b in enumerate(blocks) if b.get("kind") == "text" and not b.get("fixed") and b.get("parts") and not is_head_block(b)]
+        at = next((i for i in mine if any(unmark(q["text"]) == ahead for q in blocks[i]["parts"])), mine[-1] if mine else len(blocks) - 1) + 1
+        blocks.insert(at, {"kind": "text", "text": p["text"], "parts": [p]})
+        if sum(n for _, n in keyword_gaps(draft, conditions)) >= sum(n for _, n in gaps):      # 도움이 안 됐어요
+            del blocks[at]
+    count(draft)
+
+
 def keyword_over(draft: dict, conditions: dict) -> list[list[str]]:
     """가이드 횟수 + 1을 넘은 본문 키워드의 낱말들 (2026-12-11 카티 결정: 넘치는 것은 한 번까지만 괜찮아요). 가이드가 최대를 정했으면 그 최대예요."""
     seen = keyword_counter(draft, conditions)
@@ -1420,12 +1437,13 @@ def keyword_doubles(draft: dict, conditions: dict) -> list[tuple[int, list[str],
     return out
 
 
-def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False, guide: str | None = None) -> dict:
+def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False, guide: str | None = None, cut: list | None = None) -> dict:
     """넘친 키워드가 든 예시 문장을 뒤에서부터 하나씩 빼요 (처음 초안에서만, 블로거가 보기 전이에요).
     한 문단에 같은 키워드가 두 번 넘게 들었으면 그 문단의 뒤쪽 예시 문장을 빼요 (2026-12-11 카티 결정). allow_short가 아니면
     빼서 가이드 횟수에 모자라게 되는 문장은 빼지 않아요 (이어 쓰기 앞에서만 allow_short: 모자란 만큼 이어 쓰기가 다른 문단에 채워요).
     메모·가이드 문장, 문단의 하나뿐인 문장, 코드가 넣은 줄과 소제목은 빼지 않아요. 더 뺄 문장이 없으면 그대로 둬요.
-    가이드(guide)의 숫자를 그 문장만 말하고 있으면("1~2분이면 펴져요") 빼는 대신 한 문단으로 떼요. 전체가 넘칠 때는 다른 문장부터 빼고, 가이드가 최대를 정했을 때만 빼요 (2026-12-29)."""
+    가이드(guide)의 숫자를 그 문장만 말하고 있으면("1~2분이면 펴져요") 빼는 대신 한 문단으로 떼요. 전체가 넘칠 때는 다른 문장부터 빼고, 가이드가 최대를 정했을 때만 빼요 (2026-12-29).
+    cut: 모자랄 것을 알고 뺀 문장과 그 앞 문장을 여기에 모아요 (put_back)."""
     guide_figures = set(NUMBER.findall(guide or ""))
 
     def only_fact(p: dict) -> bool:
@@ -1443,6 +1461,8 @@ def trim_keywords(draft: dict, conditions: dict, allow_short: bool = False, guid
             parts = draft["blocks"][i].get("parts") or []
             hit = next((p for p in reversed(parts) if p.get("example") and any(w in p.get("text", "") for w in unit)), None) if len(parts) > 1 else None
             if hit:
+                if cut is not None:
+                    cut.append((hit, unmark(next((q["text"] for q, r in zip(parts, parts[1:]) if r is hit), parts[-1]["text"]))))
                 parts.remove(hit)
                 draft["blocks"][i]["text"] = " ".join(p["text"] for p in parts)
                 if only_fact(hit):
@@ -1676,6 +1696,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
     known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or "", guide or ""])      # 가이드 글도 (2026-12-10)
+    sources = "\n".join([guide_lines(conditions), guide or told, memo or "", product or "", *style_lines])      # 조건의 번호와 글자 자리는 아는 수가 아니라서 뺐어요
     known_facts = f"{known_places} {told}"          # told: 초안 요청에 실어 보낸 글 방향 추천 (가이드에서 온 사실이 여기에만 있을 수 있어요)
     subjects = [c["params"].get("subject") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("subject"), str)]
     asked = subjects + [q for q in guide_lines(conditions).split("\n") if q]      # 가이드가 직접 말한 사진 (대상, 가이드 문장)
@@ -2016,6 +2037,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 continue                              # 답에도 가이드에도 없는 장면 (2026-12-22 카티 결정). 빠진 답은 tell_rest가 적은 그대로 넣어요
             elif barred(sentence, conditions):
                 continue                              # 점검에서 걸릴 [예시]는 미리 빼요 (2027-01-01 카티 결정)
+            elif not blanked and short_text.made_up(sentence, sources, memo or "") and not (old_examples and any(w in sentence for w in counted)):
+                continue                              # 지어낸 수, 가게의 사실, 답과 다른 "제일" (2027-01-02 카티 결정). 글자 수를 채우기 전이라 빠진 만큼 채워요
             else:
                 out.append({"text": EXAMPLE_MARK + habit(sentence), "from": ["example"], "example": True})
         # 소제목은 어디에 있든 한 줄짜리 문단으로 떼요 (2026-12-02 첫머리, 2026-12-10 앞 문단 끝에 붙은 소제목도)
@@ -3094,6 +3117,8 @@ SHOOTABLE = re.compile(r"(?:밥|국|탕|찌개|국물|(?:감자|부추|김치|�
                        r"|이불|베개|방석|쿠션|담요|수건|커튼|매트|돗자리|가방|배낭|파우치|지갑|우산|신발|구두|운동화|양말|장갑|모자|목도리|겉옷|외투|원피스|앞치마|토시|액자|화분|안개꽃|꽃다발|엽서|책갈피|색종이|연필꽂이|도마|가위|칼|나무판|방패연"
                        r"|키보드|노트북|태블릿|휴대폰|휴대전화|스피커|라디오|이어폰|케이블|충전선|건전지|손전등|리모컨|본체|받침대|발받침|덮개|커버|손잡이|단추|버튼|지퍼|버클|고리|페달|안장|자전거|텐트|장난감|돌돌이|젖병|귀마개|설명서|안내문"
                        r"|주전자|물통|물병|물컵|보온병|텀블러|머그잔|찻잔|유리잔|그릇|뚝배기|솥|솥뚜껑|도시락통|숟가락|젓가락|포크|냅킨|봉지|열쇠|문패|대문|돌담|툇마루|창호문|난간|엘리베이터|장작불|모닥불|아궁이|물레|견본|완성품|공예품)$")
+# AI가 한 낱말로 적은 사진 이름 가운데 찍을 수 있는 자리와 물건
+PLACE_SHOT = re.compile(r"(?:골목|거리|식당|서가|책장|창밖|안쪽|바깥|외관|내부|포장|비품|주문서|아침상|샤워기|침대|욕조|마루|제품|음식|메뉴|[가-힣](?:실|방|집|관|점|길|상)|(?:안내|접수|세면|판매|전망|화장|진열|무|식탁)대|(?:안내|표지|게시|간)판)$")
 # 혼자서는 무엇을 찍을지 모르는 자리 ("벽", "협탁"). 받아서 쓰는 글은 제품을 거기 둔 모습, 가는 글은 그 자리가 보이는 모습이에요
 SCENE_SPOT = re.compile(r"책상|식탁|협탁|탁자|선반|화장대|테이블|의자|소파|거치대|책장|서랍장|침대")
 SCENE_SIDE = re.compile(r"벽|현관|계단|조명|화면|좌석")
@@ -3227,7 +3252,8 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None,
     for k, b in enumerate(slots):                     # AI가 안내 말을 옮겨 적은 자리는 비워서 찍을 것을 받아요 (2026-12-22)
         scene = scene_of(b)
         bare = scene.removeprefix(COVER).removeprefix(" - ")
-        if SHOT_ORDER.search(scene) or bare and barred(bare) and bare != cover or not k and scene == COVER:
+        odd = bare and " " not in bare and bare != cover and not any(shows_subject(bare, s) or bare in s for s in subjects) and not (can_shoot(bare) or PLACE_SHOT.search(bare))      # "늦잠"처럼 찍을 수 없는 한 낱말 (2027-01-02 카티 결정)
+        if SHOT_ORDER.search(scene) or odd or bare and barred(bare) and bare != cover or not k and scene == COVER:
             b["text"] = "[사진]"
         elif k and scene and before[id(b)] and not any(shows_subject(scene, s) for s in subjects) and not scene_fits(scene, before[id(b)]):
             b["text"] = "[사진]"
@@ -4174,7 +4200,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         called = clinic.names(conditions, product)
         told = clinic.lines(memo, picked, called)
         memo, guide_text, conditions = told[0], clinic.guide(guide_text, called), clinic.allowed(conditions, called)
-    memo = without_denial(memo)
+    memo = own_text.space_not(without_denial(memo))
     conditions = for_blogger(named(conditions, product), memo)
     name = model_name(model)
     hand, kind_told = None, told_kind(conditions, product, guide_text, memo)
@@ -4258,7 +4284,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         said_rows = own_text.rows_of(memo, bans_cons(conditions, guide_text or ""), kind_told, sick)
         said_names = [product or "", *(w for words, _, _ in keyword_items(conditions) for w in words), *(w for g in musts for w in g)]
         keep_said(draft, said_rows, conditions, card, said_names, guide_text, last=False)      # 이어 쓰기 전에 맞춰서, 짧아진 만큼 이어 쓰기가 채워요
-    trim_keywords(draft, conditions, allow_short=True, guide=guide_text)
+    cut: list = []                                       # 겹쳐서 뺀 키워드 문장
+    trim_keywords(draft, conditions, allow_short=True, guide=guide_text, cut=cut)
     filled = near and bool(length_need(conditions))      # 최소 글자 수가 있으면 이어 쓰기 대신 아래의 채우기가 글자 수와 키워드를 채워요. 이어 쓰기는 지난 일을 지어내요 (2026-12-30 카티 결정)
     for only_keywords in () if filled else (False, True):
         if until - time.monotonic() < FILL_LEAST:
@@ -4343,6 +4370,10 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     calm()                                               # 문장을 빼고 채운 뒤에 둘이 붙었을 수 있어요
     count(draft)
     trim_keywords(draft, conditions, guide=guide_text)              # 이어 쓴 문단이 넘치게 넣었으면
+    if cut and not sick and keyword_gaps(draft, conditions):      # 병원 글의 문장은 막는 말을 다시 봐야 해서 되돌리지 않아요
+        own_rows = [{"kind": "text", "text": p["text"], "parts": [p]} for p, _ in cut]
+        sift(own_rows, draft["blocks"], memo, product, conditions, same=False, need=[w for w, _ in keyword_gaps(draft, conditions)], guide_text=guide_text)      # 적은 답과 어긋나는 문장은 빼요
+        put_back(draft, conditions, [c for c, b in zip(cut, own_rows) if b["parts"]])
     same_price(draft, guide_text, memo, keep=guide_wording(conditions))           # 이어 쓴 문단의 금액도
     if memo:
         keep_people(draft, memo, conditions, guide_text, product, kind_told, sick, last=True)      # 채우는 문단이 끼어든 뒤에
@@ -4974,7 +5005,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     같이 채워요 (2026-12-11 카티 결정). 둘 다 모자라지 않으면 그대로예요. only_keywords면 키워드만 채워요 (글자 수는 키워드 하나에 GROW_KEYWORD_CHARS).
     제목은 받은 그대로예요. fill이면 가이드 사실이 아닌 새 문장은 모두 [예시]이고, 적은 답을 되풀이하거나 답과 어긋나거나 이미 쓴 장면과 비슷한 문장은 빼요. wait: 이 초까지만 기다려요. avoid: 뺀 문장들. 다음에 채울 때 알려 줘요."""
     last_call.usage, last_call.model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
-    memo = without_denial(memo)
+    memo = own_text.space_not(without_denial(memo))
     conditions = for_blogger(named(conditions, product), memo)
     need = keyword_gaps(draft, conditions)
     short = 0 if only_keywords else length_short(draft, conditions, near_goal(conditions))

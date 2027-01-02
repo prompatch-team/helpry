@@ -173,6 +173,52 @@ def made_counts(text: str, source: str) -> list[str]:
     return [m[0] for m in SPELLED.finditer(text) if not known(m[0])]
 
 
+# 가게의 사실을 말한 문장과, 그러려면 가이드나 답에 있어야 하는 말 (2027-01-02 카티 결정: 경험이 아니라서 [예시]로도 지어내지 않아요).
+# 블로거가 문을 연 것("문을 열고 들어가니")과 블로거가 쉬는 날("쉬는 날이라")은 가게의 사실이 아니에요. 수와 요일은 made_up이 따로 봐요
+SHOP_FACTS = tuple((re.compile(a), re.compile(b)) for a, b in (
+    (r"(?:영업|운영)\s?시간(?!.*확인)|브레이크\s?타임|라스트\s?오더|(?:까지|부터)\s(?:영업|운영)|문을\s?(?:열어요|닫아요|엽니다|닫습니다|엶|닫음|연다|닫는다)", r"영업|운영|오픈|마감|시까지|\d\s?시|\d:\d\d|브레이크|문을?\s?[여열닫]"),
+    (r"휴무|휴업|무휴|요일(?:은|에|엔|에는|이면|마다)?\s?(?:가게[가는]\s)?(?:쉬(?:어요|니까|는\s?날(?!이라|에|이어서|이었|이고))|쉽니다|쉼|문을\s?닫)", r"휴무|휴업|휴일|휴점|무휴|쉬|쉼|쉽니다|닫"),
+    (r"주차|차를\s?(?:세울|세우면|댈|대면)", r"주차|차를\s?[세대댔]"),
+    (r"무료(?!한|하)|공짜", r"무료|공짜|서비스|(?<!\d)0원"),
+    (r"주소[는가]", r"주소")))
+SPELLED_EXIT = re.compile(r"(?<![가-힣])([일이삼사오육칠팔구십]{1,3})\s?번\s?출구")
+PRICE = re.compile(r"(?<![\d,.])(\d[\d,.]{0,14}+)\s?([만천])?\s?원|(?<![가-힣\d])(?<!\d\s)([일이삼사오육칠팔구십]*[백천만][일이삼사오육칠팔구십백천만]*)\s?원(?!\s?(?:버스|지하철|전철|열차))(?=[이에은을대짜정인으,.\s]|$)")
+
+
+def _prices(s: str) -> set[float]:
+    """글에 든 값을 원으로: "9,000원", "9천 원", "구천 원"은 같은 9000이에요."""
+    out = set()
+    for n, unit, spelled in PRICE.findall(s):
+        if spelled:
+            man, _, rest = spelled.rpartition("만")
+            out.add(float(int(_number(man or "일")) * 10000 * ("만" in spelled) + (int(_number(rest)) if rest else 0)))
+        elif re.fullmatch(r"\d[\d,]*(?:\.\d+)?", n := n.rstrip(",.")):
+            out.add(float(n.replace(",", "")) * {"만": 10000, "천": 1000}.get(unit, 1))
+    return out
+
+
+def made_up(text: str, source: str, memo: str) -> bool:
+    """처음 쓴 [예시]가 답과 가이드(source)에 없는 수나 가게의 사실을 말하거나, 답이 꼽은 것 말고 다른 것을 "제일"이라고 하는지 (2027-01-02 카티 결정).
+    값은 쓴 모양이 달라도 같은 금액이면, 때는 "18시"와 "오후 6시"처럼 같은 때면 있는 것으로 봐요."""
+    if any(a.search(text) and not b.search(source) for a, b in SHOP_FACTS) or _prices(text) - _prices(source):
+        return True
+    have = set(re.findall(r"\d+", source.replace(",", ""))) | {re.match(r"\d*", c)[0] for c in counts(source)}
+    later = lambda n: int(n) < 12 and str(int(n) + 12) in have and bool(re.search(r"오후|저녁|밤", text))
+    if any(not (c.endswith("시") and later(c[:-1])) for m in made_counts(text, source) for c in counts(m) or {m}):
+        return True
+    bare = PRICE.sub(" ", re.sub(r"\d+\s?번째", " ", text))      # "3번째 이야기"는 센 수가 아니라 차례예요
+    if any(n not in have and n.lstrip("0") not in have and not later(n) for n in [*re.findall(r"\d+", bare), *map(_number, SPELLED_EXIT.findall(text))]):
+        return True
+    if SHOP_FACTS[1][0].search(text) and any(d[0] not in source for d in re.findall(r"[월화수목금토일]요일", text)):
+        return True
+    best = [s for s in re.split(r"[.!?\n]", memo) if TOP.search(s)]
+    about = lambda s: {w[:2] for w in re.findall(r"[가-힣]{2,}", TOP_WORDS.sub(" ", s))}
+    return bool(best and TOP.search(text)) and not any(about(text) & about(s) for s in best)
+
+
+TOP_WORDS = re.compile(r"제일|가장|기억에?|인상(?:에|적\S*)?|남\S*|좋\S*|맛있\S*|(?<![가-힣])(?:것|건|점|때|순간)\S*")
+
+
 def _own_counts(text: str, said: str) -> str:
     """text에서 said와 견줄 수가 아닌 것을 뺀 글: 누구나 쓰는 작은 수(SMALL)와, said에 같은 단위로 센 것이 없는 수예요."""
     unit = lambda s: {re.sub(r"^[\d.]+", "", c) for c in counts(s)}

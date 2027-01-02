@@ -30,6 +30,15 @@ JOINERS = {"그리고"}                                      # 새로 넣어도 
 ME = {"저": "나", "제": "내"}
 
 
+# "못"을 붙여 쓰는 말: 못하다, 못나다, 못생기다, 못되다, 못마땅, 못지않다, 못내, 못다, 못살다, 못쓰다, 그리고 벽에 박는 못. "못나갔어요"는 못 나간 것이에요
+STUCK_NOT = re.compile(r"(?<![가-힣])못(?=[가-힣])(?!나(?![가갔간갈왔오온올])|난|[하해했함할한합생되됐된돼박질살쓰쓸쓴]|마땅|지않|내(?![려렸])|자리|미더|다(?![녀닐])|(?:[을이은도과에만]|으로|에서|까지|처럼)(?![가-힣]))")
+
+
+def space_not(memo: str | None) -> str | None:
+    """답의 "못마셨어요"를 "못 마셨어요"로 띄어요 (2027-01-02 카티 결정)."""
+    return memo and STUCK_NOT.sub("못 ", memo)
+
+
 def _split(ch: str) -> tuple[int, int, int]:
     code = ord(ch) - 0xAC00
     return code // CHO, code % CHO // JUNG, code % JUNG
